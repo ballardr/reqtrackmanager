@@ -1,53 +1,40 @@
 /**
- * Module: modules/workflow_capture/ViewPanel
+ * Module: modules/workflow_capture/SelectionEditor
  *
- * The panel beside the BPMN and Blueprint canvases: the selected step's settings, the selected connection's, a selected
- * pool or lane's details, and with nothing selected the workflow's own settings.
+ * The editor of the element a person opens on the BPMN or Service blueprint view: a step, a connection (explicit or implied),
+ * a pool or lane, or a stage. It is drawn inside the popover that opens on the element (`CanvasEditorPopover`).
  *
  * Responsibilities:
  * - Show the selected step (`StepSettings`) with the actions that connect from it and delete it.
  * - Show the selected connection (`FlowSettings`): its ends, kind and label; make an implied one explicit; delete one.
- * - With nothing selected show the workflow's settings: the visible views, lane labels and failure handling, and the lists of
- *   pools, lanes, areas and stages (`WorkflowStructure`).
+ * - Show the selected pool, lane (`LaneEditor`) or stage (`StageEditor`).
  *
  * Design decisions:
- * - The visible views are stored on the workflow at once (the server keeps what a hidden view stores), not with the edited
- *   content, so switching one never waits for Save.
- * - A read-only viewer sees the same panels with every field unavailable.
+ * - The editor is chosen by the selection alone, and draws nothing when the selected element no longer exists, so a
+ *   deleted or undone element leaves no stale editor.
+ * - A read-only viewer sees the same editors with every field unavailable.
+ * - The workflow's own settings are not here: the Configuration tab holds them (`WorkflowSettingsPanel`).
  *
- * External dependencies: `StepSettings`, `WorkflowStructure`, the module's API.
+ * External dependencies: `StepSettings`, `LaneStageEditors`, the module's API.
  */
 import { useState } from "react";
 
 import { ActionMenu } from "../../components/ActionMenu";
 import { Badge } from "../../components/Badge";
-import { CheckboxField } from "../../components/FormFields";
 import { HeadedSection } from "../../components/HeadedSection";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { RecordFieldGroup } from "../../components/RecordDetailParts";
-import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useToast } from "../../context/ToastContext";
 import { labelOptions } from "../../utils/labelOptions";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { CommitField } from "./CommitFields";
 import { addFlow, connectionProblem, removeFlow, removeStep, updateFlow } from "./contentModel";
 import { WORKFLOW_HELP } from "./help";
+import { LaneEditor, StageEditor } from "./LaneStageEditors";
 import { StepDeleteDialog, StepSettings } from "./StepSettings";
-import {
-  FLOW_KIND_LABEL, LANE_LABEL_LABEL, VIEW_KIND_LABEL, VIEW_KINDS, type FlowKind, type ViewKind, type WorkflowContent,
-  type WorkflowDetail,
-} from "./types";
+import { FLOW_KIND_LABEL, type FlowKind, type WorkflowContent, type WorkflowDetail } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
-import { WorkflowStructure } from "./WorkflowStructure";
-
-/** What a canvas has selected: a step, a pool or lane, a stage, or a connection (explicit or implied). */
-export interface ViewSelection {
-  kind: "step" | "lane" | "stage" | "flow" | "implied";
-  id: string;
-}
-
-/** The connection an implied-connection id stands for: `implied-<source>-<target>`. */
-const impliedEnds = (content: WorkflowContent, id: string) =>
-  content.implied_flows.find((f) => `implied-${f.source_step_id}-${f.target_step_id}` === id);
+import { impliedEnds, type ViewSelection } from "./viewSelection";
 
 /**
  * @param content The edited content.
@@ -58,17 +45,16 @@ const impliedEnds = (content: WorkflowContent, id: string) =>
  * @param workflow The workflow as the page loaded it.
  * @param projectId The project the page is in; omit on the organisation's pages.
  * @param codeOf A step's code as the viewer sees it.
- * @param selection What the canvas has selected.
+ * @param selection What is open for editing.
  * @param onSelect Selects something, or clears the selection with `null`.
- * @param show Which of the area and stage lists the view has.
+ * @param showAreas Whether a lane's area is offered (the Service blueprint view groups lanes by area).
  * @param onConnectFrom Opens the connection dialog from a step.
- * @param onViewsChanged Called after the visible views were stored, to reload the workflow.
- * @param onEditWorkflow Opens the workflow's own settings form.
+ * @param onClose Closes the editor and leaves the element selected.
  * @param context Words only a screen reader hears, telling these groups from those of another workflow ("of WFL-001").
  */
-export function ViewPanel({
-  content, editor, editable, client, scope, workflow, projectId, codeOf, selection, onSelect, show, onConnectFrom, onViewsChanged,
-  onEditWorkflow, context,
+export function SelectionEditor({
+  content, editor, editable, client, scope, workflow, projectId, codeOf, selection, onSelect, showAreas, onConnectFrom, onClose,
+  context,
 }: {
   content: WorkflowContent;
   editor: Pick<WorkflowEditor, "edit">;
@@ -78,29 +64,22 @@ export function ViewPanel({
   workflow: WorkflowDetail;
   projectId?: string;
   codeOf: (uniqueCode: string) => string;
-  selection: ViewSelection | null;
+  selection: ViewSelection;
   onSelect: (selection: ViewSelection | null) => void;
-  show: { areas: boolean; stages: boolean };
+  showAreas: boolean;
   onConnectFrom: (stepId: string) => void;
-  onViewsChanged: () => void;
-  onEditWorkflow?: () => void;
+  onClose: () => void;
   context?: string;
 }) {
   const { showToast } = useToast();
   const [deleting, setDeleting] = useState<string | null>(null);
-  const step = selection?.kind === "step" ? content.steps.find((s) => s.id === selection.id) : undefined;
-  const flow = selection?.kind === "flow" ? content.flows.find((f) => f.id === selection.id) : undefined;
-  const implied = selection?.kind === "implied" ? impliedEnds(content, selection.id) : undefined;
+  const step = selection.kind === "step" ? content.steps.find((s) => s.id === selection.id) : undefined;
+  const flow = selection.kind === "flow" ? content.flows.find((f) => f.id === selection.id) : undefined;
+  const implied = selection.kind === "implied" ? impliedEnds(content, selection.id) : undefined;
+  const lane = selection.kind === "lane" ? content.lanes.find((l) => l.id === selection.id) : undefined;
+  const stage = selection.kind === "stage" ? content.stages.find((s) => s.id === selection.id) : undefined;
   const nameOf = (id: string) => content.steps.find((s) => s.id === id)?.name ?? "";
-
-  async function changeViews(next: ViewKind[]) {
-    try {
-      await client.setViews(scope, workflow.id, next);
-      onViewsChanged();
-    } catch (err) {
-      showToast(toErrorMessage(err, "The visible views could not be changed."), "error");
-    }
-  }
+  const clear = () => onSelect(null);
 
   if (step) {
     return (
@@ -118,7 +97,7 @@ export function ViewPanel({
                   ]}
                 />
               )}
-              <button type="button" className="btn btn-sm" onClick={() => onSelect(null)}>Close</button>
+              <button type="button" className="btn btn-sm" onClick={onClose}>Close</button>
             </span>
           )}
         >
@@ -132,7 +111,7 @@ export function ViewPanel({
             step={step} codeOf={codeOf} onCancel={() => setDeleting(null)}
             onConfirm={(children) => {
               setDeleting(null);
-              onSelect(null);
+              clear();
               editor.edit((c) => removeStep(c, step.id, children));
             }}
           />
@@ -149,7 +128,7 @@ export function ViewPanel({
       <HeadedSection
         title="Connection" context={context}
         titleExtra={implied ? <Badge tone="muted">Implied</Badge> : undefined}
-        actions={<button type="button" className="btn btn-sm" onClick={() => onSelect(null)}>Close</button>}
+        actions={<button type="button" className="btn btn-sm" onClick={onClose}>Close</button>}
       >
         <div className="stack">
           <RecordFieldGroup label="From" helpNotNeeded>{nameOf(ends.source_step_id)}</RecordFieldGroup>
@@ -171,7 +150,7 @@ export function ViewPanel({
                 <div>
                   <button
                     type="button" className="btn btn-sm btn-danger"
-                    onClick={() => { onSelect(null); editor.edit((c) => removeFlow(c, flow.id)); }}
+                    onClick={() => { clear(); editor.edit((c) => removeFlow(c, flow.id)); }}
                   >
                     Delete connection
                   </button>
@@ -202,37 +181,15 @@ export function ViewPanel({
     );
   }
 
-  const hidden = new Set(content.hidden_views);
-  return (
-    <div className="stack">
-      <HeadedSection
-        title="Workflow settings" context={context}
-        actions={editable && onEditWorkflow ? <button type="button" className="btn btn-sm" onClick={onEditWorkflow}>Edit workflow</button> : undefined}
-      >
-        <div className="stack">
-          <RecordFieldGroup label="Lane labels" help={WORKFLOW_HELP.laneLabel}>{LANE_LABEL_LABEL[workflow.lane_label]}</RecordFieldGroup>
-          {workflow.default_failure_description && (
-            <RecordFieldGroup label="Default failure mode" help={WORKFLOW_HELP.defaultFailure}>{workflow.default_failure_description}</RecordFieldGroup>
-          )}
-          <div className="stack" role="group" aria-label="Visible views" style={{ gap: "var(--space-1)" }}>
-            {VIEW_KINDS.map((view) => (
-              <CheckboxField
-                key={view} label={VIEW_KIND_LABEL[view]} checked={!hidden.has(view)}
-                disabled={!editable || (!hidden.has(view) && VIEW_KINDS.length - hidden.size <= 1)}
-                title={!hidden.has(view) && VIEW_KINDS.length - hidden.size <= 1 ? "At least one view stays visible." : undefined}
-                ariaLabel={`Show the ${VIEW_KIND_LABEL[view]} view`} help={WORKFLOW_HELP.views}
-                onChange={(on) => void changeViews(VIEW_KINDS.filter((v) => (v === view ? !on : hidden.has(v))))}
-              />
-            ))}
-          </div>
-        </div>
-      </HeadedSection>
-      <WorkflowStructure
-        key={selection?.kind === "lane" ? selection.id : "none"}
-        content={content} editor={editor} editable={editable} client={client} scope={scope} workflowId={workflow.id} show={show} context={context}
-        initialOpen={selection?.kind === "lane" ? selection.id : null}
+  if (lane) {
+    return (
+      <LaneEditor
+        lane={lane} content={content} editor={editor} editable={editable} client={client} scope={scope} workflowId={workflow.id}
+        showAreas={showAreas} context={context} onClose={onClose} onDeleted={clear}
       />
-    </div>
-  );
-}
+    );
+  }
 
+  if (stage) return <StageEditor stage={stage} editor={editor} editable={editable} context={context} onClose={onClose} onDeleted={clear} />;
+  return null;
+}

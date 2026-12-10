@@ -7,7 +7,8 @@
  * Responsibilities:
  * - Draw what `blueprintLayout.layout` places, so the screen shows what a downloaded picture shows.
  * - Select a stage, lane or step; move a selected step with the arrow keys or by dragging it to another cell; remove it
- *   with Delete.
+ *   with Delete. Each is a button marked `data-element="<kind>:<id>"`, which the editor that opens on it anchors to.
+ * - Report that the view moved (a scroll of the box or a zoom change), so an editor open on a cell can close.
  * - Zoom (`blueprintZoom`): the zoom controls, the keys + - 0 and F, and a pinch (the Control-wheel event of Chrome, Edge and
  *   Firefox, the gesture events of Safari). A two-finger swipe scrolls the grid's own box, which is as tall as the window
  *   allows and scrolls inside itself.
@@ -113,9 +114,10 @@ function FlowWords({ drawn }: { drawn: Layout }) {
  * @param codes Each stored step's code as the viewer sees it.
  * @param label The grid's accessible name.
  * @param words The words written on a lane, by lane id; its name where omitted.
+ * @param onViewChange Called when the person scrolls or zooms the grid.
  */
 export function BlueprintGrid({
-  content, markers, codes, selection, editable, label, words, onSelect, onMove, onPlace, onRemove,
+  content, markers, codes, selection, editable, label, words, onSelect, onMove, onPlace, onRemove, onViewChange,
 }: {
   content: WorkflowContent;
   markers: Readonly<Record<string, readonly string[]>>;
@@ -128,6 +130,7 @@ export function BlueprintGrid({
   onMove: (stepId: string, direction: Direction) => void;
   onPlace: (stepId: string, laneId: string, stageId: string) => void;
   onRemove: (stepId: string) => void;
+  onViewChange?: () => void;
 }) {
   const input = useMemo(() => blueprintContent(content, words), [content, words]);
   const drawn = useMemo(() => layout(input, markers), [input, markers]);
@@ -140,6 +143,7 @@ export function BlueprintGrid({
   const boxRef = useCallback((element: HTMLDivElement | null) => { scroller.current = element; setBoxElement(element); }, []);
   const [zoom, setZoom] = useState(1);
   const zoomNow = useRef(1);
+  const viewChanged = useLatest(onViewChange);
   // The grid point that stays under the pointer through a zoom change, applied once the new size is drawn.
   const keep = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
 
@@ -158,6 +162,7 @@ export function BlueprintGrid({
     const grid = surface.current;
     const clamped = clampZoom(next);
     if (!box || !grid || clamped === zoomNow.current) return;
+    viewChanged.current?.();
     const view = box.getBoundingClientRect();
     const x = at?.x ?? view.left + view.width / 2;
     const y = at?.y ?? view.top + view.height / 2;
@@ -165,7 +170,7 @@ export function BlueprintGrid({
     keep.current = { x, y, px: (x - rect.left) / zoomNow.current, py: (y - rect.top) / zoomNow.current };
     zoomNow.current = clamped;
     setZoom(clamped);
-  }, []);
+  }, [viewChanged]);
 
   useLayoutEffect(() => {
     const box = scroller.current;
@@ -274,7 +279,7 @@ export function BlueprintGrid({
         />
       </div>
       <div
-        ref={boxRef} className="blueprint-scroll" role="group" aria-label={label} onKeyDown={zoomKeys}
+        ref={boxRef} className="blueprint-scroll" role="group" aria-label={label} onKeyDown={zoomKeys} onScroll={onViewChange}
         style={{ height: boxHeight, padding: BOX_PAD }}
       >
         <div className="blueprint-sizer" style={{ width: drawn.width * zoom, height: drawn.height * zoom }}>
@@ -286,9 +291,10 @@ export function BlueprintGrid({
             <Lines drawn={drawn} />
             {drawn.stages.map((stage) => (
               <button
-                key={stage.id} type="button" className="blueprint__item blueprint__stage"
+                key={stage.id} type="button" className="blueprint__item blueprint__stage" data-element={`stage:${stage.id}`}
                 style={{ left: stage.x + 2, top: 2, width: stage.width - 4, height: STAGE_HEIGHT - 4 }}
-                aria-label={`Stage ${stageName.get(stage.id)}`} aria-pressed={pressed("stage", stage.id)}
+                aria-label={`Stage ${stage.lines.join(" ")}`} aria-describedby={stage.lines.join(" ") !== stageName.get(stage.id) ? `${idPrefix}-stage-${stage.id}` : undefined}
+                aria-pressed={pressed("stage", stage.id)}
                 onClick={() => onSelect({ kind: "stage", id: stage.id })}
               >
                 {stage.lines.map((line, number) => <span key={number}>{line} </span>)}
@@ -296,9 +302,10 @@ export function BlueprintGrid({
             ))}
             {drawn.lanes.map((lane) => (
               <button
-                key={lane.id} type="button" className="blueprint__item blueprint__lane"
+                key={lane.id} type="button" className="blueprint__item blueprint__lane" data-element={`lane:${lane.id}`}
                 style={{ left: 0, top: lane.y + 1, width: HEADER_WIDTH - 2, height: lane.height - 2 }}
-                aria-label={`Lane ${laneName.get(lane.id)}`} aria-pressed={pressed("lane", lane.id)}
+                aria-label={`Lane ${lane.lines.join(" ")}`} aria-describedby={lane.lines.join(" ") !== laneName.get(lane.id) ? `${idPrefix}-lane-${lane.id}` : undefined}
+                aria-pressed={pressed("lane", lane.id)}
                 onClick={() => onSelect({ kind: "lane", id: lane.id })}
               >
                 {lane.lines.map((line, number) => <span key={number}>{line} </span>)}
@@ -320,7 +327,7 @@ export function BlueprintGrid({
               const describedBy = drawnName !== step.name || words.length > 0 ? `${idPrefix}-${box.id}` : undefined;
               return (
                 <button
-                  key={box.id} type="button" className="blueprint__item blueprint__step"
+                  key={box.id} type="button" className="blueprint__item blueprint__step" data-element={`step:${box.id}`}
                   ref={(element) => { if (element) buttons.current.set(box.id, element); else buttons.current.delete(box.id); }}
                   style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
                   aria-label={name} aria-describedby={describedBy} aria-pressed={pressed("step", box.id)} draggable={editable}
@@ -340,6 +347,13 @@ export function BlueprintGrid({
               );
             })}
             <FlowWords drawn={drawn} />
+            {/* A stage or lane name cut to fit its cell is read in full as the button's description. */}
+            {drawn.stages.filter((stage) => stage.lines.join(" ") !== stageName.get(stage.id)).map((stage) => (
+              <span key={stage.id} id={`${idPrefix}-stage-${stage.id}`} hidden>{stageName.get(stage.id)}</span>
+            ))}
+            {drawn.lanes.filter((lane) => lane.lines.join(" ") !== laneName.get(lane.id)).map((lane) => (
+              <span key={lane.id} id={`${idPrefix}-lane-${lane.id}`} hidden>{laneName.get(lane.id)}</span>
+            ))}
             {drawn.steps.map((box) => {
               const step = steps.get(box.id);
               const words = markers[box.id] ?? [];

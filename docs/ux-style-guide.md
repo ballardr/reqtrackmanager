@@ -2104,6 +2104,16 @@ A drawing built from plain markup instead of `GraphCanvas` (the service blueprin
 - **One box, one height.** The drawing scrolls inside a box that is as tall as the window allows and at least seven tenths of its height; the box's height comes from the drawing's size at 100%, never from the zoom, so zooming never moves the page below it.
 - **Scale, not reflow.** The drawing is scaled with a transform inside a sizer of the scaled size, so text wraps as laid out and a download still shows what the screen shows; anything that reads the pointer (a drop) divides by the zoom.
 
+## Pattern: editor of a diagram element
+
+A diagram (a `GraphCanvas` or a drawing made of markup) takes the full width of its page; what a person changes on one element opens in a popover on that element, never in a column beside the diagram (`CanvasEditorPopover`, the shared `Popover` anchored to the element).
+
+- **Opens on a click or Enter, not on selection.** A drag, a selection made from another view and a connection just drawn open nothing. A shape is pointed at by its box (the popover opens below it, left edges level); a line or a container too large to point at (a pool, a connection) by the point of the click, or for a key the middle of its visible part.
+- **Closes on Escape, Close, a press outside, and at the first pan or zoom** of the diagram (the popover does not follow, so it never points at the wrong place). The element stays selected and takes the focus back, so the arrow keys, Delete and Enter work again.
+- **The popover scrolls inside itself** and stays within the window; a picker or dialog opened from it does not close it. Its width is that of a form (28rem at most), whatever text it holds.
+- **Settings of the diagram as a whole stay out of it.** They are on the page's Configuration tab, so a diagram with nothing open has no panel at all.
+- **Where an address names an element** (`?step=`), the popover opens on it when the diagram's tab is the one shown; closing it removes the element from the address.
+
 ## Pattern: text view of a record or diagram
 
 - **A text editor lists its problems with `TextProblemList`** (`components/TextProblemList.tsx`), never a hand-written list: a heading with the count, one row per problem worded "Line 3, column 5: message", and a jump that puts the caret on the line (`utils/focusLine.ts`). A problem about the whole text has no line and is plain text. The report layout designer, the snippet dialog and the diagram Text tab all use it.

@@ -21,7 +21,9 @@ import {
  * is imported from either list and the view is downloaded as BPMN, SVG and PNG.
  * The Service blueprint tab is filled in from the keyboard, saved automatically and downloaded as SVG and PNG. Both canvases
  * are tall; the blueprint zooms with its controls, the keys and a pinch, and the BPMN canvas pans on a sideways swipe and zooms on
- * a pinch, without scrolling or zooming the page. A view the
+ * a pinch, without scrolling or zooming the page. Neither canvas has a panel beside it: a click or Enter opens the editor of
+ * the step, connection, pool, lane or stage in a popover on it, Escape or a press outside closes it and returns the focus, a
+ * drag opens nothing and a pan or zoom closes it; the Configuration tab holds the pools, lanes, areas, stages and views. A view the
  * workflow hides has no tab and keeps its data. With Auto-save off, changes are kept as a draft in the browser, survive a
  * reload and are removed by signing out.
  * The workflow page opens on Details and reopens on the tab last used; its versions are listed beside the title and a revision's
@@ -114,7 +116,7 @@ async function addBlueprintGrid(request: APIRequestContext, world: World) {
 }
 
 /** Opens the workflow's page on one of its tabs. */
-async function openTab(page: Page, world: World, tab: "outline" | "bpmn" | "blueprint", workflowId = world.workflowId) {
+async function openTab(page: Page, world: World, tab: "outline" | "bpmn" | "blueprint" | "configuration", workflowId = world.workflowId) {
   await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${workflowId}?tab=${tab}`);
 }
 
@@ -591,6 +593,9 @@ test.describe("Workflow Capture", () => {
     await name.fill("Land safely");
     await name.press("Tab");
     await expect(nodes.filter({ hasText: "Land safely" })).toBeVisible();
+    await name.focus();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Edit step" })).toBeHidden();
 
     // A connection is made from the chosen step's menu.
     await nodes.filter({ hasText: "Fly the pattern" }).click();
@@ -603,9 +608,11 @@ test.describe("Workflow Capture", () => {
     await connection.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Unsaved changes/);
 
-    // The keyboard moves a chosen step on the canvas.
+    // The keyboard moves a chosen step on the canvas, once its editor is closed and the focus is back on the step.
     const task = nodes.filter({ hasText: "Fly the pattern" });
     await task.click();
+    await page.keyboard.press("Escape");
+    await expect(task).toBeFocused();
     const before = await task.getAttribute("style");
     await page.keyboard.press("ArrowDown");
     await expect.poll(() => task.getAttribute("style")).not.toBe(before);
@@ -703,10 +710,9 @@ test.describe("Workflow Capture", () => {
     await saveManually(request, world.email);
     await loginAs(page, world.email);
     const headers = await apiHeaders(request, world.email);
-    await openTab(page, world, "bpmn");
-    const nodes = page.locator(".react-flow__node");
-    await expect(nodes.filter({ hasText: "Plan the flight" })).toBeVisible();
+    await openTab(page, world, "configuration");
 
+    // The pools and lanes are the Configuration tab's; the BPMN tab has no list of them.
     const structure = page.getByRole("region", { name: /^Pools and lanes/ });
     await structure.getByRole("button", { name: "New pool" }).click();
     const poolName = structure.getByRole("textbox", { name: "Pool name" });
@@ -715,16 +721,23 @@ test.describe("Workflow Capture", () => {
     await structure.getByRole("button", { name: "Actions for pool Warehouse" }).click();
     await page.getByRole("menuitem", { name: "Add lane" }).click();
     await expect(structure.getByRole("textbox", { name: "Lane name" })).toHaveValue("Lane 1");
+    await page.getByRole("tab", { name: "BPMN" }).click();
+    const nodes = page.locator(".react-flow__node");
+    await expect(nodes.filter({ hasText: "Plan the flight" })).toBeVisible();
+    await expect(page.getByRole("region", { name: /^Pools and lanes/ })).toHaveCount(0);
 
-    // The step is put in the lane from its panel, and the pool and lane are drawn around it.
+    // The step is put in the lane from its editor, and the pool and lane are drawn around it.
     await nodes.filter({ hasText: "Plan the flight" }).click();
-    await page.getByRole("combobox", { name: "Lane" }).click();
+    const editor = page.getByRole("dialog", { name: "Edit step" });
+    await editor.getByRole("combobox", { name: "Lane" }).click();
     await page.getByRole("option", { name: /Lane 1/ }).click();
     await expect(nodes.filter({ hasText: "Warehouse" })).toBeVisible();
 
     // A step moved to a new place keeps it.
     const task = nodes.filter({ hasText: "Plan the flight" });
-    await task.click();
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+    await expect(task).toBeFocused();
     const before = await task.getAttribute("style");
     for (let press = 0; press < 3; press += 1) await page.keyboard.press("ArrowRight");
     await expect.poll(() => task.getAttribute("style")).not.toBe(before);
@@ -864,6 +877,94 @@ test.describe("Workflow Capture", () => {
     await expect.poll(view).not.toBe(panned);
     expect(await page.evaluate(() => window.scrollY)).toBe(top);
     expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
+  });
+
+  test("opens the editor of a diagram element in a popover on it, with no panel beside either diagram", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await saveManually(request, world.email);
+    const { headers, api } = await addBlueprintGrid(request, world);
+    const found = await (await request.get(api, { headers })).json() as { content: { areas: { id: string }[] } };
+    await post(request, headers, `${api.replace(API, "")}/lanes`, { name: "Customer actions", kind: "lane", area_id: found.content.areas[0].id });
+    await loginAs(page, world.email);
+    const status = page.getByRole("status", { name: "Save status" });
+
+    await openTab(page, world, "bpmn");
+    const canvas = page.getByRole("group", { name: "BPMN view", exact: true });
+    const nodes = page.locator(".react-flow__node");
+    const task = nodes.filter({ hasText: "Fly the pattern" });
+    await expect(task).toBeVisible();
+    // Nothing sits beside the diagram, so it takes the whole width of the tab's own column.
+    await expect(page.getByRole("heading", { name: /^Workflow settings/ })).toHaveCount(0);
+    const tabs = (await page.getByRole("tablist").first().boundingBox())!;
+    expect((await canvas.boundingBox())!.width).toBeGreaterThanOrEqual(tabs.width - 2);
+
+    // A click opens the editor beside the shape (below it, or above when the window has no room), left edges level and
+    // never over it; Escape closes it and the shape has the focus again.
+    const editor = page.getByRole("dialog", { name: "Edit step" });
+    await task.click();
+    await expect(editor).toBeVisible();
+    const shape = (await task.boundingBox())!;
+    const opened = (await editor.boundingBox())!;
+    expect(Math.abs(opened.x - shape.x)).toBeLessThan(40);
+    expect(opened.y >= shape.y + shape.height - 1 || opened.y + opened.height <= shape.y + 1).toBe(true);
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeHidden();
+    await expect(task).toBeFocused();
+
+    // Enter opens it again, and a press on empty canvas closes it.
+    await page.keyboard.press("Enter");
+    await expect(editor).toBeVisible();
+    await canvas.locator(".react-flow__pane").click({ position: { x: 4, y: 4 } });
+    await expect(editor).toBeHidden();
+
+    // A drag moves the shape and opens nothing.
+    const box = (await task.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 40, box.y + box.height / 2 + 50, { steps: 6 });
+    await page.mouse.up();
+    await expect(status).toHaveText(/^Unsaved changes/);
+    await expect(editor).toBeHidden();
+
+    // A connection has its editor too, and a pan of the canvas closes the editor it has open.
+    // The automatic start and end connections have no editor; the one between the steps has.
+    const edge = canvas.locator(".react-flow__edge:not([data-id^=\"auto-\"])").first();
+    await edge.scrollIntoViewIfNeeded();
+    const onEdge = await edge.locator("path").first().evaluate((el) => {
+      const path = el as unknown as SVGPathElement;
+      const at = path.getPointAtLength(path.getTotalLength() / 2);
+      const m = path.getScreenCTM()!;
+      return { x: at.x * m.a + at.y * m.c + m.e, y: at.x * m.b + at.y * m.d + m.f };
+    });
+    await page.mouse.click(onEdge.x, onEdge.y);
+    await expect(page.getByRole("dialog", { name: "Edit connection" })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await task.click();
+    await expect(editor).toBeVisible();
+    await canvas.hover();
+    await page.mouse.wheel(120, 0);
+    await expect(editor).toBeHidden();
+
+    // The Service blueprint opens the editor of a stage and a lane on its button, and a scroll or zoom closes it.
+    await openTab(page, world, "blueprint");
+    await expect(page.getByRole("heading", { name: /^Workflow settings/ })).toHaveCount(0);
+    await page.getByRole("button", { name: "Stage Arrive", exact: true }).click();
+    const stage = page.getByRole("dialog", { name: "Edit stage" });
+    await expect(stage).toBeVisible();
+    await expect(stage.getByRole("textbox", { name: "Name" })).toHaveValue("Arrive");
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: "Stage Arrive", exact: true })).toBeFocused();
+    await page.getByRole("button", { name: /^Lane / }).first().click();
+    await expect(page.getByRole("dialog", { name: "Edit lane" })).toBeVisible();
+    await page.getByRole("button", { name: "Zoom in" }).click();
+    await expect(page.getByRole("dialog", { name: "Edit lane" })).toBeHidden();
+
+    // The workflow's settings, pools, lanes and stages are on the Configuration tab.
+    await page.getByRole("tab", { name: "Configuration" }).click();
+    await expect(page.getByRole("heading", { name: /^Workflow settings/ })).toBeVisible();
+    await expect(page.getByRole("group", { name: "Visible views" })).toBeVisible();
+    await expect(page.getByRole("region", { name: /^Pools and lanes/ })).toBeVisible();
+    await expect(page.getByRole("region", { name: /^Stages/ })).toBeVisible();
   });
 
   test("keeps changes in the browser with Auto-save off, until Save or sign out", async ({ page, request }) => {
@@ -1141,13 +1242,17 @@ test.describe("Workflow Capture", () => {
     // The blueprint's own lane: written on the screen and in the download, and removed again.
     await openTab(page, world, "blueprint");
     await page.getByRole("button", { name: "Lane Customer actions", exact: true }).click();
-    await page.getByRole("combobox", { name: "Actor" }).selectOption(`persona:${persona.id}`);
+    await page.getByRole("dialog", { name: "Edit lane" }).getByRole("combobox", { name: "Actor" }).selectOption(`persona:${persona.id}`);
     await expect(page.getByRole("button", { name: "Lane Customer actions (Field pilot)" })).toBeVisible();
     await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: "Edit lane" })).toBeHidden();
     const svg = await exportFile(page, "SVG picture");
     expect(svg.content.toString()).toContain("pilot)");
 
-    await page.getByRole("combobox", { name: "Actor" }).selectOption("");
+    // The lane's button opens the editor again.
+    await page.getByRole("button", { name: "Lane Customer actions (Field pilot)" }).click();
+    await page.getByRole("dialog", { name: "Edit lane" }).getByRole("combobox", { name: "Actor" }).selectOption("");
     await expect(page.getByRole("button", { name: "Lane Customer actions", exact: true })).toBeVisible();
   });
 

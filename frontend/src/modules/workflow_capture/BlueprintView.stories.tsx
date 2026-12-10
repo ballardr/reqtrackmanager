@@ -7,8 +7,9 @@ import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { BlueprintView } from "./BlueprintView";
 import { EditorHost } from "./EditorHost";
+import { expectEditorFits } from "./editorFits";
 import type { WorkflowContent } from "./types";
-import type { ViewSelection } from "./ViewPanel";
+import type { ViewSelection } from "./viewSelection";
 import {
   BLUEPRINT_MARKERS, buildBlueprintContent, buildDetail, fakeWorkflowApi, mockSharedReads, PROJECT_ID,
 } from "./workflowFixtures";
@@ -22,11 +23,13 @@ interface HostArgs {
   client?: ReturnType<typeof fakeWorkflowApi>;
   onExport: (format: "bpmn" | "svg" | "png") => void;
   selection: ViewSelection | null;
+  requestedStepId?: string | null;
+  onRequestClosed: () => void;
   context?: string;
 }
 
 /** The view over a real editor, keeping its own selection as the workflow page does. */
-function Host({ content, editable, dirty, client = fakeWorkflowApi(), onExport, selection: first, context }: HostArgs) {
+function Host({ content, editable, dirty, client = fakeWorkflowApi(), onExport, selection: first, requestedStepId, onRequestClosed, context }: HostArgs) {
   const [selection, setSelection] = useState<ViewSelection | null>(first);
   const workflow = buildDetail({ content });
   return (
@@ -37,7 +40,8 @@ function Host({ content, editable, dirty, client = fakeWorkflowApi(), onExport, 
           <BlueprintView
             content={edited} editor={editor} editable={editable} client={client} scope={SCOPE} workflow={workflow}
             codeOf={(code) => code} selection={selection} onSelect={setSelection} dirty={dirty} downloading={false}
-            onExport={onExport} onViewsChanged={fn()} context={context}
+            requestedStepId={requestedStepId} onRequestClosed={onRequestClosed}
+            onExport={onExport} context={context}
           />
         </>
       )}
@@ -45,13 +49,13 @@ function Host({ content, editable, dirty, client = fakeWorkflowApi(), onExport, 
   );
 }
 
-/** The Service blueprint tab: the grid of stages and lanes with the panel beside it. */
+/** The Service blueprint tab: the grid of stages and lanes, full width, with an editor that opens on a clicked cell. */
 const meta: Meta<typeof Host> = {
   title: "Modules/WorkflowCapture/BlueprintView",
   component: Host,
   decorators: [withStatefulAuth(buildUser()), withRouter("/"), withToast()],
   beforeEach: mockSharedReads,
-  args: { content: buildBlueprintContent(), editable: true, dirty: false, onExport: fn(), selection: null },
+  args: { content: buildBlueprintContent(), editable: true, dirty: false, onExport: fn(), selection: null, onRequestClosed: fn() },
   parameters: { a11y: { test: "error" }, layout: "fullscreen" },
 };
 export default meta;
@@ -64,17 +68,20 @@ export const ShowsTheGridWithItsMarkers: Story = {
     const grid = within(await canvas.findByRole("group", { name: "Service blueprint" }));
     await expect(grid.getByRole("button", { name: /Take the order/ })).toHaveAccessibleName(/PAI-001/);
     await expect(grid.getByRole("button", { name: /Prepare the order.*fail point/ })).toBeInTheDocument();
-    await expect(canvas.getByRole("heading", { name: /Workflow settings/ })).toBeInTheDocument();
+    await expect(canvas.queryByRole("heading", { name: /Workflow settings/ })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("group", { name: "Visible views" })).not.toBeInTheDocument();
   },
 };
 
-/** The grid zooms from the view: zooming out keeps the selection and the panel, and Fit shows the whole grid. */
+/** The grid zooms from the view: zooming out keeps the selection, and Fit shows the whole grid. */
 export const ZoomsTheGridWithoutLosingTheSelection: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const grid = within(await canvas.findByRole("group", { name: "Service blueprint" }));
     await userEvent.click(grid.getByRole("button", { name: /Take the order/ }));
+    await within(document.body).findByRole("dialog", { name: "Edit step" });
     await userEvent.click(canvas.getByRole("button", { name: "Zoom out" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "Edit step" })).not.toBeInTheDocument());
     await expect(canvas.getByRole("button", { name: "Zoom 80%, reset to 100%" })).toBeInTheDocument();
     await expect(grid.getByRole("button", { name: /Take the order/ })).toHaveAttribute("aria-pressed", "true");
     await userEvent.click(canvas.getByRole("button", { name: "Fit to view" }));
@@ -112,6 +119,10 @@ export const MovesAStepWithTheArrowKeys: Story = {
     const canvas = within(canvasElement);
     const step = await canvas.findByRole("button", { name: /Walk in/ });
     await userEvent.click(step);
+    // The click opens the step's editor, which takes the focus; Escape returns it to the step.
+    await within(document.body).findByRole("dialog", { name: "Edit step" });
+    await userEvent.keyboard("{Escape}");
+    await expect(step).toHaveFocus();
     await userEvent.keyboard("{ArrowRight}");
     await expect(canvas.getByRole("button", { name: /Walk in.*Order stage/ })).toBeInTheDocument();
     await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
@@ -126,7 +137,71 @@ export const ConnectsFromTheSelectedStep: Story = {
     const form = within(await within(document.body).findByRole("dialog", { name: "New connection" }));
     await userEvent.selectOptions(form.getByRole("combobox", { name: /^To step/ }), "step-3");
     await userEvent.click(form.getByRole("button", { name: "Save" }));
-    await expect(await canvas.findByRole("heading", { name: /Connection/ })).toBeInTheDocument();
+    await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "New connection" })).not.toBeInTheDocument());
+    await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+  },
+};
+
+/** A click on a step, a lane or a stage opens its editor on that cell; Escape closes it and returns the focus. */
+export const AClickOpensTheEditorOnTheCell: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    const grid = within(await canvas.findByRole("group", { name: "Service blueprint" }));
+    for (const [button, dialog, heading] of [
+      [grid.getByRole("button", { name: /Take the order/ }), "Edit step", /Step STP-/],
+      [grid.getAllByRole("button", { name: /^Lane / })[0], "Edit lane", /Lane /],
+      [grid.getAllByRole("button", { name: /^Stage / })[0], "Edit stage", /Stage /],
+    ] as const) {
+      await userEvent.click(button);
+      const editor = within(await body.findByRole("dialog", { name: dialog }));
+      await expect(editor.getByRole("heading", { name: heading })).toBeInTheDocument();
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(body.queryByRole("dialog", { name: dialog })).not.toBeInTheDocument());
+      await expect(button).toHaveFocus();
+    }
+  },
+};
+
+/** A scroll of the grid closes the editor. */
+export const AScrollClosesTheEditor: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    const grid = await canvas.findByRole("group", { name: "Service blueprint" });
+    await userEvent.click(within(grid).getByRole("button", { name: /Take the order/ }));
+    await body.findByRole("dialog", { name: "Edit step" });
+    grid.dispatchEvent(new Event("scroll"));
+    await waitFor(() => expect(body.queryByRole("dialog", { name: "Edit step" })).not.toBeInTheDocument());
+  },
+};
+
+/** A lane's name is changed in its editor and drawn at once. */
+export const RenamesALaneInItsEditor: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    const grid = within(await canvas.findByRole("group", { name: "Service blueprint" }));
+    await userEvent.click(grid.getAllByRole("button", { name: /^Lane / })[0]);
+    const editor = within(await body.findByRole("dialog", { name: "Edit lane" }));
+    const name = editor.getByRole("textbox", { name: /^Name/ });
+    await userEvent.clear(name);
+    await userEvent.type(name, "Front desk");
+    await userEvent.tab();
+    await expect(await grid.findByRole("button", { name: "Lane Front desk" })).toBeInTheDocument();
+    await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+  },
+};
+
+/** An address that names a step opens its editor on the grid. */
+export const ARequestedStepOpensItsEditor: Story = {
+  args: { requestedStepId: "step-1" },
+  play: async ({ args, canvasElement }) => {
+    const body = within(document.body);
+    await within(canvasElement).findByRole("group", { name: "Service blueprint" });
+    const editor = within(await body.findByRole("dialog", { name: "Edit step" }));
+    await userEvent.click(editor.getByRole("button", { name: "Close" }));
+    await expect(args.onRequestClosed).toHaveBeenCalled();
   },
 };
 
@@ -176,5 +251,36 @@ export const LongText: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expectStressStable(canvasElement);
+  },
+};
+
+/** Long and unbroken text in a step, a lane and a stage does not widen the editor or push a field out of it. */
+export const LongTextKeepsTheEditorWithinItsWidth: Story = {
+  render: (args) => {
+    const base = buildBlueprintContent();
+    const content = {
+      ...base,
+      lanes: base.lanes.map((l) => ({ ...l, name: STRESS_TEXT.word })),
+      stages: base.stages.map((s) => ({ ...s, name: STRESS_TEXT.word })),
+      steps: base.steps.map((s) => ({ ...s, name: STRESS_TEXT.name })),
+    };
+    return <Host {...args} content={content} />;
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    const grid = within(await within(canvasElement).findByRole("group", { name: "Service blueprint" }));
+    // A name cut to fit its cell is read out in full as the description.
+    await expect(grid.getAllByRole("button", { name: /^Stage / })[0]).toHaveAccessibleDescription(STRESS_TEXT.word);
+    await expect(grid.getAllByRole("button", { name: /^Lane / })[0]).toHaveAccessibleDescription(STRESS_TEXT.word);
+    for (const [button, dialog] of [
+      [grid.getAllByRole("button", { name: /^Lane / })[0], "Edit lane"],
+      [grid.getAllByRole("button", { name: /^Stage / })[0], "Edit stage"],
+      [grid.getAllByRole("button", { name: /STP-001|STP-002/ })[0], "Edit step"],
+    ] as const) {
+      await userEvent.click(button);
+      await expectEditorFits(await body.findByRole("dialog", { name: dialog }));
+      await userEvent.keyboard("{Escape}");
+      await waitFor(() => expect(body.queryByRole("dialog", { name: dialog })).not.toBeInTheDocument());
+    }
   },
 };

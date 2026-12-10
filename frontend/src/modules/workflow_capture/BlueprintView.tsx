@@ -2,14 +2,16 @@
  * Module: modules/workflow_capture/BlueprintView
  *
  * The Service blueprint tab of a workflow: stages across the top, lanes down the side grouped by area, each top-level step
- * in its cell, with the Pain Point and tag markers the viewer may see, the toolbar that adds steps, lanes and stages, and the
- * panel beside the grid (`ViewPanel`).
+ * in its cell, with the Pain Point and tag markers the viewer may see, and the toolbar that adds steps, lanes and stages.
+ * The grid takes the full width; the editor of a step, lane or stage opens in a popover on its button (`SelectionEditor` in
+ * `CanvasEditorPopover`).
  *
  * Responsibilities:
  * - Draw the edited content with `blueprintLayout` (the layout the server uses for downloads).
  * - Add a step to a cell, a lane to an area and a stage; move a step with the arrow keys or by dragging it to a cell; delete.
  * - Read the markers of stored steps from the server and write them on the steps.
  * - List the steps that are not on the grid (no lane or no stage in effect) and place them in the first cell.
+ * - Open the editor of a clicked or Enter-pressed step, lane or stage, and close it at the first scroll or zoom of the grid.
  * - Offer the picture downloads of the stored workflow.
  *
  * Design decisions:
@@ -19,7 +21,7 @@
  * - A step moved to an adjacent row or stage takes that lane or stage explicitly; every change is an undo step of the
  *   editor and the page's Save stores it.
  *
- * External dependencies: `BlueprintGrid`, `blueprintLayout`, `contentModel`, `ViewPanel`.
+ * External dependencies: `BlueprintGrid`, `blueprintLayout`, `contentModel`, `SelectionEditor`, `CanvasEditorPopover`.
  */
 import { useEffect, useMemo, useState } from "react";
 
@@ -31,6 +33,7 @@ import { MenuButton } from "../../components/MenuButton";
 import { useRecordCode } from "../../hooks/useRecordCode";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { BlueprintGrid, type BlueprintSelection, type Direction } from "./BlueprintGrid";
+import { CanvasEditorPopover } from "./CanvasEditorPopover";
 import { blueprintContent, layout } from "./blueprintLayout";
 import { exportItems, formatsOf, type ExportFormat } from "./bpmnExport";
 import {
@@ -38,10 +41,11 @@ import {
 } from "./contentModel";
 import { WORKFLOW_HELP } from "./help";
 import { laneWordsOf } from "./laneLabels";
+import { SelectionEditor } from "./SelectionEditor";
+import { selectionExists, type ViewSelection } from "./viewSelection";
 import { ConnectionDialog } from "./StepDialogs";
 import type { Marker, RevisionView, WorkflowContent, WorkflowDetail } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
-import { ViewPanel, type ViewSelection } from "./ViewPanel";
 
 const byPosition = <T extends { position: number }>(items: readonly T[]): T[] => [...items].sort((a, b) => a.position - b.position);
 
@@ -56,17 +60,17 @@ const byPosition = <T extends { position: number }>(items: readonly T[]): T[] =>
  * @param projectId The project the page is in; omit on the organisation's pages.
  * @param codeOf A step's code as the viewer sees it.
  * @param selection What is selected, kept by the page so another tab shows the same selection.
+ * @param requestedStepId The step the address asks to open (`?step=`); its editor opens on it and it is selected.
+ * @param onRequestClosed Called when that editor is closed or another element is opened, so the address drops the step.
  * @param onSelect Selects something, or clears the selection with `null`.
  * @param dirty Whether there are unsaved changes, which the downloads do not include.
  * @param downloading Whether a file is being made.
  * @param onExport Downloads a file of the stored workflow.
- * @param onViewsChanged Called after the visible views were stored.
- * @param onEditWorkflow Opens the workflow's own settings form.
  * @param context Words only a screen reader hears, telling this view's groups from those of another workflow ("of WFL-001").
  */
 export function BlueprintView({
-  content, editor, editable, client, scope, workflow, revision, projectId, codeOf, selection, onSelect, dirty, downloading, onExport,
-  onViewsChanged, onEditWorkflow, context,
+  content, editor, editable, client, scope, workflow, revision, projectId, codeOf, selection: chosen, onSelect, requestedStepId = null, onRequestClosed, dirty, downloading, onExport,
+  context,
 }: {
   content: WorkflowContent;
   editor: WorkflowEditor;
@@ -79,16 +83,21 @@ export function BlueprintView({
   codeOf: (uniqueCode: string) => string;
   selection: ViewSelection | null;
   onSelect: (selection: ViewSelection | null) => void;
+  requestedStepId?: string | null;
+  onRequestClosed?: () => void;
   dirty: boolean;
   downloading: boolean;
   onExport: (format: ExportFormat) => void;
-  onViewsChanged: () => void;
-  onEditWorkflow?: () => void;
   context?: string;
 }) {
   const { code: recordCode } = useRecordCode();
+  const requested = requestedStepId !== null && content.steps.some((s) => s.id === requestedStepId) ? requestedStepId : null;
+  const selection: ViewSelection | null = requested ? { kind: "step", id: requested } : chosen;
   const [markerList, setMarkerList] = useState<Marker[]>([]);
   const [dialog, setDialog] = useState<{ from: string } | null>(null);
+  const [editing, setEditing] = useState(false);
+  const [gridBox, setGridBox] = useState<HTMLDivElement | null>(null);
+  const closeEditor = () => { setEditing(false); onRequestClosed?.(); };
 
   useEffect(() => {
     let live = true;
@@ -149,6 +158,7 @@ export function BlueprintView({
       return made.content;
     });
     onSelect({ kind, id });
+    setEditing(true);
   }
 
   function place(stepId: string, laneId: string, stageId: string) {
@@ -185,50 +195,54 @@ export function BlueprintView({
           items={exportItems(onExport, dirty ? "Save first" : undefined, undefined, formatsOf("blueprint"))}
         />
       </div>
-      <div className="row" style={{ gap: "var(--space-4)", alignItems: "flex-start", flexWrap: "wrap" }}>
-        <div style={{ flex: "1 1 32rem", minWidth: 0 }}>
-          <BlueprintGrid
-            content={content} markers={markers} codes={codes} selection={gridSelection} editable={editable}
-            label="Service blueprint" words={words}
-            onSelect={(next) => onSelect(next)}
-            onMove={move}
-            onPlace={place}
-            onRemove={(stepId) => { onSelect(null); editor.edit((c) => removeStep(c, stepId, "move_up")); }}
-          />
-        </div>
-        <div className="stack" style={{ flex: "1 1 16rem", maxWidth: "24rem", minWidth: 0 }}>
-          <ViewPanel
-            content={content} editor={editor} editable={editable} client={client} scope={scope} workflow={workflow}
-            projectId={projectId} codeOf={codeOf} selection={selection} onSelect={onSelect} show={{ areas: true, stages: true }}
-            onConnectFrom={(from) => setDialog({ from })} onViewsChanged={onViewsChanged} onEditWorkflow={onEditWorkflow} context={context}
-          />
-          {off.length > 0 && (
-            <DetailCard heading="Not on the grid" context={context} help={WORKFLOW_HELP.blueprintUnplaced}>
-              <ul className="stack" style={{ gap: "var(--space-1)", margin: 0, padding: 0, listStyle: "none" }} aria-label="Steps not on the grid">
-                {off.map((step) => (
-                  <ItemRow
-                    as="li" key={step.id} data-stress-row
-                    actions={editable ? (
-                      <button
-                        type="button" className="btn btn-sm" aria-label={`Place ${step.name}`}
-                        disabled={rows.length === 0 || stages.length === 0}
-                        onClick={() => {
-                          place(step.id, step.effective_lane_id ?? rows[0], step.effective_stage_id ?? stages[0].id);
-                          onSelect({ kind: "step", id: step.id });
-                        }}
-                      >
-                        Place
-                      </button>
-                    ) : undefined}
-                  >
-                    <CellText lines={2}>{`${isNew(step.id) ? "" : `${codeOf(step.unique_code)} `}${step.name}`}</CellText>
-                  </ItemRow>
-                ))}
-              </ul>
-            </DetailCard>
-          )}
-        </div>
+      <div ref={setGridBox}>
+        <BlueprintGrid
+          content={content} markers={markers} codes={codes} selection={gridSelection} editable={editable}
+          label="Service blueprint" words={words}
+          onSelect={(next) => { onRequestClosed?.(); onSelect(next); setEditing(next !== null); }}
+          onMove={move}
+          onPlace={place}
+          onRemove={(stepId) => { onSelect(null); editor.edit((c) => removeStep(c, stepId, "move_up")); }}
+          onViewChange={closeEditor}
+        />
       </div>
+      {(editing || requested !== null) && selection && selectionExists(content, selection) && (selection.kind === "step" || selection.kind === "lane" || selection.kind === "stage") && (
+        <CanvasEditorPopover
+          root={gridBox} selectors={[`[data-element="${selection.kind}:${CSS.escape(selection.id)}"]`]}
+          title={`Edit ${selection.kind}`} onClose={closeEditor}
+        >
+          <SelectionEditor
+            content={content} editor={editor} editable={editable} client={client} scope={scope} workflow={workflow}
+            projectId={projectId} codeOf={codeOf} selection={selection} onSelect={onSelect} showAreas
+            onConnectFrom={(from) => { closeEditor(); setDialog({ from }); }} onClose={closeEditor} context={context}
+          />
+        </CanvasEditorPopover>
+      )}
+      {off.length > 0 && (
+        <DetailCard heading="Not on the grid" context={context} help={WORKFLOW_HELP.blueprintUnplaced}>
+          <ul className="stack" style={{ gap: "var(--space-1)", margin: 0, padding: 0, listStyle: "none" }} aria-label="Steps not on the grid">
+            {off.map((step) => (
+              <ItemRow
+                as="li" key={step.id} data-stress-row
+                actions={editable ? (
+                  <button
+                    type="button" className="btn btn-sm" aria-label={`Place ${step.name}`}
+                    disabled={rows.length === 0 || stages.length === 0}
+                    onClick={() => {
+                      place(step.id, step.effective_lane_id ?? rows[0], step.effective_stage_id ?? stages[0].id);
+                      onSelect({ kind: "step", id: step.id });
+                    }}
+                  >
+                    Place
+                  </button>
+                ) : undefined}
+              >
+                <CellText lines={2}>{`${isNew(step.id) ? "" : `${codeOf(step.unique_code)} `}${step.name}`}</CellText>
+              </ItemRow>
+            ))}
+          </ul>
+        </DetailCard>
+      )}
       {dialog && (
         <ConnectionDialog
           content={content} editor={editor} from={dialog.from}

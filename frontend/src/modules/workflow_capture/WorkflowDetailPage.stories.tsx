@@ -864,6 +864,26 @@ export const AStepAddressOpensTheOutline: Story = {
   },
 };
 
+/** The BPMN tab is the diagram alone, and its address can name a step, which opens that step's editor on the canvas. */
+export const TheBpmnTabHasNoSettingsAndOpensARequestedStep: Story = {
+  decorators: [withRouter(
+    `/projects/${PROJECT_ID}/modules/workflow_capture/${WORKFLOW_ID}?tab=bpmn&step=step-2`, "/projects/:projectId/modules/workflow_capture/:workflowId",
+  )],
+  beforeEach: mockSharedReads,
+  args: { client: fakeWorkflowApi() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("tab", { name: "BPMN", selected: true })).toBeInTheDocument();
+    await expect(canvas.queryByRole("heading", { name: /Workflow settings/ })).not.toBeInTheDocument();
+    const editor = within(await within(document.body).findByRole("dialog", { name: "Edit step" }));
+    await expect(editor.getByRole("heading", { name: /Step STP-002/ })).toBeInTheDocument();
+    // Closing the editor drops the step from the address and leaves the page on the BPMN tab.
+    await userEvent.click(editor.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "Edit step" })).not.toBeInTheDocument());
+    await expect(canvas.getByRole("tab", { name: "BPMN", selected: true })).toBeInTheDocument();
+  },
+};
+
 /** Configuration holds the workflow's settings and its pools, lanes, areas and stages, not the Outline tab. */
 export const ConfigurationHoldsTheStructure: Story = {
   decorators: [PROJECT_ROUTE],

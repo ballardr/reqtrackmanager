@@ -23,19 +23,17 @@ import { useState, type ReactNode } from "react";
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import { CellText } from "../../components/CellText";
 import { CheckboxField, InlineTextInput } from "../../components/FormFields";
-import { CreatableSelect } from "../../components/CreatableSelect";
-import { FormGrid, FormGridFull } from "../../components/FormGrid";
+import { FormGrid } from "../../components/FormGrid";
 import { HeadedSection } from "../../components/HeadedSection";
 import { ItemRow } from "../../components/ItemRow";
-import { LabeledSelect } from "../../components/LabeledSelect";
 import { useToast } from "../../context/ToastContext";
-import { ActorLink, ActorSelect } from "./ActorParts";
-import { actorChoiceOf } from "./actorChoice";
+import { ActorLink } from "./ActorParts";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { CommitField } from "./CommitFields";
+import { LaneDetailsFields } from "./LaneStageEditors";
 import {
   addArea, addLane, addStage, addStandardAreas, freeName, laneNameProblem, LIMITS, moveArea, moveLane, moveStage, removeArea,
-  removeLane, removeStage, setLaneActor, updateArea, updateLane, updateStage,
+  removeLane, removeStage, updateArea, updateLane, updateStage,
 } from "./contentModel";
 import { WORKFLOW_HELP } from "./help";
 import type { Area, Lane, Stage, WorkflowContent } from "./types";
@@ -65,12 +63,10 @@ function RowName({
  * @param client The module's API.
  * @param scope The project or organisation the page is in.
  * @param workflowId The workflow.
- * @param show Which lists to draw: the BPMN view has no areas or stages.
- * @param initialOpen The pool, lane or area whose details are open first.
  * @param context Words only a screen reader hears, telling these lists from those of another workflow ("of WFL-001").
  */
 export function WorkflowStructure({
-  content, editor, editable, client, scope, workflowId, show = { areas: true, stages: true }, initialOpen = null, context,
+  content, editor, editable, client, scope, workflowId, context,
 }: {
   content: WorkflowContent;
   editor: Pick<WorkflowEditor, "edit">;
@@ -78,12 +74,10 @@ export function WorkflowStructure({
   client: WorkflowApi;
   scope: WorkflowScope;
   workflowId: string;
-  show?: { areas: boolean; stages: boolean };
-  initialOpen?: string | null;
   context?: string;
 }) {
   const { showToast } = useToast();
-  const [open, setOpen] = useState<string | null>(initialOpen);
+  const [open, setOpen] = useState<string | null>(null);
   const pools = byPosition(content.lanes.filter((l) => l.kind === "pool"));
   const looseLanes = byPosition(content.lanes.filter((l) => l.kind === "lane" && l.pool_id === null));
   const lanesOf = (pool: Lane) => byPosition(content.lanes.filter((l) => l.pool_id === pool.id));
@@ -130,41 +124,7 @@ export function WorkflowStructure({
     },
   ];
   const laneDetails = (lane: Lane) => (
-    <FormGrid minColumn="14rem">
-      {lane.kind === "lane" && (
-        <>
-          <LabeledSelect
-            label="Pool" help={WORKFLOW_HELP.lanePool} placeholder={null} value={lane.pool_id ?? ""}
-            options={pools.map((p) => ({ value: p.id, label: p.name }))}
-            onChange={(value) => {
-              const problem = laneNameProblem(content, lane.name, "lane", value, lane.id);
-              if (problem) showToast(problem, "error");
-              else edit((c) => updateLane(c, lane.id, { pool_id: value }));
-            }}
-          />
-          {show.areas && (
-            <CreatableSelect
-              label="Area" help={WORKFLOW_HELP.laneArea} value={lane.area_id ?? ""} clearLabel="No area"
-              options={areas.map((a) => ({ value: a.id, label: a.name }))}
-              onChange={(value) => edit((c) => updateLane(c, lane.id, { area_id: value || null }))}
-              onCreate={(name) => edit((c) => {
-                const made = addArea(c, { name, line_above: false, line_label: "" });
-                return updateLane(made.content, lane.id, { area_id: made.id });
-              })}
-            />
-          )}
-        </>
-      )}
-      <FormGridFull>
-        <ActorSelect
-          client={client} scope={scope} workflowId={workflowId} current={lane.actor} value={actorChoiceOf(lane.actor)}
-          onChange={(chosen, records) => {
-            if (chosen === actorChoiceOf(lane.actor) || chosen === "unavailable") return;
-            edit((c) => setLaneActor(c, lane.id, records.find((r) => actorChoiceOf(r) === chosen) ?? null));
-          }}
-        />
-      </FormGridFull>
-    </FormGrid>
+    <LaneDetailsFields lane={lane} content={content} editor={editor} client={client} scope={scope} workflowId={workflowId} />
   );
   const laneRow = (lane: Lane, indented: boolean) => (
     <li key={lane.id} className="stack" style={{ gap: "var(--space-1)", paddingInlineStart: indented ? "var(--space-4)" : undefined }}>
@@ -217,59 +177,55 @@ export function WorkflowStructure({
           [...looseLanes.map((lane) => laneRow(lane, false)), ...pools.flatMap((pool) => [laneRow(pool, false), ...lanesOf(pool).map((lane) => laneRow(lane, true))])],
         )}
       </HeadedSection>
-      {show.areas && (
-        <HeadedSection
-          title="Areas" context={context} help={WORKFLOW_HELP.areas}
-          actions={editable ? (
-            <span className="row" style={{ gap: "var(--space-2)" }}>
-              {add("New area", () => {
-                let id = "";
-                edit((c) => { const made = addArea(c, { name: freeName(c.areas.map((a) => a.name), "Area"), line_above: false, line_label: "" }); id = made.id; return made.content; });
-                setOpen(id);
-              }, areas.length >= LIMITS.areas)}
-              <button type="button" className="btn btn-sm" onClick={() => edit(addStandardAreas)}>Use the standard areas</button>
-            </span>
-          ) : undefined}
-        >
-          {areas.length === 0 ? <p className="text-muted" style={{ margin: 0 }}>This workflow has no areas.</p> : list("Areas", areas.map((area) => (
-            <li key={area.id} className="stack" style={{ gap: "var(--space-1)" }}>
-              <ItemRow
-                as="div" data-stress-row
-                actions={editable ? <ActionMenu size="sm" triggerLabel={`Actions for area ${area.name}`} items={areaMenu(area)} /> : undefined}
-              >
-                <RowName label="Area name" value={area.name} editable={editable} onCommit={(name) => edit((c) => updateArea(c, area.id, { name }))} />
-                {area.line_above && <span className="text-muted">{`Line above: ${area.line_label || "unnamed"}`}</span>}
-              </ItemRow>
-              {editable && open === area.id && (
-                <div style={{ paddingInlineStart: "var(--space-4)" }}>
-                  <FormGrid minColumn="14rem">
-                    <CheckboxField
-                      heading="Line above" label="Draw a line above this area" help={WORKFLOW_HELP.areaLine} checked={area.line_above}
-                      onChange={(line_above) => edit((c) => updateArea(c, area.id, { line_above }))}
-                    />
-                    <CommitField label="Line name" help={WORKFLOW_HELP.areaLineName} value={area.line_label} onCommit={(line_label) => edit((c) => updateArea(c, area.id, { line_label }))} />
-                  </FormGrid>
-                </div>
-              )}
-            </li>
-          )))}
-        </HeadedSection>
-      )}
-      {show.stages && (
-        <HeadedSection
-          title="Stages" context={context} help={WORKFLOW_HELP.stages}
-          actions={editable ? add("New stage", () => edit((c) => addStage(c, freeName(c.stages.map((s) => s.name), "Stage")).content), stages.length >= LIMITS.stages) : undefined}
-        >
-          {stages.length === 0 ? <p className="text-muted" style={{ margin: 0 }}>This workflow has no stages.</p> : list("Stages", stages.map((stage) => (
+      <HeadedSection
+        title="Areas" context={context} help={WORKFLOW_HELP.areas}
+        actions={editable ? (
+          <span className="row" style={{ gap: "var(--space-2)" }}>
+            {add("New area", () => {
+              let id = "";
+              edit((c) => { const made = addArea(c, { name: freeName(c.areas.map((a) => a.name), "Area"), line_above: false, line_label: "" }); id = made.id; return made.content; });
+              setOpen(id);
+            }, areas.length >= LIMITS.areas)}
+            <button type="button" className="btn btn-sm" onClick={() => edit(addStandardAreas)}>Use the standard areas</button>
+          </span>
+        ) : undefined}
+      >
+        {areas.length === 0 ? <p className="text-muted" style={{ margin: 0 }}>This workflow has no areas.</p> : list("Areas", areas.map((area) => (
+          <li key={area.id} className="stack" style={{ gap: "var(--space-1)" }}>
             <ItemRow
-              as="li" key={stage.id} data-stress-row
-              actions={editable ? <ActionMenu size="sm" triggerLabel={`Actions for stage ${stage.name}`} items={stageMenu(stage)} /> : undefined}
+              as="div" data-stress-row
+              actions={editable ? <ActionMenu size="sm" triggerLabel={`Actions for area ${area.name}`} items={areaMenu(area)} /> : undefined}
             >
-              <RowName label="Stage name" value={stage.name} editable={editable} onCommit={(name) => edit((c) => updateStage(c, stage.id, name))} />
+              <RowName label="Area name" value={area.name} editable={editable} onCommit={(name) => edit((c) => updateArea(c, area.id, { name }))} />
+              {area.line_above && <span className="text-muted">{`Line above: ${area.line_label || "unnamed"}`}</span>}
             </ItemRow>
-          )))}
-        </HeadedSection>
-      )}
+            {editable && open === area.id && (
+              <div style={{ paddingInlineStart: "var(--space-4)" }}>
+                <FormGrid minColumn="14rem">
+                  <CheckboxField
+                    heading="Line above" label="Draw a line above this area" help={WORKFLOW_HELP.areaLine} checked={area.line_above}
+                    onChange={(line_above) => edit((c) => updateArea(c, area.id, { line_above }))}
+                  />
+                  <CommitField label="Line name" help={WORKFLOW_HELP.areaLineName} value={area.line_label} onCommit={(line_label) => edit((c) => updateArea(c, area.id, { line_label }))} />
+                </FormGrid>
+              </div>
+            )}
+          </li>
+        )))}
+      </HeadedSection>
+      <HeadedSection
+        title="Stages" context={context} help={WORKFLOW_HELP.stages}
+        actions={editable ? add("New stage", () => edit((c) => addStage(c, freeName(c.stages.map((s) => s.name), "Stage")).content), stages.length >= LIMITS.stages) : undefined}
+      >
+        {stages.length === 0 ? <p className="text-muted" style={{ margin: 0 }}>This workflow has no stages.</p> : list("Stages", stages.map((stage) => (
+          <ItemRow
+            as="li" key={stage.id} data-stress-row
+            actions={editable ? <ActionMenu size="sm" triggerLabel={`Actions for stage ${stage.name}`} items={stageMenu(stage)} /> : undefined}
+          >
+            <RowName label="Stage name" value={stage.name} editable={editable} onCommit={(name) => edit((c) => updateStage(c, stage.id, name))} />
+          </ItemRow>
+        )))}
+      </HeadedSection>
     </>
   );
 }

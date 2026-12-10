@@ -122,6 +122,8 @@ export const WORKFLOW_HELP = {
   stepChildren:
     "Move up one level: the child steps stay, taking the place of the deleted step.\nDelete with this step: the child steps are removed too. A step with links or comments is asked about again when the change is saved.",
   lanePool: "The pool the lane belongs to. Lane names are unique within a pool.",
+  laneName: "The name of the pool or lane. Pool names are unique in the workflow and lane names are unique within a pool.",
+  stageName: "The name of the stage, written at the head of its column in the Service blueprint view.",
   laneArea:
     "The area of the Service blueprint view the lane belongs to. Lanes are drawn grouped by area, in the order of the areas. Choose one, or type a name to add an area.",
   areas:
@@ -139,10 +141,6 @@ export const WORKFLOW_HELP = {
     "The workflow drawn in BPMN 2.0 notation, laid out automatically from the steps. A shape dragged to another place keeps that position; Arrange clears the positions.",
   blueprintView:
     "The workflow drawn as a service blueprint: stages across the top, lanes down the side grouped by area, and a step in each cell.",
-  bpmnSelection:
-    "The pool, lane, step or connection being changed. Choose it on the drawing or in the outline. With the drawing focused, the arrow keys move the selected shape and Delete removes it.",
-  blueprintSelection:
-    "The stage, lane or step being changed. Choose it on the grid. With a selected step focused on the grid, the arrow keys move it to the next cell, Delete removes it and Escape clears the selection. A step can also be dragged to another cell.\nA step shows the code of each Pain Point linked to it that you may view, then its tags.",
   blueprintUnplaced:
     "Steps that are not on the grid, because no lane or no stage is in effect for them. Place puts one in its lane and stage, or in the first cell.",
 } as const;

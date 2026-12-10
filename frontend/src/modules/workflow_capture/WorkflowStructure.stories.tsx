@@ -17,13 +17,11 @@ const SCOPE = { kind: "project" as const, projectId: PROJECT_ID };
 interface HostArgs {
   content: WorkflowContent;
   editable: boolean;
-  show?: { areas: boolean; stages: boolean };
-  initialOpen?: string | null;
   context?: string;
 }
 
 /** The lists over a real editor, with a line that says whether anything is unsaved. */
-function Host({ content, editable, show, initialOpen, context }: HostArgs) {
+function Host({ content, editable, context }: HostArgs) {
   const client = fakeWorkflowApi();
   return (
     <EditorHost client={client} scope={SCOPE} workflow={buildDetail({ content })}>
@@ -32,7 +30,7 @@ function Host({ content, editable, show, initialOpen, context }: HostArgs) {
           <p>{editor.dirty ? "Unsaved changes" : "No changes"}</p>
           <WorkflowStructure
             content={edited} editor={editor} editable={editable} client={client} scope={SCOPE} workflowId={WORKFLOW_ID}
-            show={show} initialOpen={initialOpen} context={context}
+            context={context}
           />
         </>
       )}
@@ -69,16 +67,6 @@ export const ListsEveryKind: Story = {
     await expect(within(canvas.getByRole("list", { name: "Stages" })).getByText("Arrive")).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "New pool" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("textbox")).not.toBeInTheDocument();
-  },
-};
-
-export const TheBpmnViewHasNoAreasOrStages: Story = {
-  args: { content: buildBpmnContent(), show: { areas: false, stages: false } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByRole("heading", { name: /Pools and lanes/ })).toBeInTheDocument();
-    await expect(canvas.queryByRole("heading", { name: /^Areas/ })).not.toBeInTheDocument();
-    await expect(canvas.queryByRole("heading", { name: /^Stages/ })).not.toBeInTheDocument();
   },
 };
 
@@ -170,9 +158,11 @@ export const ALaneIsGivenAnActor: Story = {
 };
 
 export const ALaneIsPlacedInAnArea: Story = {
-  args: { content: buildBlueprintContent(), initialOpen: "lane-1" },
+  args: { content: buildBlueprintContent() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Actions for lane Physical evidence" }));
+    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Edit details" }));
     const area = await canvas.findByRole("combobox", { name: "Area" });
     await expect(area).toHaveValue("Physical evidence");
   },

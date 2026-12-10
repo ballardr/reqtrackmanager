@@ -14,6 +14,18 @@ const MATCH_ANCHOR_USABLE_ROOM_PX = 240;
 const CARET_INSET_PX = 14;
 
 /**
+ * What a popover is anchored to: an element, or an object standing for a part of one (a point on a canvas shape).
+ * It is measured again whenever the popover places itself, so it reports where the thing is now.
+ */
+export interface PopoverAnchor {
+  getBoundingClientRect(): { left: number; right: number; top: number; bottom: number; width: number; height: number };
+  contains(node: Node | null): boolean;
+  focus?(options?: FocusOptions): void;
+  /** Calls `notify` whenever the anchor may have moved or changed size; returns the function that stops it. */
+  observe?(notify: () => void): () => void;
+}
+
+/**
  * A small anchored panel for a one- or two-field create flow, the other half of style guide Principle 3 beside
  * `SidePanel` (`docs/ux-style-guide.md`, "Pattern: create panels, popovers, and one door for bulk"). It has no
  * header chrome (callers supply the whole body, typically ending in a Cancel/submit row that calls `onClose`) and no
@@ -32,6 +44,8 @@ const CARET_INSET_PX = 14;
  * popover's own content (a confirmation) is a portal after it, so a press there is not "outside". A popover clears
  * any enclosing dialog's header slots, so a `FormActions` inside it keeps its buttons in the popover.
  *
+ * - `anchorRef` may hold a `PopoverAnchor` that is not an element, such as a point inside a canvas shape; its optional
+ *   `observe` tells the popover when the anchor moved without a scroll or resize (a diagram redrawing the shape).
  * - `fit` sizes the panel to its content instead of the fixed 280px (up to the viewport width less a margin,
  *   `.popover-bubble`'s `max-width`), for a menu whose longest label would clip.
  * - `align="start"` puts the panel's left edge on the anchor's (growing to the right), for an anchor at the start of a row
@@ -65,7 +79,7 @@ export function Popover({
   steady = false,
   children,
 }: {
-  anchorRef: RefObject<HTMLElement | null>;
+  anchorRef: RefObject<PopoverAnchor | null>;
   onClose: () => void;
   title: string;
   fit?: boolean;
@@ -164,6 +178,10 @@ export function Popover({
     const observing = requestAnimationFrame(() => {
       if (bubbleRef.current) observer.observe(bubbleRef.current);
     });
+    const stopObservingAnchor = anchorRef.current?.observe?.(() => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(measure);
+    });
     window.addEventListener("resize", placeAfresh);
     // Scrolling the popover's own content (wheel, or focus moving to an entry below the fold) must not
     // re-measure: the anchor has not moved, and re-measuring would undo the scroll.
@@ -176,6 +194,7 @@ export function Popover({
       cancelAnimationFrame(observing);
       cancelAnimationFrame(frame);
       observer.disconnect();
+      stopObservingAnchor?.();
       window.removeEventListener("resize", placeAfresh);
       window.removeEventListener("scroll", onScroll, true);
     };
@@ -197,7 +216,7 @@ export function Popover({
       // The press then moves focus to whatever it landed on (the page body when that is not focusable), after the
       // popover's own unmount has returned it to the anchor; put it back on the anchor unless it landed on a control.
       window.setTimeout(() => {
-        if (document.activeElement === document.body) anchorRef.current?.focus();
+        if (document.activeElement === document.body) anchorRef.current?.focus?.();
       }, 0);
     }
     document.addEventListener("pointerdown", onPointerDown, true);

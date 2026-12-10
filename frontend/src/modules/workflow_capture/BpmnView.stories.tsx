@@ -3,10 +3,12 @@ import { useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
+import { STRESS_TEXT } from "../../testing/stressFixtures";
 import { BpmnView } from "./BpmnView";
 import { EditorHost } from "./EditorHost";
+import { expectEditorFits } from "./editorFits";
 import type { WorkflowContent } from "./types";
-import type { ViewSelection } from "./ViewPanel";
+import type { ViewSelection } from "./viewSelection";
 import { buildBpmnContent, buildContent, buildDetail, buildStep, fakeWorkflowApi, mockSharedReads, PROJECT_ID } from "./workflowFixtures";
 
 const SCOPE = { kind: "project" as const, projectId: PROJECT_ID };
@@ -20,10 +22,12 @@ interface HostArgs {
   dirty: boolean;
   onExport: (format: "bpmn" | "svg" | "png") => void;
   selection: ViewSelection | null;
+  requestedStepId?: string | null;
+  onRequestClosed: () => void;
 }
 
 /** The view over a real editor, keeping its own selection as the workflow page does. */
-function Host({ content, editable, dirty, onExport, selection: first }: HostArgs) {
+function Host({ content, editable, dirty, onExport, selection: first, requestedStepId, onRequestClosed }: HostArgs) {
   const [selection, setSelection] = useState<ViewSelection | null>(first);
   const client = fakeWorkflowApi();
   const workflow = buildDetail({ content });
@@ -35,7 +39,8 @@ function Host({ content, editable, dirty, onExport, selection: first }: HostArgs
           <BpmnView
             content={edited} editor={editor} editable={editable} client={client} scope={SCOPE} workflow={workflow}
             codeOf={(code) => code} selection={selection} onSelect={setSelection} dirty={dirty} downloading={false}
-            onExport={onExport} onViewsChanged={fn()}
+            requestedStepId={requestedStepId} onRequestClosed={onRequestClosed}
+            onExport={onExport}
           />
         </>
       )}
@@ -43,13 +48,13 @@ function Host({ content, editable, dirty, onExport, selection: first }: HostArgs
   );
 }
 
-/** The BPMN tab: the steps drawn on the canvas, laid out automatically, with the panel beside it. */
+/** The BPMN tab: the steps drawn on the canvas, laid out automatically, full width, with an editor that opens on a clicked element. */
 const meta: Meta<typeof Host> = {
   title: "Modules/WorkflowCapture/BpmnView",
   component: Host,
   decorators: [withStatefulAuth(buildUser()), withRouter("/"), withToast()],
   beforeEach: mockSharedReads,
-  args: { content: buildBpmnContent(), editable: true, dirty: false, onExport: fn(), selection: null },
+  args: { content: buildBpmnContent(), editable: true, dirty: false, onExport: fn(), selection: null, onRequestClosed: fn() },
   parameters: { a11y: { test: "error" }, layout: "fullscreen" },
 };
 export default meta;
@@ -62,7 +67,17 @@ export const DrawsEveryStep: Story = {
     await expect(await canvas.findByLabelText(NODE("Examine the patient"))).toBeInTheDocument();
     await expect(canvas.getByLabelText(NODE("Analyse the sample"))).toBeInTheDocument();
     await expect(canvas.getByRole("group", { name: "BPMN view" })).toBeInTheDocument();
-    await expect(canvas.getByRole("heading", { name: /Workflow settings/ })).toBeInTheDocument();
+  },
+};
+
+/** Nothing sits beside the canvas: no workflow settings, and the canvas is as wide as the page. */
+export const TheCanvasIsFullWidthWithNoPanel: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const group = await canvas.findByRole("group", { name: "BPMN view" });
+    await expect(canvas.queryByRole("heading", { name: /Workflow settings/ })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("group", { name: "Visible views" })).not.toBeInTheDocument();
+    await expect(Math.round(group.getBoundingClientRect().width)).toBeGreaterThanOrEqual(canvasElement.clientWidth - 2 * 24);
   },
 };
 
@@ -95,16 +110,17 @@ export const SwipeAndPinchMoveTheCanvas: Story = {
   },
 };
 
-/** A step is added from the menu, named for its type, and selected so its panel opens. */
+/** A step is added from the menu, named for its type, and its editor opens on it. */
 export const AddsAStepFromTheMenu: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(document.body);
     await userEvent.click(await canvas.findByRole("button", { name: "Add step" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Manual task" }));
-    await waitFor(() => expect(canvas.getByRole("heading", { name: /New step/ })).toBeInTheDocument());
+    const editor = within(await body.findByRole("dialog", { name: "Edit step" }));
+    await waitFor(() => expect(editor.getByRole("heading", { name: /New step/ })).toBeInTheDocument());
     await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
-    await expect(canvas.getByRole("textbox", { name: /^Name/ })).toHaveValue("Manual task");
+    await expect(editor.getByRole("textbox", { name: /^Name/ })).toHaveValue("Manual task");
   },
 };
 
@@ -138,17 +154,121 @@ export const ArrangeClearsSavedPositions: Story = {
   },
 };
 
-export const SelectingAShapeOpensItsPanel: Story = {
+/** A click opens the editor of the shape just below it, left edges level, and the shape stays selected. */
+export const ClickingAShapeOpensItsEditorOnIt: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const node = await canvas.findByLabelText(NODE("Analyse the sample"));
+    await userEvent.click(node);
+    const dialog = await within(document.body).findByRole("dialog", { name: "Edit step" });
+    await expect(within(dialog).getByRole("heading", { name: /Step STP-006/ })).toBeInTheDocument();
+    const shape = node.getBoundingClientRect();
+    const editor = dialog.getBoundingClientRect();
+    await waitFor(() => expect(Math.abs(dialog.getBoundingClientRect().left - shape.left)).toBeLessThan(40));
+    await expect(editor.top >= shape.bottom - 1 || editor.bottom <= shape.top + 1).toBe(true);
+  },
+};
+
+/** Enter on a focused shape opens the editor; Escape closes it and returns the focus to the shape, which stays selected. */
+export const EnterOpensAndEscapeClosesTheEditor: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    const node = await canvas.findByLabelText(NODE("Analyse the sample"));
     node.focus();
     await userEvent.keyboard("{Enter}");
-    await waitFor(() => expect(canvas.getByRole("heading", { name: /Step STP-006/ })).toBeInTheDocument());
+    await body.findByRole("dialog", { name: "Edit step" });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("dialog", { name: "Edit step" })).not.toBeInTheDocument());
+    await expect(node).toHaveFocus();
     await userEvent.keyboard("{Delete}");
-    const dialog = within(await within(document.body).findByRole("dialog"));
+    const dialog = within(await body.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "Delete step" }));
     await waitFor(() => expect(canvas.queryByLabelText(NODE("Analyse the sample"))).not.toBeInTheDocument());
+  },
+};
+
+/** A press on empty canvas closes the editor. */
+export const AnOutsideClickClosesTheEditor: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByLabelText(NODE("Analyse the sample")));
+    await body.findByRole("dialog", { name: "Edit step" });
+    await userEvent.click(canvasElement.querySelector(".react-flow__pane") as HTMLElement);
+    await waitFor(() => expect(body.queryByRole("dialog", { name: "Edit step" })).not.toBeInTheDocument());
+  },
+};
+
+/** A drag that moves a shape selects it and does not open its editor. */
+export const ADragDoesNotOpenTheEditor: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const node = await canvas.findByLabelText(NODE("Analyse the sample"));
+    const box = node.getBoundingClientRect();
+    const x = box.left + box.width / 2;
+    const y = box.top + box.height / 2;
+    await userEvent.pointer([
+      { keys: "[MouseLeft>]", target: node, coords: { clientX: x, clientY: y } },
+      { target: node, coords: { clientX: x + 20, clientY: y + 20 } },
+      { target: node, coords: { clientX: x + 60, clientY: y + 60 } },
+      { keys: "[/MouseLeft]", target: node, coords: { clientX: x + 60, clientY: y + 60 } },
+    ]);
+    await waitFor(() => expect(canvas.getByText("Unsaved changes")).toBeInTheDocument());
+    await expect(within(document.body).queryByRole("dialog", { name: "Edit step" })).not.toBeInTheDocument();
+  },
+};
+
+/** The first pan or zoom gesture closes the editor, so it never points at the wrong place. */
+export const AWheelGestureClosesTheEditor: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByLabelText(NODE("Analyse the sample")));
+    await body.findByRole("dialog", { name: "Edit step" });
+    (canvasElement.querySelector(".react-flow__pane") as HTMLElement).dispatchEvent(
+      new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 80, deltaY: 2 }),
+    );
+    await waitFor(() => expect(body.queryByRole("dialog", { name: "Edit step" })).not.toBeInTheDocument());
+  },
+};
+
+/** A connection's editor opens on a click on its line; an implied connection can be made explicit there. */
+export const AConnectionOpensItsEditor: Story = {
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    await within(canvasElement).findByLabelText(NODE("Analyse the sample"));
+    const line = canvasElement.querySelector(".react-flow__edge[data-id^='implied-']") as SVGElement | null;
+    const target = line ?? (canvasElement.querySelector(".react-flow__edge") as SVGElement);
+    await userEvent.click(target.querySelector("path") ?? target);
+    const editor = within(await body.findByRole("dialog", { name: "Edit connection" }));
+    await expect(editor.getByRole("heading", { name: /Connection/ })).toBeInTheDocument();
+  },
+};
+
+/** Pools and lanes are edited in the same popover. */
+export const APoolOrLaneOpensItsEditor: Story = {
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    await within(canvasElement).findByLabelText(NODE("Analyse the sample"));
+    const lane = canvasElement.querySelector(".react-flow__node[data-id='lane-1']") as HTMLElement | null;
+    if (!lane) throw new Error("The fixture has no lane-1.");
+    await userEvent.click(lane);
+    const editor = within(await body.findByRole("dialog", { name: "Edit pool or lane" }));
+    await expect(editor.getByRole("textbox", { name: /^Name/ })).toBeInTheDocument();
+  },
+};
+
+/** An address that names a step (`?step=`) opens its editor on the canvas; closing it asks the page to drop the step. */
+export const ARequestedStepOpensItsEditor: Story = {
+  args: { requestedStepId: "step-6" },
+  play: async ({ args, canvasElement }) => {
+    const body = within(document.body);
+    await within(canvasElement).findByLabelText(NODE("Analyse the sample"));
+    const editor = within(await body.findByRole("dialog", { name: "Edit step" }));
+    await expect(editor.getByRole("heading", { name: /Step STP-006/ })).toBeInTheDocument();
+    await userEvent.click(editor.getByRole("button", { name: "Close" }));
+    await expect(args.onRequestClosed).toHaveBeenCalled();
   },
 };
 
@@ -176,5 +296,29 @@ export const ReadOnly: Story = {
     await canvas.findByLabelText(NODE("Examine the patient"));
     await expect(canvas.queryByRole("button", { name: "Add step" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Arrange" })).not.toBeInTheDocument();
+  },
+};
+
+/** Long and unbroken text in a step, a connection and a lane does not widen the editor or push a field out of it. */
+export const LongTextKeepsTheEditorWithinItsWidth: Story = {
+  args: {
+    content: buildContent({
+      steps: [
+        buildStep({ name: STRESS_TEXT.name, unique_code: "STP-001", lane_id: null }),
+        buildStep({ id: "step-2", unique_code: "STP-002", name: STRESS_TEXT.word, position: 1, lane_id: null }),
+      ],
+      flows: [{ id: "flow-1", source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence", label: STRESS_TEXT.name }],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    await within(canvasElement).findByRole("group", { name: "BPMN view" });
+    await waitFor(() => expect(canvasElement.querySelector(".react-flow__node[data-id='step-1']")).not.toBeNull());
+    await userEvent.click(canvasElement.querySelector(".react-flow__node[data-id='step-1']") as HTMLElement);
+    await expectEditorFits(await body.findByRole("dialog", { name: "Edit step" }));
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("dialog", { name: "Edit step" })).not.toBeInTheDocument());
+    await userEvent.click(canvasElement.querySelector(".react-flow__edge[data-id='flow-1'] path") as Element);
+    await expectEditorFits(await body.findByRole("dialog", { name: "Edit connection" }));
   },
 };

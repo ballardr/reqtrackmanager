@@ -45,7 +45,9 @@ export function useDialogA11y(dialogRef: RefObject<HTMLElement | null>, onClose:
     return () => {
       const at = openDialogs.indexOf(dialogRef);
       if (at !== -1) openDialogs.splice(at, 1);
-      previouslyFocused.current?.focus();
+      // No scroll: a press outside a popover closes it before the page receives the click, and scrolling to the trigger
+      // would move the pressed control away from the pointer.
+      previouslyFocused.current?.focus({ preventScroll: true });
     };
   }, [dialogRef]);
 

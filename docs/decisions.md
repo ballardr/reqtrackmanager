@@ -23869,3 +23869,43 @@ Opening a step's panel could scroll the application out of view. Frontend only: 
 **Checks run:** `tsc`, `eslint`, `check_comment_style.py`, the `SidePanel`, `Modal` and `WorkflowOutline` stories, the new spec, the Pain Point modal spec and the whole `workflow-capture.spec.ts` against a rebuilt frontend.
 
 **Reset note:** no migration changed in this phase; a local database needs no reset.
+
+## Module 16 (Workflow Capture) Phase 18: canvas editors in a popover on the element (2026-12-10)
+
+The BPMN and Service blueprint views no longer have a panel beside the diagram. Frontend only: no endpoint, migration or permission changed.
+
+| Area | What changed |
+|------|--------------|
+| `ViewPanel` (removed) | Split in two. `WorkflowSettingsPanel` holds the workflow's own settings (visible views, lane labels, default failure mode, the lists of pools, lanes, areas and stages) and is the whole of the Configuration tab. `SelectionEditor` holds the editor of a step, a connection (explicit or implied), a pool or lane and a stage. `viewSelection.ts` holds the selection type and `selectionExists`. |
+| `LaneStageEditors` | New: `LaneDetailsFields` (pool, area, actor), shared with the Configuration tab's lists, and `LaneEditor` and `StageEditor` (name, order, delete, and Add lane on a pool). |
+| `CanvasEditorPopover` | New: the shared `Popover` anchored to a canvas element found by selector (waits up to 30 frames for a newly added one), as the element's box or as a point inside it, closing when the element never appears. |
+| `Popover` | `anchorRef` takes a `PopoverAnchor` (`getBoundingClientRect`, `contains`, optional `focus` and `observe`), so a popover can point at a part of an element and be told when the element moved without a scroll or resize. An element still satisfies it. |
+| `BpmnView`, `BlueprintView` | Full width. A click or Enter on a shape, line, pool, lane, stage or cell opens its editor; Escape, Close or a press outside closes it and returns the focus to the element. The Blueprint's "Not on the grid" card moves below the grid. `?tab=bpmn&step=<id>` (and the Blueprint's) opens that step's editor; closing it drops the step from the address. |
+| `BlueprintGrid` | Every button carries `data-element="<kind>:<id>"`; `onViewChange` reports a scroll or zoom. Defect found and fixed: a stage or lane name cut to fit its cell was not part of the button's accessible name (axe `label-content-name-mismatch`); the name now starts with the words as drawn and the whole name is the description, as for a step. |
+| `WorkflowStructure` | `show` and `initialOpen` removed (only the BPMN panel and a selected lane used them). The two help texts `bpmnSelection` and `blueprintSelection`, which nothing displayed, were removed. |
+| Tests | Stories for the editor of each element kind (including `LongText` variants that assert the editor keeps its width and nothing leaves it), the settings panel, the popover and the page; a Playwright case for both canvases (no panel, click, Enter, Escape, outside press, drag, wheel, scroll, the Configuration tab); the existing cases updated to edit a step in the popover and the structure on the Configuration tab. |
+
+**Pan and zoom (asked, answered by the user).** The editor closes at the first pan or zoom gesture rather than following the element. The BPMN canvas closes it on any wheel event over the canvas (a vertical wheel and a pinch zoom, a sideways swipe pans), and a press on the pane or the zoom controls closes it as any press outside does; the Blueprint closes it on a scroll of the grid's box and on any zoom change. A press that starts a pan or drag is a press outside, so the editor is closed before the gesture begins.
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D155 | An editor closes at the first pan or zoom of its diagram instead of following the element, so it never points at the wrong place, and a person who wants to edit again clicks the element. | User |
+| D156 | The editor opens on a click or on Enter, not on selection. A selection made elsewhere (the outline, an address, the other tab) and the selection a drag makes open nothing, so a drag never opens an editor; the d3 drag suppresses the click that ends it. Closing the editor keeps the element selected. | Agent |
+| D157 | A step added on the canvas opens its editor at once, as the panel it replaces showed the new step; a connection drawn between two shapes does not, so drawing several in a row is not interrupted. | Agent |
+| D158 | A step, a Blueprint cell and a lane or stage button are pointed at by their box (the editor opens below with left edges level); a connection and a pool or lane, which can be as large as the diagram, by the point of the click (for a key, the middle of the part in view). | Agent |
+| D159 | The anchor is a virtual `PopoverAnchor` on the shared `Popover` and not a one-off positioned box, so every popover keeps one placement, focus-trap and press-outside implementation. The popover is told when the element moves because an edit re-laid the diagram (`observe`), which a pan or zoom never does. | Agent |
+| D160 | Arrow keys move a selected shape only once the editor is closed and the focus is back on it; the editor takes the focus when it opens, as every popover does. | Agent |
+| D161 | `?tab=bpmn\|blueprint&step=<id>` opens the step's editor on that canvas; an address with `?step=` and no tab still opens the Outline, as before, because that is where a step link from another record leads. A step that is not on the canvas (a child step in the Blueprint) closes the editor and drops the step. | Agent |
+| D162 | The settings the empty panel showed (visible views, lane labels, default failure mode, pools, lanes, areas, stages and Edit workflow) were already all on the Configuration tab, which now renders `WorkflowSettingsPanel` alone. | Agent |
+| D163 | `useDialogA11y` returns the focus on close with `preventScroll`. A press outside a popover closes it before the page receives the click, and a scroll to the trigger moved the pressed control (the Blueprint's Place button) from under the pointer, so the click was lost. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* DOM lookups by a selector built from record ids, and a popover that renders editors holding links and comments.
+- *Verify:* ids are passed through `CSS.escape` and the lookup is inside the canvas's own element; the editor draws the same components, with the same permission checks (`editable`, the server's gates), as the panel did; nothing is stored, logged or sent by the new code.
+- *Remediate:* none outstanding.
+
+**Checks run:** `tsc`, `eslint`, `check_comment_style.py`, `check_doc_links.py`, the whole Storybook suite (817 files, 6,637 tests, as the dialog focus change reaches every `Modal`, `SidePanel` and `Popover`), and the whole `workflow-capture.spec.ts` (33 tests, one new) against a rebuilt frontend.
+
+**Reset note:** no migration changed in this phase; a local database needs no reset.

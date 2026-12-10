@@ -84,9 +84,10 @@ import { useContentSaving } from "./useContentSaving";
 import { useFlowCheck } from "./useFlowCheck";
 import { useWorkflowEditor } from "./useWorkflowEditor";
 import { useWorkflowLifecycle } from "./useWorkflowLifecycle";
-import { ViewPanel, type ViewSelection } from "./ViewPanel";
+import { type ViewSelection } from "./viewSelection";
 import { WorkflowFormModal } from "./WorkflowFormModal";
 import { WorkflowOutline } from "./WorkflowOutline";
+import { WorkflowSettingsPanel } from "./WorkflowSettingsPanel";
 import { WorkflowRefLink } from "./WorkflowRefLink";
 import { WorkflowVersionSwitcher } from "./WorkflowVersionSwitcher";
 
@@ -454,11 +455,10 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
       {tab === "configuration" && (
         <div {...tabPanelProps("workflow-views", "configuration")}>
           <DetailCard>
-            <ViewPanel
+            <WorkflowSettingsPanel
               content={content} editor={editor} editable={editsContent} client={client} scope={scope} workflow={workflow}
-              projectId={projectId} codeOf={code} selection={null} onSelect={() => undefined} show={{ areas: true, stages: true }}
               context={`of ${code(workflow.unique_code)}`}
-              onConnectFrom={() => undefined} onViewsChanged={reload} onEditWorkflow={editsStructure ? () => openForm("workflow") : undefined}
+              onViewsChanged={reload} onEditWorkflow={editsStructure ? () => openForm("workflow") : undefined}
             />
           </DetailCard>
         </div>
@@ -468,8 +468,8 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
           <BpmnView
             content={content} editor={editor} editable={editsContent} client={client} scope={scope} workflow={workflow}
             projectId={projectId} codeOf={code} selection={selection} onSelect={setSelection} dirty={editor.dirty}
-            downloading={downloading} onExport={exportView("bpmn")} onViewsChanged={reload} context={`of ${code(workflow.unique_code)}`}
-            onEditWorkflow={editsStructure ? () => openForm("workflow") : undefined}
+            requestedStepId={openStep} onRequestClosed={() => showStep(null)}
+            downloading={downloading} onExport={exportView("bpmn")} context={`of ${code(workflow.unique_code)}`}
           />
         </div>
       )}
@@ -478,8 +478,8 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
           <BlueprintView
             content={content} editor={editor} editable={editsContent} client={client} scope={scope} workflow={workflow}
             revision={view} projectId={projectId} codeOf={code} selection={selection} onSelect={setSelection} dirty={editor.dirty}
-            downloading={downloading} onExport={exportView("blueprint")} onViewsChanged={reload} context={`of ${code(workflow.unique_code)}`}
-            onEditWorkflow={editsStructure ? () => openForm("workflow") : undefined}
+            requestedStepId={openStep} onRequestClosed={() => showStep(null)}
+            downloading={downloading} onExport={exportView("blueprint")} context={`of ${code(workflow.unique_code)}`}
           />
         </div>
       )}
