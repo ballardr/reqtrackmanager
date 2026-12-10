@@ -3310,7 +3310,8 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
     mode handled by one of its steps and is active with a revision pending; the organisation's is active; the proposed
     one stays a draft whose flow check finds failure paths missing. The project guards changes made during a review.
     Lanes name Personas, a Stakeholder group and an architecture element as their actors, written with the lane name on
-    the current workflow, and the standard blueprint areas hold its two lanes. Returns the number of project workflows, organisation workflows and project steps."""
+    the current workflow, and the standard blueprint areas hold its two lanes. Returns the number of project workflows,
+    organisation workflows and project steps."""
     enable_module(headers, org_id, "workflow_capture")
     base = f"{BASE}/projects/{project_id}/modules/workflow_capture"
     org_base = f"{BASE}/orgs/{org_id}/modules/workflow_capture"
@@ -3376,7 +3377,7 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
     proposed = post(f"{base}/workflows", {
         "title": "Inspect a wind turbine with automatic upload",
         "purpose": "Give the analyst the pictures during the flight.", "perspective": "proposed",
-        "derived_from_workflow_id": current["id"],
+        "derived_from_workflow_id": current["id"], "connection_routing": "separate",
     })
     proposed_steps = outline(
         base, proposed["id"], ("Pilot", "Analyst"),
@@ -5547,7 +5548,8 @@ def main(*, for_testing: bool = False) -> None:
           f" modes ({architecture_counts['state_machine_diagrams']})")
     print(f"  Workflow Capture (enabled org-wide): {workflow_counts['workflows']} workflows on Falcon-3 (a current turbine"
           f" inspection and two proposed ones derived from it) with {workflow_counts['steps']} steps in lanes, and"
-          f" {workflow_counts['organization_workflows']} organisation workflows; one step links to a Pain Point and a requirement, and lanes name Personas, a Stakeholder group and an architecture element as actors")
+          f" {workflow_counts['organization_workflows']} organisation workflows; one step links to a Pain Point and a"
+          f" requirement, and lanes name Personas, a Stakeholder group and an architecture element as actors")
     if repo_counts:
         print("  This product's own records: " + ", ".join(f"{count} {name}" for name, count in repo_counts.items())
               + " — loaded from this repository's documents (docs/decisions.md, docs/requirements.md, docs/soc2/)")

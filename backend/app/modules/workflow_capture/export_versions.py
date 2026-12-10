@@ -58,6 +58,7 @@ from app.modules.workflow_capture.constants import (
     TEXT_MAX,
 )
 from app.modules.workflow_capture.enums import (
+    ConnectionRouting,
     FlowKind,
     LaneKind,
     LaneLabel,
@@ -240,7 +241,7 @@ def export_versions(
         return {
             "title": stored["title"], "purpose": stored["purpose"], "description": stored["description"],
             "perspective": stored["perspective"], "lane_label": stored.get("lane_label"),
-            "line_names": stored.get("line_names"),
+            "line_names": stored.get("line_names"), "connection_routing": stored.get("connection_routing"),
             "default_failure_description": stored["default_failure_description"],
             "default_failure_step": (
                 step_ref_of.get(stored["default_failure_step_id"]) if stored["default_failure_step_id"] else None
@@ -572,6 +573,8 @@ def import_versions(
             "perspective": bundle_value(Perspective, stored.get("perspective"), Perspective.CURRENT.value),
             "lane_label": bundle_value(LaneLabel, stored.get("lane_label"), LaneLabel.NAME.value),
             "line_names": bundle_value(LineNames, stored.get("line_names"), LineNames.HEADER.value),
+            "connection_routing": bundle_value(
+                ConnectionRouting, stored.get("connection_routing"), ConnectionRouting.MERGE.value),
             "default_failure_description": carried_pictures(db, PICTURES, workflow.id, default_failure),
             "default_failure_step_id": (
                 built.handlers.get(str(stored.get("default_failure_step"))) if default_failure.strip() else None

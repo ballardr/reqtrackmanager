@@ -20,13 +20,16 @@
  *   line. A corridor grows to the width of the words of the connections that use it, the words take the nearest free
  *   place beside the connection, and `overlaps` reports any text that still meets something. A text's width is estimated
  *   (`textWidth`), the same on the server, so both agree to the pixel.
+ * - Each connection is then given its own place on a side of its steps and its own track by `separate`, as the workflow's
+ *   `connection_routing` says (`merge` when omitted), before any words are placed.
  * - The names of the three lines of a blueprint are written in the header column, at the right edge or not at all
  *   (`line_names`); the band of a line grows to the lines of its name.
  *
- * Dependencies: `bpmnShapes.wrapLabel`.
+ * Dependencies: `bpmnShapes.wrapLabel`, `connectionSeparation`.
  */
 import { wrapLabel } from "./bpmnShapes";
-import type { FlowKind, LineNames } from "./types";
+import { lineOverlaps, separate, type Connection } from "./connectionSeparation";
+import type { ConnectionRouting, FlowKind, LineNames } from "./types";
 
 export const HEADER_WIDTH = 150;
 export const STAGE_HEIGHT = 40;
@@ -62,6 +65,7 @@ const ROOM_PAD = 8;
 const DASH: Partial<Record<FlowKind, string>> = { message: "6 4", association: "2 3", failure: "4 2" };
 export interface LayoutContent {
   line_names?: LineNames;
+  connection_routing?: ConnectionRouting;
   areas: { id: string; name: string; line_above: boolean; line_label: string }[];
   lanes: { id: string; name: string; area_id: string | null }[];
   stages: { id: string; name: string }[];
@@ -90,7 +94,7 @@ export interface Layout {
   lines: { name: string; y: number; lines: string[]; anchor: Anchor; x: number; box: TextBox | null }[];
   steps: PlacedStep[];
   flows: {
-    id: string; points: [number, number][]; dash: string | null; arrow: boolean; label: string[];
+    id: string; source: string; target: string; points: [number, number][]; dash: string | null; arrow: boolean; label: string[];
     label_box: TextBox | null; label_anchor: Anchor; label_x: number; label_y: number;
   }[];
   off_grid: number;
@@ -175,6 +179,14 @@ const meets = (a: Rect, b: Rect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] &&
 const boxRect = (box: TextBox): Rect => [box.x, box.y, box.x + box.width, box.y + box.height];
 const length = (a: readonly number[], b: readonly number[]) => Math.abs(b[0] - a[0]) + Math.abs(b[1] - a[1]);
 
+/** The room a stroke takes: one rectangle for a straight one, a run of small ones along an angled one. */
+function strokes(x1: number, y1: number, x2: number, y2: number): Rect[] {
+  if (x1 === x2 || y1 === y2) return [bar(x1, y1, x2, y2)];
+  const pieces = Math.floor((Math.max(Math.abs(x2 - x1), Math.abs(y2 - y1)) + 3) / 4);
+  const at = (n: number): [number, number] => [x1 + Math.floor(((x2 - x1) * n) / pieces), y1 + Math.floor(((y2 - y1) * n) / pieces)];
+  return Array.from({ length: pieces }, (_, n) => bar(...at(n), ...at(n + 1)));
+}
+
 /**
  * Everything a text may not meet, as `[what, room]`: the steps, every stroke of every connection and its head, the rules of
  * the grid, the dotted lines, the names of the lines and the words already placed.
@@ -185,7 +197,7 @@ function obstacles(drawn: Layout): [string, Rect][] {
   for (const flow of drawn.flows) {
     flow.points.slice(1).forEach(([bx, by], index) => {
       const [ax, ay] = flow.points[index];
-      found.push([`connection ${flow.id}`, bar(ax, ay, bx, by)]);
+      for (const room of strokes(ax, ay, bx, by)) found.push([`connection ${flow.id}`, room]);
     });
     if (flow.arrow) found.push([`connection ${flow.id}`, head(flow.points)]);
     if (flow.label_box) found.push([`words of connection ${flow.id}`, boxRect(flow.label_box)]);
@@ -211,12 +223,16 @@ function offsets(reach: number): number[] {
 /**
  * Where the words of a connection may go, best first: beside each segment (the preferred one first, then the longest), on
  * the preferred side, from the middle of the segment outwards. Each is `[room, anchor, anchor x]`, the anchor being that of
- * the text (`start` and `end` are against the connection, `middle` above or below it).
+ * the text (`start` and `end` are against the connection, `middle` above or below it). `wider` also offers places beyond the
+ * ends of the segment, where a neighbouring connection may have left room.
  */
-function candidates(points: readonly [number, number][], width: number, height: number, backward: boolean): [Rect, Anchor, number][] {
+function candidates(
+  points: readonly [number, number][], width: number, height: number, backward: boolean, wider = false,
+): [Rect, Anchor, number][] {
+  const extra = wider ? 2 : 1;
   const pairs = points.slice(1).map((b, index) => [points[index], b] as const);
   const preferred = labelSegment(points);
-  const order = pairs.map((_, index) => index).filter((index) => length(pairs[index][0], pairs[index][1]) > 0)
+  const order = pairs.map((_, index) => index).filter((index) => length(pairs[index][0], pairs[index][1]) > 0 && (pairs[index][0][0] === pairs[index][1][0] || pairs[index][0][1] === pairs[index][1][1]))
     .sort((i, j) => Number(i !== preferred) - Number(j !== preferred) || length(pairs[j][0], pairs[j][1]) - length(pairs[i][0], pairs[i][1]) || i - j);
   const found: [Rect, Anchor, number][] = [];
   for (const index of order) {
@@ -226,7 +242,7 @@ function candidates(points: readonly [number, number][], width: number, height: 
       const high = Math.max(ay, by);
       const sides: Anchor[] = backward ? ["end", "start"] : ["start", "end"];
       const middle = half(low + high) - half(height);
-      const reach = half(high - low) + height;
+      const reach = half(high - low) + extra * height;
       for (const side of sides) {
         const x0 = side === "start" ? ax + CLEAR : ax - CLEAR - width;
         for (const offset of offsets(reach)) {
@@ -238,7 +254,7 @@ function candidates(points: readonly [number, number][], width: number, height: 
       const left = Math.min(ax, bx);
       const right = Math.max(ax, bx);
       const middle = half(left + right) - half(width);
-      const reach = half(right - left) + half(width);
+      const reach = half(right - left) + half(extra * width);
       for (const y0 of [ay - CLEAR - height, ay + CLEAR]) {
         for (const offset of offsets(reach)) {
           const x0 = middle + offset;
@@ -261,6 +277,9 @@ function placeLabel(flow: Placed, backward: boolean, taken: [string, Rect][]): v
   // The first free place, found cheaply; only when there is none are the places counted against what they meet.
   let chosen = found.find((c) => !taken.some(([, rect]) => meets(c[0], rect)));
   if (chosen === undefined) {
+    chosen = candidates(flow.points, width, height, backward, true).find((c) => !taken.some(([, rect]) => meets(c[0], rect)));
+  }
+  if (chosen === undefined) {
     let fewest = Infinity;
     for (const candidate of found) {
       const count = taken.filter(([, rect]) => meets(candidate[0], rect)).length;
@@ -278,15 +297,16 @@ function placeLabel(flow: Placed, backward: boolean, taken: [string, Rect][]): v
 
 /**
  * What a laid-out blueprint's texts (the words on connections and the names of lines) meet, one entry each: another text,
- * a step, a connection or its head, a rule of the grid or a dotted line. An empty list is a clean drawing.
+ * a step, a connection or its head, a rule of the grid or a dotted line; and each pair of connections that share a stretch
+ * of line (those that share a step may, under `merge`). An empty list is a clean drawing.
  */
-export function overlaps(drawn: Layout): string[] {
+export function overlaps(drawn: Layout, routing: ConnectionRouting = "merge"): string[] {
   const texts: [string, TextBox][] = [
     ...drawn.flows.filter((flow) => flow.label_box).map((flow): [string, TextBox] => [`words of connection ${flow.id}`, flow.label_box as TextBox]),
     ...drawn.lines.filter((line) => line.box).map((line): [string, TextBox] => [`name of line ${line.name}`, line.box as TextBox]),
   ];
   const everything = obstacles(drawn);
-  const found: string[] = [];
+  const found: string[] = lineOverlaps(drawn.flows, routing);
   for (const [what, box] of texts) {
     for (const [other, rect] of everything) {
       if (other !== what && meets(boxRect(box), rect)) found.push(`${what} meets ${other}`);
@@ -396,18 +416,27 @@ export function layout(content: LayoutContent, markers: Readonly<Record<string, 
 
   const placed = new Map(boxes.map((box) => [box.id, box]));
   const flows: Layout["flows"] = [];
+  const routed: Connection[] = [];
   const backward = new Map<string, boolean>();
   for (const flow of content.flows) {
     const source = placed.get(flow.source_step_id);
     const target = placed.get(flow.target_step_id);
     if (!source || !target) continue;
     backward.set(flow.id, source.stage > target.stage);
+    const box = (b: Box): [number, number, number, number] => [b.x, b.y, b.width, b.height];
+    routed.push({
+      id: flow.id, source: source.id, target: target.id, origin: box(source), destination: box(target),
+      originKey: source.id, destinationKey: target.id,
+      points: path(source, target, boxes.filter((b) => b.stage === source.stage), wordsOf.has(flow.id)),
+    });
     flows.push({
-      id: flow.id, points: path(source, target, boxes.filter((box) => box.stage === source.stage), wordsOf.has(flow.id)),
+      id: flow.id, source: source.id, target: target.id, points: [],
       dash: DASH[flow.flow_kind] ?? null, arrow: flow.flow_kind !== "association", label: wordsOf.get(flow.id) ?? [],
       label_box: null, label_anchor: "middle", label_x: 0, label_y: 0,
     });
   }
+  const separated = separate(routed, content.connection_routing ?? "merge");
+  for (const flow of flows) flow.points = separated.get(flow.id) as [number, number][];
   const drawn: Layout = {
     width, height: y, stages, lanes, lines,
     steps: boxes.map((box) => ({
@@ -434,6 +463,7 @@ export function blueprintContent(
   }
   return {
     line_names: lineNames,
+    connection_routing: content.connection_routing,
     areas: content.areas.map((a) => ({ id: a.id, name: a.name, line_above: a.line_above, line_label: a.line_label })),
     lanes: content.lanes.filter((l) => l.kind === "lane").map((l) => ({ id: l.id, name: words.get(l.id) ?? l.name, area_id: l.area_id })),
     stages: content.stages.map((s) => ({ id: s.id, name: s.name })),

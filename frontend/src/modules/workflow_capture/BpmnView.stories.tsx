@@ -6,7 +6,9 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { STRESS_TEXT } from "../../testing/stressFixtures";
 import { BpmnView } from "./BpmnView";
 import { EditorHost } from "./EditorHost";
+import { lineOverlaps } from "./connectionSeparation";
 import { expectEditorFits } from "./editorFits";
+import { bpmnContent, layout } from "./layoutBpmn";
 import type { WorkflowContent } from "./types";
 import type { ViewSelection } from "./viewSelection";
 import { buildBpmnContent, buildContent, buildDetail, buildStep, fakeWorkflowApi, mockSharedReads, PROJECT_ID } from "./workflowFixtures";
@@ -320,5 +322,39 @@ export const LongTextKeepsTheEditorWithinItsWidth: Story = {
     await waitFor(() => expect(body.queryByRole("dialog", { name: "Edit step" })).not.toBeInTheDocument());
     await userEvent.click(canvasElement.querySelector(".react-flow__edge[data-id='flow-1'] path") as Element);
     await expectEditorFits(await body.findByRole("dialog", { name: "Edit connection" }));
+  },
+};
+
+/** Two steps one above the other with a connection each way, and a step with three arrivals and two departures. */
+const BOTH_WAYS = (routing: "merge" | "separate") => buildContent({
+  connection_routing: routing, lanes: [],
+  steps: [
+    buildStep({ id: "step-1", unique_code: "STP-001", name: "Request", step_type: "task", position: 0, lane_id: null, bpmn_x: 0, bpmn_y: 0 }),
+    buildStep({ id: "step-2", unique_code: "STP-002", name: "Reply", step_type: "task", position: 1, lane_id: null, bpmn_x: 0, bpmn_y: 200 }),
+    buildStep({ id: "step-3", unique_code: "STP-003", name: "Review", step_type: "task", position: 2, lane_id: null, bpmn_x: 300, bpmn_y: 100 }),
+  ],
+  flows: [
+    { id: "flow-1", source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence", label: "" },
+    { id: "flow-2", source_step_id: "step-2", target_step_id: "step-1", flow_kind: "sequence", label: "" },
+    { id: "flow-3", source_step_id: "step-1", target_step_id: "step-3", flow_kind: "sequence", label: "" },
+    { id: "flow-4", source_step_id: "step-2", target_step_id: "step-3", flow_kind: "sequence", label: "" },
+    { id: "flow-5", source_step_id: "step-3", target_step_id: "step-1", flow_kind: "sequence", label: "" },
+  ],
+});
+
+/** The connections of a laid-out content as `lineOverlaps` reads them. */
+const laidConnections = (content: WorkflowContent) => layout(bpmnContent(content)).flows;
+
+/** Connections in opposite directions are drawn on separate lines under both routings, and all are drawn on the canvas. */
+export const MutualConnectionsAreDrawnApart: Story = {
+  args: { content: BOTH_WAYS("separate") },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByLabelText(NODE("Request"));
+    await waitFor(() => expect(canvasElement.querySelectorAll(".react-flow__edge").length).toBeGreaterThanOrEqual(5));
+    for (const routing of ["merge", "separate"] as const) {
+      await expect(lineOverlaps(laidConnections(BOTH_WAYS(routing)), routing), routing).toEqual([]);
+    }
+    const [there, back] = laidConnections(BOTH_WAYS("merge")).filter((f) => f.id === "flow-1" || f.id === "flow-2");
+    await expect(there.points[0][0]).not.toBe(back.points[0][0]);
   },
 };

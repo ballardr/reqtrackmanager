@@ -118,7 +118,7 @@ async function addBlueprintGrid(request: APIRequestContext, world: World) {
 }
 
 /** Opens the workflow's page on one of its tabs. */
-async function openTab(page: Page, world: World, tab: "outline" | "bpmn" | "blueprint" | "configuration", workflowId = world.workflowId) {
+async function openTab(page: Page, world: World, tab: "details" | "outline" | "bpmn" | "blueprint" | "configuration", workflowId = world.workflowId) {
   await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${workflowId}?tab=${tab}`);
 }
 
@@ -966,6 +966,96 @@ test.describe("Workflow Capture", () => {
     expect((await exportFile(page, "SVG picture")).content.toString()).not.toContain("Line of visibility");
     await page.getByRole("tab", { name: "Configuration" }).click();
     await expect(page.getByText("Line names", { exact: true }).first()).toBeVisible();
+  });
+
+  test("draws connections in opposite directions apart, each leaving a step from a different side than the one a connection arrives on, for either Connection routing", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const { api, headers, steps } = await placeTheSteps(request, world);
+    const flows = `${api.replace(API, "")}/flows`;
+    await post(request, headers, flows, { source_step_id: steps[0].id, target_step_id: steps[1].id });
+    await post(request, headers, flows, { source_step_id: steps[1].id, target_step_id: steps[0].id });
+    await loginAs(page, world.email);
+
+    type Point = [number, number];
+    /** The screen position of each drawn connection's points, and of each step, read from the rendered grid. */
+    const geometry = () => page.evaluate(() => {
+      const lines = [...document.querySelectorAll<SVGPolylineElement>("[data-flow] polyline")].map((line) => {
+        const matrix = line.ownerSVGElement!.getScreenCTM()!;
+        return [...line.points].map((point): [number, number] => {
+          const moved = new DOMPoint(point.x, point.y).matrixTransform(matrix);
+          return [Math.round(moved.x * 10) / 10, Math.round(moved.y * 10) / 10];
+        });
+      });
+      const boxes = [...document.querySelectorAll<HTMLElement>("[data-element^='step:']")].map((step) => {
+        const box = step.getBoundingClientRect();
+        return { left: box.left, top: box.top, right: box.right, bottom: box.bottom };
+      });
+      return { lines, boxes };
+    });
+    const segments = (line: Point[]) => line.slice(1).map((end, index) => [line[index], end] as [Point, Point]);
+    /** The length two segments share along one line (0 when they only cross or touch at a point). */
+    const shared = ([a, b]: [Point, Point], [c, d]: [Point, Point]) => {
+      for (const axis of [0, 1]) {
+        const other = 1 - axis;
+        if (![a, b, c, d].every((p) => Math.abs(p[other] - a[other]) < 0.5)) continue;
+        const low = Math.max(Math.min(a[axis], b[axis]), Math.min(c[axis], d[axis]));
+        const high = Math.min(Math.max(a[axis], b[axis]), Math.max(c[axis], d[axis]));
+        if (high - low > 0.5) return high - low;
+      }
+      return 0;
+    };
+    /** The face of the nearest step box the point sits on. */
+    const face = (point: Point, boxes: { left: number; top: number; right: number; bottom: number }[]) => {
+      const faces = boxes.flatMap((box, index) => [
+        { index, face: "left", gap: Math.abs(point[0] - box.left) + Math.max(0, box.top - point[1], point[1] - box.bottom) },
+        { index, face: "right", gap: Math.abs(point[0] - box.right) + Math.max(0, box.top - point[1], point[1] - box.bottom) },
+        { index, face: "top", gap: Math.abs(point[1] - box.top) + Math.max(0, box.left - point[0], point[0] - box.right) },
+        { index, face: "bottom", gap: Math.abs(point[1] - box.bottom) + Math.max(0, box.left - point[0], point[0] - box.right) },
+      ]);
+      return faces.sort((x, y) => x.gap - y.gap)[0];
+    };
+    const check = async () => {
+      await expect(page.locator("[data-flow]")).toHaveCount(2);
+      const { lines, boxes } = await geometry();
+      const [forward, back] = lines;
+      let along = 0;
+      for (const one of segments(forward)) for (const other of segments(back)) along += shared(one, other);
+      expect(along, "the two connections share a stretch").toBe(0);
+      // The steps are clear of each other, so at each one the departing and the arriving connection meet different sides.
+      for (const index of [0, 1]) {
+        const here = [forward[0], back[0], forward[forward.length - 1], back[back.length - 1]]
+          .map((point) => ({ point, ...face(point, boxes) })).filter((found) => found.index === index);
+        expect(here.length).toBe(2);
+        expect(here[0].face, "a departure and an arrival meet one side").not.toBe(here[1].face);
+      }
+      const ends = lines.flatMap((line) => [line[0], line[line.length - 1]].map((point) => point.join(",")));
+      expect(new Set(ends).size, "two connection ends meet at one point").toBe(4);
+    };
+
+    for (const routing of ["merge", "separate"]) {
+      await openTab(page, world, "details");
+      await page.locator(".record-header").getByRole("button", { name: /^Edit/ }).click();
+      const form = page.getByRole("dialog", { name: named("Edit", "WFL-001") });
+      await form.getByRole("combobox", { name: "Connection routing" }).selectOption(routing);
+      await form.getByRole("button", { name: "Save" }).click();
+      await expect(form).toBeHidden();
+      await openTab(page, world, "blueprint");
+      await check();
+    }
+
+    await openTab(page, world, "bpmn");
+    const bpmn = (await exportFile(page, "BPMN file")).content.toString();
+    const waypoints = [...bpmn.matchAll(/<(?:\w+:)?BPMNEdge\b[^>]*>([\s\S]*?)<\/(?:\w+:)?BPMNEdge>/g)].map((edge) =>
+      [...edge[1].matchAll(/<(?:\w+:)?waypoint x="([-\d.]+)" y="([-\d.]+)"/g)].map((point): Point => [Number(point[1]), Number(point[2])]));
+    const drawn = waypoints.filter((line) => line.length >= 2);
+    expect(drawn.length).toBeGreaterThanOrEqual(2);
+    for (let one = 0; one < drawn.length; one++) {
+      for (let other = one + 1; other < drawn.length; other++) {
+        let along = 0;
+        for (const a of segments(drawn[one])) for (const b of segments(drawn[other])) along += shared(a, b);
+        expect(along, "two connections in the BPMN file share a stretch").toBe(0);
+      }
+    }
   });
 
   test("keeps the words of a connection off the steps and the lines, even a failure connection back to an earlier stage", async ({ page, request }) => {

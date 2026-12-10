@@ -47,6 +47,7 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_MANAGE_PERMISSION,
 )
 from app.modules.workflow_capture.enums import (
+    ConnectionRouting,
     FlowKind,
     LaneKind,
     LaneLabel,
@@ -342,7 +343,9 @@ def apply(db: Session, owner: RecordOwner, actor: User, text: str, title: str | 
     found = plan(text, title)
     content = {
         **found.content, "title": found.title, "purpose": "", "description": "", "perspective": Perspective.CURRENT.value,
-        "lane_label": LaneLabel.NAME.value, "line_names": LineNames.HEADER.value, "default_failure_description": "", "default_failure_step_id": None,
+        "lane_label": LaneLabel.NAME.value, "line_names": LineNames.HEADER.value,
+        "connection_routing": ConnectionRouting.MERGE.value, "default_failure_description": "",
+        "default_failure_step_id": None,
         "derived_from_workflow_id": None,
     }
     for step in content["steps"]:

@@ -6,6 +6,7 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { BlueprintView } from "./BlueprintView";
+import { lineOverlaps } from "./connectionSeparation";
 import { EditorHost } from "./EditorHost";
 import { expectEditorFits } from "./editorFits";
 import type { LineNames, WorkflowContent } from "./types";
@@ -378,5 +379,64 @@ export const WordsOnConnectionsMeetNoStepAndNoOtherWords: Story = {
       steps.forEach((step) => { if (meets(box, step)) throw new Error(`The words "${words[index].textContent}" meet a step.`); });
       boxes.forEach((other, next) => { if (next !== index && meets(box, other)) throw new Error(`The words "${words[index].textContent}" meet "${words[next].textContent}".`); });
     });
+  },
+};
+
+/** Connections in both directions between steps, and a step that three connections reach and two leave. */
+const BOTH_WAYS = (routing: "merge" | "separate", name = "") => buildBlueprintContent({
+  connection_routing: routing,
+  steps: buildBlueprintContent().steps.map((step) => (name ? { ...step, name } : step)),
+  flows: [
+    { id: "flow-1", source_step_id: "step-2", target_step_id: "step-3", flow_kind: "sequence", label: "" },
+    { id: "flow-2", source_step_id: "step-3", target_step_id: "step-2", flow_kind: "sequence", label: "" },
+    { id: "flow-3", source_step_id: "step-1", target_step_id: "step-3", flow_kind: "sequence", label: "" },
+    { id: "flow-4", source_step_id: "step-3", target_step_id: "step-4", flow_kind: "sequence", label: "" },
+    { id: "flow-5", source_step_id: "step-4", target_step_id: "step-3", flow_kind: "sequence", label: "" },
+    { id: "flow-6", source_step_id: "step-2", target_step_id: "step-4", flow_kind: "sequence", label: "" },
+  ],
+});
+
+/** The connections as drawn, read back from the rendered lines, with the steps each joins. */
+const drawnConnections = (canvasElement: HTMLElement, content: WorkflowContent) => {
+  const lines = [...canvasElement.querySelectorAll<SVGPolylineElement>(".blueprint__layer polyline")];
+  return lines.map((line, index) => ({
+    id: content.flows[index].id, source: content.flows[index].source_step_id, target: content.flows[index].target_step_id,
+    points: (line.getAttribute("points") ?? "").split(" ").map((pair) => pair.split(",").map(Number) as [number, number]),
+  }));
+};
+
+/** Two connections in opposite directions never run along one line, and under Separate no two connections do, as drawn. */
+export const SeparateRoutingDrawsNoTwoConnectionsAlongOneLine: Story = {
+  args: { content: BOTH_WAYS("separate") },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole("group", { name: "Service blueprint" });
+    const drawn = drawnConnections(canvasElement, BOTH_WAYS("separate"));
+    await expect(drawn).toHaveLength(6);
+    await expect(lineOverlaps(drawn, "separate")).toEqual([]);
+  },
+};
+
+/** Under Merge, connections that share a step may share a stretch, but opposite connections still never do. */
+export const MergeRoutingKeepsOppositeConnectionsApart: Story = {
+  args: { content: BOTH_WAYS("merge") },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole("group", { name: "Service blueprint" });
+    const drawn = drawnConnections(canvasElement, BOTH_WAYS("merge"));
+    await expect(lineOverlaps(drawn, "merge")).toEqual([]);
+  },
+};
+
+/** Long step names with connections in both directions keep the grid's shape. */
+export const LongTextWithConnectionsInBothDirections: Story = {
+  render: (args) => (
+    <TextStress
+      width={1100}
+      render={(long) => (
+        <Host {...args} content={BOTH_WAYS("separate", long ? STRESS_TEXT.name : "")} context={long ? "of the long one" : "of the short one"} />
+      )}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expectStressStable(canvasElement);
   },
 };

@@ -44,6 +44,7 @@ def upgrade() -> None:
             perspective VARCHAR(16) NOT NULL DEFAULT 'current',
             lane_label VARCHAR(16) NOT NULL DEFAULT 'name',
             line_names VARCHAR(16) NOT NULL DEFAULT 'header',
+            connection_routing VARCHAR(16) NOT NULL DEFAULT 'merge',
             hidden_views JSONB NOT NULL DEFAULT '[]'::jsonb,
             default_failure_description TEXT NOT NULL DEFAULT '',
             default_failure_step_id UUID,

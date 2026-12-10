@@ -57,7 +57,7 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_ARTEFACT_TYPE,
     WORKFLOW_CODE_PREFIX,
 )
-from app.modules.workflow_capture.enums import LaneKind, LaneLabel, LineNames, Perspective, WorkflowStatus
+from app.modules.workflow_capture.enums import ConnectionRouting, LaneKind, LaneLabel, LineNames, Perspective, WorkflowStatus
 from app.modules.workflow_capture.export_versions import (
     Alloc,
     ImportedRecords,
@@ -256,7 +256,7 @@ def _export_workflows(
             "default_failure_description": w.default_failure_description,
             "default_failure_step": step_refs.get(w.default_failure_step_id) if w.default_failure_step_id else None,
             "perspective": w.perspective, "adopted_at": _stamp(w.adopted_at), "lane_label": w.lane_label,
-            "line_names": w.line_names,
+            "line_names": w.line_names, "connection_routing": w.connection_routing,
             "status": w.status, "is_archived": w.status == WorkflowStatus.ARCHIVED.value,
             "derived_from": source(w), "owner": principal_to_bundle(db, w.owner_type, w.owner_id),
             "published_from_workflow_id": str(w.published_from_workflow_id) if w.published_from_workflow_id else None,
@@ -336,6 +336,7 @@ class _Importer:
             adopted_at=bundle_instant(entry.get("adopted_at")),
             lane_label=_value(LaneLabel, entry.get("lane_label"), LaneLabel.NAME.value),
             line_names=_value(LineNames, entry.get("line_names"), LineNames.HEADER.value),
+            connection_routing=_value(ConnectionRouting, entry.get("connection_routing"), ConnectionRouting.MERGE.value),
             status=WorkflowStatus.DRAFT.value, creator_id=creator_id,
             **principal_columns_from_bundle(
                 self.db, entry, "owner", organization_id=owner.organization_id, project_id=owner.project_id,

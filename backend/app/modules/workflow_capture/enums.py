@@ -142,12 +142,20 @@ VERSION_EVENT_LABEL: dict[str, str] = {
     "published": "Published to organisation", "published_from_project": "Published from a project",
     "before_republish": "Before publishing again", "derived": "Derived from a workflow", "adopted": "Adopted as current",
 }
+class ConnectionRouting(str, enum.Enum):
+    """How connections that arrive at or leave from one side of a shape are drawn."""
+
+    MERGE = "merge"
+    SEPARATE = "separate"
+
+
 WORKFLOW_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft", "in_review": "In review", "active": "Active", "archived": "Archived",
 }
 PERSPECTIVE_LABEL: dict[str, str] = {"current": "Current", "proposed": "Proposed"}
 LANE_LABEL_LABEL: dict[str, str] = {"name": "Lane name", "name_and_actor": "Lane name and actor", "actor": "Actor"}
 LINE_NAMES_LABEL: dict[str, str] = {"header": "Header column", "right": "Right edge", "hidden": "Hidden"}
+CONNECTION_ROUTING_LABEL: dict[str, str] = {"merge": "Merge", "separate": "Separate"}
 VIEW_KIND_LABEL: dict[str, str] = {"outline": "Outline", "bpmn": "BPMN", "blueprint": "Service blueprint"}
 STEP_TYPE_LABEL: dict[str, str] = {
     "task": "Task", "user_task": "User task", "service_task": "Service task", "manual_task": "Manual task",

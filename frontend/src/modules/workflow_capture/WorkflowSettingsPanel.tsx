@@ -24,7 +24,7 @@ import { toErrorMessage, useToast } from "../../context/ToastContext";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { WORKFLOW_HELP } from "./help";
 import {
-  LANE_LABEL_LABEL, LINE_NAMES_LABEL, VIEW_KIND_LABEL, VIEW_KINDS, type ViewKind, type WorkflowContent, type WorkflowDetail,
+  CONNECTION_ROUTING_LABEL, LANE_LABEL_LABEL, LINE_NAMES_LABEL, VIEW_KIND_LABEL, VIEW_KINDS, type ViewKind, type WorkflowContent, type WorkflowDetail,
 } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
 import { WorkflowStructure } from "./WorkflowStructure";
@@ -74,6 +74,7 @@ export function WorkflowSettingsPanel({
         <div className="stack">
           <RecordFieldGroup label="Lane labels" help={WORKFLOW_HELP.laneLabel}>{LANE_LABEL_LABEL[workflow.lane_label]}</RecordFieldGroup>
           <RecordFieldGroup label="Line names" help={WORKFLOW_HELP.lineNames}>{LINE_NAMES_LABEL[workflow.line_names]}</RecordFieldGroup>
+          <RecordFieldGroup label="Connection routing" help={WORKFLOW_HELP.connectionRouting}>{CONNECTION_ROUTING_LABEL[workflow.connection_routing]}</RecordFieldGroup>
           {workflow.default_failure_description && (
             <RecordFieldGroup label="Default failure mode" help={WORKFLOW_HELP.defaultFailure}>{workflow.default_failure_description}</RecordFieldGroup>
           )}

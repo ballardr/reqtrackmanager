@@ -29,7 +29,7 @@ import { labelOptions } from "../../utils/labelOptions";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { WORKFLOW_HELP } from "./help";
 import {
-  LANE_LABEL_LABEL, LINE_NAMES_LABEL, NAME_MAX, PERSPECTIVE_LABEL, TEXT_MAX, type LaneLabel, type LineNames, type Perspective, type Workflow,
+  CONNECTION_ROUTING_LABEL, LANE_LABEL_LABEL, LINE_NAMES_LABEL, NAME_MAX, PERSPECTIVE_LABEL, TEXT_MAX, type ConnectionRouting, type LaneLabel, type LineNames, type Perspective, type Workflow,
   type WorkflowDetail, type WorkflowValues,
 } from "./types";
 
@@ -143,6 +143,10 @@ export function WorkflowFields({
       <LabeledSelect
         label="Line names" help={WORKFLOW_HELP.lineNames} placeholder={null} value={values.line_names}
         onChange={(value) => set("line_names", value as LineNames)} options={labelOptions(LINE_NAMES_LABEL)}
+      />
+      <LabeledSelect
+        label="Connection routing" help={WORKFLOW_HELP.connectionRouting} placeholder={null} value={values.connection_routing}
+        onChange={(value) => set("connection_routing", value as ConnectionRouting)} options={labelOptions(CONNECTION_ROUTING_LABEL)}
       />
       <PrincipalFormField
         label="Owner" help={WORKFLOW_HELP.owner} ariaLabel="Owner" orgUsers={orgUsers} organizationId={organizationId}

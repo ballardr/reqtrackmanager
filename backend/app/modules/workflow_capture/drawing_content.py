@@ -121,7 +121,9 @@ def bpmn_content(
                 "id": f"implied-{source}-{target}", "source": source, "target": target, "kind": implied.flow_kind,
                 "label": "",
             })
-    return {"pools": pools, "lanes": lanes, "steps": steps, "flows": flows}
+    return {
+        "pools": pools, "lanes": lanes, "steps": steps, "flows": flows, "connection_routing": content.connection_routing,
+    }
 
 
 def blueprint_content(content: ContentOut, labels: Mapping[uuid.UUID, str] | None = None) -> dict[str, Any]:
@@ -155,6 +157,7 @@ def blueprint_content(content: ContentOut, labels: Mapping[uuid.UUID, str] | Non
     ]
     return {
         "line_names": content.line_names,
+        "connection_routing": content.connection_routing,
         "areas": [
             {"id": str(a.id), "name": a.name, "line_above": a.line_above, "line_label": a.line_label}
             for a in content.areas

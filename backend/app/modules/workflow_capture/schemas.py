@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 
 from app.modules.workflow_capture.constants import COMMENT_MAX, MAX_BPMN_BYTES, MAX_STEPS, NAME_MAX, TEXT_MAX
 from app.modules.workflow_capture.enums import (
+    ConnectionRouting,
     ContentRule,
     FlowKind,
     LaneKind,
@@ -53,6 +54,7 @@ class WorkflowCreate(BaseModel):
     perspective: Perspective = Perspective.CURRENT
     lane_label: LaneLabel = LaneLabel.NAME
     line_names: LineNames = LineNames.HEADER
+    connection_routing: ConnectionRouting = ConnectionRouting.MERGE
     default_failure_description: str = Field(default="", max_length=TEXT_MAX)
     derived_from_workflow_id: uuid.UUID | None = None
     owner: PrincipalRef | None = None
@@ -69,6 +71,7 @@ class WorkflowUpdate(BaseModel):
     perspective: Perspective | None = None
     lane_label: LaneLabel | None = None
     line_names: LineNames | None = None
+    connection_routing: ConnectionRouting | None = None
     default_failure_description: str | None = Field(default=None, max_length=TEXT_MAX)
     default_failure_step_id: uuid.UUID | None = None
     derived_from_workflow_id: uuid.UUID | None = None
@@ -267,6 +270,7 @@ class WorkflowOut(ProjectScopedRow):
     perspective: str
     lane_label: str = "name"
     line_names: str = "header"
+    connection_routing: str = "merge"
     hidden_views: list[str] = Field(default_factory=list)
     default_failure_description: str = ""
     default_failure_step_id: uuid.UUID | None = None
@@ -413,6 +417,7 @@ class ContentOut(BaseModel):
     lane_label: str = "name"
     #: The workflow's `LineNames`, so a service blueprint can write the names of its lines.
     line_names: str = "header"
+    connection_routing: str = "merge"
     hidden_views: list[str] = Field(default_factory=list)
     lanes: list[LaneOut] = Field(default_factory=list)
     areas: list[AreaOut] = Field(default_factory=list)

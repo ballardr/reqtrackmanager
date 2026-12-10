@@ -24,9 +24,10 @@ Design decisions:
   and takes no part in stacking; nothing else moves because of it, and the picture grows to hold it.
 - A failure connection leaves an error boundary event on the bottom edge of its activity; one event per connection, spread
   along the edge.
-- Connections are routed with `bpmn_routing.route`; there is no obstacle avoidance.
+- Connections are routed with `bpmn_routing.route`; there is no obstacle avoidance. `connection_separation.separate` then
+  gives each its own place on a side and its own track, as the workflow's `connection_routing` says (`merge` when omitted).
 
-Dependencies: `bpmn_notation`, `bpmn_routing`.
+Dependencies: `bpmn_notation`, `bpmn_routing`, `connection_separation`.
 """
 
 from __future__ import annotations
@@ -34,8 +35,9 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from app.modules.workflow_capture.bpmn_notation import BOUNDARY_SIZE, GATEWAYS, SIZES
+from app.modules.workflow_capture.bpmn_notation import BOUNDARY_SIZE, EVENTS, GATEWAYS, SIZES
 from app.modules.workflow_capture.bpmn_routing import route
+from app.modules.workflow_capture.connection_separation import Connection, separate
 
 #: The narrowest a layer is (the column a step is centred in), and the space between two layers.
 COLUMN = 120
@@ -123,6 +125,11 @@ def _layers(steps: Sequence[Mapping[str, Any]], flows: Sequence[Mapping[str, Any
     return layer
 
 
+def _outline(step_type: str) -> str:
+    """The outline a type is drawn with, which decides where a connection can meet it."""
+    return "diamond" if step_type in GATEWAYS else "circle" if step_type in EVENTS else "rect"
+
+
 def _size(step: Mapping[str, Any]) -> tuple[int, int]:
     """A step's size: the one it is given (`width`, `height`, for a sub-process drawn open) or its type's."""
     if step.get("width") and step.get("height"):
@@ -137,7 +144,7 @@ def layout(content: Mapping[str, Any]) -> dict[str, Any]:
         content: `pools` (`id`, `name`) and `lanes` (`id`, `name`, `pool_id`), each in order; `steps` (`id`, `name`, `type`,
             `pool_id`, `lane_id`, `x`, `y`) in outline order, `type` being the BPMN type each is drawn as, `x`, `y` a
             saved position or `None`, and optionally `width` and `height` for a step drawn larger than its type; `flows` (`id`, `source`, `target`,
-            `kind`, `label`) between those steps.
+            `kind`, `label`) between those steps; optionally `connection_routing`, `merge` or `separate`.
 
     Returns:
         `width`, `height`, `pools` and `lanes` (`id`, `name`, `x`, `y`, `width`, `height`), `steps` (`id`, `name`, `type`,
@@ -263,7 +270,7 @@ def layout(content: Mapping[str, Any]) -> dict[str, Any]:
             })
 
     types = {s["id"]: s["type"] for s in steps}
-    out_flows: list[dict[str, Any]] = []
+    routed: list[Connection] = []
     for flow in flows:
         source, target = flow["source"], flow["target"]
         if source not in boxes or target not in boxes:
@@ -274,10 +281,18 @@ def layout(content: Mapping[str, Any]) -> dict[str, Any]:
             source_gateway=types[source] in GATEWAYS, target_gateway=types[target] in GATEWAYS,
             source_boundary=flow["id"] in boundary_boxes,
         )
-        out_flows.append({
-            "id": flow["id"], "kind": flow["kind"], "source": source, "target": target, "label": flow["label"],
-            "points": [list(point) for point in points],
-        })
+        routed.append(Connection(
+            flow["id"], source, target, points, origin, boxes[target],
+            f"boundary:{flow['id']}" if flow["id"] in boundary_boxes else source, target,
+            "circle" if flow["id"] in boundary_boxes else _outline(types[source]), _outline(types[target]),
+            fixed=flow["kind"] == "association",
+        ))
+    separated = separate(routed, content.get("connection_routing", "merge"))
+    labels = {flow["id"]: flow for flow in flows}
+    out_flows: list[dict[str, Any]] = [{
+        "id": c.id, "kind": labels[c.id]["kind"], "source": c.source, "target": c.target, "label": labels[c.id]["label"],
+        "points": [list(point) for point in separated[c.id]],
+    } for c in routed]
 
     extent_x = max([p["x"] + p["width"] for p in out_pools] + [b[0] + b[2] for b in boxes.values()], default=0)
     extent_y = max([p["y"] + p["height"] for p in out_pools] + [b[1] + b[3] for b in boxes.values()], default=0)

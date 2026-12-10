@@ -31,7 +31,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.workflow_capture import outline
-from app.modules.workflow_capture.enums import LaneLabel, LineNames, VersionEvent
+from app.modules.workflow_capture.enums import ConnectionRouting, LaneLabel, LineNames, VersionEvent
 from app.modules.workflow_capture.models import (
     Workflow,
     WorkflowArea,
@@ -125,6 +125,7 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
         "perspective": workflow.perspective,
         "lane_label": workflow.lane_label,
         "line_names": workflow.line_names,
+        "connection_routing": workflow.connection_routing,
         "hidden_views": sorted(workflow.hidden_views),
         "default_failure_description": workflow.default_failure_description,
         "default_failure_step_id": str(workflow.default_failure_step_id) if workflow.default_failure_step_id else None,
@@ -250,6 +251,7 @@ def shape(workflow: Workflow, version: WorkflowVersion) -> ContentOut:
     return ContentOut(
         workflow_id=workflow.id, lane_label=content.get("lane_label", LaneLabel.NAME.value),
         line_names=content.get("line_names", LineNames.HEADER.value),
+        connection_routing=content.get("connection_routing", ConnectionRouting.MERGE.value),
         hidden_views=list(content.get("hidden_views", [])), lanes=lanes, areas=areas, stages=stages, steps=steps,
         flows=flows,
         implied_flows=[

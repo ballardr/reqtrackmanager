@@ -84,6 +84,11 @@ _WORKFLOW_FIELDS = [
         "edge) or `hidden`.",
     ),
     _body(
+        "connection_routing", "string",
+        "How connections that share a side of a shape are drawn in the BPMN and service blueprint views: `merge` "
+        "(they share a point and a stretch of line) or `separate` (each has its own point).",
+    ),
+    _body(
         "default_failure_description", "string",
         "What happens to any failure not handled by a failure path, in Markdown; the flow check accepts it in place of a "
         "failure path on every activity.",

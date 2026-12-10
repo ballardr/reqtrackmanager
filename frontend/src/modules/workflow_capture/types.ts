@@ -31,6 +31,11 @@ export type LineNames = "header" | "right" | "hidden";
 
 export const LINE_NAMES_LABEL: Record<LineNames, string> = { header: "Header column", right: "Right edge", hidden: "Hidden" };
 
+/** How connections share a side of a shape: `merge` lets those that leave or arrive together share a point and a stretch of line. */
+export type ConnectionRouting = "merge" | "separate";
+
+export const CONNECTION_ROUTING_LABEL: Record<ConnectionRouting, string> = { merge: "Merge", separate: "Separate" };
+
 /** The kinds of record a lane may stand for. */
 export type ActorType = "persona" | "stakeholder" | "stakeholder_group" | "architecture_element";
 
@@ -275,6 +280,7 @@ export interface Workflow extends ProjectScopedRow {
   adopted_at: string | null;
   lane_label: LaneLabel;
   line_names: LineNames;
+  connection_routing: ConnectionRouting;
   /** The views the page hides; their data is kept. */
   hidden_views: ViewKind[];
   derived_from: WorkflowRef | null;
@@ -376,6 +382,7 @@ export interface WorkflowContent {
   workflow_id: string;
   lane_label: LaneLabel;
   line_names: LineNames;
+  connection_routing: ConnectionRouting;
   hidden_views: ViewKind[];
   lanes: Lane[];
   areas: Area[];
@@ -552,6 +559,7 @@ export interface WorkflowValues {
   perspective: Perspective;
   lane_label: LaneLabel;
   line_names: LineNames;
+  connection_routing: ConnectionRouting;
   derived_from_workflow_id: string | null;
   owner: PrincipalRef | null;
 }

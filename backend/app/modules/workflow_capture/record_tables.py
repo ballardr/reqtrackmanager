@@ -56,11 +56,13 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_SUBCOMPONENT_KEY,
 )
 from app.modules.workflow_capture.enums import (
+    CONNECTION_ROUTING_LABEL,
     LANE_LABEL_LABEL,
     LINE_NAMES_LABEL,
     PERSPECTIVE_LABEL,
     STEP_TYPE_LABEL,
     WORKFLOW_STATUS_LABEL,
+    ConnectionRouting,
     LaneLabel,
     LineNames,
     Perspective,
@@ -248,6 +250,20 @@ def _list_org_workflows(db: Session, user: User, organization: Organization, fil
     return _filtered_workflows(records.list_workflows(db, RecordOwner.of_organization(organization)), filters)
 
 
+def _connection_routing_parser(ctx: RecordImportContext, text: str) -> ConnectionRouting | None:
+    """A connection routing cell, by its label or stored value; blank leaves the default.
+
+    Raises:
+        RecordCellError: The text is neither.
+    """
+    if not text:
+        return None
+    for member in ConnectionRouting:
+        if text.casefold() in (member.value, CONNECTION_ROUTING_LABEL[member.value].casefold()):
+            return member
+    raise RecordCellError(f"Connection routing '{text}' is not one of: {', '.join(CONNECTION_ROUTING_LABEL.values())}.")
+
+
 def _line_names_parser(ctx: RecordImportContext, text: str) -> LineNames | None:
     """A line names cell, by its label or stored value; blank leaves the default.
 
@@ -305,6 +321,11 @@ def _workflow_columns(db: Session, scope: Scope) -> list[RecordColumn]:
             choices=tuple(LINE_NAMES_LABEL.values()),
         ),
         RecordColumn(
+            "connection_routing", "Connection routing", lambda t, r: CONNECTION_ROUTING_LABEL[r.connection_routing],
+            _connection_routing_parser, kind="enum", editable=True,
+            choices=tuple(CONNECTION_ROUTING_LABEL.values()),
+        ),
+        RecordColumn(
             "derived_from", "Derived from",
             lambda t, r: t.sources.get(r.derived_from_workflow_id, "") if r.derived_from_workflow_id else "", _source_parser,
         ),
@@ -327,6 +348,7 @@ def _create_workflow(ctx: RecordImportContext, values: Mapping[str, Any]) -> Wor
         "description": values.get("description", ""), "perspective": values.get("perspective") or Perspective.CURRENT,
         "lane_label": values.get("lane_label") or LaneLabel.NAME,
         "line_names": values.get("line_names") or LineNames.HEADER,
+        "connection_routing": values.get("connection_routing") or ConnectionRouting.MERGE,
         "default_failure_description": values.get("default_failure", ""),
         "derived_from_workflow_id": values.get("derived_from"), "owner": values.get("owner"),
     })
@@ -337,7 +359,7 @@ def _update_workflow(ctx: RecordImportContext, workflow: Workflow, values: Mappi
     fields: dict[str, Any] = {}
     for key, name in (
         ("title", "title"), ("purpose", "purpose"), ("description", "description"), ("perspective", "perspective"),
-        ("lane_label", "lane_label"), ("line_names", "line_names"),
+        ("lane_label", "lane_label"), ("line_names", "line_names"), ("connection_routing", "connection_routing"),
         ("derived_from", "derived_from_workflow_id"), ("owner", "owner"),
         ("default_failure", "default_failure_description"), ("default_failure_step", "default_failure_step_id"),
     ):

@@ -23983,3 +23983,30 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 **Checks run:** `tsc`, `eslint`, the stories of `IssuesButton`, `ValidationButton`, `StateMachineEditorPage` and `WorkflowDetailPage`, and the `workflow-capture` Playwright spec against a rebuilt frontend. The full suites run in the local CI phase.
 
 **Reset note:** no migration changed; a local database needs no reset.
+
+## Module 16 (Workflow Capture) Phase 21: connection routing (2026-12-10)
+
+**What was built.** A shared step after the base routing of both drawings keeps connections apart: `connection_separation.py` (server) and `connectionSeparation.ts` (browser), whole-number rules that return the same points in both. The BPMN layout (`layout_bpmn.py`, `layoutBpmn.ts`), the Service blueprint layout (`blueprint_layout.py`, `blueprintLayout.ts`), the BPMN file waypoints and the pictures all take their points from it. A new per-workflow setting, `connection_routing` (`merge` default, `separate`), is carried like `line_names` (form, Configuration tab, versions, restore, Derive, bundles, CSV, MCP, BPMN import default, perf generator). The shared cases (`bpmnLayoutCases.json`, `blueprintDrawingCases.json`) are generated from the server by `backend/scripts/regen_workflow_drawing_cases.py` and gained a mutual pair (one row or column, different rows, different pools), a hub of six, a back connection beside a forward one, a gateway with two arrivals and two departures, and a boundary event with a message pair, each in both routings.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D181 | Merging is a setting, default *Merge*: under Merge, connections that leave one side of a shape (or arrive on one) share a point and a stretch of line; under Separate each has its own point and track. | User |
+| D182 | Where sides cannot be avoided, the connections end at separate points on one side, and a short jog between a point and its connection's route is drawn at 45 degrees before it runs parallel (the picture the user supplied). Only jogs of at most 24 units that leave 4 units of straight line before the arrow head are angled; a longer jog stays at right angles so an arrow head is always on an axis-aligned stretch. The user may ask for angled approaches on longer runs. | User (angle), Agent (limits) |
+| D183 | A connection that returns along the shapes of an earlier one is turned onto the other axis (a different side leaving and arriving) where the shapes are 20 units clear of each other and no other shape of the drawing is in the way; otherwise both keep the same sides and are kept apart by their points (departures on one half of the side, arrivals on the other, by the right-hand rule). Only shapes that have a connection are known to the step, so a shape with none can still be crossed; the base routers do not avoid shapes either. | Agent |
+| D184 | Points on a side are spread evenly about its middle (12 units apart at most, closer on a short side), ordered by where each connection's other end lies along the side so that connections do not cross, and pulled onto the outline of a diamond or circle. | Agent |
+| D185 | The middle stretch of a three-stretch path moves in steps of 6 units (up to 8) until it shares no stretch of line with an earlier connection; a back connection moves outward only. Blueprint corridors are 10 units, so about three tracks fit; beyond that an overlap is left. | Agent |
+| D186 | A line overlap that cannot be avoided is reported by the shared-case tests (`line_overlaps` in both implementations), not by the Flow check, because it is a drawing fault a person fixes by moving shapes and the Flow check reports content rules. Every shared case has none. | Agent |
+| D187 | Saved vertices: connections have no stored vertices (the layout is computed from the content), so nothing is preserved or migrated; a later feature that stores a person's own bend points must say whether the step moves them. | Agent |
+| D188 | The Blueprint's words for a connection are placed after the points move: candidates are tried again with wider boxes where none is free, diagonal stretches are not candidates, and a diagonal counts as a set of small rectangles in the overlap check. `overlaps` now also reports two connections that share a stretch of line, and each flow carries its `source` and `target`. | Agent |
+| D189 | Association, self-loop and same-element connections, and ends that are not on an axis, are left as routed. | Agent |
+
+**Known residuals.** Words on connections whose lines are nearly parallel can still meet each other in the BPMN view (labels sit at path midpoints, unchanged by this phase); crossings of lines are allowed; the BPMN and Blueprint views of a mutual pair in one column (or one row of a Blueprint) share the two sides and are separated by points only, since no other axis has room.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a new enum setting on workflows, accepted from forms, imports (CSV, bundles, BPMN import), MCP and Derive; the routing code reads only drawing geometry.
+- *Verify:* the value is validated against the closed `ConnectionRouting` enum at every entry (an unknown value is refused, a blank CSV cell keeps the current value), the setting travels with the other workflow fields under the same write gates and audit events, and nothing user-written is logged; geometry is whole-number arithmetic with bounded loops (8 tracks per connection).
+- *Remediate:* none outstanding.
+
+**Reset note:** the unreleased migration 0220 gained `workflows.connection_routing`; a local database must be reset (downgrade to 0219 and upgrade, or recreate it).
+
+**Checks run:** server tests of the module and of the registration, migration, scaling, write-ceiling, bundle, long-text, comment-style and doc-link guards; `ruff`, `mypy`; `tsc`, `eslint`, every Storybook story of the module; the `workflow-capture` Playwright spec (all 37 cases) against a rebuilt stack. The full suites run in the local CI phase.

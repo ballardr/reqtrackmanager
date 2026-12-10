@@ -443,7 +443,7 @@ def create_workflow(db: Session, owner: RecordOwner, actor: User, payload: Workf
         unique_code=generate_unique_code(db, owner.code_owner, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_CODE_PREFIX),
         title=title, purpose=payload.purpose, description=payload.description, perspective=payload.perspective.value,
         default_failure_description=payload.default_failure_description, lane_label=payload.lane_label.value,
-        line_names=payload.line_names.value,
+        line_names=payload.line_names.value, connection_routing=payload.connection_routing.value,
         derived_from_workflow_id=payload.derived_from_workflow_id, status=WorkflowStatus.DRAFT.value,
         creator_id=actor.id, **principal_columns("owner", payload.owner),
     )
@@ -494,6 +494,8 @@ def update_workflow(
         changes["lane_label"] = payload.lane_label.value
     if payload.line_names is not None:
         changes["line_names"] = payload.line_names.value
+    if payload.connection_routing is not None:
+        changes["connection_routing"] = payload.connection_routing.value
     if "derived_from_workflow_id" in given and payload.derived_from_workflow_id != workflow.derived_from_workflow_id:
         # An unchanged source is not checked again: the editor need not be able to open it.
         if payload.derived_from_workflow_id is not None:

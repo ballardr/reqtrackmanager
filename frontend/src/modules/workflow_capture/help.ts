@@ -9,6 +9,8 @@ export const WORKFLOW_HELP = {
     "What drawings and their downloads write on a pool or lane that has an actor.\nLane name: the name typed for the lane.\nLane name and actor: the name, then the actor in brackets.\nActor: the actor in place of the name.\nA lane with no actor always shows its name.",
   lineNames:
     "Where the Service blueprint and its downloads write the names of the three lines between areas.\nHeader column: at the left, in the column of lane names, level with each line.\nRight edge: above each line at the right edge; a connection that passes there can cross a name.\nHidden: the lines are drawn without names.",
+  connectionRouting:
+    "How connections that arrive at or leave from one side of a shape are drawn in the BPMN and Service blueprint views and their downloads.\nMerge: those that leave a side share a point and a stretch of line, and those that arrive on a side share one.\nSeparate: each connection has its own point on the side, and no two connections run along each other; short bends are drawn at an angle.\nIn both, connections in opposite directions between two shapes are always drawn apart.",
   laneActor:
     "The Persona, Stakeholder, Stakeholder Group or architecture element the lane stands for. The workflow is linked to that record, and the link appears in the Links panel of both. A downloaded picture names a Stakeholder only where the organisation's policy and your permissions allow personal data, and otherwise shows the record's code.",
   perspective:

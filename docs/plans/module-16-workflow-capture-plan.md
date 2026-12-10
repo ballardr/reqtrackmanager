@@ -12,7 +12,7 @@
 
 ## Status / Resume Here
 
-25 / 33 phases complete (Phase 0, the sign-off, is not counted). 180 decisions recorded (section 6). Phase 20 is built and its account is in `docs/decisions.md` ("Phase 20"). Phases 21 to 24 (review items of 2026-12-10, below) come next and the user starts each, in any order except where one needs another (Phase 22 is a fault and may go first; Phase 21 extends the overlap check Phase 19 added, which is done; Phase 24 draws its pools and lanes with the tree of Phase 23, so it follows Phase 23); Phase 25 (docs) follows them (see the phase notes for what it inherits).
+26 / 33 phases complete (Phase 0, the sign-off, is not counted). 189 decisions recorded (section 6). Phase 21 is built and its account is in `docs/decisions.md` ("Phase 21"). Phases 22 to 24 (review items of 2026-12-10, below) come next and the user starts each, in any order except where one needs another (Phase 22 is a fault and may go first; Phase 24 draws its pools and lanes with the tree of Phase 23, so it follows Phase 23); Phase 25 (docs) follows them (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -42,7 +42,7 @@
 | 18 | Canvas editors: no panel beside the diagrams (the Configuration tab holds the settings); the step, connection, lane and stage editors open in a popover on the clicked element, so each diagram is full width | [x] Complete (2026-12-10), see Phase 18 notes |
 | 19 | Blueprint toolbar and layout: zoom beside Add and Export, review of the line names, overlap check in the layout | [x] Complete (2026-12-10), see Phase 19 notes |
 | 20 | Flow check on the issues-button mechanism of the state machine editor (a shared button and popover) in place of the card above the tabs | [x] Complete (2026-12-10), see Phase 20 notes |
-| 21 | Connection routing: connections in opposite directions never overlap, and a line leaves a shape from a different face than the one a line arrives on (BPMN and Service blueprint, browser and server) | [ ] |
+| 21 | Connection routing: connections in opposite directions never overlap, and a line leaves a shape from a different face than the one a line arrives on (BPMN and Service blueprint, browser and server) | [x] Complete (2026-12-10), see Phase 21 notes |
 | 22 | BPMN fault: dragging a shape pans the view instead of moving the shape | [ ] |
 | 23 | Tree rows: one shared tree row for the steps outline and for pools and lanes; the guide line reaches the chevron, the chevron has no button outline, the child-count badge is removed | [ ] |
 | 24 | Configuration tab UI review: very long fields and a layout that reads badly; review with the user, then rebuild on the shared settings patterns | [ ] |
@@ -525,6 +525,15 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
 - **For 25:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
+## Phase 21 notes (2026-12-10)
+
+- Account, decisions D181 to D189 and the security review: `docs/decisions.md`, "Phase 21". Backend and frontend; the unreleased migration 0220 gained `workflows.connection_routing`, so a local database needs the reset described there.
+- **User choices:** merging is a setting (*Connection routing*: Merge by default, Separate); where sides cannot be avoided, connections end at separate points on one side and short jogs run at 45 degrees (the user's picture).
+- **Built:** `connection_separation.py` / `connectionSeparation.ts` (slots on a side, tracks, 45 degree jogs, a returning connection turned onto the other axis where there is room, `line_overlaps`); the BPMN and Blueprint layouts and exported waypoints use them; `overlaps` also reports lines sharing a stretch; `backend/scripts/regen_workflow_drawing_cases.py` regenerates both shared case files from the server (the browser must equal them).
+- **Not done, by design:** angled approaches only for short jogs (arrow heads stay on an axis); two connections between shapes in one column or one row share the two sides (no other axis has room) and are kept apart by points; words on near-parallel BPMN connections can still meet; an overlap that cannot be avoided is reported by tests, not the Flow check.
+- **For 25 (docs):** describe the *Connection routing* setting and its two values, that connections never share a stretch of line (under Separate) and that a connection back along two shapes leaves from other sides where there is room.
+- **Traps:** after any change to the routing run the regenerate script, then the shared-case stories, since the browser and the server must match exactly; keep the rules whole-number (floor division, no floats); the Blueprint's 10 unit corridors fit about three tracks; the e2e stack needs `build backend frontend` and a fresh database (DB `reqtrack_e2e_phase21`).
 
 ## Phase 20 notes (2026-12-10)
 

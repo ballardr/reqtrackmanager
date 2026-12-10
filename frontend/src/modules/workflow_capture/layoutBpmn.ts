@@ -18,13 +18,16 @@
  *   lane; steps of one lane and layer are stacked in outline order and centred in the band. Pools are stacked top to bottom.
  * - A step with a saved position is placed there and takes no part in stacking; nothing else moves because of it.
  * - A failure connection leaves an error boundary event on the bottom edge of its activity.
+ * - Connections are routed with `bpmnRouting.route`; `connectionSeparation.separate` then gives each its own place on a
+ *   side and its own track, as the workflow's `connection_routing` says (`merge` when omitted).
  *
- * Dependencies: `bpmnNotation`, `bpmnRouting`, `outline`.
+ * Dependencies: `bpmnNotation`, `bpmnRouting`, `connectionSeparation`, `outline`.
  */
-import { BOUNDARY_SIZE, BPMN_SIZES, GATEWAY_TYPES } from "./bpmnNotation";
-import { route, type Point } from "./bpmnRouting";
+import { BOUNDARY_SIZE, BPMN_SIZES, EVENT_TYPES, GATEWAY_TYPES } from "./bpmnNotation";
+import { route } from "./bpmnRouting";
+import { separate, type Connection, type Outline } from "./connectionSeparation";
 import { OUTSIDE_THE_FLOW, derivedType, type DrawnType } from "./outline";
-import type { StepType, WorkflowContent } from "./types";
+import type { ConnectionRouting, StepType, WorkflowContent } from "./types";
 
 const COLUMN = 120;
 const LAYER_GAP = 60;
@@ -56,6 +59,8 @@ export interface LayoutContentIn {
   lanes: { id: string; name: string; pool_id: string | null }[];
   steps: LayoutStepIn[];
   flows: { id: string; source: string; target: string; kind: LayoutFlowKind; label: string }[];
+  /** How connections share a side of a shape; `merge` when omitted. */
+  connection_routing?: ConnectionRouting;
 }
 
 export interface Placed {
@@ -284,18 +289,33 @@ export function layout(content: LayoutContentIn): LayoutOut {
 
   const types = new Map(steps.map((s) => [s.id, s.type]));
   const toBox = ([x, y, width, height]: Box) => ({ x, y, width, height });
-  const outFlows: LayoutOut["flows"] = [];
+  const outlineOf = (type: DrawnType | undefined): Outline =>
+    GATEWAY_TYPES.includes(type as StepType) ? "diamond" : EVENT_TYPES.includes(type as StepType) ? "circle" : "rect";
+  const routed: Connection[] = [];
   for (const flow of flows) {
     const { source, target } = flow;
     if (!boxes.has(source) || !boxes.has(target)) continue;
-    const origin = boundaryBoxes.get(flow.id) ?? (boxes.get(source) as Box);
-    const points: Point[] = route(toBox(origin), toBox(boxes.get(target) as Box), flow.kind === "failure" ? "sequence" : flow.kind, {
+    const boundary = boundaryBoxes.get(flow.id);
+    const origin = boundary ?? (boxes.get(source) as Box);
+    const destination = boxes.get(target) as Box;
+    const points = route(toBox(origin), toBox(destination), flow.kind === "failure" ? "sequence" : flow.kind, {
       sourceGateway: GATEWAY_TYPES.includes(types.get(source) as StepType),
       targetGateway: GATEWAY_TYPES.includes(types.get(target) as StepType),
-      sourceBoundary: boundaryBoxes.has(flow.id),
+      sourceBoundary: boundary !== undefined,
     });
-    outFlows.push({ id: flow.id, kind: flow.kind, source, target, label: flow.label, points: points.map((p) => [p.x, p.y]) });
+    routed.push({
+      id: flow.id, source, target, points: points.map((p): [number, number] => [p.x, p.y]), origin, destination,
+      originKey: boundary ? `boundary:${flow.id}` : source, destinationKey: target,
+      originOutline: boundary ? "circle" : outlineOf(types.get(source)), destinationOutline: outlineOf(types.get(target)),
+      fixed: flow.kind === "association",
+    });
   }
+  const separated = separate(routed, content.connection_routing ?? "merge");
+  const flowOf = new Map(flows.map((f) => [f.id, f]));
+  const outFlows: LayoutOut["flows"] = routed.map((c) => {
+    const flow = flowOf.get(c.id) as LayoutContentIn["flows"][number];
+    return { id: c.id, kind: flow.kind, source: c.source, target: c.target, label: flow.label, points: separated.get(c.id) as [number, number][] };
+  });
 
   const extentX = Math.max(0, ...outPools.map((p) => p.x + p.width), ...[...boxes.values()].map((b) => b[0] + b[2]));
   const extentY = Math.max(0, ...outPools.map((p) => p.y + p.height), ...[...boxes.values()].map((b) => b[1] + b[3]));
@@ -368,5 +388,5 @@ export function bpmnContent(content: WorkflowContent, words: ReadonlyMap<string,
       });
     }
   }
-  return { pools: poolsOut, lanes: lanesOut, steps: stepsOut, flows };
+  return { pools: poolsOut, lanes: lanesOut, steps: stepsOut, flows, connection_routing: content.connection_routing };
 }
