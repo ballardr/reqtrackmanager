@@ -23732,3 +23732,36 @@ The workflow page is Details, the views and Configuration as tabs, with the vers
 **Found and fixed in this phase:** closing a step opened from a `?step=` address (no `tab` in it) dropped the page onto the remembered tab, so the Outline vanished under the person; closing a step now keeps the tab the page is on (story `AStepAddressOpensTheOutline`, Playwright "opens the workflow of a step with the step marked"). Docker's disk filled during the image build and stopped the Postgres container mid-`CREATE DATABASE`; it recovered from its log after `docker builder prune` and the phase database was recreated.
 
 **Reset note:** no migration changed in this phase; a local database needs no reset.
+
+## Module 16 (Workflow Capture) Phase 15: Proposals tab beside Links (2026-12-10)
+
+A workflow's proposals are a tab of the page's aside card beside Links, and the aside's tab strip gains a place (`order`) and a default (`defaultOpen`) for any page's tabs. Frontend only: no endpoint, migration or permission changed.
+
+| Area | What Phase 15 built |
+|------|---------------------|
+| Extension point | `DetailAsideTab` (the `extraTabs` of `DetailLayout`) gains `order` (Links 0, Activity 10, an extra tab 20 unless it names its own; equal orders keep the order given) and `defaultOpen` (selected while the viewer has not chosen a tab or chose one the page does not offer). The viewer's stored `detail_aside_tab` wins over a default; its default value is now empty, so "never chose" is distinguishable from "chose Links". |
+| Proposals | The Proposals card is removed from the Details tab. `proposalsTab` returns the tab (label `Proposals (n)`, built from the proposals the page already loads) or `null` when there are none, so a workflow with no proposals has the same aside as any record. The tab holds the list and one actions menu (Compare, Derive proposal); both remain rows of the page's actions menu. |
+| Organisation workflows | The page has an aside for an organisation workflow too: Links shows the existing note that links are managed in a project, and Proposals appears as a tab, so the organisation's proposals are not lost with the card. |
+| Not built | A module registry field (`TierAModuleDefinition`) for tabs. |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D130 | The tab mechanism is the existing `extraTabs`, extended with `order` and `defaultOpen`; no `TierAModuleDefinition` registry field. The user declined the registry offered as the recommendation. A module's own page already adds a tab without a core import, so the registry would only serve a tab added to a page the module does not own, for which there is no consumer. | User |
+| D131 | An organisation workflow's page gets the aside (Links note plus Proposals tab) and the card is removed for both scopes, in place of keeping the card on organisation pages. | User |
+| D132 | `defaultOpen` yields to the viewer's stored choice. `detail_aside_tab` is a single preference for every page, so a viewer who has ever chosen a tab keeps it wherever it is offered; a page that wants a tab seen cannot force it. | Agent |
+| D133 | The Proposals tab is not `defaultOpen`: Links stays the aside's first view. | Agent |
+| D134 | The tab's actions are one `ActionMenu` ("Proposal actions") because it has two rows; the Compare row carries the page's own wording (Compare with current for a proposal). | Agent |
+| D135 | The `proposals` field help is removed with the card: a tab has no `(?)` caption, and the explanation it held is not needed beside a list headed by its own count. | Agent |
+
+**Capability check (challenge in the phase brief):** Compare and Derive proposal are rows of the page's actions menu as before and of the tab's menu; Adopt and Related records are unchanged in the header menu; an organisation workflow keeps its proposals through the new aside.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* an organisation workflow's page now shows an aside; a stored tab key is read from the viewer's preferences.
+- *Verify:* the aside's Links panel for an organisation workflow makes no request (it returns the note before loading a graph, as for every organisation-owned record) and Activity is not offered without a project; the proposals shown are what the server already returned, which omits those the viewer cannot open; the stored key is matched against the tabs on the page and anything else is ignored; no new request, permission or personal data.
+- *Remediate:* none outstanding.
+
+**Checks run:** `tsc`, `eslint`, every `scripts/check_*.py`, the 38 story files of the module, `DetailLayout`, `ArtefactLinksPanel` and the Requirement and Change Request pages (the other `extraTabs` consumers), and the whole `workflow-capture.spec.ts` (31 tests) against a rebuilt frontend on the Phase 14 database.
+
+**Reset note:** no migration changed in this phase; a local database needs no reset.

@@ -1,25 +1,24 @@
 /**
- * Module: modules/workflow_capture/ProposalsCard
+ * Module: modules/workflow_capture/ProposalsPanel
  *
- * The proposals drawn up from a workflow, on its page: each as a link with its state and, once adopted, when.
+ * The proposals drawn up from a workflow, as a tab of the page's aside card beside Links: each as a link with its state
+ * and, once adopted, when.
  *
  * Responsibilities:
  * - List the proposals the viewer may open, with their status, perspective and adoption time.
- * - Offer the comparison of the workflow with its proposals.
+ * - Offer the comparison with them and Derive proposal, through one actions menu.
  *
- * Design decisions: the list is whatever the server returned (it omits what the viewer cannot open), so the card never
- * names a hidden proposal; the card is absent when there are none.
+ * Design decisions: the list is whatever the server returned (it omits what the viewer cannot open), so the tab never
+ * names a hidden proposal; Compare and Derive proposal are also rows of the page's actions menu, so neither depends on
+ * the tab being present.
  *
- * External dependencies: `DetailCard`, `WorkflowRefLink`.
+ * External dependencies: `ActionMenu`, `WorkflowRefLink`; `proposalsTab` builds the aside tab.
  */
-import { Link } from "react-router-dom";
-
+import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import { Badge } from "../../components/Badge";
 import { BadgeList } from "../../components/BadgeList";
-import { DetailCard } from "../../components/DetailCard";
 import { ItemRow } from "../../components/ItemRow";
 import type { WorkflowScope } from "./api";
-import { WORKFLOW_HELP } from "./help";
 import { PERSPECTIVE_LABEL, WORKFLOW_STATUS_LABEL, WORKFLOW_STATUS_TONE, type Proposal } from "./types";
 import { WorkflowRefLink } from "./WorkflowRefLink";
 
@@ -47,20 +46,23 @@ export function ProposalList({ proposals, scope }: { proposals: Proposal[]; scop
 }
 
 /**
+ * The tab's content: the actions menu (when it has a row) above the list.
+ *
  * @param proposals The proposals to list.
  * @param scope The project or organisation the page is in.
- * @param comparePath The address of the comparison page, when one can be offered.
+ * @param actions Rows of the tab's actions menu; the menu is absent when empty.
  */
-export function ProposalsCard({
-  proposals, scope, comparePath,
-}: { proposals: Proposal[]; scope: WorkflowScope; comparePath?: string }) {
-  if (proposals.length === 0) return null;
+export function ProposalsPanel({
+  proposals, scope, actions,
+}: { proposals: Proposal[]; scope: WorkflowScope; actions: ActionMenuItem[] }) {
   return (
-    <DetailCard
-      heading="Proposals" help={WORKFLOW_HELP.proposals} rank="body"
-      action={comparePath ? <Link className="btn btn-sm" to={comparePath}>Compare</Link> : undefined}
-    >
+    <div className="stack" style={{ gap: "var(--space-2)" }}>
+      {actions.length > 0 && (
+        <div className="row" style={{ justifyContent: "flex-end" }}>
+          <ActionMenu triggerLabel="Proposal actions" size="sm" items={actions} />
+        </div>
+      )}
       <ProposalList proposals={proposals} scope={scope} />
-    </DetailCard>
+    </div>
   );
 }

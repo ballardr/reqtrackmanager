@@ -70,6 +70,43 @@ export const ShowsAnExtraTabAfterLinks: Story = {
   },
 };
 
+/** A tab's `order` places it in the strip: Links is 0 and Activity 10, so a negative one comes first. */
+export const PlacesATabByItsOrder: Story = {
+  args: {
+    activity: <div>Activity content</div>,
+    extraTabs: [
+      { key: "last", label: "Last", content: <div>Last</div> },
+      { key: "first", label: "First", order: -1, content: <div>First</div> },
+      { key: "middle", label: "Middle", order: 5, content: <div>Middle</div> },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["First", "Links", "Middle", "Activity", "Last"]);
+  },
+};
+
+/** A tab marked `defaultOpen` is selected until the viewer chooses one. */
+export const OpensTheDefaultTabUntilTheViewerChooses: Story = {
+  args: { extraTabs: [{ key: "proposals", label: "Proposals", defaultOpen: true, content: <div>Proposals content</div> }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("tab", { name: "Proposals" })).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getByText("Proposals content")).toBeVisible();
+    await userEvent.click(canvas.getByRole("tab", { name: "Links" }));
+    await expect(canvas.getByRole("tab", { name: "Links" })).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getByText("Aside content")).toBeVisible();
+  },
+};
+
+/** A viewer's stored choice of Links is kept over a page's default tab. */
+export const AStoredChoiceBeatsTheDefaultTab: Story = {
+  decorators: [withStatefulAuth(buildUser({ ui_preferences: { detail_aside_tab: "links" } }))],
+  args: { extraTabs: [{ key: "proposals", label: "Proposals", defaultOpen: true, content: <div>Proposals content</div> }] },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("tab", { name: "Links" })).toHaveAttribute("aria-selected", "true");
+  },
+};
+
 export const ShowsLinksAndActivityTabsWhenGivenBoth: Story = {
   args: { activity: <div className="card">Activity content</div> },
   play: async ({ canvasElement }) => {

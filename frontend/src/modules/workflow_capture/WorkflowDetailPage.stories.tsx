@@ -644,27 +644,68 @@ export const ReadersAreOfferedNoProposal: Story = {
   },
 };
 
-/** The proposals of a workflow are listed with their state, and the comparison is offered. */
+const DRONE_PROPOSAL = {
+  id: "workflow-9", locked: false, unique_code: "WFL-009", title: "Inspect by drone", project_id: PROJECT_ID,
+  organization_id: null, status: "active" as const, perspective: "proposed" as const, adopted_at: null,
+};
+
+/** The proposals of a workflow are a tab beside Links, with the comparison offered from its menu. */
 export const ListsItsProposals: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
+  args: { client: fakeWorkflowApi({ get: async () => buildDetail({ proposals: [DRONE_PROPOSAL] }) }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("heading", { level: 1, name: /Inspect a wind turbine/ });
+    await expect(canvas.queryByRole("heading", { name: "Proposals" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("tab", { name: "Proposals (1)" }));
+    const list = canvas.getByRole("list", { name: "Proposals" });
+    await expect(list).toHaveTextContent("WFL-009 Inspect by drone");
+    await userEvent.click(canvas.getByRole("button", { name: "Proposal actions" }));
+    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Compare with proposals" }));
+  },
+};
+
+/** A workflow with no proposals has no Proposals tab. */
+export const NoProposalsHasNoTab: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: { client: fakeWorkflowApi({}) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("heading", { level: 1, name: /Inspect a wind turbine/ });
+    await expect(canvas.queryByRole("tab", { name: /^Proposals/ })).not.toBeInTheDocument();
+  },
+};
+
+/** Derive proposal is reachable from the Proposals tab as well as from the page's actions menu. */
+export const DerivesAProposalFromTheTab: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: { client: fakeWorkflowApi({ capabilities: async () => AUTHOR, get: async () => buildDetail({ proposals: [DRONE_PROPOSAL] }) }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("tab", { name: "Proposals (1)" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Proposal actions" }));
+    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Derive proposal" }));
+    await expect(await within(document.body).findByRole("dialog", { name: /^Derive a proposal from WFL-001/ })).toBeInTheDocument();
+  },
+};
+
+/** An organisation's workflow has an aside too: Links says they are managed in a project, and its proposals are a tab. */
+export const OrganisationWorkflowListsItsProposals: Story = {
+  decorators: [ORG_ROUTE],
   args: {
     client: fakeWorkflowApi({
-      get: async () => buildDetail({
-        proposals: [{
-          id: "workflow-9", locked: false, unique_code: "WFL-009", title: "Inspect by drone", project_id: PROJECT_ID,
-          organization_id: null, status: "active", perspective: "proposed", adopted_at: null,
-        }],
-      }),
+      get: async () => buildDetail({ project_id: null, organization_id: ORG_ID, proposals: [{ ...DRONE_PROPOSAL, project_id: null, organization_id: ORG_ID }] }),
     }),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const list = await canvas.findByRole("list", { name: "Proposals" });
-    await expect(list).toHaveTextContent("WFL-009 Inspect by drone");
-    await expect(canvas.getByRole("link", { name: "Compare" })).toHaveAttribute(
-      "href", `/projects/${PROJECT_ID}/modules/workflow_capture/compare?current=${WORKFLOW_ID}&proposal=workflow-9`,
-    );
+    await userEvent.click(await canvas.findByRole("tab", { name: "Proposals (1)" }));
+    await expect(canvas.getByRole("list", { name: "Proposals" })).toHaveTextContent("WFL-009 Inspect by drone");
+    await userEvent.click(canvas.getByRole("tab", { name: "Links" }));
+    await expect(canvas.getByText(/Links are managed from within a/)).toBeVisible();
   },
 };
 

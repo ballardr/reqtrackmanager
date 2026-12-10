@@ -61,7 +61,7 @@ import { AdoptDialog } from "./AdoptDialog";
 import { BlueprintView } from "./BlueprintView";
 import { BpmnView } from "./BpmnView";
 import { DeriveProposalDialog } from "./DeriveProposalDialog";
-import { ProposalsCard } from "./ProposalsCard";
+import { proposalsTab } from "./proposalsTab";
 import { RelatedRecordsPanel } from "./RelatedRecordsPanel";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { workflowApi, type WorkflowApi, type WorkflowScope } from "./api";
@@ -247,6 +247,13 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
     setFormError(null);
     setForm(next);
   };
+  const compare = comparePath === undefined ? undefined : {
+    label: workflow.perspective === "proposed" ? "Compare with current" : "Compare with proposals",
+    onSelect: () => navigate(comparePath),
+  };
+  const proposals = proposalsTab({
+    proposals: workflow.proposals, scope, compare, onDerive: derivable ? () => openForm("derive") : undefined,
+  });
   const saveForm = async (change: () => Promise<unknown>, done: string) => {
     setFormError(null);
     try {
@@ -282,7 +289,8 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
       record={projectId ? { projectId, artefactType: "workflow", artefactId: workflow.id } : undefined}
       pictures={{ files, upload: writable ? upload : undefined }}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="workflow" artefactId={workflow.id} refreshToken={recordActivityKey(workflow)} /> : undefined}
-      aside={projectId ? <ArtefactLinksPanel projectId={projectId} artefactType="workflow" artefactId={workflow.id} /> : undefined}
+      aside={<ArtefactLinksPanel projectId={projectId} artefactType="workflow" artefactId={workflow.id} />}
+      extraTabs={proposals ? [proposals] : []}
     >
       <RecordHeader
         recordLabel="Workflow"
@@ -306,7 +314,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
           derivable && { label: "Derive proposal", onSelect: () => openForm("derive") },
           workflow.can_adopt && { label: "Adopt as current", onSelect: () => openForm("adopt") },
           projectId !== undefined && own && workflow.perspective === "proposed" && { label: "Related records", onSelect: () => openForm("related") },
-          comparePath !== undefined && { label: workflow.perspective === "proposed" ? "Compare with current" : "Compare with proposals", onSelect: () => navigate(comparePath) },
+          compare && { label: compare.label, onSelect: compare.onSelect },
           publishable && { label: "Publish to organisation", onSelect: () => openForm("publish") },
           deletable && { label: "Delete workflow", danger: true, onSelect: askDelete },
         ]}
@@ -424,7 +432,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
           </div>
         </DetailCard>
 
-        <ProposalsCard proposals={workflow.proposals} scope={scope} comparePath={comparePath} />
         </div>
       )}
 

@@ -16,8 +16,6 @@ export const WORKFLOW_HELP = {
   derivedFrom:
     "The workflow this one was drawn up from. Deriving a proposal copies the source's steps once, with no links, comments or tags; the two are then changed separately. Typically the current workflow a proposal replaces.",
   adoptedAt: "When this proposal was adopted as the current workflow, shown in your browser's time zone.",
-  proposals:
-    "Workflows drawn up from this one that you may open. Adopting an active proposal makes it the current workflow.",
   deriveSource:
     "Approved content: the version that is in use.\nDraft content: the workflow as it stands now, including changes that have not been approved. It is available only for a workflow that belongs to this project or organisation.",
   deriveTitle: "The proposal's title. Left empty, it is the source's title followed by (proposed).",

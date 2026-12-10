@@ -1089,6 +1089,10 @@ test.describe("Workflow Capture", () => {
     const base = `/projects/${world.projectId}/modules/workflow_capture`;
     await page.goto(`${base}/${world.workflowId}`);
 
+    // A workflow with no proposals has no Proposals tab beside Links.
+    await expect(page.getByRole("tab", { name: "Links" })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /^Proposals/ })).toHaveCount(0);
+
     await page.getByRole("button", { name: "Workflow actions" }).click();
     await page.getByRole("menuitem", { name: "Derive proposal" }).click();
     const derive = page.getByRole("dialog", { name: /^Derive a proposal from / });
@@ -1127,6 +1131,18 @@ test.describe("Workflow Capture", () => {
     await expect(current.getByRole("list", { name: "Linked Pain Points" })).toContainText("Reports arrive late");
     await expect(proposal.getByRole("list", { name: "Linked Pain Points" })).toContainText("Reports arrive late");
     await expect(proposal.getByRole("list", { name: "Steps" })).toContainText("Fly the pattern");
+
+    // The source lists its proposal in a tab beside Links, and the tab opens the comparison and Derive proposal.
+    await page.goto(`${base}/${world.workflowId}`);
+    await page.getByRole("tab", { name: "Proposals (1)" }).click();
+    await expect(page.getByRole("list", { name: "Proposals" })).toContainText("Inspect a turbine (proposed)");
+    await page.getByRole("button", { name: "Proposal actions" }).click();
+    await page.getByRole("menuitem", { name: "Derive proposal" }).click();
+    await expect(page.getByRole("dialog", { name: /^Derive a proposal from / })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await page.getByRole("button", { name: "Proposal actions" }).click();
+    await page.getByRole("menuitem", { name: "Compare with proposals" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Compare workflows" })).toBeVisible();
   });
 
   test("adopts a proposal as the current workflow, leaving the previous one unless it is archived with it", async ({ page, request }) => {
