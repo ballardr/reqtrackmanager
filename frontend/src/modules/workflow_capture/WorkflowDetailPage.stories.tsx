@@ -422,25 +422,32 @@ const REFUSED = {
   ],
 };
 
-/** Check workflow lists what the check found, and each problem of a step opens that step. */
+/** The Flow check button opens the list; Check workflow lists what the check found, and each problem of a step opens that step. */
 export const CheckingTheWorkflow: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
   args: { client: fakeWorkflowApi({ check: fn(async () => REFUSED) }) },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Check workflow" }));
-    const found = within(await canvas.findByRole("list", { name: "Problems found" }));
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Flow check: not checked" }));
+    await expect(await body.findByText("Not checked.")).toBeInTheDocument();
+    await userEvent.click(body.getByRole("button", { name: "Check workflow" }));
+    const found = within(await body.findByRole("group", { name: "Problems found" }));
     await expect(found.getAllByRole("listitem")).toHaveLength(2);
-    await expect(canvas.getByText(/1 error, 1 warning\./)).toBeInTheDocument();
+    await expect(found.getByText("1 error")).toBeInTheDocument();
+    await expect(found.getByText("1 warning")).toBeInTheDocument();
     await expect(args.client?.check).toHaveBeenCalledWith(expect.anything(), WORKFLOW_ID, undefined);
     await expect(canvas.queryByText("No longer valid")).not.toBeInTheDocument();
-    await userEvent.click(found.getByRole("button", { name: /Open .*STP-002/ }));
-    const panel = await within(document.body).findByRole("dialog");
+    await userEvent.click(found.getByRole("button", { name: /STP-002/ }));
+    const panel = await body.findByRole("dialog", { name: /Step .*STP-002/ });
     await expect(panel).toHaveTextContent("Step STP-002");
+    // The list closes when a step is chosen, and the button now carries the count.
+    await expect(body.queryByRole("group", { name: "Problems found" })).not.toBeInTheDocument();
     // Closed so that the page, not the page behind a modal panel, is what the accessibility check reads.
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(panel).not.toBeInTheDocument());
+    await expect(canvas.getByRole("button", { name: "Flow check: 1 error and 1 warning" })).toBeInTheDocument();
   },
 };
 
@@ -463,8 +470,10 @@ export const ActivationRefusedByTheFlowCheck: Story = {
     await userEvent.click(body.getByRole("menuitem", { name: "Promote to Active" }));
     const dialog = within(await body.findByRole("dialog", { name: "Activate this workflow?" }));
     await userEvent.click(dialog.getByRole("button", { name: "Activate" }));
-    await expect(await canvas.findByRole("list", { name: "Problems found" })).toHaveTextContent("has no failure path");
+    // The refusal opens the list, so what stopped the move is in sight without another click.
+    await expect(await within(document.body).findByRole("group", { name: "Problems found" })).toHaveTextContent("has no failure path");
     await expect(args.client?.get).toHaveBeenCalledTimes(1);
+    await userEvent.keyboard("{Escape}");
   },
 };
 
@@ -478,7 +487,7 @@ export const ActiveWorkflowNoLongerValid: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("No longer valid")).toBeVisible();
-    await expect(canvas.getByRole("list", { name: "Problems found" })).toBeInTheDocument();
+    await expect(await canvas.findByRole("button", { name: "Flow check: 1 error and 1 warning" })).toBeInTheDocument();
   },
 };
 

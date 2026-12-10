@@ -12,7 +12,7 @@
 
 ## Status / Resume Here
 
-24 / 33 phases complete (Phase 0, the sign-off, is not counted). 173 decisions recorded (section 6). Phase 19 is built and its account is in `docs/decisions.md` ("Phase 19"). Phases 20 to 24 (review items of 2026-12-10, below) come next and the user starts each, in any order except where one needs another (Phase 22 is a fault and may go first; Phase 21 extends the overlap check Phase 19 added, which is done; Phase 24 draws its pools and lanes with the tree of Phase 23, so it follows Phase 23); Phase 25 (docs) follows them (see the phase notes for what it inherits).
+25 / 33 phases complete (Phase 0, the sign-off, is not counted). 180 decisions recorded (section 6). Phase 20 is built and its account is in `docs/decisions.md` ("Phase 20"). Phases 21 to 24 (review items of 2026-12-10, below) come next and the user starts each, in any order except where one needs another (Phase 22 is a fault and may go first; Phase 21 extends the overlap check Phase 19 added, which is done; Phase 24 draws its pools and lanes with the tree of Phase 23, so it follows Phase 23); Phase 25 (docs) follows them (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -41,7 +41,7 @@
 | 17a | Side panel scroll fault: opening a step from the outline scrolls the application frame out of view | [x] Complete (2026-12-10), see Phase 17a notes |
 | 18 | Canvas editors: no panel beside the diagrams (the Configuration tab holds the settings); the step, connection, lane and stage editors open in a popover on the clicked element, so each diagram is full width | [x] Complete (2026-12-10), see Phase 18 notes |
 | 19 | Blueprint toolbar and layout: zoom beside Add and Export, review of the line names, overlap check in the layout | [x] Complete (2026-12-10), see Phase 19 notes |
-| 20 | Flow check on the issues-button mechanism of the state machine editor (a shared button and popover) in place of the card above the tabs | [ ] |
+| 20 | Flow check on the issues-button mechanism of the state machine editor (a shared button and popover) in place of the card above the tabs | [x] Complete (2026-12-10), see Phase 20 notes |
 | 21 | Connection routing: connections in opposite directions never overlap, and a line leaves a shape from a different face than the one a line arrives on (BPMN and Service blueprint, browser and server) | [ ] |
 | 22 | BPMN fault: dragging a shape pans the view instead of moving the shape | [ ] |
 | 23 | Tree rows: one shared tree row for the steps outline and for pools and lanes; the guide line reaches the chevron, the chevron has no button outline, the child-count badge is removed | [ ] |
@@ -525,6 +525,14 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
 - **For 25:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
+## Phase 20 notes (2026-12-10)
+
+- Account, decisions D174 to D180 and the security review: `docs/decisions.md`, "Phase 20". Frontend only; no migration changed.
+- **Built:** `components/IssuesButton.tsx` and `issueSummary.ts`; `ValidationButton` (architecture) and `FlowCheckButton` (workflow capture) as adapters; the button in `WorkflowDetailPage`'s content-tools toolbar, opened by a refused move; style guide "Pattern: issues button". Removed: `FlowCheckCard` and its stories, `validationIssues.ts`, `VALIDATION_SEVERITY_LABEL`, `FLOW_SEVERITY_LABEL`.
+- **For 21 to 24:** the page's toolbar row now starts with the Flow check button, so the row exists for readers who cannot edit.
+- **For 25 (docs):** the website's lifecycle page already describes the button; screenshots of a workflow page no longer show a Flow check card, and the list opens in a popover.
+- **Traps:** the popover is portalled, so a story or spec reads the list from `document.body` / `page` (a `group` named "Problems found"), not from the canvas; a label and a count in one button need a space between them for axe's label-in-name rule; `TextStress` cannot render a portalled popover twice, so the long-text story checks the popover's width and row heights directly.
 
 ## Phase 19 notes (2026-12-10)
 

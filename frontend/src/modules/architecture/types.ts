@@ -858,8 +858,6 @@ export const LABEL_POSITION_LABEL: Record<LabelPosition, string> = {
 /** How serious a validation issue is: an error blocks activation, a warning never does. */
 export type ValidationSeverity = "error" | "warning";
 
-export const VALIDATION_SEVERITY_LABEL: Record<ValidationSeverity, string> = { error: "Error", warning: "Warning" };
-
 /** Which kind of diagram a Diagrams-tab row is. */
 export type DiagramKind = "block" | "state_machine";
 

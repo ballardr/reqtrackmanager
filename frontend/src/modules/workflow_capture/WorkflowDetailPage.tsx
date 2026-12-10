@@ -19,8 +19,8 @@
  *   (`RelatedRecordsPanel`) and open the comparison page.
  *
  * Design decisions:
- * - The views change one content, so a step added in one tab is in the others at once; Save and Undo and the flow check are
- *   the page's, above the tabs, so an unsaved change or a refused activation is in sight on every tab.
+ * - The views change one content, so a step added in one tab is in the others at once; Save and Undo and the flow check
+ *   button are the page's, above the tabs; a refused activation opens the flow check list, so what stopped it is in sight on every tab.
  * - An organisation's workflow opened from a project is read-only (the server serves no project write for it) and shows no
  *   versions.
  * - The active version served during a revision is never edited: the controls apply to the draft.
@@ -69,14 +69,14 @@ import { useViewDownload, type ExportFormat } from "./bpmnExport";
 import { ReturnToCaller } from "./CallParts";
 import { mayEditContent, NO_RIGHTS, ownedWorkflowPath } from "./contentEditor";
 import { ContentSaveControls, ContentSaveNotices } from "./ContentSaving";
-import { FlowCheckCard } from "./FlowCheckCard";
+import { FlowCheckButton } from "./FlowCheckButton";
 import { WORKFLOW_HELP } from "./help";
 import { resolveContent } from "./outline";
 import { readRememberedTab, writeRememberedTab } from "./rememberedTab";
 import { PublishDialog } from "./PublishDialog";
 import { ORG_WORKFLOWS_SECTION_KEY } from "./sections";
 import {
-  PERSPECTIVE_LABEL, VIEW_KIND_LABEL, VIEW_KINDS, codeRecord, type Capabilities, type RevisionView, type ViewKind,
+  PERSPECTIVE_LABEL, VIEW_KIND_LABEL, VIEW_KINDS, codeRecord, type Capabilities, type FlowProblem, type RevisionView, type ViewKind,
   type WorkflowDetail, type WorkflowValues,
 } from "./types";
 import { useConfirmedDelete } from "./useConfirmedDelete";
@@ -149,8 +149,14 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
     workflow?.status,
   );
   const flow = useFlowCheck(client, scope, workflow, view, refresh + stored);
+  const [flowOpen, setFlowOpen] = useState(false);
+  const { refused: showRefusal } = flow;
+  const refusedByFlowCheck = useCallback((problems: FlowProblem[]) => {
+    showRefusal(problems);
+    setFlowOpen(true);
+  }, [showRefusal]);
   const states = useWorkflowLifecycle({
-    workflow, client, scope, own, canManage, approval, onChanged: reload, onInvalid: flow.refused,
+    workflow, client, scope, own, canManage, approval, onChanged: reload, onInvalid: refusedByFlowCheck,
   });
 
   /** Reads the workflow again into the page, for the editor after a save. */
@@ -379,10 +385,12 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
       )}
       {changeNotice && <InlineMessage tone="warning">{changeNotice}</InlineMessage>}
 
-      <FlowCheckCard result={flow.result} codeOf={code} onCheck={() => void flow.run()} onOpenStep={showStep} />
-
       <ContentSaveNotices saving={saving} codeOf={code} onReload={() => setSelection(null)} />
       <div className="row" role="toolbar" aria-label="Workflow content tools" style={{ gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center" }}>
+        <FlowCheckButton
+          result={flow.result} codeOf={code} open={flowOpen} onOpenChange={setFlowOpen} onCheck={() => void flow.run()}
+          onOpenStep={showStep}
+        />
         {editsContent && (
           <>
             <ContentSaveControls saving={saving} dirty={editor.dirty} busy={editor.saving} />

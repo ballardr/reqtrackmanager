@@ -1150,11 +1150,13 @@ test.describe("Workflow Capture", () => {
     expect(cleared.ok(), `PUT workflow: ${cleared.status()}`).toBeTruthy();
     await page.goto(`${base}/${world.workflowId}`);
 
-    const check = page.getByRole("region", { name: "Flow check" });
-    await check.getByRole("button", { name: "Check workflow" }).click();
-    const problems = check.getByRole("list", { name: "Problems found" });
+    const flowCheck = page.getByRole("button", { name: /^Flow check/ });
+    await flowCheck.click();
+    const problems = page.getByRole("group", { name: "Problems found" });
+    await problems.getByRole("button", { name: "Check workflow" }).click();
     await expect(problems.getByRole("listitem")).toHaveCount(2);
-    await problems.getByRole("button", { name: /^Open (\S+-)?STP-002$/ }).click();
+    await problems.getByRole("button", { name: /STP-002$/ }).click();
+    await expect(problems).toBeHidden();
     const panel = page.getByRole("dialog", { name: named("Step", "STP-002") });
     await expect(panel.getByRole("textbox", { name: "Name" })).toHaveValue("Fly the pattern");
     await page.keyboard.press("Escape");
@@ -1166,7 +1168,10 @@ test.describe("Workflow Capture", () => {
       await page.getByRole("dialog", { name: "Activate this workflow?" }).getByRole("button", { name: "Activate" }).click();
     };
     await activate();
+    // The refusal opens the list, so what stopped the move is shown without another click.
     await expect(problems).toContainText("has no failure path");
+    await page.keyboard.press("Escape");
+    await expect(problems).toBeHidden();
     await expect(page.getByRole("list", { name: /Lifecycle/ }).locator('[aria-current="step"]')).toContainText("Draft");
 
     await page.locator(".record-header").getByRole("button", { name: /^Edit/ }).click();
@@ -1178,8 +1183,10 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("tab", { name: "Details" }).click();
     await expect(page.getByText("Failure handled by", { exact: true })).toBeVisible();
 
-    await check.getByRole("button", { name: "Check workflow" }).click();
-    await expect(check.getByText("No problems found.")).toBeVisible();
+    await flowCheck.click();
+    await problems.getByRole("button", { name: "Check workflow" }).click();
+    await expect(problems.getByText("No problems found.")).toBeVisible();
+    await page.keyboard.press("Escape");
     await activate();
     await expect(page.getByText("Workflow activated.")).toBeVisible();
   });
@@ -1192,7 +1199,7 @@ test.describe("Workflow Capture", () => {
     const empty = await post<{ id: string }>(request, headers, `${base}/workflows`, { title: "Nothing drawn", activate: true });
     await page.goto(`${base}/${empty.id}`);
     await expect(page.locator(".record-header h1")).toContainText("Nothing drawn");
-    await expect(page.getByRole("region", { name: "Flow check" })).toContainText("0 errors, 1 warning.");
+    await expect(page.getByRole("button", { name: "Flow check: 1 warning" })).toBeVisible();
     await expect(page.getByText("No longer valid")).toBeHidden();
 
     await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
@@ -1201,7 +1208,8 @@ test.describe("Workflow Capture", () => {
 
     await page.goto(`${base}/${empty.id}`);
     await expect(page.locator(".record-header").getByText("No longer valid")).toBeVisible();
-    await expect(page.getByRole("region", { name: "Flow check" })).toContainText("The workflow has no steps.");
+    await page.getByRole("button", { name: /^Flow check: 1 error/ }).click();
+    await expect(page.getByRole("group", { name: "Problems found" })).toContainText("The workflow has no steps.");
   });
 
   test("lists the organisation's own workflows on Org Resources and opens one", async ({ page, request }) => {

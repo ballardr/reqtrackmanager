@@ -2122,6 +2122,15 @@ A diagram (a `GraphCanvas` or a drawing made of markup) takes the full width of 
 - **Settings of the diagram as a whole stay out of it.** They are on the page's Configuration tab, so a diagram with nothing open has no panel at all.
 - **Where an address names an element** (`?step=`), the popover opens on it when the diagram's tab is the one shown; closing it removes the element from the address.
 
+## Pattern: issues button
+
+The issues a check found on a record's content (a state machine diagram's validation, a workflow's flow check) are one toolbar button, `IssuesButton` (`components/IssuesButton.tsx`), never a card above the content or a hand-written list. A module feeds it through a thin adapter (`ValidationButton`, `FlowCheckButton`); a core file never imports either.
+
+- **The button** is a small toolbar button (`btn btn-sm`) named for the check. Its count badge shows the errors, else the warnings, and no badge means none; before a manual check has run it shows no count. The accessible name starts with the visible word ("Flow check: 1 error and 1 warning", "Flow check: not checked"). The help is a tooltip on the button.
+- **The list** opens in a popover from the button: an error count and a warning count, then one shared text row per issue with its severity, the message (clamped to three lines with `CellText`) and a muted code for what it concerns. A row with a subject selects it (and closes the list); an issue about the whole record is plain text. An empty list says so. A line saying what an error stops is shown only while an error exists.
+- **A check that is run on request** passes `onCheck`, which adds the action to the list (Check workflow); a check the server keeps current (the state machine's) passes none.
+- **The page owns the open state**, so a refused move (a refused activation) or another control can open the list, optionally at a subject (`focusSubject` marks its rows).
+
 ## Pattern: text view of a record or diagram
 
 - **A text editor lists its problems with `TextProblemList`** (`components/TextProblemList.tsx`), never a hand-written list: a heading with the count, one row per problem worded "Line 3, column 5: message", and a jump that puts the caret on the line (`utils/focusLine.ts`). A problem about the whole text has no line and is plain text. The report layout designer, the snippet dialog and the diagram Text tab all use it.

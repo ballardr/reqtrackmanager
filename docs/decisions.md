@@ -23950,3 +23950,36 @@ The zoom controls move to the Service blueprint's toolbar, the names of the thre
 **Reset note:** the migration `0220_workflow_capture` was edited (one column), so a local database at the earlier shape needs the downgrade to 0219 and the upgrade again, or a new database.
 
 **Checks run:** `tsc`, `eslint` (module and `ZoomControls`), `mypy` (no findings), the comment, doc-link, field-help and Markdown-field scripts, the module's backend tests (228), the seed, perf dataset, scaling shape, write ceiling, MCP skill, record table, long-text, bundle and template guards (244), the Storybook stories of the changed components, and the workflow-capture Playwright spec (36; the toolbar test failed once because Escape deselects the step the arrow keys then move, and was corrected to select by Enter). The full suites run in the local CI phase.
+
+
+## Module 16 (Workflow Capture) Phase 20: the flow check as a toolbar issues button (2026-12-10)
+
+The Flow check card above the tabs is replaced by a toolbar button with a count and a popover list, built on one shared component that the state machine editor's Validation button now also uses. Frontend only; no migration changed.
+
+| Area | What changed |
+|------|--------------|
+| Shared component | `components/IssuesButton.tsx` (button, count badge, popover list, optional check action) and `components/issueSummary.ts` (counts, plural, accessible name). The architecture module's `ValidationButton` is now an adapter over it; `validationIssues.ts` and the module's `VALIDATION_SEVERITY_LABEL` are removed. |
+| Workflow Capture | `FlowCheckButton` (adapter) in the page's *Workflow content tools* toolbar, above the tabs; `FlowCheckCard` and `FLOW_SEVERITY_LABEL` are removed. A refused submission or activation opens the list. |
+| Tests | `IssuesButton` stories (unchecked, no problems, errors and a selecting row, warnings alone, focused subject, text rows, long text); the `WorkflowDetailPage` stories and the `workflow-capture` spec follow the button; the state machine stories keep passing on the shared component. |
+| Docs | Style guide "Pattern: issues button"; the lifecycle page of the docs website describes the button. |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D174 | The shared component lives in `components/`, and each module keeps a thin adapter that maps its own issue type to `IssueRow`. A module may not import another module's files, so moving the architecture button to the workflow module (or the reverse) was not possible; and the state machine editor was moved onto the shared component, not left beside a second copy. | Agent |
+| D175 | The check still runs on request: the list holds *Check workflow*, and before a check the button has no count and the list says "Not checked.". Opening the list does not run it, because an active workflow is already checked when shown and a draft is checked on request or on refusal (unchanged behaviour). The state machine's issues are always current, so its button passes no check action. | Agent |
+| D176 | A refused submission or activation opens the list, which replaces the card that showed the refusal automatically. | Agent |
+| D177 | The button sits in the page's existing content-tools toolbar, above the tabs, so it is on every tab and for a reader who cannot edit (the toolbar was empty for them). | Agent |
+| D178 | A problem row is the shared text row with the step's code as a muted suffix, and selecting it opens the step and closes the list; the previous *Open STP-002* button per row is gone. A problem about the whole workflow is plain text. | Agent |
+| D179 | A space separates the label and the count in the button (`Flow check 1`): without it the visible text `Flow check1` fails axe's label-in-name rule for a two-word label, which the one-word *Validation* had not triggered. The state machine stories' text assertion follows (`Validation 1`). | Agent |
+| D180 | The list opens with its left edge on the button's (`align="start"`) instead of right edges level, since the button is not at the end of its toolbar row. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* the issue messages come from the server and are drawn in a popover; no new request, field or permission.
+- *Verify:* the messages are text children (React escapes them), nothing is logged or stored, and the check endpoint and the activation gate are unchanged.
+- *Remediate:* none outstanding.
+
+**Checks run:** `tsc`, `eslint`, the stories of `IssuesButton`, `ValidationButton`, `StateMachineEditorPage` and `WorkflowDetailPage`, and the `workflow-capture` Playwright spec against a rebuilt frontend. The full suites run in the local CI phase.
+
+**Reset note:** no migration changed; a local database needs no reset.

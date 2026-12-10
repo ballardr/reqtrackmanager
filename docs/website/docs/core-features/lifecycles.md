@@ -105,7 +105,7 @@ flowchart LR
     V -->|"discard revision"| A
 ```
 
-- Submitting and activating run the **flow check** and are refused while it reports an error. Each activity needs a failure connection, or the workflow needs a **default failure mode**; a connected process needs one start event, an end event and no unreachable or unfinished step. **Check workflow** lists the problems at any time, and editing is never refused.
+- Submitting and activating run the **flow check** and are refused while it reports an error. Each activity needs a failure connection, or the workflow needs a **default failure mode**; a connected process needs one start event, an end event and no unreachable or unfinished step. The **Flow check** button in the page toolbar counts the errors (else the warnings) and, with **Check workflow**, lists the problems at any time; choosing a problem opens its step. A refused submission or activation opens the list. Editing is never refused.
 - **Diagrams needed to activate**, on the same **Workflow Settings** pages, decides whether a missing or empty diagram is a warning or an error.
 - An active workflow that a later rule refuses stays Active and is marked **No longer valid**.
 - A workflow that is In review can still be changed and stays In review, so it is approved as it then stands. An approval made from a page opened before the change is refused until the page is reloaded.

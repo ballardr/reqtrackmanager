@@ -110,8 +110,6 @@ export const CONTENT_RULE_LABEL: Record<ContentRule, string> = { optional: "Not 
 
 export type FlowSeverity = "error" | "warning";
 
-export const FLOW_SEVERITY_LABEL: Record<FlowSeverity, string> = { error: "Error", warning: "Warning" };
-
 /** One thing the flow check found. */
 export interface FlowProblem {
   severity: FlowSeverity;

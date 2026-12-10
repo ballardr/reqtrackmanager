@@ -812,7 +812,7 @@ export const ValidationIsCountedListedAndSelectsItsState: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const button = await canvas.findByRole("button", { name: "Validation: 1 error and 1 warning" });
-    await expect(button.textContent).toBe("Validation1"); // the visible word leads the accessible name
+    await expect(button.textContent).toBe("Validation 1"); // the visible word leads the accessible name
     await userEvent.click(button);
     const list = within(await within(document.body).findByRole("group", { name: "Validation issues" }));
     await expect(list.getByText("1 error")).toBeInTheDocument();
