@@ -12,6 +12,10 @@ Checks `frontend/src/**/*.tsx|ts` (stories and tests excluded, `DirectoryTable.t
 or more data columns must use `useOptionalColumns` (or the lower-level `useColumnChoice`/`ColumnChooser`) or be named in
 `NO_CHOOSER` with its reason, which is also recorded in `docs/decisions.md`.
 
+The Code of a record that exists by itself is never optional (it is how the record is found). A list of sub-records, which
+exist only inside a parent record (a step inside a workflow), may mark its Code `optional`; the file is then named in
+`SUB_RECORD_LISTS` with its parent, and an optional `code` column in any other file fails.
+
 Design notes:
 - The check is per file, not per table: a file with a small table and a large one passes when it uses the hook.
 - There is no baseline: the sweep converted every list, so a new list cannot skip the decision unnoticed.
@@ -32,6 +36,10 @@ NO_CHOOSER = {
         "the Product Feedback list has its own chooser (RequestColumnChooser) because its Score columns follow the "
         "organisation's scoring models"
     ),
+}
+# Lists of sub-records, whose Code may be optional: file -> the parent record the rows exist inside.
+SUB_RECORD_LISTS = {
+    "modules/workflow_capture/WorkflowOutline.tsx": "workflow",
 }
 ARRAY = re.compile(r"DirectoryColumn<[^\n]*?>\[\]\s*=\s*\[")
 KEY = re.compile(r"\bkey:\s*[\"'`]([^\"'`$]+)[\"'`](?:,\s*label:\s*([^\n]{0,60}))?")
@@ -135,9 +143,33 @@ def lists_without_a_chooser() -> list[tuple[str, int]]:
     return found
 
 
+OPTIONAL = re.compile(r"\boptional\b(?!\s*:\s*false)")
+
+
+def files_with_optional_code() -> list[str]:
+    """Returns the relative path of each file with a `DirectoryColumn` array whose `code` column is marked `optional`."""
+    found = []
+    for path in sorted([*SRC.rglob("*.tsx"), *SRC.rglob("*.ts")]):
+        rel = path.relative_to(SRC).as_posix()
+        if rel.endswith((".stories.tsx", ".test.tsx", ".test.ts", ".stories.ts")) or rel in EXEMPT:
+            continue
+        text = path.read_text(encoding="utf-8")
+        for match in ARRAY.finditer(text):
+            if any(key == "code" and OPTIONAL.search(source) for key, _label, source in column_segments(text, match.end())):
+                found.append(rel)
+                break
+    return found
+
+
 def find_problems() -> list[str]:
-    """Returns one message per file with a list of five or more data columns and no column chooser."""
-    return [
+    """Returns one message per file with a list of five or more data columns and no chooser, or an optional Code."""
+    wrong_code = [
+        f"{rel}: the Code column is marked optional; only a list of sub-records (rows that exist inside a parent record) "
+        "may, and is named in SUB_RECORD_LISTS with its parent."
+        for rel in files_with_optional_code()
+        if rel not in SUB_RECORD_LISTS
+    ]
+    return wrong_code + [
         f"{rel}: a list of {count} data columns offers no column chooser; mark its optional columns `optional` "
         "(and `defaultHidden` for a rarely needed one) and pass the columns through `useOptionalColumns`, "
         "or name the file in NO_CHOOSER with a reason."

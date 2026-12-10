@@ -1839,6 +1839,7 @@ A list with optional columns lets the person pick them with `ColumnChooser` (`fr
 A `DirectoryTable` list wires it in one step: mark each column the person may hide `optional` (and `defaultHidden` when it starts off), call `useOptionalColumns(key, columns)` with the **full** column set, draw the columns it returns and pass its `chooser` to `ListPageLayout`'s `columnChooser` (a view control beside the one primary button and the actions menu, never a second primary). The chooser is offered with two or more optional columns, or with one that starts off (it could not be reached otherwise). The rules:
 
 - **Identity is never hidden:** the Name, the Status and the row's actions menu are not optional, and neither is the Code of a record that exists by itself. The Code of a sub-record (a record that exists only inside a parent record, such as a workflow step) may be optional, because it is not how the record is found; each such list is named, with its parent, in `scripts/check_optional_columns.py`'s sub-record list.
+- **Defaults may depend on the rows:** `defaultHidden` is read each render, so a column whose cells are the same on every row can start hidden and appear when they differ; a stored choice always wins.
 - **The screen only:** Sort by (built from the full column set), Export, Import and reports ignore the choice, so a hidden column still sorts and still travels in a file.
 - **A stored choice** naming a column since removed is ignored; a column added later appears only where its defaults show it.
 - **Name keeps its width:** the Name column passes `minWidth: "12rem"` (it wraps beyond that and stays at the left edge when the table scrolls sideways). A column that can give way passes `hideBelow`: it is left out while the table has under 40rem of room (the table measures its own container, so a side filter panel counts) and is never left out on the stacked card layout below 720px, where nothing is squeezed. A kind's own column with the list's content in it (a Need's description) sets `hideBelow: false`.
@@ -1958,6 +1959,15 @@ A person named anywhere in the product opens a small card with what the viewer m
 - **Content.** Name and handle, the email address, and in a project the project roles, each present only when the server returns it. The server decides (`services/person_card.py`): the directory's email rule, the organisation's handles switch and the project's role visibility; the frontend never hides or derives a fact. A lookup that finds nothing shows the name with a line saying no further details are available.
 - **Scope.** The page's project, else its organisation, from `ProjectContext`. Outside both, the name is plain text.
 - **Not a place for actions.** The card has no focusable content; to act on a person use the surrounding row's actions menu.
+
+## Pattern: nested rows and a row's relations
+
+A table whose rows nest (the steps of a workflow, `WorkflowOutline`) and whose rows relate to one another (a step's connections) follows these rules, so a person reads the structure from the rows and never from a second list of every relation.
+
+- **Nesting is drawn in the Name cell.** A child is indented 1.25rem per level under its parent's fold control, and a guide line (`.outline-guide`, drawn against the cell, so it is level in every row whatever the height of the others) runs down the parent's children and ends level with the last child's first line; a step's own level has a short tick to its name. A table sorted by another column is flat and draws no guides.
+- **The name is the control that opens the record,** whichever columns are shown, so it never depends on which column is first. It is a `directory-table-row-trigger` button the cell draws, not `DirectoryTable`'s `onRowClick`, which wraps the first column and would put the fold control inside a button.
+- **A row's relations are a card, not a section.** The relations of a row (incoming and outgoing, explicit and implied, each with the other record's code and name) open in a `HoverCard` with `focusWithin` on the Name cell: on hover and when the name or fold control takes keyboard focus, closed by Escape, and absent for a row with none. A tap does not open it (the name's own action runs), so the same lists are in the record's panel and are changed from the row menu (`Edit connections`, a dialog), which keeps every capability reachable by keyboard and touch.
+- **A column on which every row agrees starts hidden,** and one on which they differ is shown: pass `defaultHidden` computed from the rows (Pool and Lane of the steps outline). A stored choice of the person wins over it (see "Pattern: column chooser").
 
 ## Pattern: arrange the sections of a record page
 

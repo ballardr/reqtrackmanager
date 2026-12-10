@@ -59,12 +59,13 @@ export function StepRecordParts({ step, projectId }: { step: Step; projectId: st
 /**
  * @param step The step shown.
  * @param projectId The project the page is in; omit on the organisation's pages.
+ * @param connections The step's connections, shown under its description when the fields are text; omit to show none.
  * @param editing The step's editable fields; omit to show them as text.
  * @param onClose Closes the panel.
  */
 export function StepPanel({
-  step, projectId, editing, onClose,
-}: { step: Step; projectId?: string; editing?: ReactNode; onClose: () => void }) {
+  step, projectId, connections, editing, onClose,
+}: { step: Step; projectId?: string; connections?: ReactNode; editing?: ReactNode; onClose: () => void }) {
   const code = useWorkflowCode(step.organization_id);
   const scope: WorkflowScope = projectId
     ? { kind: "project", projectId }
@@ -93,6 +94,7 @@ export function StepPanel({
             )}
           </div>
           {step.description ? <MarkdownView text={step.description} /> : <p className="text-muted" style={{ margin: 0 }}>No description.</p>}
+          {connections && <HeadedSection title="Connections" help={WORKFLOW_HELP.connections}>{connections}</HeadedSection>}
           {projectId && <ArtefactLinksPanel compact projectId={projectId} artefactType="workflow_step" artefactId={step.id} />}
           {projectId && <StepComments projectId={projectId} stepId={step.id} />}
         </div>

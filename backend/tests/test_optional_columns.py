@@ -77,3 +77,24 @@ def test_a_quote_in_a_comment_does_not_shift_the_count():
     """An apostrophe in a comment is not the start of a string literal."""
     text = FIVE.replace("[\n", "[\n  // the backend's rule\n", 1)
     assert checker.data_column_counts(text) == [5]
+
+
+def test_only_a_sub_record_list_makes_its_code_optional():
+    """A Code column marked optional is allowed only in a list named as a sub-record list."""
+    assert [rel for rel in checker.files_with_optional_code() if rel not in checker.SUB_RECORD_LISTS] == []
+
+
+def test_each_sub_record_list_makes_its_code_optional_and_names_its_parent():
+    """A listed file still has an optional Code column, and says which record its rows belong to."""
+    assert sorted(checker.files_with_optional_code()) == sorted(checker.SUB_RECORD_LISTS)
+    assert all(parent.strip() for parent in checker.SUB_RECORD_LISTS.values())
+
+
+def test_an_optional_code_column_is_found():
+    """A `code` column with `optional` in its own source is found; one without it is not."""
+    text = 'const c: DirectoryColumn<R>[] = [\n  { key: "code", label: "Code", optional: true },\n  { key: "name", label: "N" },\n];'
+    segments = checker.column_segments(text, text.index("[\n") + 1)
+    assert [key for key, _label, source in segments if key == "code" and checker.OPTIONAL.search(source)] == ["code"]
+    plain = text.replace(", optional: true", "")
+    segments = checker.column_segments(plain, plain.index("[\n") + 1)
+    assert [key for key, _label, source in segments if key == "code" and checker.OPTIONAL.search(source)] == []

@@ -50,14 +50,109 @@ async function choose(canvasElement: HTMLElement, menu: string, item: string) {
   await userEvent.click(within(document.body).getByRole("menuitem", { name: item }));
 }
 
-export const StepsAndConnections: Story = {
+/** A visit needs the name and description; Code, Type and Calls start hidden, and so do a pool and lane every step shares. */
+export const StartsWithTheColumnsAVisitNeeds: Story = {
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole("table", { name: "Steps" });
+    await expect(within(table).getByRole("columnheader", { name: "Name" })).toBeInTheDocument();
+    await expect(within(table).getByRole("columnheader", { name: "Description" })).toBeInTheDocument();
+    for (const hidden of ["Code", "Type", "Calls", "Stage", "Pool", "Lane"]) {
+      await expect(within(table).queryByRole("columnheader", { name: hidden })).not.toBeInTheDocument();
+    }
+    await expect(within(table).queryByText("STP-001")).not.toBeInTheDocument();
+  },
+};
+
+/** A pool or lane that differs between steps is shown, since it says something about each step. */
+export const ShowsPoolAndLaneWhenTheyDiffer: Story = {
+  args: { content: buildBpmnContent() },
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole("table", { name: "Steps" });
+    await expect(within(table).getByRole("columnheader", { name: "Pool" })).toBeInTheDocument();
+    await expect(within(table).getByRole("columnheader", { name: "Lane" })).toBeInTheDocument();
+    await expect(within(table).queryByRole("columnheader", { name: "Type" })).not.toBeInTheDocument();
+  },
+};
+
+/** The chooser brings back a hidden column, here the Code and Type, and keeps the choice over the shared defaults. */
+export const TheChooserShowsAHiddenColumn: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Choose columns" }));
+    await userEvent.click(within(document.body).getByRole("checkbox", { name: "Code" }));
+    await userEvent.click(within(document.body).getByRole("checkbox", { name: "Type" }));
     const table = canvas.getByRole("table", { name: "Steps" });
+    await expect(await within(table).findByRole("columnheader", { name: "Code" })).toBeInTheDocument();
+    await expect(within(table).getByText("STP-001")).toBeInTheDocument();
     await expect(within(table).getByText("User task")).toBeInTheDocument();
-    await expect(within(table).getByText("Manual task")).toBeInTheDocument();
-    await expect(within(table).getAllByText("Pilot")).toHaveLength(2);
-    await expect(canvas.getByRole("list", { name: "Connections" })).toHaveTextContent("STP-001 Plan the flight → STP-002 Fly the pattern · Plan agreed");
+  },
+};
+
+/** A step's name opens the card of its connections on hover, and on keyboard focus, with the other step's code and name. */
+export const ConnectionsOpenOnHoverAndFocus: Story = {
+  args: { onOpenStep: fn() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.hover(canvas.getByRole("button", { name: "Plan the flight" }));
+    const card = within(await body.findByRole("tooltip"));
+    await expect(card.getByText("Outgoing")).toBeInTheDocument();
+    await expect(card.getByText("STP-002 Fly the pattern · Plan agreed")).toBeInTheDocument();
+    await userEvent.unhover(canvas.getByRole("button", { name: "Plan the flight" }));
+    await waitFor(() => expect(body.queryByRole("tooltip")).not.toBeInTheDocument());
+    canvas.getByRole("button", { name: "Fly the pattern" }).focus();
+    const focused = within(await body.findByRole("tooltip"));
+    await expect(focused.getByText("Incoming")).toBeInTheDocument();
+    await expect(focused.getByText("STP-001 Plan the flight · Plan agreed")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("tooltip")).not.toBeInTheDocument());
+  },
+};
+
+/** A connection the order implies is marked in the card; a step with no connections has no card. */
+export const ImpliedConnectionsAreMarkedAndAStepWithNoneHasNoCard: Story = {
+  args: {
+    onOpenStep: fn(),
+    content: buildContent({
+      flows: [],
+      steps: [
+        buildStep(),
+        buildStep({ id: "step-2", unique_code: "STP-002", name: "Fly the pattern", step_type: "manual_task", position: 1, lane_id: null }),
+        buildStep({ id: "step-3", unique_code: "STP-003", name: "Annotate", step_type: "annotation", position: 2, lane_id: null }),
+      ],
+      implied_flows: [{ source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence" }],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    canvas.getByRole("button", { name: "Plan the flight" }).focus();
+    await expect(within(await body.findByRole("tooltip")).getByText("Implied")).toBeInTheDocument();
+    canvas.getByRole("button", { name: "Annotate" }).focus();
+    await waitFor(() => expect(body.queryByRole("tooltip")).not.toBeInTheDocument());
+  },
+};
+
+/** A child step has a guide line down from its parent; the last child's line stops at its own row. */
+export const DrawsAGuideLineDownTheChildSteps: Story = {
+  args: { content: buildBpmnContent() },
+  play: async ({ canvasElement }) => {
+    const rowOf = (name: string) => within(canvasElement).getByText(name, { selector: ".cell-text" }).closest("tr")!;
+    await expect(rowOf("Examine the patient").querySelectorAll(".outline-guide")).toHaveLength(0);
+    const first = rowOf("Take a sample").querySelectorAll(".outline-guide");
+    await expect(first).toHaveLength(1);
+    await expect(first[0]).toHaveClass("outline-guide--own");
+    await expect(first[0]).not.toHaveClass("outline-guide--end");
+    await expect(rowOf("Label the sample").querySelector(".outline-guide")).toHaveClass("outline-guide--end");
+  },
+};
+
+/** A table sorted by another column is flat, so it draws no guide lines. */
+export const NoGuideLinesWhileSortedByName: Story = {
+  args: { content: buildBpmnContent() },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(within(within(canvasElement).getByRole("table")).getByRole("button", { name: "Name" }));
+    await expect(canvasElement.querySelector(".outline-guide")).toBeNull();
   },
 };
 
@@ -75,18 +170,20 @@ export const FoldsChildSteps: Story = {
   },
 };
 
-/** A connection the order implies is listed with an Implied badge and can be made explicit. */
+/** A connection the order implies is listed with an Implied badge in the step's connections and can be made explicit. */
 export const ImpliedConnectionsCanBeMadeExplicit: Story = {
   render: () => (
     <Editable content={buildContent({ flows: [], implied_flows: [{ source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence" }] })} />
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const list = canvas.getByRole("list", { name: "Connections" });
-    await expect(within(list).getByText("Implied")).toBeInTheDocument();
-    await choose(canvasElement, "Actions for implied connection STP-001 Plan the flight to STP-002 Fly the pattern", "Make explicit");
+    await choose(canvasElement, "Actions for STP-001", "Edit connections");
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Connections of STP-001 Plan the flight" }));
+    await expect(dialog.getByText("Implied")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Actions for the connection to STP-002 Fly the pattern" }));
+    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Make explicit" }));
     await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
-    await waitFor(() => expect(within(canvas.getByRole("list", { name: "Connections" })).queryByText("Implied")).not.toBeInTheDocument());
+    await waitFor(() => expect(dialog.queryByText("Implied")).not.toBeInTheDocument());
   },
 };
 
@@ -102,7 +199,6 @@ export const NoSteps: Story = {
   args: { content: buildContent({ steps: [], flows: [] }) },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText("This workflow has no steps.")).toBeInTheDocument();
-    await expect(within(canvasElement).queryByRole("heading", { name: "Connections" })).not.toBeInTheDocument();
   },
 };
 
@@ -202,21 +298,45 @@ export const DeletingAParentWithItsChildren: Story = {
   },
 };
 
+/** The dialog of a step's connections removes one, which the order of the steps then implies, and adds another. */
 export const AddsAndRemovesAConnection: Story = {
   render: () => <Editable />,
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
     const body = within(document.body);
-    await choose(canvasElement, "Actions for connection STP-001 Plan the flight to STP-002 Fly the pattern", "Delete connection");
+    await choose(canvasElement, "Actions for STP-001", "Edit connections");
+    const dialog = within(await body.findByRole("dialog", { name: "Connections of STP-001 Plan the flight" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Actions for the connection to STP-002 Fly the pattern" }));
+    await userEvent.click(body.getByRole("menuitem", { name: "Delete connection" }));
     // With the explicit connection gone, the order of the steps still implies one.
-    await expect(await within(canvas.getByRole("list", { name: "Connections" })).findByText("Implied")).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "New connection" }));
+    await expect(await dialog.findByText("Implied")).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "New connection" }));
     const form = within(await body.findByRole("dialog", { name: "New connection" }));
-    await userEvent.selectOptions(form.getByRole("combobox", { name: /^From step/ }), "step-1");
+    await expect(form.getByRole("combobox", { name: /^From step/ })).toHaveValue("step-1");
     await userEvent.selectOptions(form.getByRole("combobox", { name: /^To step/ }), "step-2");
     await userEvent.type(form.getByRole("textbox", { name: "Label" }), "Agreed");
     await userEvent.click(form.getByRole("button", { name: "Save" }));
-    await expect(await canvas.findByText(/STP-001 Plan the flight → STP-002 Fly the pattern · Agreed/)).toBeInTheDocument();
+    // Saving returns to the step's connections.
+    const back = within(await body.findByRole("dialog", { name: "Connections of STP-001 Plan the flight" }));
+    await expect(await back.findByText("STP-002 Fly the pattern · Agreed")).toBeInTheDocument();
+  },
+};
+
+/** A stored connection is edited from the same dialog. */
+export const EditsAConnection: Story = {
+  render: () => <Editable />,
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    await choose(canvasElement, "Actions for STP-001", "Edit connections");
+    const dialog = within(await body.findByRole("dialog", { name: "Connections of STP-001 Plan the flight" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Actions for the connection to STP-002 Fly the pattern" }));
+    await userEvent.click(body.getByRole("menuitem", { name: "Edit connection" }));
+    const form = within(await body.findByRole("dialog", { name: "Edit connection" }));
+    const label = form.getByRole("textbox", { name: "Label" });
+    await userEvent.clear(label);
+    await userEvent.type(label, "Cleared");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    const back = within(await body.findByRole("dialog", { name: "Connections of STP-001 Plan the flight" }));
+    await expect(await back.findByText("STP-002 Fly the pattern · Cleared")).toBeInTheDocument();
   },
 };
 
@@ -225,9 +345,8 @@ export const ARefusedConnectionIsExplained: Story = {
   render: () => <Editable />,
   play: async ({ canvasElement }) => {
     const body = within(document.body);
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "New connection" }));
+    await choose(canvasElement, "Actions for STP-001", "Connect from this step");
     const form = within(await body.findByRole("dialog", { name: "New connection" }));
-    await userEvent.selectOptions(form.getByRole("combobox", { name: /^From step/ }), "step-1");
     await userEvent.selectOptions(form.getByRole("combobox", { name: /^To step/ }), "step-2");
     await expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
     await expect(form.getByText("These steps are already connected that way.")).toBeInTheDocument();
@@ -237,8 +356,19 @@ export const ARefusedConnectionIsExplained: Story = {
 export const OpensAStep: Story = {
   args: { onOpenStep: fn() },
   play: async ({ args, canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: /STP-002/ }));
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Fly the pattern" }));
     await expect(args.onOpenStep).toHaveBeenCalledWith("step-2");
+  },
+};
+
+/** A step opened by a viewer who cannot edit shows its connections in the panel, which a touch screen reaches. */
+export const AnOpenedStepShowsItsConnections: Story = {
+  args: { openStepId: "step-2", onOpenStep: fn() },
+  play: async ({ canvasElement }) => {
+    const panel = within(await within(document.body).findByRole("dialog", { name: "Step STP-002" }));
+    await expect(panel.getByText("Incoming")).toBeInTheDocument();
+    await expect(panel.getByText("STP-001 Plan the flight · Plan agreed")).toBeInTheDocument();
+    await expect(canvasElement).toBeTruthy();
   },
 };
 
@@ -260,6 +390,7 @@ export const EditsAnOpenedStep: Story = {
 
 /** What each step calls and which steps call this workflow; a workflow the viewer cannot open is not named. */
 export const CallsAndCallers: Story = {
+  decorators: [withStatefulAuth(buildUser({ ui_preferences: { column_choice_workflow_outline: ["calls"] } }))],
   args: {
     content: buildContent({
       steps: [
@@ -283,6 +414,11 @@ export const CallsAndCallers: Story = {
 };
 
 export const LongText: Story = {
+  decorators: [
+    withStatefulAuth(buildUser({
+      ui_preferences: { column_choice_workflow_outline: ["code", "type", "pool", "lane", "stage", "calls", "description"] },
+    })),
+  ],
   render: () => (
     <TextStress
       width={900}

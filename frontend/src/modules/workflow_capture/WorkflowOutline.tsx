@@ -1,14 +1,16 @@
 /**
  * Module: modules/workflow_capture/WorkflowOutline
  *
- * A workflow's steps as an outline: the tree of steps in order with each step's type, pool, lane and stage, the
- * connections between steps, and where the viewer may change the workflow, its editor. Everything is reached by keyboard
- * through buttons and menus, with no dragging.
+ * A workflow's steps as an outline: the tree of steps in order with each step's type, pool, lane and stage, and where the
+ * viewer may change the workflow, its editor. Everything is reached by keyboard through buttons and menus, with no
+ * dragging.
  *
  * Responsibilities:
- * - Show the tree of steps, with child steps under their parent that can be folded away.
+ * - Show the tree of steps, with child steps under their parent that can be folded away and a guide line down the
+ *   parent's children.
  * - Add, edit, reorder, nest and delete steps, and add, edit and delete connections, in the edited content.
- * - Show the connections the outline implies and make one explicit.
+ * - Show a step's connections, explicit and implied, in a card opened by hovering or focusing the step, and in the dialog
+ *   of the step's actions menu where they are changed.
  * - Show what each step calls and which steps elsewhere call the workflow.
  * - Open a step beside the page, as text or, where the viewer may change it, as its fields.
  *
@@ -18,9 +20,13 @@
  * - The outline changes the same edited content as the BPMN and Blueprint views, so a change made here is drawn there and
  *   one Save stores them all.
  * - A step's place and stage are shown as the step has them in effect; one it continues from the step above is muted.
- * - What a step calls is shown under its name: a column of its own would crowd the table for the few steps that call.
+ * - Type, Calls and Code start hidden; Pool and Lane start hidden while every step has the same one, because a column that
+ *   never differs says nothing. A saved column choice wins.
+ * - The Code is optional because a step is a sub-record: it is found by its name, inside its workflow.
+ * - The name is the control that opens a step, so it is the same whichever columns are shown; the row has no other
+ *   trigger.
  *
- * External dependencies: `DirectoryTable`, `contentModel`, `StepSettings`, `StepDialogs`.
+ * External dependencies: `DirectoryTable`, `HoverCard`, `contentModel`, `StepSettings`, `StepDialogs`, `StepConnections`.
  */
 import { ChevronDown, ChevronRight, Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -31,8 +37,7 @@ import { BadgeList } from "../../components/BadgeList";
 import { CellText } from "../../components/CellText";
 import { DetailCard } from "../../components/DetailCard";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
-import { HeadedSection } from "../../components/HeadedSection";
-import { ItemRow } from "../../components/ItemRow";
+import { HoverCard } from "../../components/HoverCard";
 import { MarkdownSummary } from "../../components/MarkdownSummary";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import { useListSort } from "../../hooks/useListSort";
@@ -41,14 +46,18 @@ import { markdownPlainText } from "../../utils/markdownPlain";
 import { sortRows } from "../../utils/sortRows";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { CallLink, UsedBySection } from "./CallParts";
-import { addFlow, moveProblem, moveStep, removeFlow, removeStep, siblingsOf, isNew, outlineOrder } from "./contentModel";
+import { moveProblem, moveStep, removeStep, siblingsOf, isNew, outlineOrder } from "./contentModel";
 import { WORKFLOW_HELP } from "./help";
 import { ConnectionDialog, NewStepDialog } from "./StepDialogs";
 import { StepDeleteDialog, StepSettings } from "./StepSettings";
 import { StepPanel } from "./StepPanel";
-import { FLOW_KIND_LABEL, STEP_TYPE_LABEL, codeRecord, type Flow, type Step, type WorkflowContent } from "./types";
+import { ConnectionGroups, StepConnectionsDialog } from "./StepConnections";
+import { connectionsOf } from "./connectionsOf";
+import { STEP_TYPE_LABEL, codeRecord, type Flow, type Step, type WorkflowContent } from "./types";
 import { useWorkflowCode } from "./useWorkflowCode";
 import type { WorkflowEditor } from "./useWorkflowEditor";
+
+import "./outline.css";
 
 const STEP_SORT_KEYS = ["order", "code", "name", "type", "pool", "lane", "stage", "calls", "description"] as const;
 
@@ -74,7 +83,13 @@ export interface OutlineEditing {
 type Dialog =
   | { kind: "step"; under?: string | null; after?: string | null }
   | { kind: "delete"; step: Step }
-  | { kind: "flow"; flow?: Flow; from?: string };
+  | { kind: "connections"; stepId: string }
+  | { kind: "flow"; flow?: Flow; from?: string; back?: string };
+
+/** The dialog a connection dialog returns to: the connections of the step it was opened from, if any. */
+function backTo(dialog: Extract<Dialog, { kind: "flow" }>): Dialog | null {
+  return dialog.back ? { kind: "connections", stepId: dialog.back } : null;
+}
 
 /** The steps in outline order, leaving out those under a folded step. */
 function outlineRows(content: WorkflowContent, folded: ReadonlySet<string>): Step[] {
@@ -154,45 +169,85 @@ export function WorkflowOutline({
       if (parent) items.push({ label: "Move out of its parent", onSelect: () => edit((c) => moveStep(c, step.id, { parent_step_id: parent.parent_step_id, after_step_id: parent.id })) });
     }
     items.push({ label: "Connect from this step", onSelect: () => setDialog({ kind: "flow", from: step.id }) });
+    items.push({ label: "Edit connections", onSelect: () => setDialog({ kind: "connections", stepId: step.id }) });
     items.push({ label: "Delete step", danger: true, onSelect: () => setDialog({ kind: "delete", step }) });
     return items;
   }
 
-  const columns: DirectoryColumn<Step>[] = [
-    { key: "code", label: "Code", sortable: true, render: (s) => (isNew(s.id) ? <span className="text-muted">New</span> : <ScopedRecordCode record={codeRecord(s)} />) },
-    {
-      key: "name", label: "Name", sortable: true,
-      render: (s) => (
-        <span ref={s.id === highlightStepId ? marked : undefined} className="row" style={{ gap: "var(--space-1)", flexWrap: "nowrap", alignItems: "flex-start", paddingInlineStart: inOrder ? `${s.depth * 1.25}rem` : undefined }}>
-          {inOrder && s.has_children ? (
-            <button
-              type="button" className="btn btn-sm btn-icon" style={{ flex: "none" }} aria-expanded={!folded.has(s.id)}
-              aria-label={`${folded.has(s.id) ? "Show" : "Hide"} the child steps of ${s.name}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                setFolded((prev) => { const next = new Set(prev); if (next.has(s.id)) next.delete(s.id); else next.add(s.id); return next; });
-              }}
-            >
-              {folded.has(s.id) ? <ChevronRight aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-            </button>
-          ) : null}
-          <span className="stack" style={{ gap: "var(--space-1)", minWidth: 0, flex: "1 1 0" }}>
-            <CellText lines={2}>{s.name}</CellText>
+  const rowAfter = new Map(rows.map((row, i) => [row.id, rows[i + 1]]));
+  const sameForEvery = (value: (s: Step) => string | null) => new Set(content.steps.map(value)).size <= 1;
+  const poolUniform = sameForEvery((s) => s.effective_pool_id);
+  const laneUniform = sameForEvery((s) => s.effective_lane_id);
+
+  /** The step's name as the control that opens it, with the fold control and the guide lines of its depth. */
+  const nameCell = (s: Step) => {
+    const children = siblingsOf(content, s.id).length;
+    const nextDepth = rowAfter.get(s.id)?.depth ?? 0;
+    const tied = connectionsOf(content, s.id, nameOf);
+    const body = (
+      <span className="outline-name" style={{ paddingInlineStart: inOrder ? `${s.depth * 1.25}rem` : undefined }}>
+        {inOrder && Array.from({ length: s.depth }, (_, i) => i + 1).map((level) => (
+          <span
+            key={level} aria-hidden="true" style={{ ["--level" as string]: level }}
+            className={[
+              "outline-guide", level === s.depth && "outline-guide--own", nextDepth < level && "outline-guide--end",
+            ].filter(Boolean).join(" ")}
+          />
+        ))}
+        {inOrder && s.has_children ? (
+          <button
+            type="button" className="btn btn-sm btn-icon" style={{ flex: "none" }} aria-expanded={!folded.has(s.id)}
+            aria-label={`${folded.has(s.id) ? "Show" : "Hide"} the child steps of ${s.name}`}
+            onClick={() => setFolded((prev) => { const next = new Set(prev); if (next.has(s.id)) next.delete(s.id); else next.add(s.id); return next; })}
+          >
+            {folded.has(s.id) ? <ChevronRight aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+          </button>
+        ) : null}
+        <span className="stack" style={{ gap: "var(--space-1)", minWidth: 0, flex: "1 1 0" }}>
+          <span ref={s.id === highlightStepId ? marked : undefined}>
+            {onOpenStep ? (
+              <button type="button" className="directory-table-row-trigger" onClick={() => onOpenStep(s.id)}>
+                <CellText lines={2}>{s.name}</CellText>
+              </button>
+            ) : <CellText lines={2}>{s.name}</CellText>}
+          </span>
+          {(s.id === highlightStepId || s.has_children) && (
             <BadgeList>
               {s.id === highlightStepId && <Badge tone="accent">Selected step</Badge>}
-              {s.has_children && <Badge tone="muted">{`${siblingsOf(content, s.id).length} child ${siblingsOf(content, s.id).length === 1 ? "step" : "steps"}`}</Badge>}
+              {s.has_children && <Badge tone="muted">{`${children} child ${children === 1 ? "step" : "steps"}`}</Badge>}
             </BadgeList>
-          </span>
+          )}
         </span>
-      ),
-    },
-    { key: "type", label: "Type", sortable: true, optional: true, render: (s) => STEP_TYPE_LABEL[s.step_type] },
+      </span>
+    );
+    if (tied.length === 0) return body;
+    return (
+      <HoverCard
+        focusable={false} focusWithin style={{ display: "flex", minWidth: 0 }}
+        card={() => (
+          <div className="hover-card__body">
+            <ConnectionGroups connections={tied} ariaLabel={`connections of ${nameOf(s.id)}`} />
+          </div>
+        )}
+      >
+        {body}
+      </HoverCard>
+    );
+  };
+
+  const columns: DirectoryColumn<Step>[] = [
     {
-      key: "pool", label: "Pool", sortable: true, optional: true, minWidth: "6rem",
+      key: "code", label: "Code", sortable: true, optional: true, defaultHidden: true,
+      render: (s) => (isNew(s.id) ? <span className="text-muted">New</span> : <ScopedRecordCode record={codeRecord(s)} />),
+    },
+    { key: "name", label: "Name", sortable: true, render: nameCell },
+    { key: "type", label: "Type", sortable: true, optional: true, defaultHidden: true, render: (s) => STEP_TYPE_LABEL[s.step_type] },
+    {
+      key: "pool", label: "Pool", sortable: true, optional: true, defaultHidden: poolUniform, minWidth: "6rem",
       render: (s) => <CellText lines={2}><span className={s.lane_id === null ? "text-muted" : undefined}>{s.pool_name ?? "—"}</span></CellText>,
     },
     {
-      key: "lane", label: "Lane", sortable: true, optional: true, minWidth: "6rem",
+      key: "lane", label: "Lane", sortable: true, optional: true, defaultHidden: laneUniform, minWidth: "6rem",
       render: (s) => <CellText lines={2}><span className={s.lane_id === null ? "text-muted" : undefined}>{s.lane_name ?? "—"}</span></CellText>,
     },
     {
@@ -200,7 +255,7 @@ export function WorkflowOutline({
       render: (s) => <CellText lines={2}><span className={s.stage_id === null ? "text-muted" : undefined}>{s.stage_name ?? "—"}</span></CellText>,
     },
     {
-      key: "calls", label: "Calls", sortable: true, optional: true, minWidth: "8rem",
+      key: "calls", label: "Calls", sortable: true, optional: true, defaultHidden: true, minWidth: "8rem",
       render: (s) => (s.call ? <CallLink call={s.call} scope={scope} from={content.workflow_id} /> : <span className="text-muted">—</span>),
     },
     {
@@ -215,54 +270,6 @@ export function WorkflowOutline({
   const shown = useOptionalColumns("workflow_outline", columns);
 
   const opened = content.steps.find((s) => s.id === openStepId);
-  const flowText = (source: string, target: string, kind: string, label: string) =>
-    [`${nameOf(source)} → ${nameOf(target)}`, kind === "sequence" ? "" : FLOW_KIND_LABEL[kind as keyof typeof FLOW_KIND_LABEL], label].filter(Boolean).join(" · ");
-
-  const flowMenu = (flow: Flow): ActionMenuItem[] => [
-    { label: "Edit connection", onSelect: () => setDialog({ kind: "flow", flow }) },
-    { label: "Delete connection", danger: true, onSelect: () => edit?.((c) => removeFlow(c, flow.id)) },
-  ];
-
-  const connections = (
-    <HeadedSection
-      title="Connections" context={context} help={WORKFLOW_HELP.connections}
-      actions={editing && content.steps.length > 0 ? (
-        <button type="button" className="btn btn-sm" onClick={() => setDialog({ kind: "flow" })}><Plus aria-hidden="true" /> New connection</button>
-      ) : undefined}
-    >
-      {content.flows.length === 0 && content.implied_flows.length === 0 ? (
-        <p className="text-muted" style={{ margin: 0 }}>No steps are connected yet.</p>
-      ) : (
-        <ul className="stack" style={{ gap: "var(--space-1)", margin: 0, padding: 0, listStyle: "none" }} aria-label="Connections">
-          {content.flows.map((flow) => (
-            <ItemRow
-              as="li" key={flow.id} data-stress-row
-              actions={editing ? <ActionMenu size="sm" triggerLabel={`Actions for connection ${nameOf(flow.source_step_id)} to ${nameOf(flow.target_step_id)}`} items={flowMenu(flow)} /> : undefined}
-            >
-              <CellText lines={2}>{flowText(flow.source_step_id, flow.target_step_id, flow.flow_kind, flow.label)}</CellText>
-            </ItemRow>
-          ))}
-          {content.implied_flows.map((flow) => (
-            <ItemRow
-              as="li" key={`${flow.source_step_id}:${flow.target_step_id}`} data-stress-row
-              actions={editing ? (
-                <ActionMenu
-                  size="sm" triggerLabel={`Actions for implied connection ${nameOf(flow.source_step_id)} to ${nameOf(flow.target_step_id)}`}
-                  items={[{ label: "Make explicit", onSelect: () => edit?.((c) => addFlow(c, { source: flow.source_step_id, target: flow.target_step_id, kind: flow.flow_kind }).content) }]}
-                />
-              ) : undefined}
-            >
-              <span className="row" style={{ gap: "var(--space-2)", flexWrap: "nowrap", minWidth: 0 }}>
-                <CellText lines={2}>{flowText(flow.source_step_id, flow.target_step_id, flow.flow_kind, "")}</CellText>
-                <Badge tone="muted">Implied</Badge>
-              </span>
-            </ItemRow>
-          ))}
-        </ul>
-      )}
-    </HeadedSection>
-  );
-
   const body = (
     <>
       <DirectoryTable
@@ -272,15 +279,14 @@ export function WorkflowOutline({
         sort={listSort.sort}
         onSort={listSort.onHeaderSort}
         rowKey={(s) => s.id}
-        onRowClick={onOpenStep ? (s) => onOpenStep(s.id) : undefined}
         placements={projectId ? { projectId, artefactType: "workflow_step", rowId: (s) => s.id } : undefined}
         emptyState={<p className="text-muted">This workflow has no steps.</p>}
       />
-      {(content.flows.length > 0 || content.implied_flows.length > 0 || editing) && connections}
       <UsedBySection usedBy={content.used_by} scope={scope} context={context} />
       {opened && onOpenStep && (
         <StepPanel
           step={opened} projectId={projectId && !isNew(opened.id) ? projectId : undefined} onClose={() => onOpenStep(null)}
+          connections={<ConnectionGroups connections={connectionsOf(content, opened.id, nameOf)} ariaLabel={`connections of ${nameOf(opened.id)}`} />}
           editing={editing && edit ? (
             <StepSettings
               step={opened} content={content} editor={editing.editor} editable client={editing.client} scope={scope}
@@ -308,7 +314,18 @@ export function WorkflowOutline({
         />
       )}
       {editing && dialog?.kind === "flow" && (
-        <ConnectionDialog content={content} editor={editing.editor} initial={dialog.flow} from={dialog.from} onDone={() => setDialog(null)} onCancel={() => setDialog(null)} />
+        <ConnectionDialog
+          content={content} editor={editing.editor} initial={dialog.flow} from={dialog.from}
+          onDone={() => setDialog(backTo(dialog))} onCancel={() => setDialog(backTo(dialog))}
+        />
+      )}
+      {editing && dialog?.kind === "connections" && (
+        <StepConnectionsDialog
+          content={content} editor={editing.editor} stepId={dialog.stepId} nameOf={nameOf}
+          onNew={() => setDialog({ kind: "flow", from: dialog.stepId, back: dialog.stepId })}
+          onEdit={(flow) => setDialog({ kind: "flow", flow, back: dialog.stepId })}
+          onClose={() => setDialog(null)}
+        />
       )}
     </>
   );

@@ -131,7 +131,7 @@ export const WORKFLOW_HELP = {
   stages:
     "The columns of the Service blueprint view, in the order the service happens, such as Arrive or Pay. A step is placed in a stage.",
   connections:
-    "The explicit connections between steps. A step is connected to the step below it unless it is an end event, has a connection of its own leaving it, or the one below is the target of a connection. Those implied connections are listed too and can be made explicit.",
+    "The connections of a step: those leaving it and those reaching it, each with the step at the other end. A step is connected to the step below it unless it is an end event, has a connection of its own leaving it, or the one below is the target of a connection. Those implied connections are marked and can be made explicit.",
   views:
     "The tabs the workflow shows. Hiding a view removes its tab and keeps what it stores (positions on the BPMN view, stages on the Service blueprint view), so showing it again loses nothing.",
   viewOutline: "The steps as a tree with their pool, lane and stage.",

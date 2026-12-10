@@ -14,6 +14,8 @@ import {
  * step's address opens its workflow with the step marked; the organisation's own workflows are listed on Org Resources.
  * With approval required a workflow is submitted and approved; a revision of an active one keeps the active version in use
  * until it is discarded; a kept version restores deleted steps.
+ * The outline starts with Code, Type and Calls hidden (and a pool or lane every step shares), brings a column back through
+ * the chooser, shows a step's connections in a card on keyboard focus and changes them in a dialog of the step's menu.
  * The BPMN tab draws the steps and saves them with the other tabs; removing a linked step asks what becomes of it; a save
  * over a newer version offers a reload; pools and lanes are added, resized and moved by the saved positions; a BPMN file
  * is imported from either list and the view is downloaded as BPMN, SVG and PNG.
@@ -114,6 +116,13 @@ async function openTab(page: Page, world: World, tab: "outline" | "bpmn" | "blue
   await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${workflowId}?tab=${tab}`);
 }
 
+/** Shows hidden columns of the outline through its column chooser, then closes the chooser. */
+async function showOutlineColumns(page: Page, ...names: string[]) {
+  await page.getByRole("button", { name: "Choose columns" }).click();
+  for (const name of names) await page.getByRole("checkbox", { name, exact: true }).check();
+  await page.keyboard.press("Escape");
+}
+
 /** Downloads one format from a view's Export menu. */
 async function exportFile(page: Page, format: string) {
   await page.getByRole("button", { name: "Export", exact: true }).click();
@@ -184,7 +193,12 @@ test.describe("Workflow Capture", () => {
     await pageTabs.getByRole("tab", { name: "Outline" }).click();
     const outline = page.getByRole("table", { name: "Steps" });
     await expect(outline.getByText("Plan the flight")).toBeVisible();
+    // Type, Code and Calls start hidden, and so do a pool and lane every step shares; the chooser brings a column back.
+    await expect(outline.getByRole("columnheader", { name: "Type" })).toBeHidden();
+    await expect(outline.getByRole("columnheader", { name: "Code" })).toBeHidden();
+    await showOutlineColumns(page, "Type", "Code");
     await expect(outline.getByText("Manual task")).toBeVisible();
+    await expect(outline.getByText(recordCodeText("STP-002"))).toBeVisible();
 
     const attachments = page.getByRole("region", { name: "Attachments" });
     await attachments.locator('input[type="file"]').setInputFiles({
@@ -323,6 +337,9 @@ test.describe("Workflow Capture", () => {
     await addStep("Inspect the damage");
     const names = outline.locator("tbody tr");
     await expect(names.first()).toContainText("Sand the surface");
+    // Every step is in the one lane, so the Lane column starts hidden.
+    await expect(outline.getByRole("columnheader", { name: "Lane" })).toBeHidden();
+    await showOutlineColumns(page, "Lane");
     await expect(names.first()).toContainText("Technician");
 
     await addStep("Check the edge", "Sand the surface");
@@ -344,15 +361,23 @@ test.describe("Workflow Capture", () => {
     await target.selectOption((await option.getAttribute("value")) as string);
     await connection.getByRole("textbox", { name: "Label" }).fill("Repairable");
     await connection.getByRole("button", { name: "Save" }).click();
-    const connections = page.getByRole("list", { name: "Connections" });
-    await expect(connections).toContainText("Repairable");
+    // A step's connections are in its card, opened by focusing the step, and changed in the dialog of its actions menu.
+    await outline.getByRole("button", { name: "Inspect the damage", exact: true }).focus();
+    await expect(page.locator(".hover-card")).toContainText("Sand the surface · Repairable");
+    await page.keyboard.press("Escape");
 
     // Auto-save stores the whole edit, so the outline is the same after a reload.
     await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
     await page.reload();
     await expect(names.first()).toContainText("Inspect the damage");
     await expect(outline.getByText("Check the edge")).toBeVisible();
+    await outline.getByRole("row").filter({ hasText: "Inspect the damage" }).getByRole("button", { name: /^Actions for / }).click();
+    await page.getByRole("menuitem", { name: "Edit connections" }).click();
+    const connections = page.getByRole("dialog", { name: /^Connections of .*Inspect the damage$/ });
     await expect(connections).toContainText("Repairable");
+    await connections.getByRole("button", { name: /^Actions for the connection to .*Sand the surface$/ }).click();
+    await page.getByRole("menuitem", { name: "Delete connection" }).click();
+    await expect(connections.getByText("Repairable")).toBeHidden();
   });
 
   test("links a step from its panel and removes the link when the step is deleted", async ({ page, request }) => {
@@ -361,7 +386,7 @@ test.describe("Workflow Capture", () => {
     await loginAs(page, world.email);
     await openTab(page, world, "outline");
     const outline = page.getByRole("table", { name: "Steps" });
-    await outline.getByRole("row").filter({ hasText: "Fly the pattern" }).getByRole("button", { name: /STP-002$/ }).first().click();
+    await outline.getByRole("row").filter({ hasText: "Fly the pattern" }).getByRole("button", { name: "Fly the pattern" }).click();
 
     const panel = page.getByRole("dialog", { name: named("Step", "STP-002") });
     await openAddLinkDialog(page, panel);
@@ -536,6 +561,7 @@ test.describe("Workflow Capture", () => {
     await viewer.getByRole("button", { name: "Restore as draft" }).click();
     await page.getByRole("dialog", { name: "Restore version 1?" }).getByRole("button", { name: "Restore" }).click();
 
+    await showOutlineColumns(page, "Code");
     const row = outline.getByRole("row").filter({ hasText: "Fly the pattern" });
     await expect(row.getByText(recordCodeText("STP-002"))).toBeVisible();
     await page.getByRole("button", { name: "Versions", exact: true }).click();
@@ -591,6 +617,7 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("tab", { name: "Outline" }).click();
     const outline = page.getByRole("table", { name: "Steps" });
     await expect(outline.getByText("Land safely")).toBeVisible();
+    await showOutlineColumns(page, "Type");
     await expect(outline.getByText("End event")).toBeVisible();
   });
 
@@ -651,6 +678,7 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("tab", { name: "Outline" }).click();
     const outline = page.getByRole("table", { name: "Steps" });
     await expect(outline.getByText("Send the order")).toBeVisible();
+    await showOutlineColumns(page, "Pool", "Lane");
     await expect(outline.getByRole("row").filter({ hasText: "Send the order" })).toContainText("Buyer");
 
     await page.getByRole("tab", { name: "BPMN" }).click();
@@ -962,6 +990,7 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
 
     const outline = page.getByRole("table", { name: "Steps" });
+    await showOutlineColumns(page, "Calls");
     await outline.getByRole("link", { name: /Check the aircraft/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: /Check the aircraft/ })).toBeVisible();
     await page.getByRole("tab", { name: "Outline" }).click();

@@ -1,0 +1,51 @@
+/* The steps outline (`WorkflowOutline`): a step's name cell and the guide line down a parent's child steps. */
+
+.outline-name {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  gap: var(--space-1);
+  min-width: 0;
+}
+
+/* A cell holding an outline name is the box the guide lines are placed in, so a line runs the whole height of the row,
+   padding included, even when another cell of the row is taller. A sticky cell is already a containing block. */
+td:has(.outline-name):not(.directory-table-floor) {
+  position: relative;
+}
+
+/* One line per level of depth, under the fold control of the step that owns the level: a cell has 0.6rem of padding, a level
+   is 1.25rem wide and a fold control 1.75rem. A line that ends at its last row stops level with the first line of text and
+   a step's own level has a short tick to its name. */
+.outline-guide {
+  --outline-line-y: calc(var(--space-3) + 0.8rem);
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  inset-inline-start: calc(0.6rem + (var(--level) - 1) * 1.25rem + 0.875rem);
+  width: 1px;
+  background: color-mix(in srgb, var(--color-text-muted) 60%, transparent);
+  pointer-events: none;
+}
+
+.outline-guide--end {
+  bottom: auto;
+  height: var(--outline-line-y);
+}
+
+.outline-guide--own::after {
+  content: "";
+  position: absolute;
+  top: var(--outline-line-y);
+  inset-inline-start: 0;
+  width: 0.375rem;
+  height: 1px;
+  background: inherit;
+}
+
+/* Rows stack as cards below 720px, where the cell has no outline to guide. */
+@media (max-width: 720px) {
+  .outline-guide {
+    display: none;
+  }
+}

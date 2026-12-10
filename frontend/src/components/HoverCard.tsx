@@ -38,12 +38,15 @@ let closeOpenCard: (() => void) | null = null;
  * @param children The trigger's content.
  * @param focusable Whether the trigger takes keyboard focus and pins on a click or tap. Pass false for a list option, which
  *   keyboard users reach through the list itself and whose click chooses it; the card then opens on hover only.
+ * @param focusWithin For a trigger that is not focusable itself but holds a control that is (a row's name button, whose
+ *   click does something else): the card also opens while focus is on a control inside it and closes when focus leaves.
+ *   It does not pin on a click, so the control's own action is not changed.
  * @param className / style Applied to the trigger element.
  */
 export function HoverCard({
-  card, children, focusable = true, className, style,
+  card, children, focusable = true, focusWithin = false, className, style,
 }: {
-  card: () => ReactNode; children: ReactNode; focusable?: boolean; className?: string; style?: CSSProperties;
+  card: () => ReactNode; children: ReactNode; focusable?: boolean; focusWithin?: boolean; className?: string; style?: CSSProperties;
 }) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -160,8 +163,8 @@ export function HoverCard({
       aria-describedby={open ? cardId : undefined}
       onMouseEnter={showSoon}
       onMouseLeave={(event) => { if (!movedWithin(event)) closeSoon(); }}
-      onFocus={focusable ? show : undefined}
-      onBlur={focusable ? close : undefined}
+      onFocus={focusable || focusWithin ? show : undefined}
+      onBlur={focusable || focusWithin ? close : undefined}
       onClick={focusable ? togglePinned : undefined}
       onKeyDown={(event) => {
         if ((event.key === "Enter" || event.key === " ") && focusable && event.target === event.currentTarget) {

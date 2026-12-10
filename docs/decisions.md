@@ -23765,3 +23765,40 @@ A workflow's proposals are a tab of the page's aside card beside Links, and the 
 **Checks run:** `tsc`, `eslint`, every `scripts/check_*.py`, the 38 story files of the module, `DetailLayout`, `ArtefactLinksPanel` and the Requirement and Change Request pages (the other `extraTabs` consumers), and the whole `workflow-capture.spec.ts` (31 tests) against a rebuilt frontend on the Phase 14 database.
 
 **Reset note:** no migration changed in this phase; a local database needs no reset.
+
+## Module 16 (Workflow Capture) Phase 16: the steps outline (2026-12-10)
+
+The outline shows the columns a visit needs, draws nesting with a guide line, and shows a step's connections in a card instead of a section listing every connection. Frontend only: no endpoint, migration or permission changed.
+
+| Area | What Phase 16 built |
+|------|---------------------|
+| Columns | Code, Type and Calls start hidden (`optional`, `defaultHidden`); Stage stays hidden; Pool and Lane start hidden while every step has the same effective value and are shown when they differ (`defaultHidden` computed from the steps; a stored choice wins). Name and Description are drawn by default. |
+| Name cell | The name is a button the cell draws (the control that opens the step), so it is the same with Code hidden or shown; `DirectoryTable`'s `onRowClick` is no longer used. Child steps have a guide line (`outline.css`) from the parent, a tick at their own level, and a line that ends level with the last child's first line. |
+| Connections | The Connections section is removed. `HoverCard` gains `focusWithin`; the Name cell of a step with connections opens a card (Outgoing and Incoming, explicit and implied) on hover and on keyboard focus. `connectionsOf` reads them; `ConnectionGroups` draws them in the card, the step's panel (read-only viewers) and the dialog. |
+| Editing connections | A step's actions menu gains `Edit connections` (a dialog of that step's connections with Edit, Delete and Make explicit rows and a New connection button, returning to the dialog after the connection form). `Connect from this step` stays. |
+| Sub-record rule | `scripts/check_optional_columns.py` fails an optional `code` column outside `SUB_RECORD_LISTS` (file to parent record; the steps outline names `workflow`), with `backend/tests/test_optional_columns.py` pinning it. The rule text was already in `CLAUDE.md` and the style guide's column-chooser pattern. |
+| Style guide | New "Pattern: nested rows and a row's relations"; "Defaults may depend on the rows" in the column chooser pattern. |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D136 | A record that exists by itself always shows its Code; a sub-record's Code may be optional, and each such list is named with its parent in the checker's `SUB_RECORD_LISTS`. | User |
+| D137 | The workflows list keeps its optional Steps column. | User |
+| D138 | The connections that the removed section offered stay reachable through a dialog opened from the step's row menu, in place of making the hover card interactive or leaving edits to the BPMN view. | User |
+| D139 | The card is a `HoverCard` with a new `focusWithin` option (opens on focus of a control inside, no pin on click) rather than a new popover, so the shared hover, delay and Escape behaviour is reused. A tap runs the name's own action (opens the step), so the connections are also in the step's panel for a viewer who cannot edit, and in the dialog for one who can. | Agent |
+| D140 | The Name cell draws its own open button and the table's `onRowClick` is not used, because with Code hidden the Name becomes the first column and `onRowClick` would wrap the fold control in a second button. | Agent |
+| D141 | Pool and Lane defaults depend on the effective values of the steps (hidden while all agree, including no pool at all), compared on effective ids so an inherited value counts. | Agent |
+| D142 | Guide lines are positioned against the cell (`td:has(.outline-name)`) and not as borders of the name box, so a taller neighbouring cell cannot break the line; they are hidden under 720px where rows stack as cards, and absent while the table is sorted by another column. | Agent |
+| D143 | There is no card-level New connection button: a connection starts from a step (`Connect from this step`, or New connection in a step's dialog), where its From step is preselected and editable. | Agent |
+
+**Capability check (challenge in the phase brief):** the hover card is opened by hover, keyboard focus and, through the panel and the dialog, by touch; New connection, Edit connection, Delete connection and Make explicit remain, from the row menu. A step with no connections has no card.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a card and dialog showing step names and codes; connection edits made in the browser's edited content.
+- *Verify:* the content shown is what the page already loaded and the server returned for the viewer; edits go through the same editor and save request, with the server checking permission and validity again; no new request, stored value or personal data.
+- *Remediate:* none outstanding.
+
+**Checks run:** `tsc`, `eslint`, every `scripts/check_*.py`, `test_optional_columns.py`, the 41 story files of the module plus the `HoverCard`, `PersonHoverCard` and `OrgUserNameCell` stories (266 tests), and the whole `workflow-capture.spec.ts` (31 tests) against a rebuilt frontend.
+
+**Reset note:** no migration changed in this phase; a local database needs no reset.

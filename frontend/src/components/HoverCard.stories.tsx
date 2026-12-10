@@ -115,3 +115,26 @@ export const StaysInsideTheWindow: Story = {
     await expect(box.bottom).toBeLessThanOrEqual(window.innerHeight);
   },
 };
+
+/** A trigger that is not focusable holds a control; focus on that control opens the card, and a click on it pins nothing. */
+export const OpensWhenAControlInsideTakesFocus: Story = {
+  render: () => (
+    <div style={{ padding: 24 }}>
+      <HoverCard card={() => <p style={{ margin: 0 }}>Card for the step</p>} focusable={false} focusWithin>
+        <button type="button" className="btn">Open the step</button>
+      </HoverCard>
+      <button type="button" className="btn">Elsewhere</button>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.tab();
+    await expect(canvas.getByRole("button", { name: "Open the step" })).toHaveFocus();
+    await expect(card()).toHaveTextContent("Card for the step");
+    await userEvent.tab();
+    await waitFor(() => expect(card()).not.toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("button", { name: "Open the step" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Elsewhere" }));
+    await waitFor(() => expect(card()).not.toBeInTheDocument());
+  },
+};
