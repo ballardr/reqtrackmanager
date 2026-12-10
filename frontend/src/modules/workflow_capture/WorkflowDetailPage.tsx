@@ -462,7 +462,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
       )}
       {tab === "configuration" && (
         <div {...tabPanelProps("workflow-views", "configuration")}>
-          <DetailCard>
+          <DetailCard heading="Configuration">
             <WorkflowSettingsPanel
               content={content} editor={editor} editable={editsContent} client={client} scope={scope} workflow={workflow}
               context={`of ${code(workflow.unique_code)}`}

@@ -83,6 +83,8 @@ export const WORKFLOW_HELP = {
     "The lane the step sits in, a role or system within its pool. Choose one, or type a name to add a lane to the pool. Left empty, the step continues in the lane of the step above.",
   laneKind:
     "Pool: a participant in the workflow, such as an organisation.\nLane: a role or system within it.",
+  laneAdd:
+    "Pool: adds a participant, such as an organisation.\nLane: adds a role or system that belongs to no pool; a lane is added to a pool from the pool's actions menu.\nThe new name is selected, so type to replace it.",
   flowKind:
     "Sequence: the next step.\nMessage: information passed between participants.\nAssociation: a note or data object belongs to a step.\nFailure: the route taken when the first step fails.",
   flowLabel: "Words on the connection, such as the condition under which this path is taken.",

@@ -5,7 +5,8 @@
  * lists of pools, lanes, areas and stages.
  *
  * Responsibilities:
- * - Show the lane label setting and the default failure mode, and the button that opens the workflow's settings form.
+ * - Show the lane label, line name and connection routing settings and the default failure mode (as formatted text) in
+ *   one grid, and the button that opens the workflow's settings form.
  * - Store the visible views at once (`setViews`), refusing to hide the last one.
  * - Draw the lists of pools, lanes, areas and stages (`WorkflowStructure`).
  *
@@ -13,12 +14,16 @@
  * - The visible views are stored on the workflow at once (the server keeps what a hidden view stores), not with the edited
  *   content, so switching one never waits for Save.
  * - The BPMN and Service blueprint views carry none of this beside their diagrams; a person changes it here.
+ * - The settings are read here and changed in the workflow's settings form, the one place that stores them; the grid puts
+ *   short values side by side (`FormGrid`) and the views in one captioned group with one `(?)`.
  * - A read-only viewer sees the same groups with every field unavailable.
  *
  * External dependencies: `WorkflowStructure`, the module's API.
  */
 import { CheckboxField } from "../../components/FormFields";
+import { FormGrid, FormGridFull } from "../../components/FormGrid";
 import { HeadedSection } from "../../components/HeadedSection";
+import { MarkdownView } from "../../components/MarkdownView";
 import { RecordFieldGroup } from "../../components/RecordDetailParts";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import type { WorkflowApi, WorkflowScope } from "./api";
@@ -28,6 +33,9 @@ import {
 } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
 import { WorkflowStructure } from "./WorkflowStructure";
+
+/** The widest the default failure mode is read at, so a long paragraph does not run across the card. */
+const TEXT_WIDTH = "44rem";
 
 /**
  * @param content The edited content.
@@ -71,25 +79,36 @@ export function WorkflowSettingsPanel({
         title="Workflow settings" context={context}
         actions={editable && onEditWorkflow ? <button type="button" className="btn btn-sm" onClick={onEditWorkflow}>Edit workflow</button> : undefined}
       >
-        <div className="stack">
+        <FormGrid minColumn="13rem" legend={false}>
           <RecordFieldGroup label="Lane labels" help={WORKFLOW_HELP.laneLabel}>{LANE_LABEL_LABEL[workflow.lane_label]}</RecordFieldGroup>
           <RecordFieldGroup label="Line names" help={WORKFLOW_HELP.lineNames}>{LINE_NAMES_LABEL[workflow.line_names]}</RecordFieldGroup>
           <RecordFieldGroup label="Connection routing" help={WORKFLOW_HELP.connectionRouting}>{CONNECTION_ROUTING_LABEL[workflow.connection_routing]}</RecordFieldGroup>
+          <FormGridFull>
+            <RecordFieldGroup label="Visible views" help={WORKFLOW_HELP.views}>
+              <div className="row" role="group" aria-label="Visible views" style={{ gap: "var(--space-2) var(--space-5)" }}>
+                {VIEW_KINDS.map((view) => {
+                  const last = !hidden.has(view) && VIEW_KINDS.length - hidden.size <= 1;
+                  return (
+                    <CheckboxField
+                      key={view} label={VIEW_KIND_LABEL[view]} checked={!hidden.has(view)} disabled={!editable || last}
+                      title={last ? "At least one view stays visible." : undefined} ariaLabel={`Show the ${VIEW_KIND_LABEL[view]} view`} helpNotNeeded
+                      onChange={(on) => void changeViews(VIEW_KINDS.filter((v) => (v === view ? !on : hidden.has(v))))}
+                    />
+                  );
+                })}
+              </div>
+            </RecordFieldGroup>
+          </FormGridFull>
           {workflow.default_failure_description && (
-            <RecordFieldGroup label="Default failure mode" help={WORKFLOW_HELP.defaultFailure}>{workflow.default_failure_description}</RecordFieldGroup>
+            <FormGridFull>
+              <div style={{ maxWidth: TEXT_WIDTH }}>
+                <RecordFieldGroup label="Default failure mode" help={WORKFLOW_HELP.defaultFailure}>
+                  <MarkdownView text={workflow.default_failure_description} />
+                </RecordFieldGroup>
+              </div>
+            </FormGridFull>
           )}
-          <div className="stack" role="group" aria-label="Visible views" style={{ gap: "var(--space-1)" }}>
-            {VIEW_KINDS.map((view) => (
-              <CheckboxField
-                key={view} label={VIEW_KIND_LABEL[view]} checked={!hidden.has(view)}
-                disabled={!editable || (!hidden.has(view) && VIEW_KINDS.length - hidden.size <= 1)}
-                title={!hidden.has(view) && VIEW_KINDS.length - hidden.size <= 1 ? "At least one view stays visible." : undefined}
-                ariaLabel={`Show the ${VIEW_KIND_LABEL[view]} view`} help={WORKFLOW_HELP.views}
-                onChange={(on) => void changeViews(VIEW_KINDS.filter((v) => (v === view ? !on : hidden.has(v))))}
-              />
-            ))}
-          </div>
-        </div>
+        </FormGrid>
       </HeadedSection>
       <WorkflowStructure
         content={content} editor={editor} editable={editable} client={client} scope={scope} workflowId={workflow.id}

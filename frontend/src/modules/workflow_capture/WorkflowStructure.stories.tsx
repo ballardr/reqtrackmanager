@@ -65,22 +65,58 @@ export const ListsEveryKind: Story = {
     await expect(lanes.getByText("Laboratory")).toBeInTheDocument();
     await expect(canvas.getByText("This workflow has no areas.")).toBeInTheDocument();
     await expect(within(canvas.getByRole("list", { name: "Stages" })).getByText("Arrive")).toBeInTheDocument();
-    await expect(canvas.queryByRole("button", { name: "New pool" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "New stage" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("textbox")).not.toBeInTheDocument();
   },
 };
 
+/** One Add menu holds Pool and Lane; each addition is made at once and its name is selected, so typing names it. */
 export const AddsAPoolALaneAndAStage: Story = {
   args: { content: buildContent() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "New pool" }));
-    await expect(await canvas.findByDisplayValue("Pool 1")).toBeInTheDocument();
+    await choose(canvasElement, "Add", "Pool");
+    const pool = await canvas.findByDisplayValue("Pool 1");
+    await waitFor(() => expect(pool).toHaveFocus());
+    await expect((pool as HTMLInputElement).selectionStart).toBe(0);
+    await expect((pool as HTMLInputElement).selectionEnd).toBe("Pool 1".length);
     await userEvent.click(canvas.getByRole("button", { name: "New stage" }));
-    await expect(await canvas.findByDisplayValue("Stage 1")).toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "New lane" }));
-    await expect(await canvas.findByDisplayValue("Lane 2")).toBeInTheDocument();
+    const stage = await canvas.findByDisplayValue("Stage 1");
+    await waitFor(() => expect(stage).toHaveFocus());
+    await choose(canvasElement, "Add", "Lane");
+    const lane = await canvas.findByDisplayValue("Lane 2");
+    await waitFor(() => expect(lane).toHaveFocus());
     await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+  },
+};
+
+/** The five standard areas are a row of the Areas menu, beside the one New area button. */
+export const AddsAnAreaAndTheStandardAreas: Story = {
+  args: { content: buildContent() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: "Use the standard areas" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "New area" }));
+    const area = await canvas.findByDisplayValue("Area 1");
+    await waitFor(() => expect(area).toHaveFocus());
+    await choose(canvasElement, "Actions for areas", "Use the standard areas");
+    await waitFor(() => expect(within(canvas.getByRole("list", { name: "Areas" })).getAllByRole("textbox")).toHaveLength(6));
+  },
+};
+
+/** A list and its name fields stop at a bounded width on a wide card, so no field stretches across it. */
+export const NamesAndListsAreBounded: Story = {
+  args: { content: buildBlueprintContent() },
+  decorators: [(Story) => <div style={{ width: 1200 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const rem = parseFloat(getComputedStyle(document.documentElement).fontSize);
+    for (const name of ["Pools and lanes", "Areas", "Stages"]) {
+      const list = canvas.getByRole("list", { name });
+      await expect(list.getBoundingClientRect().width).toBeLessThanOrEqual(44 * rem + 1);
+      for (const box of within(list).getAllByRole("textbox")) await expect(box.getBoundingClientRect().width).toBeLessThanOrEqual(18 * rem + 1);
+    }
   },
 };
 
@@ -136,7 +172,7 @@ export const UsesTheStandardAreas: Story = {
   args: { content: buildContent() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Use the standard areas" }));
+    await choose(canvasElement, "Actions for areas", "Use the standard areas");
     const areas = within(await canvas.findByRole("list", { name: "Areas" }));
     await expect(areas.getAllByRole("textbox")).toHaveLength(5);
     await expect(areas.getByText("Line above: Line of interaction")).toBeInTheDocument();

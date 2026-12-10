@@ -905,6 +905,9 @@ export const ConfigurationHoldsTheStructure: Story = {
     await expect(canvas.queryByRole("heading", { name: /Pools and lanes/ })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("tab", { name: "Configuration" }));
     await expect(await canvas.findByRole("heading", { name: /Workflow settings/ })).toBeInTheDocument();
+    // The card is named for the tab, not the Details of the first tab.
+    await expect(canvas.getByRole("heading", { level: 2, name: "Configuration" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("heading", { level: 2, name: "Details" })).not.toBeInTheDocument();
     await expect(canvas.getByRole("heading", { name: /Pools and lanes/ })).toBeInTheDocument();
     await expect(canvas.getByRole("heading", { name: /Areas/ })).toBeInTheDocument();
     await expect(canvas.getByRole("heading", { name: /Stages/ })).toBeInTheDocument();

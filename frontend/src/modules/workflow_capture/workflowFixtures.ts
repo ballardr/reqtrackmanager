@@ -184,6 +184,29 @@ export function buildBlueprintContent(overrides: Partial<WorkflowContent> = {}):
   });
 }
 
+/**
+ * A workflow with a pool of two lanes that have actors, the five standard areas (the lanes are in two of them) and four
+ * stages, the shape of a real inspection workflow: the Configuration tab's lists at a realistic size.
+ */
+export function buildStructureContent(overrides: Partial<WorkflowContent> = {}): WorkflowContent {
+  const areas: Area[] = STANDARD_AREAS.map(([name, line], position) => ({
+    id: `area-${position + 1}`, name, position, line_above: line !== "", line_label: line,
+  }));
+  const lanes: Lane[] = [
+    buildLane({ id: "pool-1", name: "Inspection team", kind: "pool", position: 0 }),
+    buildLane({
+      id: "lane-1", name: "Pilot", pool_id: "pool-1", area_id: "area-2", position: 1,
+      actor: buildActor({ code: "SR-PER-001", name: "Field Inspector" }),
+    }),
+    buildLane({
+      id: "lane-2", name: "Analyst", pool_id: "pool-1", area_id: "area-4", position: 2,
+      actor: buildActor({ type: "stakeholder_group", id: "group-1", type_label: "Stakeholder group", code: "SR-SGP-001", name: "Client" }),
+    }),
+  ];
+  const stages: Stage[] = ["Request", "Plan", "Fly", "Review"].map((name, position) => ({ id: `stage-${position + 1}`, name, position }));
+  return buildContent({ lanes, areas, stages, steps: [], flows: [], ...overrides });
+}
+
 /** The markers of `buildBlueprintContent`: a Pain Point on one step and a tag on another. */
 export const BLUEPRINT_MARKERS: Marker[] = [
   { step_id: "step-3", pain_points: [{ id: "pain-1", unique_code: "PAI-001", project_id: PROJECT_ID, organization_id: null }], tags: [] },

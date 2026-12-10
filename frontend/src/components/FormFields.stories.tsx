@@ -103,6 +103,16 @@ export const CheckboxFieldReportsToggles: Story = {
 };
 
 /** A caption-less input in an inline row is named by its `ariaLabel`, and reports changes. */
+/** A row just added takes the focus with its text selected, so typing names it. */
+export const InlineTextInputSelectsItsTextOnMount: Story = {
+  render: () => <InlineTextInput ariaLabel="Name: Alpha" value="Alpha" onChange={fn()} selectOnMount />,
+  play: async ({ canvasElement }) => {
+    const input = within(canvasElement).getByRole("textbox", { name: "Name: Alpha" }) as HTMLInputElement;
+    await expect(input).toHaveFocus();
+    await expect([input.selectionStart, input.selectionEnd]).toEqual([0, 5]);
+  },
+};
+
 export const InlineTextInputIsNamedByItsAriaLabel: Story = {
   render: () => <InlineTextInput ariaLabel="Name: Alpha" value="Alpha" onChange={fn()} maxWidth={220} />,
   play: async ({ canvasElement }) => {

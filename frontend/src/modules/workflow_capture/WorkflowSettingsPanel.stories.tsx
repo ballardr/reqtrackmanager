@@ -5,14 +5,18 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { EditorHost } from "./EditorHost";
-import type { WorkflowContent } from "./types";
+import type { WorkflowContent, WorkflowDetail } from "./types";
 import { WorkflowSettingsPanel } from "./WorkflowSettingsPanel";
-import { buildActor, buildBlueprintContent, buildContent, buildDetail, buildLane, buildStep, fakeWorkflowApi, PROJECT_ID } from "./workflowFixtures";
+import {
+  buildActor, buildBlueprintContent, buildContent, buildDetail, buildStep, buildStructureContent, fakeWorkflowApi, PROJECT_ID,
+} from "./workflowFixtures";
 
 const SCOPE = { kind: "project" as const, projectId: PROJECT_ID };
 
 interface HostArgs {
   content: WorkflowContent;
+  /** Fields of the workflow other than its content (the default failure mode, the lane labels). */
+  detail?: Partial<WorkflowDetail>;
   editable: boolean;
   client?: ReturnType<typeof fakeWorkflowApi>;
   onViewsChanged: () => void;
@@ -20,8 +24,8 @@ interface HostArgs {
 }
 
 /** The panel over a real editor. */
-function Host({ content, editable, client = fakeWorkflowApi(), onViewsChanged, context }: HostArgs) {
-  const workflow = buildDetail({ content });
+function Host({ content, detail, editable, client = fakeWorkflowApi(), onViewsChanged, context }: HostArgs) {
+  const workflow = buildDetail({ content, ...detail });
   return (
     <EditorHost client={client} scope={SCOPE} workflow={workflow}>
       {(editor, edited) => (
@@ -102,15 +106,53 @@ export const LongText: Story = {
     <TextStress
       width={420}
       render={(long) => {
+        const base = buildStructureContent();
         const content = buildContent({
-          lanes: [buildLane({ name: long ? STRESS_TEXT.word : "Pilot", actor: buildActor({ name: long ? STRESS_TEXT.word : "Field pilot" }) })],
+          lanes: base.lanes.map((lane) => ({
+            ...lane, name: long ? `${STRESS_TEXT.word} ${lane.position}` : lane.name,
+            actor: lane.actor ? buildActor({ ...lane.actor, name: long ? STRESS_TEXT.word : lane.actor.name }) : null,
+          })),
+          areas: base.areas.map((area) => ({ ...area, name: long ? `${STRESS_TEXT.name} ${area.position}` : area.name })),
+          stages: base.stages.map((stage) => ({ ...stage, name: long ? `${STRESS_TEXT.name} ${stage.position}` : stage.name })),
           steps: [buildStep({ name: long ? STRESS_TEXT.name : "Check", unique_code: "STP-001" })],
         });
-        return <Host {...args} content={content} context={long ? "of the long one" : "of the short one"} />;
+        const detail = { default_failure_description: long ? `${STRESS_TEXT.name} ${STRESS_TEXT.name}` : "Stop the work." };
+        return <Host {...args} content={content} detail={detail} context={long ? "of the long one" : "of the short one"} />;
       }}
     />
   ),
   play: async ({ canvasElement }) => {
     await expectStressStable(canvasElement);
+  },
+};
+
+/** A real workflow's shape: a pool of two lanes with actors, areas and stages, and a default failure mode in Markdown. */
+export const ARealisticWorkflow: Story = {
+  args: {
+    content: buildStructureContent(),
+    detail: { default_failure_description: "Stop the work, make the aircraft safe and **plan the flight again**." },
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    // The failure mode is formatted text, never its marks, and the views have one help button between them.
+    await expect(canvas.getByText("plan the flight again").tagName).toBe("STRONG");
+    await expect(canvas.queryByText(/\*\*/)).not.toBeInTheDocument();
+    await expect(canvas.getAllByRole("button", { name: /Help: Visible views/ })).toHaveLength(1);
+    await expect(canvas.queryByRole("button", { name: /Help: (Outline|BPMN|Service blueprint)/ })).not.toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Add" })).toBeInTheDocument();
+    await expect(canvas.getAllByRole("textbox", { name: "Lane name" })).toHaveLength(2);
+  },
+};
+
+/** The short settings share a row and the views are one group, so the settings take few lines. */
+export const SettingsShareARow: Story = {
+  args: { content: buildStructureContent() },
+  decorators: [(Story) => <div style={{ width: 1000 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const top = (name: string) => canvas.getByText(name).getBoundingClientRect().top;
+    await expect(Math.abs(top("Lane labels") - top("Line names"))).toBeLessThan(2);
+    await expect(Math.abs(top("Line names") - top("Connection routing"))).toBeLessThan(2);
+    await expect(canvas.getByRole("group", { name: "Visible views" })).toBeInTheDocument();
   },
 };

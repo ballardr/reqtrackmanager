@@ -27,7 +27,9 @@ import {
  * Both canvases are tall; the blueprint zooms with its controls, the keys and a pinch, and the BPMN canvas pans on a sideways swipe and zooms on
  * a pinch, without scrolling or zooming the page. Neither canvas has a panel beside it: a click or Enter opens the editor of
  * the step, connection, pool, lane or stage in a popover on it, Escape or a press outside closes it and returns the focus, a
- * drag opens nothing and a pan or zoom closes it; the Configuration tab holds the pools, lanes, areas, stages and views. A view the
+ * drag opens nothing and a pan or zoom closes it; the Configuration tab holds the pools, lanes, areas, stages and views: the
+ * short settings share a row, the failure mode is formatted text, each list stops at a bounded width, each group has one Add
+ * control whose new row's name is selected for typing, and the standard areas are a row of the Areas menu. A view the
  * workflow hides has no tab and keeps its data. With Auto-save off, changes are kept as a draft in the browser, survive a
  * reload and are removed by signing out.
  * The workflow page opens on Details and reopens on the tab last used; its versions are listed beside the title and a revision's
@@ -315,7 +317,8 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByText("This workflow has no steps.")).toBeVisible();
 
     await page.getByRole("tab", { name: "Configuration" }).click();
-    await page.getByRole("button", { name: "New lane" }).click();
+    await page.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Lane" }).click();
     const laneName = page.getByRole("textbox", { name: "Lane name" });
     await laneName.fill("Technician");
     await laneName.press("Tab");
@@ -859,6 +862,57 @@ test.describe("Workflow Capture", () => {
     expect(stored.content.steps.find((step) => step.name === "Review the pictures")?.lane_name).toBe("Pilot");
   });
 
+  test("lays the Configuration tab out compactly: settings in a row, a formatted failure mode, bounded lists, rows named by typing", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const made = await post<{ id: string }>(request, headers, `/projects/${world.projectId}/modules/workflow_capture/workflows`, {
+      title: "Repair a blade", default_failure_description: "Stop and **tell the site lead**.",
+    });
+    await loginAs(page, world.email);
+    await openTab(page, world, "configuration", made.id);
+
+    // The card is named for the tab; the short settings share a row and the failure mode is formatted text.
+    await expect(page.getByRole("heading", { level: 2, name: "Configuration" })).toBeVisible();
+    await expect(page.getByRole("heading", { level: 2, name: "Details" })).toHaveCount(0);
+    const top = async (name: string) => (await page.getByText(name, { exact: true }).first().boundingBox())?.y ?? -1;
+    expect(Math.abs((await top("Lane labels")) - (await top("Line names")))).toBeLessThan(2);
+    await expect(page.locator("strong", { hasText: "tell the site lead" })).toBeVisible();
+    await expect(page.getByText("**", { exact: false })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Help: Visible views/ })).toHaveCount(1);
+
+    // Each group has one Add control; an added row's name is selected, so typing names it.
+    const structure = page.getByRole("region", { name: /^Pools and lanes/ });
+    await structure.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Pool" }).click();
+    const pool = structure.getByRole("textbox", { name: "Pool name" });
+    await expect(pool).toBeFocused();
+    await page.keyboard.type("Hangar");
+    await page.keyboard.press("Tab");
+    await expect(pool).toHaveValue("Hangar");
+
+    const stages = page.getByRole("region", { name: /^Stages/ });
+    await stages.getByRole("button", { name: "New stage" }).click();
+    await expect(stages.getByRole("textbox", { name: "Stage name" })).toBeFocused();
+    await page.keyboard.type("Arrive");
+    await page.keyboard.press("Tab");
+
+    const areas = page.getByRole("region", { name: /^Areas/ });
+    await expect(areas.getByRole("button", { name: "Use the standard areas" })).toHaveCount(0);
+    await areas.getByRole("button", { name: "Actions for areas" }).click();
+    await page.getByRole("menuitem", { name: "Use the standard areas" }).click();
+    await expect(areas.getByRole("textbox", { name: "Area name" })).toHaveCount(5);
+
+    // A list and its name fields stop at a bounded width on a wide page.
+    const widths = await page.getByRole("list", { name: /^(Pools and lanes|Areas|Stages)$/ }).evaluateAll((lists) => lists.map((list) => ({
+      list: list.getBoundingClientRect().width, boxes: [...list.querySelectorAll("input")].map((box) => box.getBoundingClientRect().width),
+    })));
+    for (const { list, boxes } of widths) {
+      expect(list).toBeLessThanOrEqual(44 * 16 + 1);
+      for (const box of boxes) expect(box).toBeLessThanOrEqual(18 * 16 + 1);
+    }
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+  });
+
   test("adds a pool and a lane in the BPMN view, moves a step into the lane and keeps a moved position", async ({ page, request }) => {
     const world = await buildWorld(request);
     await saveManually(request, world.email);
@@ -868,7 +922,8 @@ test.describe("Workflow Capture", () => {
 
     // The pools and lanes are the Configuration tab's; the BPMN tab has no list of them.
     const structure = page.getByRole("region", { name: /^Pools and lanes/ });
-    await structure.getByRole("button", { name: "New pool" }).click();
+    await structure.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Pool" }).click();
     const poolName = structure.getByRole("textbox", { name: "Pool name" });
     await poolName.fill("Warehouse");
     await poolName.press("Tab");
@@ -1595,10 +1650,13 @@ test.describe("Workflow Capture", () => {
 
     await page.getByRole("tab", { name: "Configuration" }).click();
     const structure = page.getByRole("region", { name: /^Pools and lanes/ });
-    await structure.getByRole("button", { name: "New lane" }).click();
+    await structure.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Lane" }).click();
     const laneName = structure.getByRole("textbox", { name: "Lane name" }).last();
     await laneName.fill("Technician");
     await laneName.press("Tab");
+    await structure.getByRole("button", { name: "Actions for lane Technician" }).click();
+    await page.getByRole("menuitem", { name: "Edit details" }).click();
     await structure.getByRole("combobox", { name: "Actor" }).selectOption(`persona:${persona.id}`);
     await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
     await expect(structure.getByRole("link", { name: /Persona: .*PER-001 Field pilot/ })).toBeVisible();

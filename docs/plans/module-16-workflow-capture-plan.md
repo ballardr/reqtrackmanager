@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views), Phase 13c (frontend), Phase 14 (page structure), Phase 15 (Proposals tab), Phase 16 (steps outline), Phase 17 (canvases), Phase 17a (side panel scroll fault) and Phase 18 (canvas editors) and Phase 22 (BPMN drag fault) and Phase 23 (tree rows) built 2026-12-10 and 2026-12-11; review phases 16 to 17a added 2026-12-10; review phases 18 to 20 added 2026-12-10 (the tail renumbered 21 to 24); review phases 21 to 24 added 2026-12-10 (the tail renumbered again, now 25 to 28). **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views), Phase 13c (frontend), Phase 14 (page structure), Phase 15 (Proposals tab), Phase 16 (steps outline), Phase 17 (canvases), Phase 17a (side panel scroll fault) and Phase 18 (canvas editors) built 2026-12-10; Phase 22 (BPMN drag fault), Phase 23 (tree rows) and Phase 24 (Configuration tab) built 2026-12-11; review phases 16 to 17a added 2026-12-10; review phases 18 to 20 added 2026-12-10 (the tail renumbered 21 to 24); review phases 21 to 24 added 2026-12-10 (the tail renumbered again, now 25 to 28). **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -12,7 +12,7 @@
 
 ## Status / Resume Here
 
-28 / 33 phases complete (Phase 0, the sign-off, is not counted). 207 decisions recorded (section 6 and `docs/decisions.md`). Phases 22 and 23 are built and their account is in `docs/decisions.md` ("Phase 22", "Phase 23"). Phase 24 (a review item of 2026-12-10, below) comes next and the user starts it (Phase 24 draws its pools and lanes with the tree of Phase 23, so it follows Phase 23); Phase 25 (docs) follows them (see the phase notes for what it inherits).
+29 / 33 phases complete (Phase 0, the sign-off, is not counted). 213 decisions recorded (section 6 and `docs/decisions.md`). Phases 22 to 24 are built and their account is in `docs/decisions.md` ("Phase 22", "Phase 23", "Phase 24"). Phase 25 (docs) comes next and the user starts it (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -45,7 +45,7 @@
 | 21 | Connection routing: connections in opposite directions never overlap, and a line leaves a shape from a different face than the one a line arrives on (BPMN and Service blueprint, browser and server) | [x] Complete (2026-12-10), see Phase 21 notes |
 | 22 | BPMN fault: dragging a shape pans the view instead of moving the shape | [x] Complete (2026-12-11), see Phase 22 notes |
 | 23 | Tree rows: one shared tree row for the steps outline and for pools and lanes; the guide line reaches the chevron, the chevron has no button outline, the child-count badge is removed | [x] Complete (2026-12-11), see Phase 23 notes |
-| 24 | Configuration tab UI review: very long fields and a layout that reads badly; review with the user, then rebuild on the shared settings patterns | [ ] |
+| 24 | Configuration tab UI review: very long fields and a layout that reads badly; review with the user, then rebuild on the shared settings patterns | [x] Complete (2026-12-11), see Phase 24 notes |
 | 25 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
 | 26 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [ ] |
 | 27 | Security review: dependency, code-scanning and image findings, and identify, verify, remediate for every area the plan touched | [ ] |
@@ -525,6 +525,14 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
 - **For 25:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
+## Phase 24 notes (2026-12-11)
+
+- Account, decisions D208 to D213 and the security review: `docs/decisions.md`, "Phase 24". Frontend only; no migration.
+- **User input:** three choices, all the recommended ones (a compact summary with Edit workflow, one column at a bounded width, one Add per group with extras in a menu).
+- **Built:** the settings grid and the views group in `WorkflowSettingsPanel`; bounded lists, one Add per group and selected new names in `WorkflowStructure`; `InlineTextInput` `selectOnMount`; the "Configuration" card heading; `buildStructureContent`; stories and one Playwright case.
+- **For 25 (docs):** describe the Configuration tab (the three settings and the views in a row, the failure mode as formatted text, pools and lanes as a tree, one Add per group, the standard areas in the Areas menu, a new row's name selected for typing); screenshots of the tab follow the new look. The ux style guide is unchanged: the layout follows its headed-settings and rapid-entry rules.
+- **Traps:** an inline `span` ignores `max-width` (the name wrapper is `display: block`); `tsc -p .` does not report unused imports, only `tsc -b` (the build) does; a row added to a list is focused by `selectOnMount`, which runs once on mount, so a re-render does not steal the focus again; an add no longer opens the row's details, so a spec that sets a lane's actor opens "Edit details" first.
 
 ## Phase 23 notes (2026-12-11)
 

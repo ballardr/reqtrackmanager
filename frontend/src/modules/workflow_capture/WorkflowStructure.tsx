@@ -8,18 +8,21 @@
  * Responsibilities:
  * - Add, rename, reorder and delete pools, lanes, areas and stages in the edited content (`contentModel`).
  * - Set a lane's area and actor, an area's line and its name, and a lane's pool, in a panel that opens under the row.
- * - Offer the five standard areas.
+ * - Offer the five standard areas, from the Areas group's actions menu.
  * - Draw pools and lanes as a tree through the shared `TreeRow`: a lane under its pool, a pool that folds, a lane that
  *   belongs to no pool at the root.
  *
  * Design decisions:
+ * - Each group has one Add control in its heading (a menu of Pool and Lane for the first); an addition is made at once with
+ *   a free name that is selected for typing, because these lists are built by adding several in a row.
+ * - A list is drawn at a bounded width (`TREE_LIST_WIDTH`, `NAME_LIST_WIDTH`) and a name field at a bounded width (`NAME_WIDTH`), so rows and
+ *   their menus stay together and no field stretches across the card.
  * - Every change is an undo step of the editor and is stored by its save, like a change made to a step.
  * - Deleting a pool deletes its lanes; steps set in a deleted pool, lane or stage continue from the step above.
  * - A read-only viewer sees the lists as text.
  *
  * External dependencies: `contentModel`, `TreeRow`, `CreatableSelect`, `ActorParts`.
  */
-import { Plus } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
@@ -28,6 +31,7 @@ import { CheckboxField, InlineTextInput } from "../../components/FormFields";
 import { FormGrid } from "../../components/FormGrid";
 import { HeadedSection } from "../../components/HeadedSection";
 import { ItemRow } from "../../components/ItemRow";
+import { MenuButton } from "../../components/MenuButton";
 import { TreeRow, TreeRowDetails } from "../../components/TreeRow";
 import { treeGuides, type TreeGuide } from "../../components/treeGuides";
 import { useToast } from "../../context/ToastContext";
@@ -45,15 +49,22 @@ import type { WorkflowEditor } from "./useWorkflowEditor";
 
 const byPosition = <T extends { position: number }>(items: readonly T[]): T[] => [...items].sort((a, b) => a.position - b.position);
 
-/** The text in a row, or its name field where the viewer may change it. */
+/** The widest a list of rows is drawn, so a row and its actions menu stay together on a wide card: the list of pools and
+ * lanes also holds each lane's actor, and the lists of areas and stages hold only a name. */
+const TREE_LIST_WIDTH = "44rem";
+const NAME_LIST_WIDTH = "26rem";
+/** The widest a name field is drawn. */
+const NAME_WIDTH = "18rem";
+
+/** The text in a row, or its name field where the viewer may change it; `selectOnMount` focuses a row just added. */
 function RowName({
-  label, value, editable, onCommit,
-}: { label: string; value: string; editable: boolean; onCommit: (value: string) => void }) {
+  label, value, editable, onCommit, selectOnMount,
+}: { label: string; value: string; editable: boolean; onCommit: (value: string) => void; selectOnMount?: boolean }) {
   if (!editable) return <CellText lines={2}>{value}</CellText>;
   return (
-    <span style={{ flex: "1 1 0", minWidth: 0 }}>
+    <span style={{ display: "block", flex: "1 1 0", minWidth: 0, maxWidth: NAME_WIDTH }}>
       <InlineTextInput
-        ariaLabel={label} value={value} commitOnBlur
+        ariaLabel={label} value={value} commitOnBlur selectOnMount={selectOnMount}
         onChange={(next) => { if (next.trim()) onCommit(next.trim()); }}
       />
     </span>
@@ -82,6 +93,7 @@ export function WorkflowStructure({
 }) {
   const { showToast } = useToast();
   const [open, setOpen] = useState<string | null>(null);
+  const [fresh, setFresh] = useState<string | null>(null);
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const pools = byPosition(content.lanes.filter((l) => l.kind === "pool"));
   const looseLanes = byPosition(content.lanes.filter((l) => l.kind === "lane" && l.pool_id === null));
@@ -98,7 +110,7 @@ export function WorkflowStructure({
   const newPool = () => {
     let id = "";
     edit((c) => { const made = addLane(c, { name: freeName(c.lanes.filter((l) => l.kind === "pool").map((l) => l.name), "Pool"), kind: "pool" }); id = made.id; return made.content; });
-    setOpen(id);
+    setFresh(id);
   };
   const newLane = (pool: Lane) => {
     let id = "";
@@ -108,7 +120,7 @@ export function WorkflowStructure({
       id = made.id;
       return made.content;
     });
-    setOpen(id);
+    setFresh(id);
   };
   const newLooseLane = () => {
     let id = "";
@@ -117,7 +129,7 @@ export function WorkflowStructure({
       id = made.id;
       return made.content;
     });
-    setOpen(id);
+    setFresh(id);
   };
   const laneMenu = (lane: Lane): ActionMenuItem[] => [
     { label: open === lane.id ? "Close details" : "Edit details", onSelect: () => setOpen(open === lane.id ? null : lane.id) },
@@ -156,7 +168,7 @@ export function WorkflowStructure({
               reserveToggle={branches} onToggle={() => toggleFold(lane.id)}
             >
               <span className="row" style={{ gap: "var(--space-2)", flexWrap: "nowrap", minWidth: 0, flex: "1 1 0" }}>
-                <RowName label={`${lane.kind === "pool" ? "Pool" : "Lane"} name`} value={lane.name} editable={editable} onCommit={(name) => rename(lane, name)} />
+                <RowName label={`${lane.kind === "pool" ? "Pool" : "Lane"} name`} value={lane.name} editable={editable} selectOnMount={fresh === lane.id} onCommit={(name) => rename(lane, name)} />
                 {lane.actor && <span style={{ flex: "0 1 45%", minWidth: 0 }}><ActorLink actor={lane.actor} scope={scope} /></span>}
               </span>
             </TreeRow>
@@ -185,14 +197,15 @@ export function WorkflowStructure({
     { label: "Delete stage", danger: true, onSelect: () => edit((c) => removeStage(c, stage.id)) },
   ];
   const add = (label: string, onClick: () => void, disabled = false) => (
-    <button type="button" className="btn btn-sm" disabled={disabled} onClick={onClick}>
-      <Plus aria-hidden="true" /> {label}
-    </button>
+    <button type="button" className="btn btn-sm" disabled={disabled} onClick={onClick}>{label}</button>
   );
   const list = (label: string, children: ReactNode, tree = false) => (
     <ul
       className={tree ? undefined : "stack"}
-      style={{ gap: tree ? undefined : "var(--space-1)", margin: 0, padding: 0, listStyle: "none", ["--tree-pad-y" as string]: tree ? "var(--space-1)" : undefined }}
+      style={{
+        gap: tree ? undefined : "var(--space-1)", margin: 0, padding: 0, listStyle: "none", maxWidth: tree ? TREE_LIST_WIDTH : NAME_LIST_WIDTH,
+        ["--tree-pad-y" as string]: tree ? "var(--space-1)" : undefined,
+      }}
       aria-label={label}
     >
       {children}
@@ -204,10 +217,13 @@ export function WorkflowStructure({
       <HeadedSection
         title="Pools and lanes" context={context} help={WORKFLOW_HELP.laneKind}
         actions={editable ? (
-          <span className="row" style={{ gap: "var(--space-2)" }}>
-            {add("New pool", newPool, content.lanes.length >= LIMITS.lanes)}
-            {add("New lane", newLooseLane, content.lanes.length >= LIMITS.lanes)}
-          </span>
+          <MenuButton
+            label="Add" size="sm" menuLabel="Add to pools and lanes" help={WORKFLOW_HELP.laneAdd}
+            items={[
+              { key: "pool", label: "Pool", disabled: content.lanes.length >= LIMITS.lanes, onSelect: newPool },
+              { key: "lane", label: "Lane", disabled: content.lanes.length >= LIMITS.lanes, onSelect: newLooseLane },
+            ]}
+          />
         ) : undefined}
       >
         {pools.length === 0 && looseLanes.length === 0 ? <p className="text-muted" style={{ margin: 0 }}>This workflow has no pools or lanes.</p> : list(
@@ -222,9 +238,12 @@ export function WorkflowStructure({
             {add("New area", () => {
               let id = "";
               edit((c) => { const made = addArea(c, { name: freeName(c.areas.map((a) => a.name), "Area"), line_above: false, line_label: "" }); id = made.id; return made.content; });
-              setOpen(id);
+              setFresh(id);
             }, areas.length >= LIMITS.areas)}
-            <button type="button" className="btn btn-sm" onClick={() => edit(addStandardAreas)}>Use the standard areas</button>
+            <ActionMenu
+              size="sm" triggerLabel="Actions for areas"
+              items={[{ label: "Use the standard areas", disabled: areas.length >= LIMITS.areas, onSelect: () => edit(addStandardAreas) }]}
+            />
           </span>
         ) : undefined}
       >
@@ -234,7 +253,7 @@ export function WorkflowStructure({
               as="div" data-stress-row
               actions={editable ? <ActionMenu size="sm" triggerLabel={`Actions for area ${area.name}`} items={areaMenu(area)} /> : undefined}
             >
-              <RowName label="Area name" value={area.name} editable={editable} onCommit={(name) => edit((c) => updateArea(c, area.id, { name }))} />
+              <RowName label="Area name" value={area.name} editable={editable} selectOnMount={fresh === area.id} onCommit={(name) => edit((c) => updateArea(c, area.id, { name }))} />
               {area.line_above && <span className="text-muted">{`Line above: ${area.line_label || "unnamed"}`}</span>}
             </ItemRow>
             {editable && open === area.id && (
@@ -253,14 +272,18 @@ export function WorkflowStructure({
       </HeadedSection>
       <HeadedSection
         title="Stages" context={context} help={WORKFLOW_HELP.stages}
-        actions={editable ? add("New stage", () => edit((c) => addStage(c, freeName(c.stages.map((s) => s.name), "Stage")).content), stages.length >= LIMITS.stages) : undefined}
+        actions={editable ? add("New stage", () => {
+          let id = "";
+          edit((c) => { const made = addStage(c, freeName(c.stages.map((s) => s.name), "Stage")); id = made.id; return made.content; });
+          setFresh(id);
+        }, stages.length >= LIMITS.stages) : undefined}
       >
         {stages.length === 0 ? <p className="text-muted" style={{ margin: 0 }}>This workflow has no stages.</p> : list("Stages", stages.map((stage) => (
           <ItemRow
             as="li" key={stage.id} data-stress-row
             actions={editable ? <ActionMenu size="sm" triggerLabel={`Actions for stage ${stage.name}`} items={stageMenu(stage)} /> : undefined}
           >
-            <RowName label="Stage name" value={stage.name} editable={editable} onCommit={(name) => edit((c) => updateStage(c, stage.id, name))} />
+            <RowName label="Stage name" value={stage.name} editable={editable} selectOnMount={fresh === stage.id} onCommit={(name) => edit((c) => updateStage(c, stage.id, name))} />
           </ItemRow>
         )))}
       </HeadedSection>

@@ -24072,3 +24072,27 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 - *Verify:* the fold control keeps its role, state (`aria-expanded`) and name; the row menus and permission checks are untouched.
 - *Remediate:* none outstanding.
 
+
+## Module 16 (Workflow Capture) Phase 24: the Configuration tab (2026-12-11)
+
+**What was found.** A screenshot audit of the tab (project page story at 1500, 800 and 420 px, the panel with long text, and the user's own screenshot) found: (1) a stray "Details" card heading above the settings, the first tab's name on the last tab; (2) the default failure mode printed with its Markdown marks (`**plan the flight again**`), though the same text is formatted on the Details tab; (3) three identical `(?)` buttons, one per view checkbox; (4) every name field filled the card's width, so a pool's field and a lane's field ended at different places and a row's menu was a card's width from its name; (5) up to five Add buttons across the group headings (New pool, New lane, New area, Use the standard areas, New stage); (6) the lane labels, line names and connection routing each took a full row. No control was missing, so the phase is layout and consistency only.
+
+**What was built.** `WorkflowSettingsPanel`: the three short settings share a row (`FormGrid` of `RecordFieldGroup`), the views are one captioned group with one `(?)` and checkboxes that need no help of their own, and the default failure mode is `MarkdownView` at a readable width. `WorkflowStructure`: a list stops at `44rem` (pools and lanes, which also hold each lane's actor) or `26rem` (areas and stages), a name field at `18rem`; Pools and lanes has one `Add` menu (Pool, Lane), Areas has `New area` and an actions menu holding *Use the standard areas*, Stages has `New stage`; an added row is made at once and its name field is focused with its text selected (`InlineTextInput` `selectOnMount`). The page's card is headed "Configuration". Stories for the panel (a realistic workflow, the shared row, `LongText` with the real shape), the lists (the Add menus, selected names, bounded widths) and the page; a Playwright case; `buildStructureContent` for the fixture.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D208 | The settings are read on the tab and changed in the workflow's settings form (Edit workflow), the one place that stores them, as a compact grid rather than as inline selects. Reason: inline selects would store a setting per click, and on an active workflow each change would start a revision. | User (compact summary) |
+| D209 | The structure lists stay one column, each at a bounded width, rather than two columns or folding sections. | User |
+| D210 | One Add control per group, with the extra in a menu; an addition is made at once with the name selected, not in a dialog. This is the style guide's rapid-repeated-entry exception: stages, lanes and areas are built by adding several in a row and a dialog for a single name is heavier than the list. A row's details (a lane's pool, area and actor; an area's line) open from its actions menu and no longer open on their own after an add. | User (menus), Agent (no dialog, no auto-open) |
+| D211 | The default failure mode stays on the tab as formatted text, as the user's list of settings included it; it is also on the Details tab. | Agent |
+| D212 | A name field is capped at `18rem` and a list at `26rem` or `44rem` through `maxWidth` on the field's own wrapper (the wrapper is `display: block`, since an inline element ignores a maximum width). Reason: "very long fields" was the review's finding; the full name is still typed and kept, only the box is bounded. | Agent |
+| D213 | The card's heading is "Configuration", the name of the tab. | Agent |
+
+**Control inventory (before and after).** Workflow settings: Edit workflow, the three read values, the three view checkboxes (the last visible view stays on) and the failure mode: all kept. Pools and lanes: New pool and New lane became Add > Pool and Add > Lane; per row: name, actor link, Edit details, Add lane, Move up, Move down, Delete: kept. Areas: New area kept; Use the standard areas moved into the Areas actions menu; per row: name, line note, Edit details, Move up, Move down, Delete: kept. Stages: New stage and per row name, Move earlier, Move later, Delete: kept.
+
+**Tests.** Storybook (settings panel 8, lists 16, page 42, fields 27, all passing, including the long-text stability check on a pool, lanes with actors, areas and stages); Playwright case "lays the Configuration tab out compactly" and the three existing cases that add a pool or lane changed for the Add menu (the lane-actor case opens the lane's details first); the full workflow-capture spec run; the style-guide checks (`check_headed_section`, `check_field_help`, `check_grid_long_text`, `check_menu_rows` and the others) pass.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* presentation and focus only; no input, endpoint, stored field, permission or dependency changed. The failure mode is rendered through `MarkdownView`, the same sanitised path as the Details tab.
+- *Verify:* a read-only viewer still sees the lists as text and no Add control; every control keeps its accessible name; no raw HTML is inserted.
+- *Remediate:* none outstanding.
