@@ -41,8 +41,9 @@ export const LocksPageScrollWhileOpen: Story = {
   },
   play: async ({ canvasElement }) => {
     await within(document.body).findByRole("dialog", { name: "Scroll lock" });
-    await expect(document.body.style.overflow).toBe("hidden");
     await expect(document.documentElement.style.overflow).toBe("hidden");
+    // Only the viewport is locked: a hidden `<body>` would become a scroll container of its own.
+    await expect(document.body.style.overflow).toBe("");
     await expect(document.querySelector(".dialog-body")).toHaveStyle({ overscrollBehavior: "contain" });
     await userEvent.click(within(canvasElement).getByRole("button", { name: "Close from outside" }));
     await expect(document.body.style.overflow).toBe("");

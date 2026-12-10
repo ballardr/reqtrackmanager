@@ -106,7 +106,7 @@ function outlineRows(content: WorkflowContent, folded: ReadonlySet<string>): Ste
  * @param scope The project or organisation the page is in.
  * @param projectId The project the page is in; omit on the organisation's pages.
  * @param editing What the viewer may change; omit for a read-only outline.
- * @param highlightStepId A step to mark and bring into view.
+ * @param highlightStepId A step to mark; it is brought into view when no step panel is open.
  * @param openStepId A step to show beside the page.
  * @param onOpenStep Opens a step beside the page, or closes it with `null`.
  * @param menu Rows of the card's actions menu that the page supplies (the step export and import).
@@ -134,9 +134,15 @@ export function WorkflowOutline({
   const code = useWorkflowCode(content.steps.find((s) => s.organization_id)?.organization_id);
   const inOrder = listSort.sort.key === "order" && listSort.sort.direction === "asc";
 
+  // The page is locked while a step's panel is open, so the marked step is centred when no panel is open and it is out
+  // of view; a visible step does not move.
   useEffect(() => {
-    marked.current?.scrollIntoView({ block: "center" });
-  }, [highlightStepId]);
+    const row = marked.current?.closest("tr");
+    if (openStepId || !row) return;
+    const { top, bottom } = row.getBoundingClientRect();
+    const headerBottom = document.querySelector(".app-header")?.getBoundingClientRect().bottom ?? 0;
+    if (top < headerBottom || bottom > window.innerHeight) row.scrollIntoView({ block: "center" });
+  }, [openStepId]);
 
   const rows = useMemo(
     () => (inOrder ? outlineRows(content, folded) : sortRows(content.steps, listSort.sort, stepSortValues)),

@@ -29,7 +29,7 @@ test("scrolling a Pain Point dialog does not scroll the page behind it", async (
   expect(await body.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
 
   await test.step("the page cannot scroll while the dialog is open", async () => {
-    expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).toBe("hidden");
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).toBe("hidden");
     await body.hover();
     await page.mouse.wheel(0, 3000); // past the end of the dialog body
     await page.mouse.wheel(0, 3000);
@@ -41,6 +41,6 @@ test("scrolling a Pain Point dialog does not scroll the page behind it", async (
   await test.step("the page scrolls again once the dialog is closed", async () => {
     await closeDialogWithoutSaving(dialog, { unsaved: false });
     await expect(dialog).toHaveCount(0);
-    expect(await page.evaluate(() => getComputedStyle(document.body).overflow)).not.toBe("hidden");
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).overflow)).not.toBe("hidden");
   });
 });

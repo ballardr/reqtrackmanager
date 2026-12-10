@@ -41,6 +41,26 @@ export const ClosesOnBackdropClick: Story = {
   },
 };
 
+/** A script that scrolls an element into view behind the open panel leaves the page where it was, and the page's body is not a scroll container. */
+export const HoldsThePageWhileOpen: Story = {
+  decorators: [
+    (Story) => (
+      <>
+        <div style={{ height: 3000 }}>Tall page</div>
+        <p id="far-row">A row far below the fold</p>
+        <Story />
+      </>
+    ),
+  ],
+  play: async () => {
+    const before = window.scrollY;
+    await expect(getComputedStyle(document.body).overflowY).toBe("visible");
+    document.getElementById("far-row")?.scrollIntoView({ block: "center" });
+    await waitFor(() => expect(window.scrollY).toBe(before));
+    await expect(document.body.scrollTop).toBe(0);
+  },
+};
+
 const FORM_BODY = (
   <>
     <label className="stack">

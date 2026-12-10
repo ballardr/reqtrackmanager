@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views), Phase 13c (frontend), Phase 14 (page structure), Phase 15 (Proposals tab), Phase 16 (steps outline) and Phase 17 (canvases) built 2026-12-10; review phases 16 to 17a added 2026-12-10. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views), Phase 13c (frontend), Phase 14 (page structure), Phase 15 (Proposals tab), Phase 16 (steps outline), Phase 17 (canvases) and Phase 17a (side panel scroll fault) built 2026-12-10; review phases 16 to 17a added 2026-12-10. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -12,7 +12,7 @@
 
 ## Status / Resume Here
 
-21 / 26 phases complete (Phase 0, the sign-off, is not counted). 150 decisions recorded (section 6). Phase 17 is built and its account is in `docs/decisions.md` ("Phase 17"). Phase 17a is a review change the user starts; Phase 18 follows it (see the phase notes for what it inherits).
+22 / 26 phases complete (Phase 0, the sign-off, is not counted). 153 decisions recorded (section 6). Phase 17a is built and its account is in `docs/decisions.md` ("Phase 17a"). Phase 18 (docs) is next and the user starts it (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -38,7 +38,7 @@
 | 15 | Aside tabs: `extraTabs` gain an order and a default tab; Proposals move into a tab beside Links (organisation pages get the aside too) | [x] Complete (2026-12-10), see Phase 15 notes |
 | 16 | Outline: default hidden columns (Type, Calls, Code; Pool and Lane when uniform), child-step guide line, connections popover in place of the Connections section | [x] Complete (2026-12-10), see Phase 16 notes |
 | 17 | Canvases: BPMN gestures (two-finger pan, pinch zoom), Blueprint zoom, both taller | [x] Complete (2026-12-10), see Phase 17 notes |
-| 17a | Side panel scroll fault: opening a step from the outline scrolls the application frame out of view | [ ] |
+| 17a | Side panel scroll fault: opening a step from the outline scrolls the application frame out of view | [x] Complete (2026-12-10), see Phase 17a notes |
 | 18 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
 | 19 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [ ] |
 | 20 | Security review: dependency, code-scanning and image findings, and identify, verify, remediate for every area the plan touched | [ ] |
@@ -499,6 +499,13 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 18:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
 
+## Phase 17a notes (2026-12-10)
+
+- Account, decisions D151 to D153 and the security review: `docs/decisions.md`, "Phase 17a". Frontend only; no migration changed.
+- **Cause:** the shared scroll lock hid both `<html>` and `<body>`, making `<body>` a scroll container that `scrollIntoView` could move; reproduced and confirmed, then fixed in `useBodyScrollLock` (locks `<html>` only and holds the saved offset). `WorkflowOutline` no longer scrolls on open; it centres an out-of-view marked step when its panel closes.
+- **For 18:** nothing user-visible beyond the fix; the style guide's form header pattern states the lock rule.
+- **Traps:** a Playwright `page.mouse.wheel` scroll is asynchronous, so poll `scrollY` before reading it; `<body>` is a scroller only while both `<html>` and `<body>` are non-visible, so a test of the lock reads `getComputedStyle(documentElement).overflow`.
+
 ## Phase 17 notes (2026-12-10)
 
 - Account, decisions D144 to D150 and the security review: `docs/decisions.md`, "Phase 17". Frontend only; no migration changed.
@@ -677,6 +684,7 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 | D130 to D135 | Aside tabs: `extraTabs` with `order` and `defaultOpen`, no module registry field (User); organisation pages get the aside (User); viewer's stored tab wins; Proposals not default; one actions menu; help removed | D130, D131 User; others Agent |
 | D136 to D143 | Steps outline: Code optional for a sub-record only (User); Steps column kept (User); connections edited in a dialog from the row menu (User); card is a `HoverCard` `focusWithin`; Name cell draws its own open button; data-dependent Pool and Lane defaults; guide lines placed against the cell; no card-level New connection | D136 to D138 User; others Agent |
 | D144 to D150 | Canvases: a plain wheel keeps zooming everywhere (User); sideways-swipe pan kept as a rule that leaves the vertical wheel alone; Blueprint zoom by transform in a sizer, limits 25% to 200%; shared `ZoomControls` row above the box; box height independent of zoom; keys `+ - 0 F`; Safari gesture events untested | D144 User; others Agent |
+| D151 to D153 | Side panel scroll fault: the shared lock is fixed (`<html>` only, offset held), the outline scrolls on close not open | Agent |
 
 Anything found while building is raised with the user, not decided silently.
 

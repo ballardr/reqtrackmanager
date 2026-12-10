@@ -23836,3 +23836,33 @@ The BPMN canvas and the Service blueprint grid take more of the window, the grap
 **Checks run:** `tsc`, `eslint`, every `scripts/check_*.py`, the 511 story files of `components`, `modules/architecture` and `modules/workflow_capture` (4,154 tests, which cover every other `GraphCanvas` consumer), and the whole `workflow-capture.spec.ts` (32 tests, one new) against a rebuilt frontend.
 
 **Reset note:** no migration changed in this phase; a local database needs no reset.
+
+## Module 16 (Workflow Capture) Phase 17a: the side panel scroll fault (2026-12-10)
+
+Opening a step's panel could scroll the application out of view. Frontend only: no endpoint, migration or permission changed.
+
+**Cause (reproduced, 40-step outline at 1280 x 800).** `useBodyScrollLock` set `overflow: hidden` on both `<html>` and `<body>`. The viewport takes its overflow from `<html>` when that is not `visible`, so `<body>` (height 100%) stopped being the viewport's scroller and became a scroll container of its own. Programmatic scrolling ignores `overflow: hidden`, so the outline's `scrollIntoView({ block: "center" })` moved the body by 1920px when the panel opened from a step address, and a page that had been scrolled 1327px jumped to the top when a panel opened over it. A hidden body also detaches the sticky header from the viewport.
+
+| Area | What changed |
+|------|--------------|
+| `hooks/useBodyScrollLock` | Locks `<html>` only, saves the viewport offset when the first dialog opens, restores it if the document scrolls while locked, and restores it on unlock. Every `Modal` and `SidePanel` (every list that opens a side panel) takes the fix; none needed an edit. |
+| `WorkflowOutline` | The marked step is no longer scrolled to on open. When no panel is open (including when one closes) a step that is out of view is centred; a visible step does not move. |
+| Other `scrollIntoView` callers | `ActionMenu` (`nearest`, inside its own menu), `ResourceMenu` and `ReportRunner` (page-level, no dialog) and `ResearchFindingsPanel` (a page hash) were read: none scrolls the document while a dialog is open, and the lock now undoes it if one does. An element inside a dialog's own scroller is not affected. |
+| Tests | Story `SidePanel` "Holds The Page While Open" (fails on the old lock, checked); `Modal` lock story and the Pain Point modal spec assert `<html>` is the locked element; new `workflow-step-panel-scroll.spec.ts`: from an address and by a click on a scrolled page the header, rail and scroll offset are unchanged, and closing returns to the page. |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D151 | The shared lock is fixed rather than the one caller, because any dialog over a scrolled page jumped it, and the lock holds the offset so no later caller can reintroduce the fault. | Agent |
+| D152 | Only `<html>` is locked. The earlier pairing with `<body>` is what created the second scroller; no browser the product supports needs both. Safari's touch scrolling behind a dialog is untested here. | Agent |
+| D153 | Opening a step panel does not scroll the outline; the marked step is brought into view when the panel closes if it is out of view. A person opening a step from its address sees the page at its top while the panel is open. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a scroll listener on `window` and an inline `overflow` style.
+- *Verify:* the listener reads and sets a scroll offset only; nothing is stored, logged or sent.
+- *Remediate:* none outstanding.
+
+**Checks run:** `tsc`, `eslint`, `check_comment_style.py`, the `SidePanel`, `Modal` and `WorkflowOutline` stories, the new spec, the Pain Point modal spec and the whole `workflow-capture.spec.ts` against a rebuilt frontend.
+
+**Reset note:** no migration changed in this phase; a local database needs no reset.
