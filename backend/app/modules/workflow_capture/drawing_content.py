@@ -129,7 +129,7 @@ def blueprint_content(content: ContentOut, labels: Mapping[uuid.UUID, str] | Non
     steps with where each sits and how many children it has, and the connections between them.
 
     Args:
-        content: The workflow's content as a reader is shown it.
+        content: The workflow's content as a reader is shown it; its `line_names` says where the lines are named.
         labels: `{lane id: words}` to write on each lane instead of its name.
     """
     words = labels or {}
@@ -154,6 +154,7 @@ def blueprint_content(content: ContentOut, labels: Mapping[uuid.UUID, str] | Non
         for i in content.implied_flows if str(i.source_step_id) in shown and str(i.target_step_id) in shown
     ]
     return {
+        "line_names": content.line_names,
         "areas": [
             {"id": str(a.id), "name": a.name, "line_above": a.line_above, "line_label": a.line_label}
             for a in content.areas

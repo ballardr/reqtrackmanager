@@ -46,7 +46,16 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_CODE_PREFIX,
     WORKFLOW_MANAGE_PERMISSION,
 )
-from app.modules.workflow_capture.enums import FlowKind, LaneKind, LaneLabel, Perspective, StepType, VersionEvent, WorkflowStatus
+from app.modules.workflow_capture.enums import (
+    FlowKind,
+    LaneKind,
+    LaneLabel,
+    LineNames,
+    Perspective,
+    StepType,
+    VersionEvent,
+    WorkflowStatus,
+)
 from app.modules.workflow_capture.errors import RuleError
 from app.modules.workflow_capture.export_versions import Alloc, rebuild
 from app.modules.workflow_capture.models import Workflow
@@ -333,7 +342,7 @@ def apply(db: Session, owner: RecordOwner, actor: User, text: str, title: str | 
     found = plan(text, title)
     content = {
         **found.content, "title": found.title, "purpose": "", "description": "", "perspective": Perspective.CURRENT.value,
-        "lane_label": LaneLabel.NAME.value, "default_failure_description": "", "default_failure_step_id": None,
+        "lane_label": LaneLabel.NAME.value, "line_names": LineNames.HEADER.value, "default_failure_description": "", "default_failure_step_id": None,
         "derived_from_workflow_id": None,
     }
     for step in content["steps"]:

@@ -3,8 +3,9 @@ Module: modules.workflow_capture.blueprint_svg
 
 A service blueprint drawn as one SVG document, for downloads and reports, so a file shows what the screen shows.
 
-Responsibilities: `render_blueprint` draws the stage and lane names, the grid, the lines between areas, the connections, each
-step with the words that mark it, and says how many steps are not on the grid.
+Responsibilities: `render_blueprint` draws the stage and lane names, the grid, the lines between areas with their names
+where the layout places them, the connections with their words, each step with the words that mark it, and says how many
+steps are not on the grid.
 
 Design decisions:
 - Every word is text: XML-escaped and stripped of the characters XML cannot carry.
@@ -86,7 +87,11 @@ def render_blueprint(content: Mapping[str, Any], markers: Mapping[str, Sequence[
         parts.append(_line(0, bottom, width, bottom, _RULE))
     for line in drawn["lines"]:
         parts.append(_line(0, line["y"], width, line["y"], INK, ' stroke-width="1.5" stroke-dasharray="8 5"'))
-        parts.append(_text([line["name"]], width - 4, line["y"] - 13, size=9, anchor="end", fill=_MUTED))
+        if line["box"]:
+            parts.append(_text(
+                line["lines"], line["x"], line["box"]["y"], size=grid.LINE_NAME_SIZE, anchor=line["anchor"], fill=_MUTED,
+                step=grid.LINE_NAME_STEP,
+            ))
     for flow in drawn["flows"]:
         points = " ".join(f"{x},{y}" for x, y in flow["points"])
         dash = f' stroke-dasharray="{flow["dash"]}"' if flow["dash"] else ""
@@ -104,8 +109,10 @@ def render_blueprint(content: Mapping[str, Any], markers: Mapping[str, Sequence[
         parts.append(_text(step["marker_lines"], centre, top, size=9, fill=_MUTED, step=grid.MARKER_LINE))
     for flow in drawn["flows"]:
         if flow["label"]:
-            top = flow["label_y"] - 4 - len(flow["label"]) * grid.MARKER_LINE
-            parts.append(_text(flow["label"], flow["label_x"], top, size=10, step=grid.MARKER_LINE))
+            parts.append(_text(
+                flow["label"], flow["label_x"], flow["label_y"], size=grid.LABEL_SIZE, anchor=flow["label_anchor"],
+                step=grid.LABEL_STEP,
+            ))
     if drawn["off_grid"]:
         count = drawn["off_grid"]
         note = "1 step is not on the grid." if count == 1 else f"{count} steps are not on the grid."

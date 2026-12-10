@@ -1,15 +1,9 @@
 /* The service blueprint grid (`BlueprintGrid`). Sizes come from `blueprintLayout`, so the screen matches a download. */
 
-/* The frame holds the zoom controls and, below them, the box. */
+/* The frame holds the box the grid scrolls in. */
 .blueprint-frame {
   display: flex;
   flex-direction: column;
-  gap: var(--space-2);
-}
-
-.blueprint-tools {
-  display: flex;
-  justify-content: flex-end;
 }
 
 /* The box scrolls the grid inside itself; its height and padding are set by the grid. */

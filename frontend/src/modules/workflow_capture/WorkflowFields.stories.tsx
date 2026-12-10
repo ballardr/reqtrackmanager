@@ -21,7 +21,7 @@ type Story = StoryObj<typeof WorkflowFields>;
 
 function Held() {
   const [values, setValues] = useState<WorkflowValues>({
-    title: "Inspect", purpose: "", description: "", perspective: "current", lane_label: "name", derived_from_workflow_id: null, owner: null,
+    title: "Inspect", purpose: "", description: "", perspective: "current", lane_label: "name", line_names: "header", derived_from_workflow_id: null, owner: null,
     default_failure_description: "", default_failure_step_id: null,
   });
   return (

@@ -9,32 +9,46 @@
  * - Select a stage, lane or step; move a selected step with the arrow keys or by dragging it to another cell; remove it
  *   with Delete. Each is a button marked `data-element="<kind>:<id>"`, which the editor that opens on it anchors to.
  * - Report that the view moved (a scroll of the box or a zoom change), so an editor open on a cell can close.
- * - Zoom (`blueprintZoom`): the zoom controls, the keys + - 0 and F, and a pinch (the Control-wheel event of Chrome, Edge and
- *   Firefox, the gesture events of Safari). A two-finger swipe scrolls the grid's own box, which is as tall as the window
- *   allows and scrolls inside itself.
+ * - Zoom (`blueprintZoom`): the keys + - 0 and F, a pinch (the Control-wheel event of Chrome, Edge and Firefox, the gesture
+ *   events of Safari) and the `controls` handle that the view's toolbar calls; it reports each zoom through
+ *   `onZoomChange`. A two-finger swipe scrolls the grid's own box, which is as tall as the window allows and scrolls inside
+ *   itself.
  *
  * Design decisions:
  * - Every stage, lane and step is a button, reached with Tab in reading order, so the grid needs no pointer. The arrow
  *   keys move a step only once it is selected; before that they scroll as usual.
  * - A moved step keeps the focus although its button is placed elsewhere.
  * - Connections are drawn for the eye; the selection panel lists them in words.
+ * - The zoom buttons are not drawn here: the view puts them on its toolbar beside Add and Export, and drives the zoom
+ *   through the `controls` handle, because the box's size and the point kept under the pointer belong to the grid.
  * - Zoom scales the whole grid with a transform inside a box of the scaled size, so cells, text and lines keep their
  *   proportions and the text wraps as laid out; a drop reads the pointer in the grid's own units. The box's height does not
  *   depend on the zoom, so zooming never moves the page below.
  *
- * External dependencies: `blueprintLayout`, `blueprintZoom`, `blueprint.css`, `ZoomControls`, `useFillViewportHeight`.
+ * External dependencies: `blueprintLayout`, `blueprintZoom`, `blueprint.css`, `useFillViewportHeight`.
  */
-import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import {
+  useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type Ref,
+} from "react";
 
-import { ZoomControls } from "../../components/ZoomControls";
 import { useFillViewportHeight } from "../../hooks/useFillViewportHeight";
 import { useLatest } from "../../hooks/useLatest";
 import "./blueprint.css";
-import { blueprintContent, HEADER_WIDTH, layout, MARKER_LINE, STAGE_HEIGHT, type Layout } from "./blueprintLayout";
-import { clampZoom, fitZoom, pinchZoom, scrollToKeepPoint, stepZoom, ZOOM_MAX, ZOOM_MIN } from "./blueprintZoom";
-import type { WorkflowContent } from "./types";
+import { blueprintContent, HEADER_WIDTH, layout, LABEL_SIZE, LABEL_STEP, LINE_NAME_SIZE, LINE_NAME_STEP, STAGE_HEIGHT, type Layout } from "./blueprintLayout";
+import { clampZoom, fitZoom, pinchZoom, scrollToKeepPoint, stepZoom } from "./blueprintZoom";
+import type { LineNames, WorkflowContent } from "./types";
 
 export type Direction = "up" | "down" | "left" | "right";
+
+/** What the view's toolbar calls to zoom the grid. */
+export interface BlueprintZoomControls {
+  zoomIn: () => void;
+  zoomOut: () => void;
+  /** Returns to 100%. */
+  reset: () => void;
+  /** Zooms out until the whole grid is in view. */
+  fit: () => void;
+}
 
 export interface BlueprintSelection {
   kind: "step" | "lane" | "stage";
@@ -74,10 +88,16 @@ function Lines({ drawn }: { drawn: Layout }) {
       {drawn.lanes.map((lane) => (
         <line key={lane.id} x1={0} y1={lane.y + lane.height} x2={drawn.width} y2={lane.y + lane.height} stroke="var(--color-border)" />
       ))}
-      {drawn.lines.map((line) => (
-        <g key={line.name}>
+      {drawn.lines.map((line, index) => (
+        <g key={`${index}-${line.name}`}>
           <line x1={0} y1={line.y} x2={drawn.width} y2={line.y} stroke={INK} strokeWidth={1.5} strokeDasharray="8 5" />
-          <text className="blueprint__line-name" x={drawn.width - 4} y={line.y - 4} textAnchor="end">{line.name}</text>
+          {line.box && (
+            <text className="blueprint__line-name" textAnchor={line.anchor}>
+              {line.lines.map((text, number) => (
+                <tspan key={number} x={line.x} y={(line.box?.y ?? 0) + LINE_NAME_SIZE + number * LINE_NAME_STEP}>{text}</tspan>
+              ))}
+            </text>
+          )}
         </g>
       ))}
       {drawn.flows.map((flow) => (
@@ -98,9 +118,9 @@ function FlowWords({ drawn }: { drawn: Layout }) {
   return (
     <svg className="blueprint__layer" width={drawn.width} height={drawn.height} aria-hidden="true">
       {drawn.flows.filter((flow) => flow.label.length > 0).map((flow) => (
-        <text key={flow.id} textAnchor="middle">
+        <text key={flow.id} textAnchor={flow.label_anchor}>
           {flow.label.map((line, number) => (
-            <tspan key={number} x={flow.label_x} y={flow.label_y - 4 - (flow.label.length - 1 - number) * MARKER_LINE - 2}>{line}</tspan>
+            <tspan key={number} x={flow.label_x} y={flow.label_y + LABEL_SIZE + number * LABEL_STEP}>{line}</tspan>
           ))}
         </text>
       ))}
@@ -114,10 +134,14 @@ function FlowWords({ drawn }: { drawn: Layout }) {
  * @param codes Each stored step's code as the viewer sees it.
  * @param label The grid's accessible name.
  * @param words The words written on a lane, by lane id; its name where omitted.
+ * @param lineNames Where the names of the lines are written; the header column when omitted.
+ * @param controls Receives the handle the toolbar zooms with.
+ * @param onZoomChange Called with the zoom, 1 for the grid's own size, whenever it changes.
  * @param onViewChange Called when the person scrolls or zooms the grid.
  */
 export function BlueprintGrid({
-  content, markers, codes, selection, editable, label, words, onSelect, onMove, onPlace, onRemove, onViewChange,
+  content, markers, codes, selection, editable, label, words, lineNames = "header", controls, onZoomChange, onSelect, onMove,
+  onPlace, onRemove, onViewChange,
 }: {
   content: WorkflowContent;
   markers: Readonly<Record<string, readonly string[]>>;
@@ -126,13 +150,16 @@ export function BlueprintGrid({
   editable: boolean;
   label: string;
   words?: ReadonlyMap<string, string>;
+  lineNames?: LineNames;
+  controls?: Ref<BlueprintZoomControls>;
+  onZoomChange?: (zoom: number) => void;
   onSelect: (selection: BlueprintSelection | null) => void;
   onMove: (stepId: string, direction: Direction) => void;
   onPlace: (stepId: string, laneId: string, stageId: string) => void;
   onRemove: (stepId: string) => void;
   onViewChange?: () => void;
 }) {
-  const input = useMemo(() => blueprintContent(content, words), [content, words]);
+  const input = useMemo(() => blueprintContent(content, words, lineNames), [content, words, lineNames]);
   const drawn = useMemo(() => layout(input, markers), [input, markers]);
   const buttons = useRef(new Map<string, HTMLButtonElement>());
   const refocus = useRef<string | null>(null);
@@ -144,6 +171,7 @@ export function BlueprintGrid({
   const [zoom, setZoom] = useState(1);
   const zoomNow = useRef(1);
   const viewChanged = useLatest(onViewChange);
+  const zoomReported = useLatest(onZoomChange);
   // The grid point that stays under the pointer through a zoom change, applied once the new size is drawn.
   const keep = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
 
@@ -192,6 +220,15 @@ export function BlueprintGrid({
     box.scrollTo({ left: 0, top: 0 });
   }, [drawn.width, drawn.height, zoomTo]);
   const fitLatest = useLatest(fit);
+
+  useImperativeHandle(controls, () => ({
+    zoomIn: () => zoomTo(stepZoom(zoomNow.current, 1)),
+    zoomOut: () => zoomTo(stepZoom(zoomNow.current, -1)),
+    reset: () => zoomTo(1),
+    fit: () => fitLatest.current(),
+  }), [zoomTo, fitLatest]);
+
+  useEffect(() => { zoomReported.current?.(zoom); }, [zoom, zoomReported]);
 
   // A pinch is a wheel event with the Control key (browsers send it so), which also zooms the page unless it is cancelled,
   // so the listener is native and not passive. Safari sends gesture events instead of that wheel event.
@@ -271,13 +308,6 @@ export function BlueprintGrid({
 
   return (
     <div className="blueprint-frame">
-      <div className="blueprint-tools">
-        <ZoomControls
-          zoom={zoom} canZoomIn={zoom < ZOOM_MAX} canZoomOut={zoom > ZOOM_MIN} label="Zoom the service blueprint"
-          onZoomIn={() => zoomTo(stepZoom(zoomNow.current, 1))} onZoomOut={() => zoomTo(stepZoom(zoomNow.current, -1))}
-          onReset={() => zoomTo(1)} onFit={fit}
-        />
-      </div>
       <div
         ref={boxRef} className="blueprint-scroll" role="group" aria-label={label} onKeyDown={zoomKeys} onScroll={onViewChange}
         style={{ height: boxHeight, padding: BOX_PAD }}

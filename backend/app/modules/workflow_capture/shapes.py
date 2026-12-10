@@ -235,7 +235,8 @@ def content_out(db: Session, workflow: Workflow) -> ContentOut:
     held = load(db, workflow)
     names = _names(held)
     return ContentOut(
-        workflow_id=workflow.id, lane_label=workflow.lane_label, hidden_views=sorted(workflow.hidden_views),
+        workflow_id=workflow.id, lane_label=workflow.lane_label, line_names=workflow.line_names,
+        hidden_views=sorted(workflow.hidden_views),
         lanes=[lane_out(lane) for lane in held.lanes], areas=[area_out(a) for a in held.areas],
         stages=[stage_out(s) for s in held.stages], steps=[_step_out(s, held, names) for s in held.steps],
         flows=[flow_out(f) for f in held.flows],
@@ -351,7 +352,7 @@ def workflow_outs(db: Session, user: User, workflows: Sequence[Workflow]) -> lis
             id=w.id, project_id=w.project_id, organization_id=w.organization_id, unique_code=w.unique_code, title=w.title,
             purpose=w.purpose, description=w.description, perspective=w.perspective,
             default_failure_description=w.default_failure_description,
-            default_failure_step_id=w.default_failure_step_id, lane_label=w.lane_label,
+            default_failure_step_id=w.default_failure_step_id, lane_label=w.lane_label, line_names=w.line_names,
             hidden_views=sorted(w.hidden_views),
             derived_from=sources.get(w.derived_from_workflow_id) if w.derived_from_workflow_id else None,
             adopted_at=w.adopted_at, status=w.status, has_pending_revision=w.active_version_id is not None,

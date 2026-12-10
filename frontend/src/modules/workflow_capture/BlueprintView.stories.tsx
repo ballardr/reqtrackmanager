@@ -8,7 +8,7 @@ import { TextStress } from "../../testing/TextStress";
 import { BlueprintView } from "./BlueprintView";
 import { EditorHost } from "./EditorHost";
 import { expectEditorFits } from "./editorFits";
-import type { WorkflowContent } from "./types";
+import type { LineNames, WorkflowContent } from "./types";
 import type { ViewSelection } from "./viewSelection";
 import {
   BLUEPRINT_MARKERS, buildBlueprintContent, buildDetail, fakeWorkflowApi, mockSharedReads, PROJECT_ID,
@@ -26,12 +26,13 @@ interface HostArgs {
   requestedStepId?: string | null;
   onRequestClosed: () => void;
   context?: string;
+  lineNames?: LineNames;
 }
 
 /** The view over a real editor, keeping its own selection as the workflow page does. */
-function Host({ content, editable, dirty, client = fakeWorkflowApi(), onExport, selection: first, requestedStepId, onRequestClosed, context }: HostArgs) {
+function Host({ content, editable, dirty, client = fakeWorkflowApi(), onExport, selection: first, requestedStepId, onRequestClosed, context, lineNames = "header" }: HostArgs) {
   const [selection, setSelection] = useState<ViewSelection | null>(first);
-  const workflow = buildDetail({ content });
+  const workflow = buildDetail({ content, line_names: lineNames });
   return (
     <EditorHost client={client} scope={SCOPE} workflow={workflow} editable={editable}>
       {(editor, edited) => (
@@ -70,6 +71,36 @@ export const ShowsTheGridWithItsMarkers: Story = {
     await expect(grid.getByRole("button", { name: /Prepare the order.*fail point/ })).toBeInTheDocument();
     await expect(canvas.queryByRole("heading", { name: /Workflow settings/ })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("group", { name: "Visible views" })).not.toBeInTheDocument();
+  },
+};
+
+/** The toolbar's controls, all in one row: Add, Export and the zoom controls, every button of one height. */
+const toolbarControls = (canvasElement: HTMLElement) => {
+  const bar = within(canvasElement).getByRole("toolbar", { name: "Service blueprint tools" });
+  return within(bar).getAllByRole("button").map((button) => button.getBoundingClientRect());
+};
+
+/** Zoom out, the zoom level, zoom in and Fit sit on the toolbar with Add and Export, on one line and one button size. */
+export const ZoomControlsShareTheToolbarWithAddAndExport: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const bar = await canvas.findByRole("toolbar", { name: "Service blueprint tools" });
+    const names = within(bar).getAllByRole("button").map((button) => button.getAttribute("aria-label") ?? button.textContent);
+    await expect(names).toEqual(["Add", "Export", "Zoom out", "Zoom 100%, reset to 100%", "Zoom in", "Fit to view"]);
+    const rects = toolbarControls(canvasElement);
+    await expect(new Set(rects.map((r) => Math.round(r.top))).size).toBe(1);
+    await expect(new Set(rects.map((r) => Math.round(r.height))).size).toBe(1);
+    await expect(canvas.queryByRole("group", { name: "Service blueprint" })?.previousElementSibling).toBeNull();
+  },
+};
+
+/** At a narrow width the toolbar still holds its controls on one line, and with a step selected its extra control may wrap below. */
+export const ToolbarIsOneLineWhenNarrow: Story = {
+  decorators: [(Story) => <div style={{ width: 380 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole("toolbar", { name: "Service blueprint tools" });
+    const rects = toolbarControls(canvasElement);
+    await expect(new Set(rects.map((r) => Math.round(r.top))).size).toBe(1);
   },
 };
 
@@ -282,5 +313,70 @@ export const LongTextKeepsTheEditorWithinItsWidth: Story = {
       await userEvent.keyboard("{Escape}");
       await waitFor(() => expect(body.queryByRole("dialog", { name: dialog })).not.toBeInTheDocument());
     }
+  },
+};
+
+/** The text drawn for each of the three lines, read from the page. */
+const lineNameText = (canvasElement: HTMLElement) => [...canvasElement.querySelectorAll<SVGTextElement>(".blueprint__line-name")];
+
+/** By default the names of the lines are written at the left, in the header column, left aligned. */
+export const LineNamesAreInTheHeaderColumn: Story = {
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole("group", { name: "Service blueprint" });
+    const names = lineNameText(canvasElement);
+    await expect(names.map((n) => n.textContent)).toEqual(["Line of interaction", "Line of visibility", "Line of internal interaction"]);
+    for (const name of names) {
+      await expect(name.getAttribute("text-anchor")).toBe("start");
+      await expect(name.querySelector("tspan")?.getAttribute("x")).toBe("6");
+    }
+  },
+};
+
+/** The setting moves the names to the right edge, right aligned, where the width of the grid ends. */
+export const LineNamesAtTheRightEdge: Story = {
+  args: { lineNames: "right" },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole("group", { name: "Service blueprint" });
+    const names = lineNameText(canvasElement);
+    await expect(names).toHaveLength(3);
+    for (const name of names) await expect(name.getAttribute("text-anchor")).toBe("end");
+  },
+};
+
+/** The setting can leave the lines without names, which also gives the grid back the height the names took. */
+export const LineNamesHidden: Story = {
+  args: { lineNames: "hidden" },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByRole("group", { name: "Service blueprint" });
+    await expect(lineNameText(canvasElement)).toHaveLength(0);
+    await expect(canvasElement.querySelectorAll(".blueprint__layer line[stroke-dasharray='8 5']")).toHaveLength(3);
+  },
+};
+
+/** Crowded connections with words: backward, forward, between stacked steps and a loop; in the browser's own font none of the words meets a step or other words. */
+const WORDED = buildBlueprintContent({
+  flows: [
+    { id: "flow-1", source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence", label: "" },
+    { id: "flow-2", source_step_id: "step-3", target_step_id: "step-4", flow_kind: "message", label: "Order slip" },
+    { id: "flow-3", source_step_id: "step-4", target_step_id: "step-1", flow_kind: "failure", label: "The order is wrong and the customer leaves" },
+    { id: "flow-4", source_step_id: "step-2", target_step_id: "step-3", flow_kind: "sequence", label: "Customer waits" },
+    { id: "flow-5", source_step_id: "step-3", target_step_id: "step-3", flow_kind: "sequence", label: "Asks again" },
+  ],
+});
+
+export const WordsOnConnectionsMeetNoStepAndNoOtherWords: Story = {
+  args: { content: WORDED },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("group", { name: "Service blueprint" });
+    const words = [...canvasElement.querySelectorAll<SVGTextElement>(".blueprint__layer:last-of-type text")];
+    await expect(words.map((w) => w.textContent).join("|")).toContain("Order slip");
+    const steps = [...canvasElement.querySelectorAll<HTMLElement>("[data-element^='step:']")].map((s) => s.getBoundingClientRect());
+    const meets = (a: DOMRect, b: DOMRect) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+    const boxes = words.map((w) => w.getBoundingClientRect());
+    boxes.forEach((box, index) => {
+      steps.forEach((step) => { if (meets(box, step)) throw new Error(`The words "${words[index].textContent}" meet a step.`); });
+      boxes.forEach((other, next) => { if (next !== index && meets(box, other)) throw new Error(`The words "${words[index].textContent}" meet "${words[next].textContent}".`); });
+    });
   },
 };

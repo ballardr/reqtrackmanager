@@ -3,7 +3,7 @@ import { expect, fn, userEvent, within } from "storybook/test";
 
 import { ZoomControls } from "./ZoomControls";
 
-/** The zoom toolbar of a drawing made of plain markup: Zoom out, the zoom (pressed to reset), Zoom in and Fit. */
+/** The zoom controls of a drawing made of plain markup: Zoom out, the zoom (pressed to reset), Zoom in and Fit. */
 const meta: Meta<typeof ZoomControls> = {
   title: "Components/ZoomControls",
   component: ZoomControls,
@@ -21,7 +21,7 @@ type Story = StoryObj<typeof ZoomControls>;
 export const EachControlIsNamedAndWorks: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("toolbar", { name: "Zoom the drawing" })).toBeInTheDocument();
+    await expect(canvas.getByRole("group", { name: "Zoom the drawing" })).toBeInTheDocument();
     await userEvent.tab();
     await expect(canvas.getByRole("button", { name: "Zoom out" })).toHaveFocus();
     await userEvent.keyboard("{Enter}");

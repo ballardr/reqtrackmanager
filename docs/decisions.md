@@ -23909,3 +23909,44 @@ The BPMN and Service blueprint views no longer have a panel beside the diagram. 
 **Checks run:** `tsc`, `eslint`, `check_comment_style.py`, `check_doc_links.py`, the whole Storybook suite (817 files, 6,637 tests, as the dialog focus change reaches every `Modal`, `SidePanel` and `Popover`), and the whole `workflow-capture.spec.ts` (33 tests, one new) against a rebuilt frontend.
 
 **Reset note:** no migration changed in this phase; a local database needs no reset.
+
+
+## Module 16 (Workflow Capture) Phase 19: Blueprint toolbar, line names and text placement (2026-12-10)
+
+The zoom controls move to the Service blueprint's toolbar, the names of the three lines become a per-workflow setting, and the layout places the words on connections and the names of lines so that no text meets anything. Backend and frontend; the unreleased migration 0220 gained one column.
+
+**The overlap, reproduced.** The seeded workflow "Inspect a wind turbine" (the user's address) has a failure connection "Pictures unusable" from *Review the pictures* (Report stage, Analyst) back to *Fly the pattern* (Inspect stage, Pilot). The layout drew the words centred on the vertical stretch of that connection, which runs on the divider between two stages: the element was the **connection text**. It met its own line, the edge of the step *Transfer the pictures* and a rule of the grid. The line names and the marker text were not involved. Rebuilt in `blueprintDrawingCases.json` as a shared case.
+
+| Area | What changed |
+|------|--------------|
+| Toolbar | `ZoomControls` is drawn by the view at the end of the toolbar row beside Add and Export (`useBlueprintZoom`). `BlueprintGrid` still owns the zoom (its box, the point kept under the pointer) and offers a `controls` handle and `onZoomChange`. `ZoomControls` is a `group`, not a `toolbar`, so it can sit inside one. |
+| *Line names* setting | `workflows.line_names` (`header`, `right`, `hidden`; default `header`): create and edit form, the Configuration tab, the workflow's versions and restore, Derive, project and organisation bundles, the list's CSV (export and import), the MCP create and update tools, the BPMN import (default) and the demo dataset. A download follows the setting. |
+| Layout (`blueprint_layout.py`, `blueprintLayout.ts`) | The band of a line grows with the lines of its name (at most two lines of 28 characters, an ellipsis after that); hidden names keep the band. A connection with words never runs straight between two steps; it runs in the free corridor beside the column, and that corridor grows to the width of its widest words plus 8. The words take the first free place beside the connection, otherwise the place that meets the fewest things. `overlaps` lists every text that meets something. |
+| Drawings | The screen (`BlueprintGrid`) and the download (`blueprint_svg.py`) write the words at `label_box`/`label_anchor` and the line names at the layout's `x`, `anchor` and `box`. |
+| Tests | New `test_workflow_capture_blueprint_text.py` (13) and `test_workflow_capture_line_names.py` (3); the shared cases grew from 5 to 10 (the demo workflow in all three modes, a crowded case with long words and names in two); stories for the toolbar (one line at wide and narrow widths, one button height), the three modes and a check in the browser's own font that words meet no step and no other words; three Playwright cases. |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D164 | The names of the lines are a setting with three values: header column, right edge, hidden. Asked with a preview of each; the answer was "make it a config, and have an option to also hide them". | User |
+| D165 | The default is the header column: it is the only placement nothing else is drawn in, so no connection can cross a name. | Agent |
+| D166 | The setting belongs to the workflow, as *Lane labels* does, and travels with it everywhere that setting travels. A download has no override parameter (not asked; the report override exists for the lane words only). | Agent |
+| D167 | Text widths are estimated (0.55 em a character, rounded up) and not measured, so the browser and the server agree to the pixel. A story measures the words in the browser's own font and fails if one meets a step or other words, so the estimate is held to real text. | Agent |
+| D168 | A connection with words never runs straight between stacked steps, because the gap there (8 pixels) cannot hold text. It runs beside the column, where room is reserved. Connections without words are drawn as before. | Agent |
+| D169 | Room is reserved per corridor: right of a stage for connections that leave it forwards or stay in it, and right of the stage before for those that go back. Every stage of a workflow with words on a connection may therefore be wider than 180; `stages[].width` carries it. | Agent |
+| D170 | When no free place exists near a connection, its words go where they meet the fewest things, `overlaps` reports it, and the drawing is still produced. A hard failure would stop a download for a workflow someone is still drawing. Measured: 480 steps and 624 worded connections lay out in 0.4 seconds with no meeting. | Agent |
+| D171 | Names at the right edge can be crossed by a connection that passes through the last corner; the setting's help says so. The check reports it, so a shared case in that mode holds only content where nothing crosses. | Agent |
+| D172 | The zoom stays in the grid, reached through a handle, instead of lifting its state into the view as the plan's wording suggested: the grid knows its box and the point to keep, and the view only needs to call and to show the level. | Agent |
+| D173 | The unreleased migration 0220 is edited in place for the new column (no follow-up migration), as the branch rule says. | Agent |
+
+**What is left to Phase 21.** The check covers texts. Lines meeting other lines (several connections sharing the corridor's single vertical stretch, a connection crossing a step it passes) are routing, and the check there is the same function extended; Phase 21 follows this one.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* user text now written into the drawing in new places (the words of a connection, the names of lines, both into SVG), a new enum on a record reachable from the form, the list import, the MCP tools and a bundle, and a placement search whose cost grows with the drawing.
+- *Verify:* both texts go through the existing XML escaping and control-character removal (a test draws `<script>` in the words and finds it escaped); the value is a closed enum checked by the schema, the CSV parser and the bundle reader, and a value outside it is rejected (422) or read as the default; the search stops at the first free place and counts meetings only when none is free, bounded by the drawing's size (480 steps in 0.4 seconds).
+- *Remediate:* none outstanding.
+
+**Reset note:** the migration `0220_workflow_capture` was edited (one column), so a local database at the earlier shape needs the downgrade to 0219 and the upgrade again, or a new database.
+
+**Checks run:** `tsc`, `eslint` (module and `ZoomControls`), `mypy` (no findings), the comment, doc-link, field-help and Markdown-field scripts, the module's backend tests (228), the seed, perf dataset, scaling shape, write ceiling, MCP skill, record table, long-text, bundle and template guards (244), the Storybook stories of the changed components, and the workflow-capture Playwright spec (36; the toolbar test failed once because Escape deselects the step the arrow keys then move, and was corrected to select by Enter). The full suites run in the local CI phase.

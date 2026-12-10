@@ -12,7 +12,7 @@
  * - Read the markers of stored steps from the server and write them on the steps.
  * - List the steps that are not on the grid (no lane or no stage in effect) and place them in the first cell.
  * - Open the editor of a clicked or Enter-pressed step, lane or stage, and close it at the first scroll or zoom of the grid.
- * - Offer the picture downloads of the stored workflow.
+ * - Offer the picture downloads of the stored workflow, and put the zoom controls on the same toolbar row as Add and Export.
  *
  * Design decisions:
  * - Only top-level steps are drawn, a step with child steps as a card with a child count; the children are shown in the
@@ -36,6 +36,7 @@ import { BlueprintGrid, type BlueprintSelection, type Direction } from "./Bluepr
 import { CanvasEditorPopover } from "./CanvasEditorPopover";
 import { blueprintContent, layout } from "./blueprintLayout";
 import { exportItems, formatsOf, type ExportFormat } from "./bpmnExport";
+import { useBlueprintZoom } from "./useBlueprintZoom";
 import {
   addLane, addStage, addStep, freeName, isNew, LIMITS, removeStep, updateStep,
 } from "./contentModel";
@@ -98,6 +99,7 @@ export function BlueprintView({
   const [editing, setEditing] = useState(false);
   const [gridBox, setGridBox] = useState<HTMLDivElement | null>(null);
   const closeEditor = () => { setEditing(false); onRequestClosed?.(); };
+  const zoom = useBlueprintZoom();
 
   useEffect(() => {
     let live = true;
@@ -194,11 +196,13 @@ export function BlueprintView({
           label="Export" size="sm" disabled={downloading}
           items={exportItems(onExport, dirty ? "Save first" : undefined, undefined, formatsOf("blueprint"))}
         />
+        <div style={{ marginInlineStart: "auto" }}>{zoom.row}</div>
       </div>
       <div ref={setGridBox}>
         <BlueprintGrid
           content={content} markers={markers} codes={codes} selection={gridSelection} editable={editable}
-          label="Service blueprint" words={words}
+          label="Service blueprint" words={words} lineNames={workflow.line_names}
+          controls={zoom.controls} onZoomChange={zoom.onZoomChange}
           onSelect={(next) => { onRequestClosed?.(); onSelect(next); setEditing(next !== null); }}
           onMove={move}
           onPlace={place}

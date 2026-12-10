@@ -75,6 +75,7 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         title / purpose / description: What it is called, why it exists and how it runs.
         perspective: A `Perspective` value.
         lane_label: A `LaneLabel` value: what drawings write on a lane that has an actor.
+        line_names: A `LineNames` value: where the service blueprint writes the names of its lines.
         hidden_views: The `ViewKind` values the workflow does not show; at least one view stays visible.
         default_failure_description / default_failure_step_id: What happens to a failure no step handles itself, and
             optionally the step it goes to.
@@ -114,6 +115,7 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     perspective: Mapped[str] = mapped_column(String(16), default="current", server_default="current")
     lane_label: Mapped[str] = mapped_column(String(16), default="name", server_default="name")
+    line_names: Mapped[str] = mapped_column(String(16), default="header", server_default="header")
     hidden_views: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     default_failure_description: Mapped[str] = mapped_column(Text, default="", server_default="")
     default_failure_step_id: Mapped[uuid.UUID | None] = mapped_column(

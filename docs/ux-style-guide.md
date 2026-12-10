@@ -2099,10 +2099,18 @@ flowchart LR
 
 A drawing built from plain markup instead of `GraphCanvas` (the service blueprint grid) that can be larger than its box zooms with the same gestures and the shared `ZoomControls` (`components/ZoomControls.tsx`); it never invents its own toolbar.
 
-- **Controls.** Zoom out, the zoom (pressed to return to 100%), Zoom in and Fit, in one row above the drawing's box at its end (never laid over the drawing, which they would cover). Each has its shortcut in its tooltip: `+`, `-`, `0` and `F` from any control inside the drawing (never with Control, Command or Alt, which belong to the browser). A control at a limit is unavailable. Fit never enlarges a drawing that fits and never leaves a margin overhanging.
+- **Controls.** Zoom out, the zoom (pressed to return to 100%), Zoom in and Fit, in one row at the end of the page's own toolbar beside its Add and Export controls, or above the drawing's box where the page has no toolbar (never laid over the drawing, which they would cover). The drawing owns the zoom and offers a handle (`controls`) and an `onZoomChange` callback, which `useBlueprintZoom` joins to the row, so the row can be placed on the page's toolbar. The row is a group of small buttons, not a toolbar of its own, so it can sit inside one. Each has its shortcut in its tooltip: `+`, `-`, `0` and `F` from any control inside the drawing (never with Control, Command or Alt, which belong to the browser). A control at a limit is unavailable. Fit never enlarges a drawing that fits and never leaves a margin overhanging.
 - **Gestures.** A pinch (the Control-wheel event, and Safari's gesture events) zooms about the pointer, keeping the point under it where it was; a two-finger swipe scrolls the drawing's own box.
 - **One box, one height.** The drawing scrolls inside a box that is as tall as the window allows and at least seven tenths of its height; the box's height comes from the drawing's size at 100%, never from the zoom, so zooming never moves the page below it.
 - **Scale, not reflow.** The drawing is scaled with a transform inside a sizer of the scaled size, so text wraps as laid out and a download still shows what the screen shows; anything that reads the pointer (a drop) divides by the zoom.
+
+## Pattern: text on a drawing keeps clear of everything
+
+A drawing that writes text of its own (the words on a connection, the names of lines) places that text with a rule, never beside a line "where it usually fits", and checks the rule on every shared case in the browser's layout and the server's.
+
+- **The rule.** No text meets another text, a step or box, a stroke or arrowhead of any connection, a rule of the grid or a dotted line. `overlaps` (`blueprintLayout.ts`, `blueprint_layout.py`) lists each meeting; a shared case with a meeting fails in both implementations.
+- **Room is reserved, then the nearest free place is taken.** A connection with words runs in the free corridor beside a column, and the corridor grows to the width of its widest words; the words take the first free place beside the connection, on its preferred side. Text width is estimated at 0.55 em a character (rounded up), the same on both sides, so both layouts agree to the pixel.
+- **A choice that cannot be kept clear says so.** Names written at the right edge can be crossed by a connection; the setting's help says it, and the header column is the default.
 
 ## Pattern: editor of a diagram element
 

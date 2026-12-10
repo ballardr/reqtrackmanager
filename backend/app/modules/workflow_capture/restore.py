@@ -43,7 +43,7 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_ARTEFACT_TYPE,
     WORKFLOW_MANAGE_PERMISSION,
 )
-from app.modules.workflow_capture.enums import LaneLabel, VersionEvent, WorkflowStatus
+from app.modules.workflow_capture.enums import LaneLabel, LineNames, VersionEvent, WorkflowStatus
 from app.modules.workflow_capture.errors import RuleError, StepsInUse, VersionConflict
 from app.modules.workflow_capture.long_text import PICTURES
 from app.modules.workflow_capture.models import (
@@ -145,6 +145,7 @@ def _apply_fields(db: Session, owner: RecordOwner, actor: User, workflow: Workfl
     workflow.description = carried_pictures(db, PICTURES, workflow.id, content["description"])
     workflow.perspective = content["perspective"]
     workflow.lane_label = content.get("lane_label", LaneLabel.NAME.value)
+    workflow.line_names = content.get("line_names", LineNames.HEADER.value)
     workflow.default_failure_description = carried_pictures(
         db, PICTURES, workflow.id, content["default_failure_description"],
     )

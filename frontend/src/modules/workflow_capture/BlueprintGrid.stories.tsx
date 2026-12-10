@@ -1,15 +1,29 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import type { ComponentProps } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { BlueprintGrid } from "./BlueprintGrid";
+import { useBlueprintZoom } from "./useBlueprintZoom";
 import { buildBlueprintContent } from "./workflowFixtures";
 
 const CONTENT = buildBlueprintContent();
+
+/** The grid with the zoom controls the view puts on its toolbar, drawn above it. */
+function WithZoomRow(args: ComponentProps<typeof BlueprintGrid>) {
+  const zoom = useBlueprintZoom();
+  return (
+    <div className="stack" style={{ gap: "var(--space-2)" }}>
+      {zoom.row}
+      <BlueprintGrid {...args} controls={zoom.controls} onZoomChange={zoom.onZoomChange} />
+    </div>
+  );
+}
 
 /** The service blueprint grid: stages, lanes, the three lines, connections and steps. */
 const meta: Meta<typeof BlueprintGrid> = {
   title: "Modules/WorkflowCapture/BlueprintGrid",
   component: BlueprintGrid,
+  render: (args) => <WithZoomRow {...args} />,
   args: {
     content: CONTENT, markers: { "step-3": ["PAI-001"] }, codes: { "step-1": "STP-001" }, selection: null, editable: true,
     label: "Service blueprint Visit", onSelect: fn(), onMove: fn(), onPlace: fn(), onRemove: fn(),

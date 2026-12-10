@@ -79,6 +79,11 @@ _WORKFLOW_FIELDS = [
     _body("perspective", "string", "`current` (how work is done today) or `proposed` (a design that aims to improve it)."),
     _body("lane_label", "string", "What drawings write on a lane: `name`, `name_and_actor` or `actor`."),
     _body(
+        "line_names", "string",
+        "Where the service blueprint writes the names of its lines: `header` (the lane-name column), `right` (the right "
+        "edge) or `hidden`.",
+    ),
+    _body(
         "default_failure_description", "string",
         "What happens to any failure not handled by a failure path, in Markdown; the flow check accepts it in place of a "
         "failure path on every activity.",

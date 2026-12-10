@@ -26,6 +26,11 @@ export const LANE_LABEL_LABEL: Record<LaneLabel, string> = {
   name: "Lane name", name_and_actor: "Lane name and actor", actor: "Actor",
 };
 
+/** Where the service blueprint writes the names of its three lines. */
+export type LineNames = "header" | "right" | "hidden";
+
+export const LINE_NAMES_LABEL: Record<LineNames, string> = { header: "Header column", right: "Right edge", hidden: "Hidden" };
+
 /** The kinds of record a lane may stand for. */
 export type ActorType = "persona" | "stakeholder" | "stakeholder_group" | "architecture_element";
 
@@ -271,6 +276,7 @@ export interface Workflow extends ProjectScopedRow {
   /** When a proposal was adopted as the current workflow (UTC instant), otherwise null. */
   adopted_at: string | null;
   lane_label: LaneLabel;
+  line_names: LineNames;
   /** The views the page hides; their data is kept. */
   hidden_views: ViewKind[];
   derived_from: WorkflowRef | null;
@@ -371,6 +377,7 @@ export interface Step extends ProjectScopedRow {
 export interface WorkflowContent {
   workflow_id: string;
   lane_label: LaneLabel;
+  line_names: LineNames;
   hidden_views: ViewKind[];
   lanes: Lane[];
   areas: Area[];
@@ -546,6 +553,7 @@ export interface WorkflowValues {
   default_failure_step_id: string | null;
   perspective: Perspective;
   lane_label: LaneLabel;
+  line_names: LineNames;
   derived_from_workflow_id: string | null;
   owner: PrincipalRef | null;
 }

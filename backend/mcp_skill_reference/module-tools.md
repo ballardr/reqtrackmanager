@@ -3286,13 +3286,13 @@ Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `sour
 
 Creates a workflow in Draft. Add its lanes next, then its steps and flows.
 
-Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `purpose` (string, in body), `description` (string, in body), `perspective` (string, in body), `lane_label` (string, in body), `default_failure_description` (string, in body), `owner` (object, in body), `derived_from_workflow_id` (uuid, in body), `activate` (boolean, in body)
+Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `purpose` (string, in body), `description` (string, in body), `perspective` (string, in body), `lane_label` (string, in body), `line_names` (string, in body), `default_failure_description` (string, in body), `owner` (object, in body), `derived_from_workflow_id` (uuid, in body), `activate` (boolean, in body)
 
 #### `workflow_capture_update_workflow` (write)
 
 Edits a workflow's text, perspective, lane labels, default failure mode or owner. Editing an active workflow starts a revision that is served only after it is activated again.
 
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `row_version*` (integer, in body), `title` (string, in body), `purpose` (string, in body), `description` (string, in body), `perspective` (string, in body), `lane_label` (string, in body), `default_failure_description` (string, in body), `owner` (object, in body), `default_failure_step_id` (uuid, in body)
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `row_version*` (integer, in body), `title` (string, in body), `purpose` (string, in body), `description` (string, in body), `perspective` (string, in body), `lane_label` (string, in body), `line_names` (string, in body), `default_failure_description` (string, in body), `owner` (object, in body), `default_failure_step_id` (uuid, in body)
 
 #### `workflow_capture_delete_workflow` (write)
 

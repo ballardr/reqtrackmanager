@@ -19,8 +19,10 @@ import {
  * The BPMN tab draws the steps and saves them with the other tabs; removing a linked step asks what becomes of it; a save
  * over a newer version offers a reload; pools and lanes are added, resized and moved by the saved positions; a BPMN file
  * is imported from either list and the view is downloaded as BPMN, SVG and PNG.
- * The Service blueprint tab is filled in from the keyboard, saved automatically and downloaded as SVG and PNG. Both canvases
- * are tall; the blueprint zooms with its controls, the keys and a pinch, and the BPMN canvas pans on a sideways swipe and zooms on
+ * The Service blueprint tab is filled in from the keyboard, saved automatically and downloaded as SVG and PNG. Its zoom
+ * controls share the toolbar with Add and Export; the "Line names" setting puts the names of the lines in the header column,
+ * at the right edge or nowhere, on the screen and in the picture; the words of a connection never meet a step or a line.
+ * Both canvases are tall; the blueprint zooms with its controls, the keys and a pinch, and the BPMN canvas pans on a sideways swipe and zooms on
  * a pinch, without scrolling or zooming the page. Neither canvas has a panel beside it: a click or Enter opens the editor of
  * the step, connection, pool, lane or stage in a popover on it, Escape or a press outside closes it and returns the focus, a
  * drag opens nothing and a pan or zoom closes it; the Configuration tab holds the pools, lanes, areas, stages and views. A view the
@@ -877,6 +879,123 @@ test.describe("Workflow Capture", () => {
     await expect.poll(view).not.toBe(panned);
     expect(await page.evaluate(() => window.scrollY)).toBe(top);
     expect(await page.evaluate(() => window.visualViewport?.scale ?? 1)).toBe(1);
+  });
+
+  /** Puts the world's two steps on the blueprint's grid (the first lane of the customer area, two stages) and returns their ids. */
+  async function placeTheSteps(request: APIRequestContext, world: World): Promise<{ api: string; headers: Record<string, string>; steps: { id: string; name: string }[] }> {
+    const { headers, api } = await addBlueprintGrid(request, world);
+    const path = api.replace(API, "");
+    await post(request, headers, `${path}/stages`, { name: "Order" });
+    const found = await (await request.get(api, { headers })).json() as {
+      content: { areas: { id: string }[]; stages: { id: string }[]; steps: { id: string; name: string }[] };
+    };
+    const lanes = [];
+    for (const area of [1, 3]) {
+      lanes.push(await post<{ id: string }>(request, headers, `${path}/lanes`, { name: `Lane ${area}`, kind: "lane", area_id: found.content.areas[area].id }));
+    }
+    const [first, second] = found.content.steps;
+    const place = [[first, lanes[0], found.content.stages[0]], [second, lanes[1], found.content.stages[1]]] as const;
+    for (const [step, lane, stage] of place) {
+      const response = await request.put(`${API}/projects/${world.projectId}/modules/workflow_capture/steps/${step.id}`, {
+        headers, data: { row_version: 1, lane_id: lane.id, stage_id: stage.id },
+      });
+      expect(response.ok(), `PUT step: ${response.status()}`).toBeTruthy();
+    }
+    return { api, headers, steps: [first, second] };
+  }
+
+  test("puts the zoom controls on the toolbar beside Add and Export, and a zoomed grid still places a step from the keyboard", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await placeTheSteps(request, world);
+    await loginAs(page, world.email);
+    await openTab(page, world, "blueprint");
+    const toolbar = page.getByRole("toolbar", { name: "Service blueprint tools" });
+    await expect(toolbar).toBeVisible();
+    const names = ["Add", "Export", "Zoom out", /Zoom 100%/, "Zoom in", "Fit to view"];
+    const tops = [];
+    for (const name of names) {
+      const box = (await toolbar.getByRole("button", { name }).boundingBox())!;
+      tops.push(Math.round(box.y));
+      expect(Math.round(box.height)).toBe(28);
+    }
+    expect(new Set(tops).size).toBe(1);
+
+    const scale = async () => Number(/scale\(([\d.]+)\)/.exec(await page.locator(".blueprint").evaluate((el) => (el as HTMLElement).style.transform))?.[1]);
+    await toolbar.getByRole("button", { name: "Zoom in" }).click();
+    await expect.poll(scale).toBe(1.25);
+    const step = (place: string) => page.getByRole("button", { name: new RegExp(`Plan the flight, ${place}$`) });
+    await step("Lane 1 lane, Arrive stage").focus();
+    await page.keyboard.press("Enter");
+    await step("Lane 1 lane, Arrive stage").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(step("Lane 1 lane, Order stage")).toBeFocused();
+    expect(await scale()).toBe(1.25);
+    await toolbar.getByRole("button", { name: "Fit to view" }).click();
+    await expect.poll(scale).toBeLessThanOrEqual(1);
+  });
+
+  test("writes the names of the lines where the Line names setting says, on the screen and in the picture", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await placeTheSteps(request, world);
+    await loginAs(page, world.email);
+    await openTab(page, world, "blueprint");
+    const names = page.locator(".blueprint__line-name");
+    await expect(names).toHaveCount(3);
+    await expect(names.first()).toHaveAttribute("text-anchor", "start");
+    const header = (await exportFile(page, "SVG picture")).content.toString();
+    expect(header).toContain("Line of visibility");
+    expect(header).not.toContain('text-anchor="end"');
+
+    const choose = async (value: string) => {
+      await page.getByRole("tab", { name: "Details" }).click();
+      await page.locator(".record-header").getByRole("button", { name: /^Edit/ }).click();
+      const form = page.getByRole("dialog", { name: named("Edit", "WFL-001") });
+      await form.getByRole("combobox", { name: "Line names" }).selectOption(value);
+      await form.getByRole("button", { name: "Save" }).click();
+      await expect(form).toBeHidden();
+      await page.getByRole("tab", { name: "Service blueprint" }).click();
+    };
+    await choose("right");
+    await expect(names.first()).toHaveAttribute("text-anchor", "end");
+    const right = (await exportFile(page, "SVG picture")).content.toString();
+    expect(right).toContain("Line of visibility");
+    expect(right).toContain('text-anchor="end"');
+
+    await choose("hidden");
+    await expect(names).toHaveCount(0);
+    expect((await exportFile(page, "SVG picture")).content.toString()).not.toContain("Line of visibility");
+    await page.getByRole("tab", { name: "Configuration" }).click();
+    await expect(page.getByText("Line names", { exact: true }).first()).toBeVisible();
+  });
+
+  test("keeps the words of a connection off the steps and the lines, even a failure connection back to an earlier stage", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const { api, headers, steps } = await placeTheSteps(request, world);
+    await post(request, headers, `${api.replace(API, "")}/flows`, {
+      source_step_id: steps[1].id, target_step_id: steps[0].id, flow_kind: "failure", label: "Pictures unusable",
+    });
+    await loginAs(page, world.email);
+    await openTab(page, world, "blueprint");
+    const words = page.locator(".blueprint__layer").last().locator("text");
+    await expect(words).toHaveText("Pictures unusable");
+    const meets = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
+      a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+    const text = (await words.boundingBox())!;
+    for (const element of await page.locator("[data-element^='step:']").all()) {
+      expect(meets(text, (await element.boundingBox())!), "the words meet a step").toBe(false);
+    }
+    // No connection or dotted line is drawn through the words.
+    const crossing = await page.evaluate(() => {
+      const box = (document.querySelector(".blueprint__layer:last-of-type text") as SVGGraphicsElement).getBoundingClientRect();
+      return [...document.querySelectorAll<SVGGeometryElement>(".blueprint__layer:first-of-type line, .blueprint__layer:first-of-type polyline")].filter((shape) => {
+        const rect = shape.getBoundingClientRect();
+        const horizontal = rect.height < 3;
+        const vertical = rect.width < 3;
+        if (!horizontal && !vertical) return false;
+        return rect.left < box.right && box.left < rect.right && rect.top < box.bottom && box.top < rect.bottom;
+      }).length;
+    });
+    expect(crossing).toBe(0);
   });
 
   test("opens the editor of a diagram element in a popover on it, with no panel beside either diagram", async ({ page, request }) => {

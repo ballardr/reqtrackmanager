@@ -24,7 +24,7 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_ARTEFACT_TYPE,
     WORKFLOW_CODE_PREFIX,
 )
-from app.modules.workflow_capture.enums import LaneLabel, Perspective, StepType, WorkflowStatus
+from app.modules.workflow_capture.enums import LaneLabel, LineNames, Perspective, StepType, WorkflowStatus
 from app.modules.workflow_capture.models import Workflow, WorkflowLane, WorkflowStep
 from app.services.perf_dataset import textgen
 from app.services.perf_dataset.context import PerfProjectContext
@@ -73,7 +73,7 @@ def generate_workflows(ctx: PerfProjectContext) -> dict[str, int]:
                 "default_failure_description": textgen.sentences(rng, 1) if rng.random() < 0.5 else "",
                 "default_failure_step_id": None,
                 "derived_from_workflow_id": rng.choice(batch.ids) if proposed else None,
-                "lane_label": LaneLabel.NAME.value, "hidden_views": [],
+                "lane_label": LaneLabel.NAME.value, "line_names": LineNames.HEADER.value, "hidden_views": [],
                 "status": WorkflowStatus.DRAFT.value, "owner_type": "user" if owner else None, "owner_id": owner,
                 "row_version": 1,
             },

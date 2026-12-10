@@ -92,6 +92,14 @@ class LaneLabel(str, enum.Enum):
     ACTOR = "actor"
 
 
+class LineNames(str, enum.Enum):
+    """Where a service blueprint writes the names of its three lines."""
+
+    HEADER = "header"
+    RIGHT = "right"
+    HIDDEN = "hidden"
+
+
 class ContentRule(str, enum.Enum):
     """What steps a workflow needs before it may be submitted or activated."""
 
@@ -139,6 +147,7 @@ WORKFLOW_STATUS_LABEL: dict[str, str] = {
 }
 PERSPECTIVE_LABEL: dict[str, str] = {"current": "Current", "proposed": "Proposed"}
 LANE_LABEL_LABEL: dict[str, str] = {"name": "Lane name", "name_and_actor": "Lane name and actor", "actor": "Actor"}
+LINE_NAMES_LABEL: dict[str, str] = {"header": "Header column", "right": "Right edge", "hidden": "Hidden"}
 VIEW_KIND_LABEL: dict[str, str] = {"outline": "Outline", "bpmn": "BPMN", "blueprint": "Service blueprint"}
 STEP_TYPE_LABEL: dict[str, str] = {
     "task": "Task", "user_task": "User task", "service_task": "Service task", "manual_task": "Manual task",

@@ -49,7 +49,7 @@ from app.modules.workflow_capture._shared import (
     organization_workflows_enabled,
 )
 from app.modules.workflow_capture.constants import WORKFLOW_MANAGE_PERMISSION
-from app.modules.workflow_capture.enums import LaneLabel
+from app.modules.workflow_capture.enums import LaneLabel, LineNames
 from app.modules.workflow_capture.errors import RuleError
 from app.modules.workflow_capture.models import Workflow, WorkflowStep, WorkflowVersion
 from app.modules.workflow_capture.schemas import (
@@ -166,6 +166,7 @@ def workflow_detail(
                 )
             }
             changes["lane_label"] = content.get("lane_label", LaneLabel.NAME.value)
+            changes["line_names"] = content.get("line_names", LineNames.HEADER.value)
             changes["derived_from"] = _source_of(db, user, content["derived_from_workflow_id"])
             changes["hidden_views"] = content.get("hidden_views", [])
             changes["step_count"] = len(shown.steps)

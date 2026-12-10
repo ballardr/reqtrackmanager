@@ -1,4 +1,4 @@
-/* The zoom toolbar of a drawing: one row, drawn by the drawing above its box (it never covers the drawing). */
+/* The zoom controls of a drawing: one row, placed by the page beside its other controls or above the box. */
 .zoom-controls {
   display: flex;
   align-items: center;
