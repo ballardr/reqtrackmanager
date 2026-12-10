@@ -237,7 +237,7 @@ def content_out(db: Session, workflow: Workflow) -> ContentOut:
     return ContentOut(
         workflow_id=workflow.id, lane_label=workflow.lane_label, line_names=workflow.line_names,
         connection_routing=workflow.connection_routing,
-        hidden_views=sorted(workflow.hidden_views),
+        hidden_views=sorted(workflow.hidden_views), drawing_places=dict(workflow.drawing_places or {}),
         lanes=[lane_out(lane) for lane in held.lanes], areas=[area_out(a) for a in held.areas],
         stages=[stage_out(s) for s in held.stages], steps=[_step_out(s, held, names) for s in held.steps],
         flows=[flow_out(f) for f in held.flows],

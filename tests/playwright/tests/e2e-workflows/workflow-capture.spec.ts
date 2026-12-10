@@ -1,4 +1,4 @@
-import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 
 import { openAddLinkDialog } from "../modules/linksPanel";
 import { reportDownloadButton } from "../reportDownload";
@@ -705,6 +705,103 @@ test.describe("Workflow Capture", () => {
     const png = await exportFile(page, "PNG picture");
     expect(png.name).toMatch(/Shop\.png$/);
     expect(png.content.subarray(1, 4).toString()).toBe("PNG");
+  });
+
+  test("moves shapes with a drag, keeps a shape and its connection together past a pool's edge and never pans from a shape", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await saveManually(request, world.email);
+    await loginAs(page, world.email);
+    const headers = await apiHeaders(request, world.email);
+    const base = `/projects/${world.projectId}/modules/workflow_capture/workflows/${world.workflowId}`;
+    const pool = await post<{ id: string }>(request, headers, `${base}/lanes`, { name: "Team", kind: "pool" });
+    const pilot = await post<{ id: string }>(request, headers, `${base}/lanes`, { name: "Pilot", kind: "lane", pool_id: pool.id });
+    const analyst = await post<{ id: string }>(request, headers, `${base}/lanes`, { name: "Analyst", kind: "lane", pool_id: pool.id });
+    const inLane = async (id: string, lane: string) => {
+      const url = `${API}/projects/${world.projectId}/modules/workflow_capture/steps/${id}`;
+      const current = await (await request.get(url, { headers })).json() as { row_version: number };
+      expect((await request.put(url, { headers, data: { lane_id: lane, row_version: current.row_version } })).ok()).toBeTruthy();
+    };
+    await inLane(world.stepId, pilot.id);
+    const review = await post<{ id: string }>(request, headers, `${base}/steps`, { name: "Review the pictures", step_type: "user_task", lane_id: analyst.id });
+    await post(request, headers, `${base}/steps`, { name: "Report sent", step_type: "end_event" });
+    await post(request, headers, `${base}/flows`, {
+      source_step_id: review.id, target_step_id: world.stepId, flow_kind: "failure", label: "Pictures unusable",
+    });
+    await page.setViewportSize({ width: 1600, height: 1100 });
+    await openTab(page, world, "bpmn");
+    const nodes = page.locator(".react-flow__node");
+    const viewport = page.locator(".react-flow__viewport");
+    const end = nodes.filter({ hasText: "Report sent" });
+    await expect(end).toBeVisible();
+
+    const press = async (locator: Locator, dx: number, dy: number) => {
+      const box = (await locator.boundingBox())!;
+      const x = box.x + box.width / 2;
+      const y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await page.mouse.move(x + dx, y + dy, { steps: 12 });
+      await page.mouse.up();
+    };
+
+    // A press on a boundary event or an automatic start or end event moves it and does not pan the canvas.
+    const view = await viewport.getAttribute("style");
+    const automatic = page.locator(".react-flow__node[data-id^='auto-']").first();
+    const automaticBefore = (await automatic.boundingBox())!;
+    await press(automatic, 40, 30);
+    await press(page.locator(".react-flow__node[data-id^='boundary:']"), -30, 40);
+    expect(await viewport.getAttribute("style")).toBe(view);
+    await expect.poll(async () => Math.abs((await page.locator(".react-flow__node[data-id^='auto-']").first().boundingBox())!.x - automaticBefore.x)).toBeGreaterThan(5);
+
+    // A boundary event dropped near another edge of its activity snaps to that edge.
+    const host = nodes.filter({ hasText: "Review the" });
+    const event = page.locator(".react-flow__node[data-id^='boundary:']");
+    const hostBox = (await host.boundingBox())!;
+    const eventBox = (await event.boundingBox())!;
+    await press(event, hostBox.x + hostBox.width / 2 - (eventBox.x + eventBox.width / 2), hostBox.y - 4 - (eventBox.y + eventBox.height / 2));
+    await expect.poll(async () => {
+      const [h, e] = [(await host.boundingBox())!, (await event.boundingBox())!];
+      return Math.abs(e.y + e.height / 2 - h.y);
+    }).toBeLessThan(3);
+
+    // A shape dragged past the right edge of its pool is kept there: the pool grows and the connection still ends at the shape.
+    await press(end, 420, 0);
+    const pools = nodes.filter({ hasText: "Team" });
+    const shape = (await end.boundingBox())!;
+    const frame = (await pools.first().boundingBox())!;
+    expect(shape.x + shape.width).toBeLessThanOrEqual(frame.x + frame.width + 1);
+    const reached = await page.locator(".react-flow__edge").evaluateAll((edges, target) => edges.some((edge) => {
+      const path = edge.querySelector("path");
+      if (!path) return false;
+      const m = (path as SVGPathElement).getScreenCTM()!;
+      const last = (path as SVGPathElement).getPointAtLength((path as SVGPathElement).getTotalLength());
+      const x = last.x * m.a + last.y * m.c + m.e;
+      const y = last.x * m.b + last.y * m.d + m.f;
+      return x >= target.x - 4 && x <= target.x + target.width + 4 && y >= target.y - 4 && y <= target.y + target.height + 4;
+    }), shape);
+    expect(reached, "a connection ends at the moved shape").toBe(true);
+
+    // The place is kept after a save and a reload, and a shape dragged into the other lane joins that lane.
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Changes saved.")).toBeVisible();
+    await page.reload();
+    await expect(end).toBeVisible();
+    // The events keep their places: the boundary event is on the top edge of its activity.
+    const [hostKept, eventKept] = [(await host.boundingBox())!, (await event.boundingBox())!];
+    expect(Math.abs(eventKept.y + eventKept.height / 2 - hostKept.y)).toBeLessThan(3);
+    const places = (await (await request.get(`${API}${base}`, { headers })).json() as { content: { drawing_places: Record<string, { side?: string }> } }).content.drawing_places;
+    expect(Object.keys(places).some((key) => key.startsWith("auto-"))).toBe(true);
+    expect(Object.entries(places).some(([key, place]) => key.startsWith("boundary:") && place.side === "top")).toBe(true);
+    // The canvas fits itself again after a reload, so the place is compared as a share of the pool's width.
+    const kept = (await end.boundingBox())!;
+    const keptFrame = (await pools.first().boundingBox())!;
+    expect(Math.abs((kept.x - keptFrame.x) / keptFrame.width - (shape.x - frame.x) / frame.width)).toBeLessThan(0.01);
+    const reviewShape = nodes.filter({ hasText: "Review the" });
+    await press(reviewShape, 0, -150);
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText("Changes saved.")).toBeVisible();
+    const stored = await (await request.get(`${API}${base}`, { headers })).json() as { content: { steps: { name: string; lane_name: string | null }[] } };
+    expect(stored.content.steps.find((step) => step.name === "Review the pictures")?.lane_name).toBe("Pilot");
   });
 
   test("adds a pool and a lane in the BPMN view, moves a step into the lane and keeps a moved position", async ({ page, request }) => {

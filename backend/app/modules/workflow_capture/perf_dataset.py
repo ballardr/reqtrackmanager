@@ -74,7 +74,7 @@ def generate_workflows(ctx: PerfProjectContext) -> dict[str, int]:
                 "default_failure_step_id": None,
                 "derived_from_workflow_id": rng.choice(batch.ids) if proposed else None,
                 "lane_label": LaneLabel.NAME.value, "line_names": LineNames.HEADER.value,
-                "connection_routing": ConnectionRouting.MERGE.value, "hidden_views": [],
+                "connection_routing": ConnectionRouting.MERGE.value, "hidden_views": [], "drawing_places": {},
                 "status": WorkflowStatus.DRAFT.value, "owner_type": "user" if owner else None, "owner_id": owner,
                 "row_version": 1,
             },

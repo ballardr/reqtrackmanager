@@ -7,10 +7,12 @@
  * Design decisions:
  * - Every shape is a marker node (the canvas draws the notation and no box of its own); a pool or lane is a canvas
  *   container the person cannot move or resize, because the layout places it.
- * - A step is a child of its pool, not of its lane, so it can be dragged between lanes and pools.
- * - A failure connection starts at its error boundary event, which is a node of its own named `boundary:<flow id>`.
- * - An automatic start or end event cannot be moved or connected to; it stands for the process's edge and is replaced by
- *   an explicit event step.
+ * - A step is a child of its pool, not of its lane, and may be dragged past the pool's edge or into another pool: the pool
+ *   grows to hold it, or the step joins the pool it is dropped in.
+ * - A failure connection starts at its error boundary event, which is a node of its own named `boundary:<flow id>`. It is
+ *   dragged along the edges of its activity (`BpmnView` snaps it to the nearest one).
+ * - An automatic start or end event can be moved but not connected to; it stands for the process's edge and is replaced
+ *   by an explicit event step. Its place is stored for the process, not as a step.
  *
  * Dependencies: `bpmnShapes`, `layoutBpmn`, `components/GraphCanvas` types, `components/graphAttachPoints`.
  */
@@ -18,7 +20,8 @@ import type { GraphCanvasEdge, GraphCanvasNode, GraphMarkerText } from "../../co
 import { SIDE_POINTS } from "../../components/graphAttachPoints";
 import { isDrawnActivity } from "./bpmnNotation";
 import { errorBoundarySvg, labelPlace, shapeSvg, wrapLabel } from "./bpmnShapes";
-import { AUTO_PREFIX, type LayoutContentIn, type LayoutOut } from "./layoutBpmn";
+import { AUTO_PREFIX } from "./drawingPlaces";
+import type { LayoutContentIn, LayoutOut } from "./layoutBpmn";
 import type { DrawnType } from "./outline";
 import { STEP_TYPE_LABEL, type StepType } from "./types";
 
@@ -77,7 +80,7 @@ export function canvasNodes(laid: LayoutOut, content: LayoutContentIn): GraphCan
       symbolSvg: shapeSvg(step.type, step.width, step.height),
       markerText: markerText(step.type, step.name, step.width, step.height),
       attachPoints: below ? SIDE_POINTS.filter((point) => point !== "bottom") : SIDE_POINTS,
-      movable: !automatic, connectable: !automatic,
+      movable: true, connectable: !automatic, leavesParent: true,
       parentId: pool && poolIds.has(pool) ? pool : undefined,
     });
   }
@@ -87,8 +90,8 @@ export function canvasNodes(laid: LayoutOut, content: LayoutContentIn): GraphCan
     nodes.push({
       id: `${BOUNDARY_PREFIX}${boundary.flow_id}`, label: "Error boundary event", x: boundary.x, y: boundary.y,
       width: boundary.width, height: boundary.height, marker: true, symbolSvg: errorBoundarySvg(boundary.width, boundary.height),
-      markerText: flow?.label ? { lines: wrapLabel(flow.label, 18, 1), onFill: false } : undefined, movable: false,
-      parentId: pool && poolIds.has(pool) ? pool : undefined,
+      markerText: flow?.label ? { lines: wrapLabel(flow.label, 18, 1), onFill: false } : undefined, movable: true,
+      leavesParent: true, connectable: false, parentId: pool && poolIds.has(pool) ? pool : undefined,
     });
   }
   return nodes;

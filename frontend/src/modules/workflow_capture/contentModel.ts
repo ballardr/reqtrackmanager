@@ -24,6 +24,7 @@
  */
 import { actorChoiceOf } from "./actorChoice";
 import { linkProblem, type BpmnEndType } from "./bpmnNotation";
+import { clearLevel } from "./drawingPlaces";
 import { derivedType, resolveContent } from "./outline";
 import type {
   Area, AreaValues, Flow, FlowKind, Lane, LaneActor, LaneKind, Stage, Step, StepType, WorkflowContent,
@@ -60,6 +61,7 @@ export function contentSignature(content: WorkflowContent): string {
       s.call?.workflow_id ?? null,
     ]),
     content.flows.map((f) => [f.id, f.source_step_id, f.target_step_id, f.flow_kind, f.label]),
+    Object.entries(content.drawing_places).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)),
   ]);
 }
 
@@ -143,6 +145,12 @@ export function addStep(content: WorkflowContent, values: NewStep): Added {
   const positions = new Map(group.map((s) => [s.id, s.position]));
   const steps = [...content.steps.map((s) => (positions.has(s.id) ? { ...s, position: positions.get(s.id) as number } : s)), group[at]];
   return { content: settle(content, { ...content, steps }), id };
+}
+
+/** The content with the saved positions of one level (its steps, its automatic events, its boundary events) cleared. */
+export function arrangeLevel(content: WorkflowContent, level: string | null): WorkflowContent {
+  const cleared = clearLevel(content, level);
+  return { ...cleared, steps: cleared.steps.map((s) => (s.parent_step_id === level ? { ...s, bpmn_x: null, bpmn_y: null } : s)) };
 }
 
 /** The fields of a step a person changes in place. */

@@ -221,6 +221,93 @@ export const ADragDoesNotOpenTheEditor: Story = {
   },
 };
 
+/** Drags a shape from its centre by an offset with a real pointer sequence. */
+async function dragShape(shape: Element, dx: number, dy: number) {
+  const box = shape.getBoundingClientRect();
+  const x = box.left + box.width / 2;
+  const y = box.top + box.height / 2;
+  await userEvent.pointer([
+    { keys: "[MouseLeft>]", target: shape, coords: { clientX: x, clientY: y } },
+    { target: shape, coords: { clientX: x + dx / 3, clientY: y + dy / 3 } },
+    { target: shape, coords: { clientX: x + (2 * dx) / 3, clientY: y + (2 * dy) / 3 } },
+    { target: shape, coords: { clientX: x + dx, clientY: y + dy } },
+    { keys: "[/MouseLeft]", target: shape, coords: { clientX: x + dx, clientY: y + dy } },
+  ]);
+}
+
+const FAILURE_FLOWS = [{ id: "flow-2", source_step_id: "step-3", target_step_id: "step-2", flow_kind: "failure" as const, label: "Unwell" }];
+
+/** A drag of an error boundary event or an automatic start or end event moves it and never pans the canvas. */
+export const ADragOfAnEventMovesItAndDoesNotPan: Story = {
+  args: { content: buildBpmnContent({ flows: FAILURE_FLOWS }) },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByLabelText(NODE("Examine the patient"));
+    const viewport = () => (canvasElement.querySelector(".react-flow__viewport") as HTMLElement).style.transform;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const start = viewport();
+    const boundary = canvasElement.querySelector(".react-flow__node[data-id^='boundary:']");
+    const automatic = canvasElement.querySelector(".react-flow__node[data-id^='auto-']");
+    if (!boundary || !automatic) throw new Error("The fixture draws no boundary event or automatic event.");
+    await expect(boundary).toHaveClass("nopan");
+    await expect(automatic).toHaveClass("nopan");
+    const before = automatic.getBoundingClientRect();
+    await dragShape(boundary, -40, 30);
+    await dragShape(automatic, 40, -30);
+    await expect(viewport()).toBe(start);
+    const moved = canvasElement.querySelector(".react-flow__node[data-id^='auto-']") as Element;
+    await waitFor(() => expect(Math.abs(moved.getBoundingClientRect().left - before.left)).toBeGreaterThan(10));
+    await expect(within(canvasElement).getByText("Unsaved changes")).toBeInTheDocument();
+  },
+};
+
+/** An error boundary event dropped near another edge of its activity snaps to it, and Arrange puts it back on the bottom edge. */
+export const AnErrorBoundaryEventSnapsToTheNearestEdge: Story = {
+  args: { content: buildBpmnContent({ flows: FAILURE_FLOWS }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText(NODE("Examine the patient"));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const host = () => canvasElement.querySelector(".react-flow__node[data-id='step-3']") as Element;
+    const event = () => canvasElement.querySelector(".react-flow__node[data-id^='boundary:']") as Element;
+    const centre = (element: Element) => {
+      const box = element.getBoundingClientRect();
+      return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+    };
+    const at = host().getBoundingClientRect();
+    const from = centre(event());
+    await expect(Math.abs(from.y - at.bottom)).toBeLessThan(3);
+    await dragShape(event(), at.left + at.width / 2 - from.x, at.top - 6 - from.y);
+    await waitFor(() => expect(Math.abs(centre(event()).y - host().getBoundingClientRect().top)).toBeLessThan(3));
+    await userEvent.click(canvas.getByRole("button", { name: "Arrange" }));
+    await waitFor(() => expect(Math.abs(centre(event()).y - host().getBoundingClientRect().bottom)).toBeLessThan(3));
+  },
+};
+
+/** A pool is not a shape to move: a press on its background pans the canvas as on empty canvas. */
+export const APressOnAPoolStillPans: Story = {
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByLabelText(NODE("Examine the patient"));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const pool = canvasElement.querySelector(".react-flow__node[data-id='pool-2']") as HTMLElement;
+    await expect(pool).not.toHaveClass("nopan");
+  },
+};
+
+/** A shape dragged past the edge of its pool stays at the edge's far side: the pool grows to hold it, so its connections end at it. */
+export const ADragPastThePoolEdgeGrowsThePool: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const shape = await canvas.findByLabelText(NODE("Check the record"));
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    const node = (id: string) => canvasElement.querySelector(`.react-flow__node[data-id='${id}']`) as HTMLElement;
+    const before = node("pool-1").style.width;
+    await dragShape(shape, 900, 0);
+    await waitFor(() => expect(canvas.getByText("Unsaved changes")).toBeInTheDocument());
+    await waitFor(() => expect(node("pool-1").style.width).not.toBe(before));
+    await expect(node("step-2").getBoundingClientRect().right).toBeLessThanOrEqual(node("pool-1").getBoundingClientRect().right + 1);
+  },
+};
+
 /** The first pan or zoom gesture closes the editor, so it never points at the wrong place. */
 export const AWheelGestureClosesTheEditor: Story = {
   play: async ({ canvasElement }) => {

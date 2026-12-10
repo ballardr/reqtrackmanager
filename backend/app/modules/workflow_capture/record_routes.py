@@ -69,6 +69,7 @@ from app.modules.workflow_capture.schemas import (
     LaneOut,
     LaneUpdate,
     OutlineOut,
+    PlacesUpdate,
     PublishPreviewOut,
     PublishRequest,
     RestoreRequest,
@@ -372,6 +373,16 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
         as_http(lambda: records.set_views(db, ctx.owner, ctx.user, workflow_id, payload.hidden_views))
         db.commit()
         return detail(db, ctx, workflow_id)
+
+    @router.put("/workflows/{workflow_id}/places", response_model=PlacesUpdate)
+    def set_drawing_places(
+        workflow_id: uuid.UUID, payload: PlacesUpdate, ctx: Context = Depends(context), db: Session = Depends(get_db),
+    ):
+        """Replaces where the BPMN view draws the automatic start and end events and the error boundary events."""
+        step_author(db, ctx)
+        places = as_http(lambda: records.set_drawing_places(db, ctx.owner, ctx.user, workflow_id, payload.places))
+        db.commit()
+        return PlacesUpdate(places=places)
 
     @router.get("/workflows/{workflow_id}/outline", response_model=OutlineOut)
     def get_outline(

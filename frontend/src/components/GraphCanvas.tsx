@@ -161,6 +161,11 @@ export interface GraphCanvasNode {
    * parent's edge (the consumer grows the parent).
    */
   movable?: boolean;
+  /**
+   * True for a child that may be dragged past its parent's edge, or into another parent: the consumer grows or changes the
+   * parent from where the drag ends. Without it a child cannot be dragged outside its parent.
+   */
+  leavesParent?: boolean;
   /** Offers or withholds resize handles on this node, whatever the canvas's `resizable` says. */
   resizable?: boolean;
   /** False for a node no line can start or end at: it has no attach points, which would cover what is under them. */

@@ -147,6 +147,7 @@ def _apply_fields(db: Session, owner: RecordOwner, actor: User, workflow: Workfl
     workflow.lane_label = content.get("lane_label", LaneLabel.NAME.value)
     workflow.line_names = content.get("line_names", LineNames.HEADER.value)
     workflow.connection_routing = content.get("connection_routing", ConnectionRouting.MERGE.value)
+    workflow.drawing_places = dict(content.get("drawing_places") or {})
     workflow.default_failure_description = carried_pictures(
         db, PICTURES, workflow.id, content["default_failure_description"],
     )

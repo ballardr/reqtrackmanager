@@ -44,7 +44,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import outline
+from app.modules.workflow_capture import drawing_places, outline
 from app.modules.workflow_capture.bpmn_notation import link_problem
 from app.modules.workflow_capture.constants import (
     ACTOR_TYPES,
@@ -165,6 +165,7 @@ def bundle_sections(
     step_ref = {s["id"]: refs.steps.get(s["id"]) or s["code"] or s["id"] for s in stored["steps"]}
     sections = {
         "hidden_views": list(stored.get("hidden_views") or []),
+        "places": drawing_places.to_entries(stored.get("drawing_places") or {}, {**lane_ref, **step_ref}),
         "lanes": [
             {
                 "ref": lane_ref[lane["id"]], "name": lane["name"], "kind": lane["kind"], "position": lane["position"],
@@ -496,6 +497,7 @@ def rebuild(
     content: dict[str, Any] = {
         "lanes": lanes, "areas": areas, "stages": stages, "steps": steps, "flows": [],
         "hidden_views": _hidden_views(bundle.get("hidden_views")),
+        "drawing_places": drawing_places.from_entries(bundle.get("places"), step_ids, lane_ids),
     }
     inputs = outline.inputs_of_content(content)
     effective = outline.resolve(*inputs).effective

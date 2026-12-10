@@ -17,6 +17,8 @@
  *   change silently.
  * - A deletion the server refuses because a step has links or comments is collected; with no choice made the sync
  *   reports all such steps in one refusal, `keep` leaves them in place and `delete` removes them with their links.
+ * - The places of the automatic start and end events and of the error boundary events are written once the steps they name
+ *   exist, under the ids the server gave to the steps that were new.
  * - A removal of something already gone is not an error, and a record created in an earlier attempt is not created again
  *   (`created` maps the browser's id to the server's), so a failed save can be tried again.
  *
@@ -26,6 +28,7 @@ import { ApiError } from "../../api/client";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { actorChange, actorChoiceOf } from "./actorChoice";
 import { isNew } from "./contentModel";
+import { samePlaces, storedPlaces } from "./drawingPlaces";
 import { stepsInUse } from "./stepsInUse";
 import type { Area, Flow, Lane, Stage, Step, WorkflowContent } from "./types";
 
@@ -199,6 +202,12 @@ async function pass(
     ) {
       await send(() => client.updateFlow(scope, workflowId, had.id, values));
     }
+  }
+
+  // Where the automatic and boundary events are drawn, named by the ids the server now has.
+  const wantedPlaces = storedPlaces(local, created);
+  if (!samePlaces(wantedPlaces, storedPlaces(baseline, new Map()))) {
+    await send(() => client.setPlaces(scope, workflowId, wantedPlaces));
   }
 
   // Areas, lanes and stages that are gone.

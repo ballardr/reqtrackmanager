@@ -35,7 +35,7 @@ pytestmark = pytest.mark.skipif(not _CASES.is_file(), reason="the repository's f
 #: The cases name a connection's ends as the browser does.
 _ENDS = {
     "sourceGateway": "source_gateway", "targetGateway": "target_gateway", "sourcePool": "source_pool",
-    "targetPool": "target_pool", "sourceBoundary": "source_boundary",
+    "targetPool": "target_pool", "sourceBoundary": "source_boundary", "boundarySide": "boundary_side",
 }
 
 

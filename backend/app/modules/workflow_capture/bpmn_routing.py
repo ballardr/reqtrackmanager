@@ -9,7 +9,9 @@ Responsibilities:
 Design decisions:
 - A sequence flow leaves and arrives on the left and right where the target is ahead, above and below where it is in
   another row, and runs beneath both shapes where it goes back. A gateway turns at its point.
-- A flow from a boundary event leaves from the event's foot, so it does not cross the activity the event sits on.
+- A flow from a boundary event leaves outward from the edge of its activity the event sits on (the foot of an event on the
+  bottom edge), so it does not cross the activity. A side other than the bottom is routed as the bottom after the picture is
+  turned so that side faces down, and the path is turned back.
 - A message flow runs top to bottom, since pools are stacked; at a pool's end it meets the pool in line with the other end.
 - Coordinates are whole numbers, rounded half up as the browser rounds them.
 - No obstacle avoidance: a person adjusts a path that crosses a shape.
@@ -21,6 +23,7 @@ holds the cases both are tested against.
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 
 Box = tuple[float, float, float, float]
 Point = tuple[int, int]
@@ -29,6 +32,12 @@ Point = tuple[int, int]
 _GAP = 20
 #: How far below both shapes a connection that goes back runs.
 _UNDER = 30
+#: For each edge of an activity but the bottom, the turn of the picture that puts the edge at the bottom and the turn back.
+_TURNS: dict[str, tuple[Callable[[float, float], tuple[float, float]], Callable[[float, float], tuple[float, float]]]] = {
+    "top": (lambda x, y: (x, -y), lambda x, y: (x, -y)),
+    "right": (lambda x, y: (y, x), lambda x, y: (y, x)),
+    "left": (lambda x, y: (y, -x), lambda x, y: (-y, x)),
+}
 
 
 def whole(value: float) -> int:
@@ -56,11 +65,25 @@ def facing_points(a: Box, b: Box) -> list[Point]:
     return _points((ax, a[1] + a[3] if down else a[1]), (bx, b[1] if down else b[1] + b[3]))
 
 
+def _turned_box(box: Box, turn: Callable[[float, float], tuple[float, float]]) -> Box:
+    """A box after a turn of the picture."""
+    x0, y0 = turn(box[0], box[1])
+    x1, y1 = turn(box[0] + box[2], box[1] + box[3])
+    return (min(x0, x1), min(y0, y1), abs(x1 - x0), abs(y1 - y0))
+
+
 def route(
     a: Box, b: Box, kind: str, *, source_gateway: bool = False, target_gateway: bool = False,
-    source_pool: bool = False, target_pool: bool = False, source_boundary: bool = False,
+    source_pool: bool = False, target_pool: bool = False, source_boundary: bool = False, boundary_side: str = "bottom",
 ) -> list[Point]:
-    """The waypoints of a connection from the shape `a` to the shape `b`, each `(x, y, width, height)`."""
+    """The waypoints of a connection from the shape `a` to the shape `b`, each `(x, y, width, height)`.
+
+    `boundary_side` is the edge of its activity the boundary event `a` sits on, read only with `source_boundary`.
+    """
+    if source_boundary and boundary_side in _TURNS and kind != "association":
+        forward, back = _TURNS[boundary_side]
+        turned = route(_turned_box(a, forward), _turned_box(b, forward), kind, source_boundary=True)
+        return _points(*(back(x, y) for x, y in turned))
     if kind == "association":
         return facing_points(a, b)
     ax, ay, bx, by = a[0] + a[2] / 2, a[1] + a[3] / 2, b[0] + b[2] / 2, b[1] + b[3] / 2

@@ -16,15 +16,21 @@
  *   layer of the step it is joined to, else of the step before it.
  * - Every pool has the same width and its layers start at the same distance from its edge. A step sits in the band of its
  *   lane; steps of one lane and layer are stacked in outline order and centred in the band. Pools are stacked top to bottom.
- * - A step with a saved position is placed there and takes no part in stacking; nothing else moves because of it.
- * - A failure connection leaves an error boundary event on the bottom edge of its activity.
+ * - A step with a saved position is placed there and takes no part in stacking; nothing else moves because of it. A step in a
+ *   pool is kept clear of the pool's name strip and top edge, and the pools (all one width) and the pool's last band grow to
+ *   hold it, so a connection to it always meets a shape inside its pool.
+ * - A failure connection leaves an error boundary event on an edge of its activity; one event per connection. An event a
+ *   person has not moved is on the bottom edge, the events without a place spread along it. A place (`boundary`: `side`,
+ *   `offset`) is the edge and the distance of the event's centre along it from the left (top and bottom) or the top (left and
+ *   right), kept within the edge.
  * - Connections are routed with `bpmnRouting.route`; `connectionSeparation.separate` then gives each its own place on a
  *   side and its own track, as the workflow's `connection_routing` says (`merge` when omitted).
  *
  * Dependencies: `bpmnNotation`, `bpmnRouting`, `connectionSeparation`, `outline`.
  */
 import { BOUNDARY_SIZE, BPMN_SIZES, EVENT_TYPES, GATEWAY_TYPES } from "./bpmnNotation";
-import { route } from "./bpmnRouting";
+import { route, type BoundarySide } from "./bpmnRouting";
+import { autoKey, boundaryKey, type BoundaryPlace } from "./drawingPlaces";
 import { separate, type Connection, type Outline } from "./connectionSeparation";
 import { OUTSIDE_THE_FLOW, derivedType, type DrawnType } from "./outline";
 import type { ConnectionRouting, StepType, WorkflowContent } from "./types";
@@ -54,11 +60,21 @@ export interface LayoutStepIn {
   height?: number;
 }
 
+export interface LayoutFlowIn {
+  id: string;
+  source: string;
+  target: string;
+  kind: LayoutFlowKind;
+  label: string;
+  /** Where a person put the error boundary event of a failure connection. */
+  boundary?: BoundaryPlace;
+}
+
 export interface LayoutContentIn {
   pools: { id: string; name: string }[];
   lanes: { id: string; name: string; pool_id: string | null }[];
   steps: LayoutStepIn[];
-  flows: { id: string; source: string; target: string; kind: LayoutFlowKind; label: string }[];
+  flows: LayoutFlowIn[];
   /** How connections share a side of a shape; `merge` when omitted. */
   connection_routing?: ConnectionRouting;
 }
@@ -78,7 +94,7 @@ export interface LayoutOut {
   pools: Placed[];
   lanes: Placed[];
   steps: (Placed & { type: DrawnType })[];
-  boundaries: { flow_id: string; step_id: string; x: number; y: number; width: number; height: number }[];
+  boundaries: { flow_id: string; step_id: string; side: BoundarySide; x: number; y: number; width: number; height: number }[];
   flows: { id: string; kind: LayoutFlowKind; source: string; target: string; label: string; points: [number, number][] }[];
 }
 
@@ -168,6 +184,9 @@ function layersOf(steps: readonly LayoutStepIn[], flows: LayoutContentIn["flows"
 
 const placed = (step: LayoutStepIn): boolean => step.x !== null && step.y !== null;
 
+/** A placed step's top left corner in the coordinates of its pool: its saved position, clear of the name strip and top edge. */
+const placedOrigin = (step: LayoutStepIn): [number, number] => [Math.max(POOL_STRIP, step.x as number), Math.max(0, step.y as number)];
+
 /** Where a level of a workflow's BPMN view is drawn. */
 export function layout(content: LayoutContentIn): LayoutOut {
   const { pools, lanes, steps, flows } = content;
@@ -226,13 +245,22 @@ export function layout(content: LayoutContentIn): LayoutOut {
   const outLanes: Placed[] = [];
   const boxes = new Map<string, Box>();
   let top = 0;
+  // Every pool is as wide as the widest content, which includes a placed step and the margin beyond it.
+  const width = Math.max(
+    STRIPS + 2 * PAD_X + contentWidth,
+    ...keys.flatMap((key) => (key === null ? [] : (byPool.get(key) ?? []).filter(placed).map((s) => placedOrigin(s)[0] + sizeOf(s)[0] + PAD_X))),
+  );
   for (const key of keys) {
     const group = byPool.get(key) ?? [];
     const rows = rowsOf(key);
     if (key === null && group.length === 0 && !lanes.some((lane) => lanePool.get(lane.id) === null)) continue;
     const left = STRIPS + PAD_X;
-    const width = STRIPS + 2 * PAD_X + contentWidth;
     const heights = rows.map((row) => Math.max(MIN_BAND, 2 * PAD_Y + Math.max(0, ...[...stacksOf(row).values()].map(stackHeight))));
+    if (key !== null) {
+      // The last band grows to hold a placed step and the margin below it.
+      const reach = Math.max(0, ...group.filter(placed).map((s) => placedOrigin(s)[1] + sizeOf(s)[1] + PAD_Y));
+      heights[heights.length - 1] += Math.max(0, reach - heights.reduce((a, b) => a + b, 0));
+    }
     const height = heights.reduce((a, b) => a + b, 0);
     if (key !== null) {
       outPools.push({ id: key, name: pools.find((p) => p.id === key)?.name ?? "", x: 0, y: top, width, height });
@@ -257,7 +285,8 @@ export function layout(content: LayoutContentIn): LayoutOut {
     for (const step of group) {
       if (placed(step)) {
         const [w, h] = sizeOf(step);
-        boxes.set(step.id, [step.x as number, top + (step.y as number), w, h]);
+        const [x, y] = key === null ? [step.x as number, step.y as number] : placedOrigin(step);
+        boxes.set(step.id, [x, top + y, w, h]);
       }
     }
     top += height + POOL_GAP;
@@ -275,16 +304,28 @@ export function layout(content: LayoutContentIn): LayoutOut {
     }
   }
   const boundaryBoxes = new Map<string, Box>();
+  const boundarySides = new Map<string, BoundarySide>();
   const outBoundaries: LayoutOut["boundaries"] = [];
   for (const [source, handled] of failing) {
     const [x, y, w, h] = boxes.get(source) as Box;
     const { width: bw, height: bh } = BOUNDARY_SIZE;
-    handled.forEach((flow, number) => {
-      const centre = x + Math.floor((w * (number + 1)) / (handled.length + 1));
-      const box: Box = [centre - Math.floor(bw / 2), y + h - Math.floor(bh / 2), bw, bh];
+    const spread = handled.filter((f) => !f.boundary);
+    for (const flow of handled) {
+      let side: BoundarySide = "bottom";
+      let offset: number;
+      if (flow.boundary) {
+        side = flow.boundary.side;
+        offset = Math.min(Math.max(0, flow.boundary.offset), side === "left" || side === "right" ? h : w);
+      } else {
+        offset = Math.floor((w * (spread.indexOf(flow) + 1)) / (spread.length + 1));
+      }
+      const cx = side === "top" || side === "bottom" ? x + offset : side === "left" ? x : x + w;
+      const cy = side === "left" || side === "right" ? y + offset : side === "top" ? y : y + h;
+      const box: Box = [cx - Math.floor(bw / 2), cy - Math.floor(bh / 2), bw, bh];
       boundaryBoxes.set(flow.id, box);
-      outBoundaries.push({ flow_id: flow.id, step_id: source, x: box[0], y: box[1], width: bw, height: bh });
-    });
+      boundarySides.set(flow.id, side);
+      outBoundaries.push({ flow_id: flow.id, step_id: source, side, x: box[0], y: box[1], width: bw, height: bh });
+    }
   }
 
   const types = new Map(steps.map((s) => [s.id, s.type]));
@@ -302,6 +343,7 @@ export function layout(content: LayoutContentIn): LayoutOut {
       sourceGateway: GATEWAY_TYPES.includes(types.get(source) as StepType),
       targetGateway: GATEWAY_TYPES.includes(types.get(target) as StepType),
       sourceBoundary: boundary !== undefined,
+      boundarySide: boundarySides.get(flow.id) ?? "bottom",
     });
     routed.push({
       id: flow.id, source, target, points: points.map((p): [number, number] => [p.x, p.y]), origin, destination,
@@ -321,9 +363,6 @@ export function layout(content: LayoutContentIn): LayoutOut {
   const extentY = Math.max(0, ...outPools.map((p) => p.y + p.height), ...[...boxes.values()].map((b) => b[1] + b[3]));
   return { width: extentX, height: extentY, pools: outPools, lanes: outLanes, steps: outSteps, boundaries: outBoundaries, flows: outFlows };
 }
-
-/** The first and last step of each process (the steps of one pool) get an automatic start and end, as the server draws. */
-export const AUTO_PREFIX = "auto-";
 
 /**
  * The input of `layout` for the steps of one parent of a resolved content: its pools, lanes, the steps drawn as their BPMN
@@ -347,8 +386,12 @@ export function bpmnContent(content: WorkflowContent, words: ReadonlyMap<string,
   const laneOf = (step: (typeof level)[number] | undefined) => (step && step.effective_lane_id && !nested ? step.effective_lane_id : null);
   const flows: LayoutContentIn["flows"] = [];
   const stepsOut: LayoutStepIn[] = [];
-  let automatic = 0;
-  const scope = parent ?? "top";
+  const places = content.drawing_places ?? {};
+  const automaticEntry = (kind: "start" | "end", pool: string | null, type: DrawnType, lane: string | null): LayoutStepIn => {
+    const id = autoKey(kind, parent, pool);
+    const place = places[id] as { x?: number; y?: number } | undefined;
+    return { id, name: "", type, pool_id: pool, lane_id: lane, x: place?.x ?? null, y: place?.y ?? null };
+  };
   for (const [pool, group] of byPool) {
     const taking = group.filter((s) => !NOT_IN_THE_FLOW.includes(s.step_type));
     const first = taking[0];
@@ -356,10 +399,9 @@ export function bpmnContent(content: WorkflowContent, words: ReadonlyMap<string,
     const hasStart = taking.some((s) => s.step_type === "start_event");
     for (const step of group) {
       if (step === first && !hasStart) {
-        automatic += 1;
-        const id = `${AUTO_PREFIX}start-${scope}-${automatic}`;
-        stepsOut.push({ id, name: "", type: "start_event", pool_id: pool, lane_id: laneOf(first), x: null, y: null });
-        flows.push({ id: `${id}-flow`, source: id, target: step.id, kind: "sequence", label: "" });
+        const begin = automaticEntry("start", pool, "start_event", laneOf(first));
+        stepsOut.push(begin);
+        flows.push({ id: `${begin.id}-flow`, source: begin.id, target: step.id, kind: "sequence", label: "" });
       }
       stepsOut.push({
         id: step.id, name: step.name, type: derivedType(step.step_type, step.call !== null, step.has_children),
@@ -367,17 +409,21 @@ export function bpmnContent(content: WorkflowContent, words: ReadonlyMap<string,
         x: step.bpmn_x, y: step.bpmn_y,
       });
       if (step === last && step.step_type !== "end_event") {
-        automatic += 1;
-        const id = `${AUTO_PREFIX}end-${scope}-${automatic}`;
-        stepsOut.push({ id, name: "", type: "end_event", pool_id: pool, lane_id: laneOf(step), x: null, y: null });
-        flows.push({ id: `${id}-flow`, source: step.id, target: id, kind: "sequence", label: "" });
+        const finish = automaticEntry("end", pool, "end_event", laneOf(step));
+        stepsOut.push(finish);
+        flows.push({ id: `${finish.id}-flow`, source: step.id, target: finish.id, kind: "sequence", label: "" });
       }
     }
   }
   const drawn = new Set(stepsOut.map((s) => s.id));
   for (const flow of content.flows) {
     if (drawn.has(flow.source_step_id) && drawn.has(flow.target_step_id)) {
-      flows.push({ id: flow.id, source: flow.source_step_id, target: flow.target_step_id, kind: flow.flow_kind, label: flow.label });
+      const place = (flow.flow_kind === "failure" ? places[boundaryKey(flow.source_step_id, flow.target_step_id)] : undefined) as
+        BoundaryPlace | undefined;
+      flows.push({
+        id: flow.id, source: flow.source_step_id, target: flow.target_step_id, kind: flow.flow_kind, label: flow.label,
+        ...(place ? { boundary: { side: place.side, offset: place.offset } } : {}),
+      });
     }
   }
   for (const implied of content.implied_flows) {

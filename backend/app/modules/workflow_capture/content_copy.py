@@ -13,7 +13,7 @@ Design decisions:
 - A step is given no code, so `restore.apply_content` numbers it afresh, and it is created by the person making the copy.
 - A call to a workflow is left as it is; the caller decides what becomes of it.
 
-Dependencies: none beyond the standard library.
+Dependencies: `drawing_places`.
 """
 
 from __future__ import annotations
@@ -22,6 +22,8 @@ import uuid
 from collections.abc import Callable, Mapping, MutableMapping
 from datetime import UTC, datetime
 from typing import Any
+
+from app.modules.workflow_capture import drawing_places
 
 #: Chooses the id of a copied record from its kind (`lanes`, `areas`, `stages`, `steps`) and its entry.
 IdChooser = Callable[[str, Mapping[str, Any]], str]
@@ -76,5 +78,6 @@ def remap(content: MutableMapping[str, Any], ids: Mapping[str, str], creator_id:
     for flow in content["flows"]:
         flow["source_step_id"] = ids[flow["source_step_id"]]
         flow["target_step_id"] = ids[flow["target_step_id"]]
+    content["drawing_places"] = drawing_places.translate(content.get("drawing_places") or {}, ids)
     handler = content["default_failure_step_id"]
     content["default_failure_step_id"] = ids.get(handler) if handler else None

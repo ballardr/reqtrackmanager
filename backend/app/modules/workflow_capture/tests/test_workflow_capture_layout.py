@@ -86,6 +86,23 @@ def test_a_saved_position_is_used_as_given_in_the_coordinates_of_the_pool_and_no
     assert _at(inside)["a"] == (300, inside["pools"][0]["y"] + 40)
 
 
+def test_a_pool_grows_to_hold_a_saved_position_so_a_connection_always_meets_a_shape_inside_it():
+    pools = [{"id": "p", "name": "Shop"}, {"id": "q", "name": "Supplier"}]
+    drawn = layout_bpmn.layout(_level(
+        [_step("a", pool="p", x=-50, y=-30), _step("b", pool="p", x=900, y=500), _step("c", pool="q")], [_flow("1", "a", "b")], pools,
+    ))
+    first, second = drawn["pools"]
+    boxes = {s["id"]: s for s in drawn["steps"]}
+    assert (boxes["a"]["x"], boxes["a"]["y"]) == (layout_bpmn.POOL_STRIP, first["y"])
+    assert (boxes["b"]["x"], boxes["b"]["y"]) == (900, first["y"] + 500)
+    assert first["width"] == second["width"] >= boxes["b"]["x"] + boxes["b"]["width"]
+    assert first["height"] >= 500 + boxes["b"]["height"]
+    assert second["y"] >= first["y"] + first["height"]
+    end = drawn["flows"][0]["points"][-1]
+    assert boxes["b"]["x"] <= end[0] <= boxes["b"]["x"] + boxes["b"]["width"]
+    assert first["y"] <= end[1] <= first["y"] + first["height"]
+
+
 def test_each_failure_connection_leaves_its_own_boundary_event_on_the_bottom_edge_of_the_activity():
     drawn = layout_bpmn.layout(_level(
         [_step("a"), _step("b"), _step("c")], [_flow("1", "a", "b", "failure"), _flow("2", "a", "c", "failure")],

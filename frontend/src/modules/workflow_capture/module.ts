@@ -49,6 +49,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     area_updated: "updated an area",
     area_deleted: "deleted an area",
     views_changed: "changed the views shown",
+    places_changed: "moved shapes of the BPMN view",
     flow_added: "added a connection",
     flow_updated: "updated a connection",
     flow_deleted: "deleted a connection",

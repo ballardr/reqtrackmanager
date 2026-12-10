@@ -12,8 +12,10 @@ Responsibilities:
 Design decisions:
 - Pure functions of the content, so a download, a report and a bundle read it the same way; the words written on lanes and
   pools are passed in (`actors.drawing_labels`) because they depend on who is reading.
-- Automatic start and end events get ids that begin `auto-` and are never stored; an explicit start or end event step
-  replaces them (`validation` reads the same rule).
+- Automatic start and end events get ids that begin `auto-` and are never stored as records; an id is built from the
+  process it belongs to (`drawing_places.auto_key`), so the place a person gave an event (`ContentOut.drawing_places`) is
+  found again after a re-layout. An explicit start or end event step replaces them (`validation` reads the same rule).
+- A failure connection carries the place of its error boundary event (`boundary`) when a person moved it.
 - An implied connection has no id of its own; it is named by its two ends.
 
 Dependencies: `outline`, this module's enums and schemas.
@@ -25,12 +27,12 @@ import uuid
 from collections.abc import Mapping
 from typing import Any
 
-from app.modules.workflow_capture import outline
+from app.modules.workflow_capture import drawing_places, outline
 from app.modules.workflow_capture.enums import LaneKind, StepType
 from app.modules.workflow_capture.schemas import ContentOut, StepOut
 
 #: What an automatic start or end event's id begins with.
-AUTO_PREFIX = "auto-"
+AUTO_PREFIX = drawing_places.AUTO_PREFIX
 
 
 def _is_pool(kind: str) -> bool:
@@ -82,38 +84,46 @@ def bpmn_content(
 
     flows: list[dict[str, Any]] = []
     steps: list[dict[str, Any]] = []
-    automatic = 0
-    scope = str(parent) if parent else "top"
+    places = content.drawing_places
+    scope = str(parent) if parent else None
+
+    def automatic_entry(kind: str, pool: uuid.UUID | None, step_type: str, lane: str | None) -> dict[str, Any]:
+        """An automatic event with the place a person gave it, if any."""
+        key = drawing_places.auto_key(kind, scope, str(pool) if pool else None)
+        place = places.get(key) or {}
+        return {
+            "id": key, "name": "", "type": step_type, "x": place.get("x"), "y": place.get("y"),
+            "pool_id": str(pool) if pool else None, "lane_id": lane,
+        }
+
     for pool, group in by_pool.items():
         taking_part = [s for s in group if s.step_type not in outline.OUTSIDE_THE_FLOW]
         first, last = (taking_part[0], taking_part[-1]) if taking_part else (None, None)
         has_start = any(s.step_type == StepType.START_EVENT.value for s in taking_part)
-        place = {"pool_id": str(pool) if pool else None, "lane_id": lane_of(first)}
         for step in group:
             if step is first and not has_start:
-                automatic += 1
-                start = f"{AUTO_PREFIX}start-{scope}-{automatic}"
-                steps.append({
-                    "id": start, "name": "", "type": StepType.START_EVENT.value, "x": None, "y": None, **place,
-                })
+                begin = automatic_entry("start", pool, StepType.START_EVENT.value, lane_of(first))
+                start = begin["id"]
+                steps.append(begin)
                 flows.append({"id": f"{start}-flow", "source": start, "target": str(step.id), "kind": "sequence", "label": ""})
             steps.append(entry(step))
             if step is last and step.step_type != StepType.END_EVENT.value:
-                automatic += 1
-                end = f"{AUTO_PREFIX}end-{scope}-{automatic}"
-                steps.append({
-                    "id": end, "name": "", "type": StepType.END_EVENT.value, "x": None, "y": None,
-                    "pool_id": str(pool) if pool else None, "lane_id": lane_of(step),
-                })
+                finish = automatic_entry("end", pool, StepType.END_EVENT.value, lane_of(step))
+                end = finish["id"]
+                steps.append(finish)
                 flows.append({"id": f"{end}-flow", "source": str(step.id), "target": end, "kind": "sequence", "label": ""})
 
     drawn = {s["id"] for s in steps}
     for flow in content.flows:
         if str(flow.source_step_id) in drawn and str(flow.target_step_id) in drawn:
-            flows.append({
-                "id": str(flow.id), "source": str(flow.source_step_id), "target": str(flow.target_step_id),
-                "kind": flow.flow_kind, "label": flow.label,
-            })
+            source, target = str(flow.source_step_id), str(flow.target_step_id)
+            drawn_flow: dict[str, Any] = {
+                "id": str(flow.id), "source": source, "target": target, "kind": flow.flow_kind, "label": flow.label,
+            }
+            moved = places.get(drawing_places.boundary_key(source, target))
+            if flow.flow_kind == "failure" and moved:
+                drawn_flow["boundary"] = {"side": moved["side"], "offset": moved["offset"]}
+            flows.append(drawn_flow)
     for implied in content.implied_flows:
         source, target = str(implied.source_step_id), str(implied.target_step_id)
         if source in drawn and target in drawn:

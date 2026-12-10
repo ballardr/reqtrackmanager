@@ -9,6 +9,7 @@ import { api } from "../../api/client";
 import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope";
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import type { FileAsset } from "../../api/types";
+import type { DrawingPlace } from "./drawingPlaces";
 import type {
   ActorType, AdoptPreview, AdoptValues, Area, AreaValues, BpmnFileFormat, BpmnImportPreview, CallTarget, Capabilities,
   ContentRule, DeriveValues, Flow, FlowCheck, FlowValues, Lane, LaneActor, LaneValues, Marker, OrgApprovalSettings,
@@ -91,6 +92,10 @@ export const workflowApi = {
   },
   setLaneActor(scope: WorkflowScope, workflowId: string, laneId: string, actor: { type: ActorType; id: string } | null) {
     return api.put<Lane>(`${base(scope)}/workflows/${workflowId}/lanes/${laneId}/actor`, { actor });
+  },
+  /** Replaces where the BPMN view draws the automatic start and end events and the error boundary events. */
+  setPlaces(scope: WorkflowScope, workflowId: string, places: Record<string, DrawingPlace>) {
+    return api.put<{ places: Record<string, DrawingPlace> }>(`${base(scope)}/workflows/${workflowId}/places`, { places });
   },
   removeLane(scope: WorkflowScope, workflowId: string, laneId: string) {
     return api.delete<void>(`${base(scope)}/workflows/${workflowId}/lanes/${laneId}`);

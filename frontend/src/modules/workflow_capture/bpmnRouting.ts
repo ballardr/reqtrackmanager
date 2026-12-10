@@ -9,7 +9,9 @@
  * Design decisions:
  * - A sequence flow leaves and arrives on the left and right where the target is ahead, above and below where it is in
  *   another row, and runs beneath both shapes where it goes back. A gateway turns at its point.
- * - A flow from a boundary event leaves downwards and turns into the side of a lower target.
+ * - A flow from a boundary event leaves outward from the edge of its activity the event sits on (downwards from the
+ *   bottom edge) and turns into the side of a target beyond it. A side other than the bottom is routed as the bottom after
+ *   the picture is turned so that side faces down, and the path is turned back.
  * - A message flow runs top to bottom, since pools are stacked; at a pool's end it meets the pool in line with the other
  *   end.
  * - Coordinates are whole numbers, rounded half up.
@@ -71,8 +73,29 @@ export function sideTowards(box: Box, towards: Point): Point {
   return { x: whole(cx), y: whole(towards.y >= cy ? box.y + box.height : box.y) };
 }
 
+/** The edge of an activity a boundary event sits on. */
+export type BoundarySide = "top" | "right" | "bottom" | "left";
+
+type Turn = (x: number, y: number) => [number, number];
+
+/** For each edge but the bottom, the turn of the picture that puts the edge at the bottom and the turn back. */
+const TURNS: Record<Exclude<BoundarySide, "bottom">, [Turn, Turn]> = {
+  top: [(x, y) => [x, -y], (x, y) => [x, -y]],
+  right: [(x, y) => [y, x], (x, y) => [y, x]],
+  left: [(x, y) => [y, -x], (x, y) => [-y, x]],
+};
+
+/** A box after a turn of the picture. */
+function turnedBox(box: Box, turn: Turn): Box {
+  const [x0, y0] = turn(box.x, box.y);
+  const [x1, y1] = turn(box.x + box.width, box.y + box.height);
+  return { x: Math.min(x0, x1), y: Math.min(y0, y1), width: Math.abs(x1 - x0), height: Math.abs(y1 - y0) };
+}
+
 export interface RouteEnds {
   sourceBoundary?: boolean;
+  /** The edge of its activity the boundary event sits on; the bottom when omitted. */
+  boundarySide?: BoundarySide;
   sourceGateway?: boolean;
   targetGateway?: boolean;
   sourcePool?: boolean;
@@ -82,6 +105,12 @@ export interface RouteEnds {
 /** The waypoints of a connection of a kind from the shape `a` to the shape `b`. */
 export function route(a: Box, b: Box, kind: string, ends: RouteEnds = {}): Point[] {
   if (kind === "association") return facingPoints(a, b);
+  const side = ends.boundarySide ?? "bottom";
+  if (ends.sourceBoundary && side !== "bottom") {
+    const [forward, back] = TURNS[side];
+    const turned = route(turnedBox(a, forward), turnedBox(b, forward), kind, { sourceBoundary: true });
+    return points(...turned.map(({ x, y }) => back(x, y)));
+  }
   const { x: ax, y: ay } = middleOf(a);
   const { x: bx, y: by } = middleOf(b);
   const aRight = a.x + a.width;

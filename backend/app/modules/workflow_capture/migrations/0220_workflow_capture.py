@@ -46,6 +46,7 @@ def upgrade() -> None:
             line_names VARCHAR(16) NOT NULL DEFAULT 'header',
             connection_routing VARCHAR(16) NOT NULL DEFAULT 'merge',
             hidden_views JSONB NOT NULL DEFAULT '[]'::jsonb,
+            drawing_places JSONB NOT NULL DEFAULT '{{}}'::jsonb,
             default_failure_description TEXT NOT NULL DEFAULT '',
             default_failure_step_id UUID,
             derived_from_workflow_id UUID REFERENCES workflows(id) ON DELETE SET NULL,

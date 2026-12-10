@@ -127,6 +127,7 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
         "line_names": workflow.line_names,
         "connection_routing": workflow.connection_routing,
         "hidden_views": sorted(workflow.hidden_views),
+        "drawing_places": dict(workflow.drawing_places or {}),
         "default_failure_description": workflow.default_failure_description,
         "default_failure_step_id": str(workflow.default_failure_step_id) if workflow.default_failure_step_id else None,
         "derived_from_workflow_id": str(workflow.derived_from_workflow_id) if workflow.derived_from_workflow_id else None,
@@ -252,7 +253,8 @@ def shape(workflow: Workflow, version: WorkflowVersion) -> ContentOut:
         workflow_id=workflow.id, lane_label=content.get("lane_label", LaneLabel.NAME.value),
         line_names=content.get("line_names", LineNames.HEADER.value),
         connection_routing=content.get("connection_routing", ConnectionRouting.MERGE.value),
-        hidden_views=list(content.get("hidden_views", [])), lanes=lanes, areas=areas, stages=stages, steps=steps,
+        hidden_views=list(content.get("hidden_views", [])), drawing_places=dict(content.get("drawing_places") or {}),
+        lanes=lanes, areas=areas, stages=stages, steps=steps,
         flows=flows,
         implied_flows=[
             ImpliedFlowOut(source_step_id=uuid.UUID(i.source_id), target_step_id=uuid.UUID(i.target_id), flow_kind=i.kind)

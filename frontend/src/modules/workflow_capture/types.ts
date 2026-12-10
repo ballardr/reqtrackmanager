@@ -6,6 +6,7 @@
  */
 import type { ProjectScopedRow } from "../../api/projectScope";
 import type { Principal, PrincipalRef } from "../../api/types";
+import type { DrawingPlace } from "./drawingPlaces";
 
 export type WorkflowStatus = "draft" | "in_review" | "active" | "archived";
 export type Perspective = "current" | "proposed";
@@ -384,6 +385,8 @@ export interface WorkflowContent {
   line_names: LineNames;
   connection_routing: ConnectionRouting;
   hidden_views: ViewKind[];
+  /** Where a person put the automatic start and end events and the error boundary events, by key (`drawingPlaces`). */
+  drawing_places: Record<string, DrawingPlace>;
   lanes: Lane[];
   areas: Area[];
   stages: Stage[];

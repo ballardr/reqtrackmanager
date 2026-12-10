@@ -54,6 +54,35 @@ def _bpmn_cases() -> list[tuple[str, dict[str, Any]]]:
             ],
             "flows": [_flow("1", "a", "b", "message", "order"), _flow("2", "b", "a", "message", "confirmation")],
         },
+        "steps placed past the edges and above their pool": {
+            "pools": [{"id": "p1", "name": "Shop"}], "lanes": [],
+            "steps": [
+                _step("a", "Early", pool_id="p1", x=-50, y=-30), _step("b", "Late", pool_id="p1", x=900, y=400),
+                _step("c", "Free", x=-50, y=-30),
+            ],
+            "flows": [_flow("1", "a", "b"), _flow("2", "b", "c")],
+        },
+        "error boundary events moved to other edges": {
+            "pools": [], "lanes": [],
+            "steps": [
+                _step("a", "Submit", x=100, y=100), _step("t", "Top", x=400, y=-100), _step("r", "Right", x=400, y=100),
+                _step("l", "Left", x=-200, y=300), _step("b", "Bottom", x=100, y=300),
+            ],
+            "flows": [
+                {**_flow("1", "a", "t", "failure"), "boundary": {"side": "top", "offset": 40}},
+                {**_flow("2", "a", "r", "failure"), "boundary": {"side": "right", "offset": 500}},
+                {**_flow("3", "a", "l", "failure"), "boundary": {"side": "left", "offset": 20}},
+                _flow("4", "a", "b", "failure"),
+            ],
+        },
+        "automatic events with places": {
+            "pools": [{"id": "p1", "name": "Shop"}], "lanes": [],
+            "steps": [
+                _step("auto-start", "", "start_event", pool_id="p1", x=60, y=200), _step("a", "Pack", pool_id="p1"),
+                _step("auto-end", "", "end_event", pool_id="p1", x=700, y=20),
+            ],
+            "flows": [_flow("1", "auto-start", "a"), _flow("2", "a", "auto-end")],
+        },
         "a hub with three arrivals and three departures": {
             "pools": [], "lanes": [],
             "steps": [

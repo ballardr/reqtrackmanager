@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views), Phase 13c (frontend), Phase 14 (page structure), Phase 15 (Proposals tab), Phase 16 (steps outline), Phase 17 (canvases), Phase 17a (side panel scroll fault) and Phase 18 (canvas editors) built 2026-12-10; review phases 16 to 17a added 2026-12-10; review phases 18 to 20 added 2026-12-10 (the tail renumbered 21 to 24); review phases 21 to 24 added 2026-12-10 (the tail renumbered again, now 25 to 28). **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views), Phase 13c (frontend), Phase 14 (page structure), Phase 15 (Proposals tab), Phase 16 (steps outline), Phase 17 (canvases), Phase 17a (side panel scroll fault) and Phase 18 (canvas editors) and Phase 22 (BPMN drag fault) built 2026-12-10 and 2026-12-11; review phases 16 to 17a added 2026-12-10; review phases 18 to 20 added 2026-12-10 (the tail renumbered 21 to 24); review phases 21 to 24 added 2026-12-10 (the tail renumbered again, now 25 to 28). **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -12,7 +12,7 @@
 
 ## Status / Resume Here
 
-26 / 33 phases complete (Phase 0, the sign-off, is not counted). 189 decisions recorded (section 6). Phase 21 is built and its account is in `docs/decisions.md` ("Phase 21"). Phases 22 to 24 (review items of 2026-12-10, below) come next and the user starts each, in any order except where one needs another (Phase 22 is a fault and may go first; Phase 24 draws its pools and lanes with the tree of Phase 23, so it follows Phase 23); Phase 25 (docs) follows them (see the phase notes for what it inherits).
+27 / 33 phases complete (Phase 0, the sign-off, is not counted). 199 decisions recorded (section 6 and `docs/decisions.md`). Phase 22 is built and its account is in `docs/decisions.md` ("Phase 22"). Phases 23 and 24 (review items of 2026-12-10, below) come next and the user starts each (Phase 24 draws its pools and lanes with the tree of Phase 23, so it follows Phase 23); Phase 25 (docs) follows them (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -43,7 +43,7 @@
 | 19 | Blueprint toolbar and layout: zoom beside Add and Export, review of the line names, overlap check in the layout | [x] Complete (2026-12-10), see Phase 19 notes |
 | 20 | Flow check on the issues-button mechanism of the state machine editor (a shared button and popover) in place of the card above the tabs | [x] Complete (2026-12-10), see Phase 20 notes |
 | 21 | Connection routing: connections in opposite directions never overlap, and a line leaves a shape from a different face than the one a line arrives on (BPMN and Service blueprint, browser and server) | [x] Complete (2026-12-10), see Phase 21 notes |
-| 22 | BPMN fault: dragging a shape pans the view instead of moving the shape | [ ] |
+| 22 | BPMN fault: dragging a shape pans the view instead of moving the shape | [x] Complete (2026-12-11), see Phase 22 notes |
 | 23 | Tree rows: one shared tree row for the steps outline and for pools and lanes; the guide line reaches the chevron, the chevron has no button outline, the child-count badge is removed | [ ] |
 | 24 | Configuration tab UI review: very long fields and a layout that reads badly; review with the user, then rebuild on the shared settings patterns | [ ] |
 | 25 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
@@ -525,6 +525,17 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
 - **For 25:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
+## Phase 22 notes (2026-12-11)
+
+- Account, decisions D190 to D199 and the security review: `docs/decisions.md`, "Phase 22". Frontend and the server's layout; the unreleased migration 0220 gained `workflows.drawing_places`, so a local database must be reset.
+- **User input:** a picture showed the shape: the error boundary event ("Pictures unusable") on "Review the pictures", and a connection left unattached after dragging an end event past its pool.
+- **Cause:** a press on a shape that cannot be dragged (a boundary event, an automatic start or end event) panned because only draggable nodes carry `nopan`; ordinary steps always moved. The detached connection came from a dropped position past the pool's edge: the canvas kept the shape inside the pool while the layout kept the line at the saved position.
+- **Built:** `nopan` on non-movable markers; `GraphCanvasNode.leavesParent`; pools (one width) and their last band grow to hold a placed step in `layout_bpmn.py` and `layoutBpmn.ts`; `BpmnView.move` picks the pool by band; stories (`BpmnView`, `GraphCanvas`) and a Playwright case that drags with a real pointer.
+- **Extension (user asked after the report):** a boundary event slides to any edge of its activity (nearest edge on drop, stored as side and offset) and the automatic start and end events move with a place stored per process (D195 to D199; `drawing_places.py`, `PUT .../places`, carried by versions, Derive, publish and bundles). Arrange clears the level's places.
+- **For 23:** the Configuration tab's pools and lanes are untouched.
+- **For 25 (docs):** describe that a shape dragged past a pool's edge enlarges the pool, that a step dropped beside or inside another pool joins it, that a boundary event snaps to the nearest edge of its activity, that an automatic start or end event can be moved (and stays automatic), and that Arrange clears every moved place of the level.
+- **Traps:** a viewport reload refits the canvas, so compare a place as a share of the pool; Playwright must size the window so the shapes are on screen before a drag; the e2e stack was recreated with the scratchpad `override.yml` for a fresh database (the migration was edited again) (without it the backend returns to `reqtrack_test`, which lacks the unreleased columns); `docker compose build` has no `--no-deps`.
 
 ## Phase 21 notes (2026-12-10)
 

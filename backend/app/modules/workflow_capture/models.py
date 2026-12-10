@@ -78,6 +78,7 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         line_names: A `LineNames` value: where the service blueprint writes the names of its lines.
         connection_routing: A `ConnectionRouting` value: whether connections that share a side of a shape merge or are drawn apart.
         hidden_views: The `ViewKind` values the workflow does not show; at least one view stays visible.
+        drawing_places: `{key: place}` for the shapes of the BPMN view that no record holds (`drawing_places`).
         default_failure_description / default_failure_step_id: What happens to a failure no step handles itself, and
             optionally the step it goes to.
         derived_from_workflow_id: The workflow this one was drawn up from, or `None`.
@@ -119,6 +120,7 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
     line_names: Mapped[str] = mapped_column(String(16), default="header", server_default="header")
     connection_routing: Mapped[str] = mapped_column(String(16), default="merge", server_default="merge")
     hidden_views: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
+    drawing_places: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     default_failure_description: Mapped[str] = mapped_column(Text, default="", server_default="")
     default_failure_step_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),

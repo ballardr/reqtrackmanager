@@ -238,6 +238,7 @@ def _export_workflows(
     def sections_of(workflow: Workflow) -> dict[str, Any]:
         stored = {
             "hidden_views": sorted(workflow.hidden_views),
+            "drawing_places": dict(workflow.drawing_places or {}),
             "lanes": [versions.lane_entry(r) for r in lanes_by.get(workflow.id, [])],
             "areas": [versions.area_entry(r) for r in areas_by.get(workflow.id, [])],
             "stages": [versions.stage_entry(r) for r in stages_by.get(workflow.id, [])],
@@ -379,6 +380,7 @@ class _Importer:
         if built.dropped_flows:
             self.warnings.add(f"{context}: {built.dropped_flows} connections were left out because they are not allowed.")
         workflow.hidden_views = content["hidden_views"]
+        workflow.drawing_places = content["drawing_places"]
         for found in content["areas"]:
             self.db.add(WorkflowArea(
                 id=_uid(found["id"]), workflow_id=workflow.id, name=found["name"], position=found["position"],

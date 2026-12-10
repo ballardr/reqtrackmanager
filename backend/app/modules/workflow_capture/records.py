@@ -54,7 +54,7 @@ from app.models.file import FileAsset
 from app.models.record_comment import RecordComment
 from app.models.user import User
 from app.modules.registry import is_module_subcomponent_enabled
-from app.modules.workflow_capture import actors, calls, outline, shapes, transitions, versions
+from app.modules.workflow_capture import actors, calls, drawing_places, outline, shapes, transitions, versions
 from app.modules.workflow_capture._shared import RecordOwner, organization_workflows_enabled, visible_to
 from app.modules.workflow_capture.bpmn_notation import link_problem
 from app.modules.workflow_capture.constants import (
@@ -536,6 +536,34 @@ def set_views(
         audit_workflow(db, workflow, "views_changed", actor, owner, hidden=wanted)
     db.flush()
     return workflow
+
+
+def set_drawing_places(
+    db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, places: Any,
+) -> dict[str, dict[str, Any]]:
+    """Replaces the places of the BPMN view's automatic events and boundary events. The caller commits.
+
+    Args:
+        places: `{key: place}`; a key whose steps or pools are gone, and an invalid place, are left out.
+
+    Returns:
+        The places now stored.
+
+    Raises:
+        RuleError: 404 if the workflow is absent.
+    """
+    workflow = get_workflow(db, owner, workflow_id, lock=True)
+    held = shapes.load(db, workflow, with_flows=False)
+    ids = {str(step.id) for step in held.steps} | {str(lane.id) for lane in held.lanes}
+    wanted = drawing_places.clean(places, ids)
+    if wanted != dict(workflow.drawing_places or {}):
+        transitions.reopen_for_change(db, owner, actor, workflow)
+        workflow.drawing_places = wanted
+        workflow.row_version += 1
+        touch(workflow)
+        audit_workflow(db, workflow, "places_changed", actor, owner, places=len(wanted))
+    db.flush()
+    return wanted
 
 
 def steps_in_use(db: Session, steps: Sequence[WorkflowStep]) -> list[tuple[uuid.UUID, str]]:

@@ -2258,6 +2258,46 @@ export const SwimlanesAndLineStyles: Story = {
   },
 };
 
+/** A child is confined to its parent unless it says it may leave; a shape that cannot be dragged never pans the canvas. */
+export const ChildrenStayInTheirParentUnlessTheyMayLeave: Story = {
+  args: { onNodesMove: fn() },
+  render: (args) => (
+    <GraphCanvas
+      nodes={[
+        { id: "pool", label: "Supplier", x: 0, y: 0, width: 400, height: 200, container: true, movable: false, connectable: false },
+        { id: "confined", label: "Confined", x: 40, y: 40, width: 100, height: 60, parentId: "pool" },
+        { id: "free", label: "Free", x: 40, y: 120, width: 100, height: 60, parentId: "pool", leavesParent: true },
+        { id: "fixed", label: "Fixed", x: 200, y: 40, width: 60, height: 60, marker: true, movable: false, parentId: "pool" },
+      ]}
+      edges={[]} ariaLabel="Confinement" showViewToggle={false} onNodesMove={args.onNodesMove}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Confined, node");
+    const nodeOf = (name: string) => canvas.getByLabelText(`${name}, node`).closest(".react-flow__node") as HTMLElement;
+    await expect(nodeOf("Fixed")).toHaveClass("nopan");
+    await expect(nodeOf("Confined")).toHaveClass("nopan");
+    await expect(nodeOf("Supplier")).not.toHaveClass("nopan");
+    const pool = nodeOf("Supplier").getBoundingClientRect();
+    const drag = async (name: string) => {
+      const box = nodeOf(name).getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      await userEvent.pointer([
+        { keys: "[MouseLeft>]", target: nodeOf(name), coords: { clientX: x, clientY: y } },
+        { target: nodeOf(name), coords: { clientX: x + 600, clientY: y } },
+        { target: nodeOf(name), coords: { clientX: x + 1200, clientY: y } },
+        { keys: "[/MouseLeft]", target: nodeOf(name), coords: { clientX: x + 1200, clientY: y } },
+      ]);
+    };
+    await drag("Confined");
+    await waitFor(() => expect(nodeOf("Confined").getBoundingClientRect().right).toBeLessThanOrEqual(pool.right + 1));
+    await drag("Free");
+    await waitFor(() => expect(nodeOf("Free").getBoundingClientRect().right).toBeGreaterThan(pool.right + 1));
+  },
+};
+
 /** One node of a canvas that is not otherwise resizable can be resized, from the keyboard as well. */
 export const ResizesOnlyTheNodeThatAllowsIt: Story = {
   args: { onNodesResize: fn() },

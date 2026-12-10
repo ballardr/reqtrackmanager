@@ -16,7 +16,8 @@
  * - Offer the BPMN and picture downloads of the stored workflow.
  *
  * Design decisions:
- * - A shape's position is kept relative to its pool (`bpmn_y`), so it stays with its pool when pools above change size.
+ * - A shape's position is kept relative to its pool (`bpmn_y`), so it stays with its pool when pools above change size; a
+ *   shape dropped beside or past a pool's edge belongs to the pool whose band it is in, and the pool grows to hold it.
  * - An automatic start or end event, a pool and a lane cannot be moved or connected to; a pool or lane is changed in its
  *   editor or the Configuration tab's lists.
  * - An implied connection is drawn like an explicit one; deleting it is refused with the reason, and Make explicit
@@ -43,8 +44,9 @@ import { CanvasEditorPopover, type AnchorPoint } from "./CanvasEditorPopover";
 import { exportItems, formatsOf, type ExportFormat } from "./bpmnExport";
 import { BPMN_TYPE_GROUPS, BPMN_TYPES } from "./bpmnNotation";
 import {
-  addFlow, addStep, connectionProblem, kindBetween, removeFlow, removeStep, updateStep,
+  addFlow, addStep, arrangeLevel, connectionProblem, kindBetween, removeFlow, removeStep, updateStep,
 } from "./contentModel";
+import { boundaryKey, hasPlaces, setPlace, type BoundaryPlace } from "./drawingPlaces";
 import { WORKFLOW_HELP } from "./help";
 import { bpmnContent, layout } from "./layoutBpmn";
 import { laneWordsOf } from "./laneLabels";
@@ -128,9 +130,12 @@ export function BpmnView({
   const nodes = useMemo(() => canvasNodes(laid, input), [laid, input]);
   const edges = useMemo(() => canvasEdges(laid, input), [laid, input]);
 
-  /** The pool and lane the point lies in, and the top of the pool its position is kept relative to. */
-  const whereIs = (x: number, y: number) => {
-    const pool = laid.pools.find((p) => x >= p.x && x < p.x + p.width && y >= p.y && y < p.y + p.height);
+  /**
+   * The pool and lane the point lies in, and the top of the pool its position is kept relative to. A pool is a band across
+   * the whole canvas, so a point beside it (a step dropped past its edge, which grows) is in it.
+   */
+  const whereIs = (y: number) => {
+    const pool = laid.pools.find((p) => y >= p.y && y < p.y + p.height);
     const lane = laid.lanes.find((l) => y >= l.y && y < l.y + l.height && (pool ? l.y >= pool.y && l.y < pool.y + pool.height : true));
     return { pool, lane, top: pool?.y ?? 0 };
   };
@@ -141,7 +146,7 @@ export function BpmnView({
       showToast("A workflow holds at most 500 steps.", "error");
       return;
     }
-    const where = at && level === null ? whereIs(at.x, at.y) : null;
+    const where = at && level === null ? whereIs(at.y) : null;
     const after = selection?.kind === "step" ? content.steps.find((s) => s.id === selection.id) : undefined;
     let id = "";
     editor.edit((c) => {
@@ -157,17 +162,52 @@ export function BpmnView({
     setOpened({ anchor: nodeSelector(id) });
   }
 
+  /** The edge of its activity a dropped boundary event is nearest to, and its centre's distance along that edge. */
+  function nearestEdge(host: { x: number; y: number; width: number; height: number }, centre: { x: number; y: number }): BoundaryPlace {
+    const { x, y, width, height } = host;
+    const reach = (low: number, high: number, at: number) => Math.max(0, low - at, at - high);
+    const edges: [BoundaryPlace["side"], number][] = [
+      ["bottom", Math.hypot(reach(x, x + width, centre.x), centre.y - (y + height))],
+      ["top", Math.hypot(reach(x, x + width, centre.x), centre.y - y)],
+      ["left", Math.hypot(centre.x - x, reach(y, y + height, centre.y))],
+      ["right", Math.hypot(centre.x - (x + width), reach(y, y + height, centre.y))],
+    ];
+    const side = edges.reduce((best, edge) => (edge[1] < best[1] ? edge : best))[0];
+    const along = side === "top" || side === "bottom" ? centre.x - x : centre.y - y;
+    const length = side === "top" || side === "bottom" ? width : height;
+    return { side, offset: Math.round(Math.min(Math.max(0, along), length)) };
+  }
+
   function move(moves: { id: string; x: number; y: number }[]) {
     if (!editable) return;
     editor.edit((start) => moves.reduce((current, m) => {
-      const step = current.steps.find((s) => s.id === m.id);
+      const flowId = boundaryFlowOf(m.id);
+      if (flowId) {
+        const flow = current.flows.find((f) => f.id === flowId);
+        const node = laid.boundaries.find((b) => b.flow_id === flowId);
+        const host = node && laid.steps.find((s) => s.id === node.step_id);
+        if (!flow || !node || !host) return current;
+        const centre = { x: m.x + node.width / 2, y: m.y + node.height / 2 };
+        return setPlace(current, boundaryKey(flow.source_step_id, flow.target_step_id), nearestEdge(host, centre));
+      }
       const node = laid.steps.find((s) => s.id === m.id);
-      if (!step || !node || isAutomatic(m.id)) return current;
+      if (isAutomatic(m.id)) {
+        // An automatic event stays in the pool of its process; its place is kept relative to that pool.
+        const own = input.steps.find((s) => s.id === m.id);
+        const pool = laid.pools.find((p) => p.id === own?.pool_id);
+        if (!node || !own) return current;
+        const top = pool?.y ?? 0;
+        const y = pool ? Math.min(Math.max(0, m.y - top), pool.height - node.height) : m.y;
+        return setPlace(current, m.id, { x: Math.round(m.x), y: Math.round(y) });
+      }
+      const step = current.steps.find((s) => s.id === m.id);
+      if (!step || !node) return current;
       let next = current;
-      let poolTop = whereIs(node.x + node.width / 2, node.y + node.height / 2).top;
+      let poolTop = whereIs(node.y + node.height / 2).top;
       if (level === null) {
-        const target = whereIs(m.x + node.width / 2, m.y + node.height / 2);
-        poolTop = target.top;
+        const target = whereIs(m.y + node.height / 2);
+        // Dropped outside every pool, a step stays in its own pool, and its place is kept relative to that pool.
+        if (target.pool || !step.effective_pool_id) poolTop = target.top;
         if (target.lane && target.lane.id !== step.effective_lane_id) next = updateStep(next, step.id, { lane_id: target.lane.id });
         else if (!target.lane && target.pool && target.pool.id !== step.effective_pool_id) next = updateStep(next, step.id, { lane_id: target.pool.id });
       }
@@ -272,8 +312,8 @@ export function BpmnView({
             <Tooltip label={WORKFLOW_HELP.bpmnArrange} wrap>
               <button
                 type="button" className="btn btn-sm"
-                disabled={!content.steps.some((s) => s.parent_step_id === level && (s.bpmn_x !== null || s.bpmn_y !== null))}
-                onClick={() => editor.edit((c) => ({ ...c, steps: c.steps.map((s) => (s.parent_step_id === level ? { ...s, bpmn_x: null, bpmn_y: null } : s)) }))}
+                disabled={!hasPlaces(content, level) && !content.steps.some((s) => s.parent_step_id === level && (s.bpmn_x !== null || s.bpmn_y !== null))}
+                onClick={() => editor.edit((c) => arrangeLevel(c, level))}
               >
                 Arrange
               </button>

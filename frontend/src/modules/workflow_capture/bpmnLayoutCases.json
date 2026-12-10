@@ -1241,6 +1241,7 @@
      {
       "flow_id": "2",
       "step_id": "a",
+      "side": "bottom",
       "x": 112,
       "y": 202,
       "width": 36,
@@ -1249,6 +1250,7 @@
      {
       "flow_id": "3",
       "step_id": "a",
+      "side": "bottom",
       "x": 152,
       "y": 202,
       "width": 36,
@@ -2652,7 +2654,7 @@
    },
    "layout": {
     "width": 240,
-    "height": 240,
+    "height": 300,
     "pools": [
      {
       "id": "p1",
@@ -2660,15 +2662,15 @@
       "x": 0,
       "y": 0,
       "width": 240,
-      "height": 100
+      "height": 130
      },
      {
       "id": "p2",
       "name": "Shop",
       "x": 0,
-      "y": 140,
+      "y": 170,
       "width": 240,
-      "height": 100
+      "height": 130
      }
     ],
     "lanes": [],
@@ -2687,7 +2689,7 @@
       "name": "Confirm",
       "type": "task",
       "x": 40,
-      "y": 160,
+      "y": 190,
       "width": 120,
       "height": 80
      }
@@ -2707,7 +2709,7 @@
        ],
        [
         94,
-        160
+        190
        ]
       ]
      },
@@ -2720,7 +2722,7 @@
       "points": [
        [
         106,
-        160
+        190
        ],
        [
         106,
@@ -2785,7 +2787,7 @@
    },
    "layout": {
     "width": 240,
-    "height": 240,
+    "height": 300,
     "pools": [
      {
       "id": "p1",
@@ -2793,15 +2795,15 @@
       "x": 0,
       "y": 0,
       "width": 240,
-      "height": 100
+      "height": 130
      },
      {
       "id": "p2",
       "name": "Shop",
       "x": 0,
-      "y": 140,
+      "y": 170,
       "width": 240,
-      "height": 100
+      "height": 130
      }
     ],
     "lanes": [],
@@ -2820,7 +2822,7 @@
       "name": "Confirm",
       "type": "task",
       "x": 40,
-      "y": 160,
+      "y": 190,
       "width": 120,
       "height": 80
      }
@@ -2840,7 +2842,7 @@
        ],
        [
         94,
-        160
+        190
        ]
       ]
      },
@@ -2853,7 +2855,7 @@
       "points": [
        [
         106,
-        160
+        190
        ],
        [
         106,
@@ -5092,24 +5094,24 @@
     "connection_routing": "merge"
    },
    "layout": {
-    "width": 400,
-    "height": 240,
+    "width": 430,
+    "height": 300,
     "pools": [
      {
       "id": "p1",
       "name": "Customer",
       "x": 0,
       "y": 0,
-      "width": 240,
-      "height": 100
+      "width": 430,
+      "height": 130
      },
      {
       "id": "p2",
       "name": "Shop",
       "x": 0,
-      "y": 140,
-      "width": 240,
-      "height": 100
+      "y": 170,
+      "width": 430,
+      "height": 130
      }
     ],
     "lanes": [],
@@ -5137,7 +5139,7 @@
       "name": "Invoice",
       "type": "task",
       "x": 40,
-      "y": 160,
+      "y": 190,
       "width": 120,
       "height": 80
      }
@@ -5146,6 +5148,7 @@
      {
       "flow_id": "3",
       "step_id": "a",
+      "side": "bottom",
       "x": 62,
       "y": 82,
       "width": 36,
@@ -5154,6 +5157,7 @@
      {
       "flow_id": "4",
       "step_id": "a",
+      "side": "bottom",
       "x": 102,
       "y": 82,
       "width": 36,
@@ -5174,7 +5178,7 @@
        ],
        [
         94,
-        160
+        190
        ]
       ]
      },
@@ -5187,7 +5191,7 @@
       "points": [
        [
         106,
-        160
+        190
        ],
        [
         106,
@@ -5324,24 +5328,24 @@
     "connection_routing": "separate"
    },
    "layout": {
-    "width": 400,
-    "height": 240,
+    "width": 430,
+    "height": 300,
     "pools": [
      {
       "id": "p1",
       "name": "Customer",
       "x": 0,
       "y": 0,
-      "width": 240,
-      "height": 100
+      "width": 430,
+      "height": 130
      },
      {
       "id": "p2",
       "name": "Shop",
       "x": 0,
-      "y": 140,
-      "width": 240,
-      "height": 100
+      "y": 170,
+      "width": 430,
+      "height": 130
      }
     ],
     "lanes": [],
@@ -5369,7 +5373,7 @@
       "name": "Invoice",
       "type": "task",
       "x": 40,
-      "y": 160,
+      "y": 190,
       "width": 120,
       "height": 80
      }
@@ -5378,6 +5382,7 @@
      {
       "flow_id": "3",
       "step_id": "a",
+      "side": "bottom",
       "x": 62,
       "y": 82,
       "width": 36,
@@ -5386,6 +5391,7 @@
      {
       "flow_id": "4",
       "step_id": "a",
+      "side": "bottom",
       "x": 102,
       "y": 82,
       "width": 36,
@@ -5406,7 +5412,7 @@
        ],
        [
         94,
-        160
+        190
        ]
       ]
      },
@@ -5419,7 +5425,7 @@
       "points": [
        [
         106,
-        160
+        190
        ],
        [
         106,
@@ -6136,6 +6142,1484 @@
        [
         157,
         93
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "steps placed past the edges of their pool, merge",
+   "content": {
+    "pools": [
+     {
+      "id": "p1",
+      "name": "Shop"
+     }
+    ],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Early",
+      "type": "task",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": -50,
+      "y": -30
+     },
+     {
+      "id": "b",
+      "name": "Late",
+      "type": "task",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": 5000,
+      "y": 5000
+     },
+     {
+      "id": "c",
+      "name": "Free",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": -50,
+      "y": -30
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "kind": "sequence",
+      "label": ""
+     }
+    ],
+    "connection_routing": "merge"
+   },
+   "layout": {
+    "width": 5150,
+    "height": 5250,
+    "pools": [
+     {
+      "id": "p1",
+      "name": "Shop",
+      "x": 0,
+      "y": 140,
+      "width": 5150,
+      "height": 5110
+     }
+    ],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Early",
+      "type": "task",
+      "x": 30,
+      "y": 140,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Late",
+      "type": "task",
+      "x": 5000,
+      "y": 5140,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "c",
+      "name": "Free",
+      "type": "task",
+      "x": -50,
+      "y": -30,
+      "width": 120,
+      "height": 80
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "a",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        150,
+        180
+       ],
+       [
+        2575,
+        180
+       ],
+       [
+        2575,
+        5180
+       ],
+       [
+        5000,
+        5180
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "sequence",
+      "source": "b",
+      "target": "c",
+      "label": "",
+      "points": [
+       [
+        5060,
+        5140
+       ],
+       [
+        5060,
+        2595
+       ],
+       [
+        10,
+        2595
+       ],
+       [
+        10,
+        50
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "steps placed past the edges of their pool, separate",
+   "content": {
+    "pools": [
+     {
+      "id": "p1",
+      "name": "Shop"
+     }
+    ],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Early",
+      "type": "task",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": -50,
+      "y": -30
+     },
+     {
+      "id": "b",
+      "name": "Late",
+      "type": "task",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": 5000,
+      "y": 5000
+     },
+     {
+      "id": "c",
+      "name": "Free",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": -50,
+      "y": -30
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "kind": "sequence",
+      "label": ""
+     }
+    ],
+    "connection_routing": "separate"
+   },
+   "layout": {
+    "width": 5150,
+    "height": 5250,
+    "pools": [
+     {
+      "id": "p1",
+      "name": "Shop",
+      "x": 0,
+      "y": 140,
+      "width": 5150,
+      "height": 5110
+     }
+    ],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Early",
+      "type": "task",
+      "x": 30,
+      "y": 140,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Late",
+      "type": "task",
+      "x": 5000,
+      "y": 5140,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "c",
+      "name": "Free",
+      "type": "task",
+      "x": -50,
+      "y": -30,
+      "width": 120,
+      "height": 80
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "a",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        150,
+        180
+       ],
+       [
+        2575,
+        180
+       ],
+       [
+        2575,
+        5180
+       ],
+       [
+        5000,
+        5180
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "sequence",
+      "source": "b",
+      "target": "c",
+      "label": "",
+      "points": [
+       [
+        5060,
+        5140
+       ],
+       [
+        5060,
+        2595
+       ],
+       [
+        10,
+        2595
+       ],
+       [
+        10,
+        50
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "steps placed past the edges and above their pool, merge",
+   "content": {
+    "pools": [
+     {
+      "id": "p1",
+      "name": "Shop"
+     }
+    ],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Early",
+      "type": "task",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": -50,
+      "y": -30
+     },
+     {
+      "id": "b",
+      "name": "Late",
+      "type": "task",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": 900,
+      "y": 400
+     },
+     {
+      "id": "c",
+      "name": "Free",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": -50,
+      "y": -30
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "kind": "sequence",
+      "label": ""
+     }
+    ],
+    "connection_routing": "merge"
+   },
+   "layout": {
+    "width": 1050,
+    "height": 650,
+    "pools": [
+     {
+      "id": "p1",
+      "name": "Shop",
+      "x": 0,
+      "y": 140,
+      "width": 1050,
+      "height": 510
+     }
+    ],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Early",
+      "type": "task",
+      "x": 30,
+      "y": 140,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Late",
+      "type": "task",
+      "x": 900,
+      "y": 540,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "c",
+      "name": "Free",
+      "type": "task",
+      "x": -50,
+      "y": -30,
+      "width": 120,
+      "height": 80
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "a",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        150,
+        180
+       ],
+       [
+        525,
+        180
+       ],
+       [
+        525,
+        580
+       ],
+       [
+        900,
+        580
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "sequence",
+      "source": "b",
+      "target": "c",
+      "label": "",
+      "points": [
+       [
+        960,
+        540
+       ],
+       [
+        960,
+        295
+       ],
+       [
+        10,
+        295
+       ],
+       [
+        10,
+        50
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "steps placed past the edges and above their pool, separate",
+   "content": {
+    "pools": [
+     {
+      "id": "p1",
+      "name": "Shop"
+     }
+    ],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Early",
+      "type": "task",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": -50,
+      "y": -30
+     },
+     {
+      "id": "b",
+      "name": "Late",
+      "type": "task",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": 900,
+      "y": 400
+     },
+     {
+      "id": "c",
+      "name": "Free",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": -50,
+      "y": -30
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "kind": "sequence",
+      "label": ""
+     }
+    ],
+    "connection_routing": "separate"
+   },
+   "layout": {
+    "width": 1050,
+    "height": 650,
+    "pools": [
+     {
+      "id": "p1",
+      "name": "Shop",
+      "x": 0,
+      "y": 140,
+      "width": 1050,
+      "height": 510
+     }
+    ],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Early",
+      "type": "task",
+      "x": 30,
+      "y": 140,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Late",
+      "type": "task",
+      "x": 900,
+      "y": 540,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "c",
+      "name": "Free",
+      "type": "task",
+      "x": -50,
+      "y": -30,
+      "width": 120,
+      "height": 80
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "a",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        150,
+        180
+       ],
+       [
+        525,
+        180
+       ],
+       [
+        525,
+        580
+       ],
+       [
+        900,
+        580
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "sequence",
+      "source": "b",
+      "target": "c",
+      "label": "",
+      "points": [
+       [
+        960,
+        540
+       ],
+       [
+        960,
+        295
+       ],
+       [
+        10,
+        295
+       ],
+       [
+        10,
+        50
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "error boundary events moved to other edges, merge",
+   "content": {
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Submit",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": 100,
+      "y": 100
+     },
+     {
+      "id": "t",
+      "name": "Top",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": 400,
+      "y": -100
+     },
+     {
+      "id": "r",
+      "name": "Right",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": 400,
+      "y": 100
+     },
+     {
+      "id": "l",
+      "name": "Left",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": -200,
+      "y": 300
+     },
+     {
+      "id": "b",
+      "name": "Bottom",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": 100,
+      "y": 300
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "t",
+      "kind": "failure",
+      "label": "",
+      "boundary": {
+       "side": "top",
+       "offset": 40
+      }
+     },
+     {
+      "id": "2",
+      "source": "a",
+      "target": "r",
+      "kind": "failure",
+      "label": "",
+      "boundary": {
+       "side": "right",
+       "offset": 500
+      }
+     },
+     {
+      "id": "3",
+      "source": "a",
+      "target": "l",
+      "kind": "failure",
+      "label": "",
+      "boundary": {
+       "side": "left",
+       "offset": 20
+      }
+     },
+     {
+      "id": "4",
+      "source": "a",
+      "target": "b",
+      "kind": "failure",
+      "label": ""
+     }
+    ],
+    "connection_routing": "merge"
+   },
+   "layout": {
+    "width": 520,
+    "height": 380,
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Submit",
+      "type": "task",
+      "x": 100,
+      "y": 100,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "t",
+      "name": "Top",
+      "type": "task",
+      "x": 400,
+      "y": -100,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "r",
+      "name": "Right",
+      "type": "task",
+      "x": 400,
+      "y": 100,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "l",
+      "name": "Left",
+      "type": "task",
+      "x": -200,
+      "y": 300,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Bottom",
+      "type": "task",
+      "x": 100,
+      "y": 300,
+      "width": 120,
+      "height": 80
+     }
+    ],
+    "boundaries": [
+     {
+      "flow_id": "1",
+      "step_id": "a",
+      "side": "top",
+      "x": 122,
+      "y": 82,
+      "width": 36,
+      "height": 36
+     },
+     {
+      "flow_id": "2",
+      "step_id": "a",
+      "side": "right",
+      "x": 202,
+      "y": 162,
+      "width": 36,
+      "height": 36
+     },
+     {
+      "flow_id": "3",
+      "step_id": "a",
+      "side": "left",
+      "x": 82,
+      "y": 102,
+      "width": 36,
+      "height": 36
+     },
+     {
+      "flow_id": "4",
+      "step_id": "a",
+      "side": "bottom",
+      "x": 142,
+      "y": 162,
+      "width": 36,
+      "height": 36
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "failure",
+      "source": "a",
+      "target": "t",
+      "label": "",
+      "points": [
+       [
+        140,
+        82
+       ],
+       [
+        140,
+        -60
+       ],
+       [
+        400,
+        -60
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "failure",
+      "source": "a",
+      "target": "r",
+      "label": "",
+      "points": [
+       [
+        238,
+        180
+       ],
+       [
+        319,
+        180
+       ],
+       [
+        319,
+        140
+       ],
+       [
+        400,
+        140
+       ]
+      ]
+     },
+     {
+      "id": "3",
+      "kind": "failure",
+      "source": "a",
+      "target": "l",
+      "label": "",
+      "points": [
+       [
+        82,
+        120
+       ],
+       [
+        -140,
+        120
+       ],
+       [
+        -140,
+        300
+       ]
+      ]
+     },
+     {
+      "id": "4",
+      "kind": "failure",
+      "source": "a",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        160,
+        198
+       ],
+       [
+        160,
+        300
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "error boundary events moved to other edges, separate",
+   "content": {
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Submit",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": 100,
+      "y": 100
+     },
+     {
+      "id": "t",
+      "name": "Top",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": 400,
+      "y": -100
+     },
+     {
+      "id": "r",
+      "name": "Right",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": 400,
+      "y": 100
+     },
+     {
+      "id": "l",
+      "name": "Left",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": -200,
+      "y": 300
+     },
+     {
+      "id": "b",
+      "name": "Bottom",
+      "type": "task",
+      "pool_id": null,
+      "lane_id": null,
+      "x": 100,
+      "y": 300
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "t",
+      "kind": "failure",
+      "label": "",
+      "boundary": {
+       "side": "top",
+       "offset": 40
+      }
+     },
+     {
+      "id": "2",
+      "source": "a",
+      "target": "r",
+      "kind": "failure",
+      "label": "",
+      "boundary": {
+       "side": "right",
+       "offset": 500
+      }
+     },
+     {
+      "id": "3",
+      "source": "a",
+      "target": "l",
+      "kind": "failure",
+      "label": "",
+      "boundary": {
+       "side": "left",
+       "offset": 20
+      }
+     },
+     {
+      "id": "4",
+      "source": "a",
+      "target": "b",
+      "kind": "failure",
+      "label": ""
+     }
+    ],
+    "connection_routing": "separate"
+   },
+   "layout": {
+    "width": 520,
+    "height": 380,
+    "pools": [],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Submit",
+      "type": "task",
+      "x": 100,
+      "y": 100,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "t",
+      "name": "Top",
+      "type": "task",
+      "x": 400,
+      "y": -100,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "r",
+      "name": "Right",
+      "type": "task",
+      "x": 400,
+      "y": 100,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "l",
+      "name": "Left",
+      "type": "task",
+      "x": -200,
+      "y": 300,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "b",
+      "name": "Bottom",
+      "type": "task",
+      "x": 100,
+      "y": 300,
+      "width": 120,
+      "height": 80
+     }
+    ],
+    "boundaries": [
+     {
+      "flow_id": "1",
+      "step_id": "a",
+      "side": "top",
+      "x": 122,
+      "y": 82,
+      "width": 36,
+      "height": 36
+     },
+     {
+      "flow_id": "2",
+      "step_id": "a",
+      "side": "right",
+      "x": 202,
+      "y": 162,
+      "width": 36,
+      "height": 36
+     },
+     {
+      "flow_id": "3",
+      "step_id": "a",
+      "side": "left",
+      "x": 82,
+      "y": 102,
+      "width": 36,
+      "height": 36
+     },
+     {
+      "flow_id": "4",
+      "step_id": "a",
+      "side": "bottom",
+      "x": 142,
+      "y": 162,
+      "width": 36,
+      "height": 36
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "failure",
+      "source": "a",
+      "target": "t",
+      "label": "",
+      "points": [
+       [
+        140,
+        82
+       ],
+       [
+        140,
+        -60
+       ],
+       [
+        400,
+        -60
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "failure",
+      "source": "a",
+      "target": "r",
+      "label": "",
+      "points": [
+       [
+        238,
+        180
+       ],
+       [
+        319,
+        180
+       ],
+       [
+        319,
+        140
+       ],
+       [
+        400,
+        140
+       ]
+      ]
+     },
+     {
+      "id": "3",
+      "kind": "failure",
+      "source": "a",
+      "target": "l",
+      "label": "",
+      "points": [
+       [
+        82,
+        120
+       ],
+       [
+        -140,
+        120
+       ],
+       [
+        -140,
+        300
+       ]
+      ]
+     },
+     {
+      "id": "4",
+      "kind": "failure",
+      "source": "a",
+      "target": "b",
+      "label": "",
+      "points": [
+       [
+        160,
+        198
+       ],
+       [
+        160,
+        300
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "automatic events with places, merge",
+   "content": {
+    "pools": [
+     {
+      "id": "p1",
+      "name": "Shop"
+     }
+    ],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "auto-start",
+      "name": "",
+      "type": "start_event",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": 60,
+      "y": 200
+     },
+     {
+      "id": "a",
+      "name": "Pack",
+      "type": "task",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "auto-end",
+      "name": "",
+      "type": "end_event",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": 700,
+      "y": 20
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "auto-start",
+      "target": "a",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source": "a",
+      "target": "auto-end",
+      "kind": "sequence",
+      "label": ""
+     }
+    ],
+    "connection_routing": "merge"
+   },
+   "layout": {
+    "width": 766,
+    "height": 266,
+    "pools": [
+     {
+      "id": "p1",
+      "name": "Shop",
+      "x": 0,
+      "y": 0,
+      "width": 766,
+      "height": 266
+     }
+    ],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "auto-start",
+      "name": "",
+      "type": "start_event",
+      "x": 60,
+      "y": 200,
+      "width": 36,
+      "height": 36
+     },
+     {
+      "id": "a",
+      "name": "Pack",
+      "type": "task",
+      "x": 270,
+      "y": 93,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "auto-end",
+      "name": "",
+      "type": "end_event",
+      "x": 700,
+      "y": 20,
+      "width": 36,
+      "height": 36
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "auto-start",
+      "target": "a",
+      "label": "",
+      "points": [
+       [
+        96,
+        218
+       ],
+       [
+        183,
+        218
+       ],
+       [
+        183,
+        133
+       ],
+       [
+        270,
+        133
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "sequence",
+      "source": "a",
+      "target": "auto-end",
+      "label": "",
+      "points": [
+       [
+        390,
+        133
+       ],
+       [
+        545,
+        133
+       ],
+       [
+        545,
+        38
+       ],
+       [
+        700,
+        38
+       ]
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "name": "automatic events with places, separate",
+   "content": {
+    "pools": [
+     {
+      "id": "p1",
+      "name": "Shop"
+     }
+    ],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "auto-start",
+      "name": "",
+      "type": "start_event",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": 60,
+      "y": 200
+     },
+     {
+      "id": "a",
+      "name": "Pack",
+      "type": "task",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": null,
+      "y": null
+     },
+     {
+      "id": "auto-end",
+      "name": "",
+      "type": "end_event",
+      "pool_id": "p1",
+      "lane_id": null,
+      "x": 700,
+      "y": 20
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "auto-start",
+      "target": "a",
+      "kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source": "a",
+      "target": "auto-end",
+      "kind": "sequence",
+      "label": ""
+     }
+    ],
+    "connection_routing": "separate"
+   },
+   "layout": {
+    "width": 766,
+    "height": 266,
+    "pools": [
+     {
+      "id": "p1",
+      "name": "Shop",
+      "x": 0,
+      "y": 0,
+      "width": 766,
+      "height": 266
+     }
+    ],
+    "lanes": [],
+    "steps": [
+     {
+      "id": "auto-start",
+      "name": "",
+      "type": "start_event",
+      "x": 60,
+      "y": 200,
+      "width": 36,
+      "height": 36
+     },
+     {
+      "id": "a",
+      "name": "Pack",
+      "type": "task",
+      "x": 270,
+      "y": 93,
+      "width": 120,
+      "height": 80
+     },
+     {
+      "id": "auto-end",
+      "name": "",
+      "type": "end_event",
+      "x": 700,
+      "y": 20,
+      "width": 36,
+      "height": 36
+     }
+    ],
+    "boundaries": [],
+    "flows": [
+     {
+      "id": "1",
+      "kind": "sequence",
+      "source": "auto-start",
+      "target": "a",
+      "label": "",
+      "points": [
+       [
+        96,
+        218
+       ],
+       [
+        183,
+        218
+       ],
+       [
+        183,
+        133
+       ],
+       [
+        270,
+        133
+       ]
+      ]
+     },
+     {
+      "id": "2",
+      "kind": "sequence",
+      "source": "a",
+      "target": "auto-end",
+      "label": "",
+      "points": [
+       [
+        390,
+        133
+       ],
+       [
+        545,
+        133
+       ],
+       [
+        545,
+        38
+       ],
+       [
+        700,
+        38
        ]
       ]
      }

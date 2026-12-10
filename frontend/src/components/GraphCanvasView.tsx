@@ -918,8 +918,9 @@ export function GraphCanvasView({
         type: "graph",
         // React Flow positions a child relative to its parent; the consumer's coordinates stay absolute.
         position: parentBox ? { x: box.x - parentBox.x, y: box.y - parentBox.y } : { x: box.x, y: box.y },
-        ...(parentBox ? { parentId: parent, ...(n.movable === false ? {} : { extent: "parent" as const }) } : {}),
-        ...(n.movable === false ? { draggable: false } : {}),
+        ...(parentBox ? { parentId: parent, ...(n.movable === false || n.leavesParent === true ? {} : { extent: "parent" as const }) } : {}),
+        // A shape that cannot be dragged is still a shape: a press on it never pans the canvas (a container, a large background, still does).
+        ...(n.movable === false ? { draggable: false, ...(n.marker === true ? { className: "nopan" } : {}) } : {}),
         // A container's tint is drawn behind the lines and labels inside it (a deeper container above a shallower one), never over them.
         ...(n.container ? { zIndex: Math.min(depthOf(n.id), CONTAINER_DEPTH_CAP) - (CONTAINER_DEPTH_CAP + 1) } : {}),
         width: box.width,

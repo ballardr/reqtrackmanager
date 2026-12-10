@@ -21,9 +21,13 @@ Design decisions:
   step in a pool that has lanes but in none of them has a band of its own above the lanes. Pools are stacked top to bottom;
   steps in no pool come first, with no frame.
 - A step with a saved position (`x`, `y`, in the coordinates of its pool, or of the page when it has none) is placed there
-  and takes no part in stacking; nothing else moves because of it, and the picture grows to hold it.
-- A failure connection leaves an error boundary event on the bottom edge of its activity; one event per connection, spread
-  along the edge.
+  and takes no part in stacking; nothing else moves because of it, and the picture grows to hold it. A step in a pool is
+  kept clear of the pool's name strip and top edge, and the pools (all of one width) and the pool's last band grow to hold
+  it, so a connection to it always meets a shape inside its pool.
+- A failure connection leaves an error boundary event on an edge of its activity; one event per connection. An event a
+  person has not moved is on the bottom edge, the events without a place spread along it. A place (`boundary`: `side`,
+  `offset`) is the edge and the distance of the event's centre along it from the left (top and bottom) or the top (left and
+  right), kept within the edge.
 - Connections are routed with `bpmn_routing.route`; there is no obstacle avoidance. `connection_separation.separate` then
   gives each its own place on a side and its own track, as the workflow's `connection_routing` says (`merge` when omitted).
 
@@ -137,18 +141,29 @@ def _size(step: Mapping[str, Any]) -> tuple[int, int]:
     return SIZES[step["type"]]
 
 
+def _is_placed(step: Mapping[str, Any]) -> bool:
+    """Whether a step has a saved position."""
+    return step["x"] is not None and step["y"] is not None
+
+
+def _placed_origin(step: Mapping[str, Any]) -> tuple[int, int]:
+    """A placed step's top left corner in the coordinates of its pool: its saved position, clear of the name strip and top edge."""
+    return max(POOL_STRIP, step["x"]), max(0, step["y"])
+
+
 def layout(content: Mapping[str, Any]) -> dict[str, Any]:
     """Where a level of a workflow's BPMN view is drawn.
 
     Args:
         content: `pools` (`id`, `name`) and `lanes` (`id`, `name`, `pool_id`), each in order; `steps` (`id`, `name`, `type`,
             `pool_id`, `lane_id`, `x`, `y`) in outline order, `type` being the BPMN type each is drawn as, `x`, `y` a
-            saved position or `None`, and optionally `width` and `height` for a step drawn larger than its type; `flows` (`id`, `source`, `target`,
-            `kind`, `label`) between those steps; optionally `connection_routing`, `merge` or `separate`.
+            saved position or `None`, and optionally `width` and `height` for a step drawn larger than its type; `flows`
+            (`id`, `source`, `target`, `kind`, `label`, and for a failure connection optionally `boundary`: `side`,
+            `offset`) between those steps; optionally `connection_routing`, `merge` or `separate`.
 
     Returns:
         `width`, `height`, `pools` and `lanes` (`id`, `name`, `x`, `y`, `width`, `height`), `steps` (`id`, `name`, `type`,
-        `x`, `y`, `width`, `height`), `boundaries` (`flow_id`, `step_id`, `x`, `y`, `width`, `height`) and `flows` (`id`,
+        `x`, `y`, `width`, `height`), `boundaries` (`flow_id`, `step_id`, `side`, `x`, `y`, `width`, `height`) and `flows` (`id`,
         `kind`, `source`, `target`, `label`, `points`).
     """
     pools: Sequence[Mapping[str, Any]] = content["pools"]
@@ -212,17 +227,23 @@ def layout(content: Mapping[str, Any]) -> dict[str, Any]:
     boxes: dict[str, tuple[int, int, int, int]] = {}
     out_steps: list[dict[str, Any]] = []
     top = 0
+    width = max(
+        [STRIPS + 2 * PAD_X + content_width]
+        + [_placed_origin(s)[0] + _size(s)[0] + PAD_X for key in keys if key is not None for s in by_pool[key] if _is_placed(s)],
+    )
     for key in keys:
         group = by_pool[key]
         rows = rows_of(key)
         if key is None and not group and not any(lane_pool[lane["id"]] is None for lane in lanes):
             continue
         left = STRIPS + PAD_X
-        width = STRIPS + 2 * PAD_X + content_width
         heights = []
         for row in rows:
             tallest = max((stack_height(s) for s in stacks(row).values()), default=0)
             heights.append(max(MIN_BAND, 2 * PAD_Y + tallest))
+        if key is not None:
+            reach = max((_placed_origin(s)[1] + _size(s)[1] + PAD_Y for s in group if _is_placed(s)), default=0)
+            heights[-1] += max(0, reach - sum(heights))
         height = sum(heights)
         if key is not None:
             name = next(p["name"] for p in pools if p["id"] == key)
@@ -243,9 +264,10 @@ def layout(content: Mapping[str, Any]) -> dict[str, Any]:
                     y += h + STACK_GAP
             band_top += band
         for step in group:
-            if step["x"] is not None and step["y"] is not None:
+            if _is_placed(step):
                 w, h = _size(step)
-                boxes[step["id"]] = (step["x"], top + step["y"], w, h)
+                x, y = _placed_origin(step) if key is not None else (step["x"], step["y"])
+                boxes[step["id"]] = (x, top + y, w, h)
         top += height + POOL_GAP
 
     for step in steps:
@@ -257,16 +279,26 @@ def layout(content: Mapping[str, Any]) -> dict[str, Any]:
         if flow["kind"] == "failure" and flow["source"] in boxes and flow["target"] in boxes:
             failing.setdefault(flow["source"], []).append(flow)
     boundary_boxes: dict[str, tuple[int, int, int, int]] = {}
+    boundary_sides: dict[str, str] = {}
     out_boundaries: list[dict[str, Any]] = []
     for source, handled in failing.items():
         x, y, w, h = boxes[source]
         bw, bh = BOUNDARY_SIZE
-        for number, flow in enumerate(handled):
-            centre = x + (w * (number + 1)) // (len(handled) + 1)
-            box = (centre - bw // 2, y + h - bh // 2, bw, bh)
+        spread = [f for f in handled if not f.get("boundary")]
+        for flow in handled:
+            place = flow.get("boundary")
+            if place:
+                side = place["side"]
+                offset = min(max(0, place["offset"]), h if side in ("left", "right") else w)
+            else:
+                side, offset = "bottom", (w * (spread.index(flow) + 1)) // (len(spread) + 1)
+            cx = x + offset if side in ("top", "bottom") else x if side == "left" else x + w
+            cy = y + offset if side in ("left", "right") else y if side == "top" else y + h
+            box = (cx - bw // 2, cy - bh // 2, bw, bh)
             boundary_boxes[flow["id"]] = box
+            boundary_sides[flow["id"]] = side
             out_boundaries.append({
-                "flow_id": flow["id"], "step_id": source, "x": box[0], "y": box[1], "width": bw, "height": bh,
+                "flow_id": flow["id"], "step_id": source, "side": side, "x": box[0], "y": box[1], "width": bw, "height": bh,
             })
 
     types = {s["id"]: s["type"] for s in steps}
@@ -279,7 +311,7 @@ def layout(content: Mapping[str, Any]) -> dict[str, Any]:
         points = route(
             origin, boxes[target], "sequence" if flow["kind"] == "failure" else flow["kind"],
             source_gateway=types[source] in GATEWAYS, target_gateway=types[target] in GATEWAYS,
-            source_boundary=flow["id"] in boundary_boxes,
+            source_boundary=flow["id"] in boundary_boxes, boundary_side=boundary_sides.get(flow["id"], "bottom"),
         )
         routed.append(Connection(
             flow["id"], source, target, points, origin, boxes[target],

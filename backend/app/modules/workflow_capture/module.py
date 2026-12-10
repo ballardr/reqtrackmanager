@@ -128,7 +128,7 @@ _ACTIVITY_ACTION_KINDS = {
         (
             "lane_added", "lane_updated", "lane_deleted", "area_added", "areas_added", "area_updated", "area_deleted",
             "stage_added", "stage_updated", "stage_deleted", "flow_added", "flow_updated", "flow_deleted",
-            "views_changed", "moved", "version_restored", "changed_in_review",
+            "views_changed", "places_changed", "moved", "version_restored", "changed_in_review",
         ),
         "edited",
     ),

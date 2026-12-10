@@ -20,7 +20,7 @@ from __future__ import annotations
 
 import uuid
 from datetime import datetime
-from typing import Literal
+from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
@@ -169,6 +169,13 @@ class ViewsUpdate(BaseModel):
     """Which views of the workflow are hidden. At least one stays visible; the data of a hidden view is kept."""
 
     hidden_views: list[ViewKind] = Field(default_factory=list, max_length=3)
+
+
+class PlacesUpdate(BaseModel):
+    """The places of the shapes of the BPMN view that no record holds, replacing the stored ones (`drawing_places`). A key
+    whose records are gone, or an invalid place, is left out."""
+
+    places: dict[str, dict[str, Any]] = Field(default_factory=dict, max_length=2000)
 
 
 class FlowCreate(BaseModel):
@@ -419,6 +426,8 @@ class ContentOut(BaseModel):
     line_names: str = "header"
     connection_routing: str = "merge"
     hidden_views: list[str] = Field(default_factory=list)
+    #: The places of the shapes of the BPMN view that no record holds (`drawing_places`).
+    drawing_places: dict[str, dict[str, Any]] = Field(default_factory=dict)
     lanes: list[LaneOut] = Field(default_factory=list)
     areas: list[AreaOut] = Field(default_factory=list)
     stages: list[StageOut] = Field(default_factory=list)

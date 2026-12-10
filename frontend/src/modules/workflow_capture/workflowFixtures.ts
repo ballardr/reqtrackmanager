@@ -117,7 +117,7 @@ export function buildLane(overrides: Partial<Lane> = {}): Lane {
 /** A workflow's content, resolved as the server returns it. */
 export function buildContent(overrides: Partial<WorkflowContent> = {}): WorkflowContent {
   return resolveContent({
-    workflow_id: WORKFLOW_ID, lane_label: "name", line_names: "header", connection_routing: "merge", hidden_views: [],
+    workflow_id: WORKFLOW_ID, lane_label: "name", line_names: "header", connection_routing: "merge", hidden_views: [], drawing_places: {},
     lanes: [buildLane()], areas: [], stages: [],
     steps: [
       buildStep(),
@@ -288,6 +288,7 @@ export function fakeWorkflowApi(overrides: Partial<WorkflowApi> = {}): WorkflowA
     create: fn(async () => buildDetail({ id: "workflow-9", unique_code: "WFL-009" })),
     update: fn(async () => buildDetail()),
     remove: fn(async () => undefined),
+    setPlaces: fn(async (_scope, _workflow, places) => ({ places })),
     setViews: fn(async (_scope, _workflow, hidden) => buildDetail({ hidden_views: hidden })),
     markers: fn(async () => BLUEPRINT_MARKERS),
     viewFile: fn(async () => new Blob(['<svg xmlns="http://www.w3.org/2000/svg" width="10" height="10"/>'], { type: "image/svg+xml" })),
