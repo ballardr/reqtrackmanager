@@ -54,8 +54,6 @@ export const WORKFLOW_HELP = {
     "Projects follow the organisation's rule for the content of a workflow and cannot choose their own. Their choices apply again when this is turned off.",
   outline:
     "The steps of the workflow in order, as a tree: a step can have child steps. Each step shows the pool, lane and stage it sits in, which it continues from the step above unless it names its own. Connections between steps are listed below the steps; the ones the order implies are marked Implied.",
-  versions:
-    "Copies of the workflow with its steps, kept at each change of state and on request. The version marked Active is the one still in use while a revision is pending.",
   purpose:
     "Why the workflow exists: the outcome it is meant to achieve. Typically one or two sentences.",
   description:

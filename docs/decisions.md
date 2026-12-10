@@ -23693,3 +23693,42 @@ The browser now speaks the one-step-set model: a workflow page with one tab per 
 **Found and fixed in this phase:** the page kept the previous workflow's editor when the address moved to another workflow (D117); the editor ignored a stored change of visible views (D111). Both have a story. One full run of the new Playwright spec failed once at `loginAs` (the "Sign out" button was not shown 5 seconds after a 200 login, straight after a frontend rebuild) and did not recur in three repeats or the next full run; it is recorded here as an observation of the shared sign-in helper, not fixed.
 
 **Reset note:** no migration changed in this phase; a local database needs no reset.
+
+
+## Module 16 (Workflow Capture) Phase 14: workflow page structure (2026-12-10)
+
+The workflow page is Details, the views and Configuration as tabs, with the versions beside the title. Frontend only: no endpoint, migration or permission changed.
+
+| Area | What Phase 14 built |
+|------|---------------------|
+| Tabs | Details (purpose, description, owner, derived-from, publish and adoption facts, proposals), then a tab for each visible view, then Configuration (the workflow settings: lane labels, default failure mode, visible views, and the lists of pools, lanes, areas and stages). The Outline tab holds only the steps. |
+| Opening tab | The address (`?tab=`) wins; a `?step=` address opens Outline; otherwise the tab the person last used for this workflow; otherwise Details. A remembered view that the workflow now hides is ignored. |
+| Versions | The Revision and Versions cards are removed. A chevron beside the title (`WorkflowVersionSwitcher`, built on the shared `EntitySwitcher`) lists the kept versions newest first with event, date and an Active marker; a row opens the version in a viewer with a Restore as draft action. While a revision is pending the popover's header chooses the content shown (Draft revision or Active version) and its footer discards the revision; the header menu keeps its Discard revision row, and a badge says when the active version is shown. |
+| Shared component | `EntitySwitcher` gains button rows (`onSelect`), a muted `detail` line, a `badge`, `header` and `footer` slots and an optional `currentId`; links stay the default. |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D121 | The workflow page opens on Details, the first tab; Configuration is the last tab and holds the settings and the structure lists. | User |
+| D122 | The tab last used is remembered per signed-in person and per workflow, in the browser's `localStorage` (never on the server), and used when the address names no tab. | User |
+| D123 | The opening tab resolves in this order: the address, a step to show (Outline), the remembered tab, Details. The remembered key holds the user id, and is not cleared at sign-out because a tab name is not content (unlike browser drafts). | Agent |
+| D124 | The flow check and the Save, Auto-save and Undo bar stay above the tabs, so a refused activation or an unsaved change is in sight on every tab. | User |
+| D125 | Every row of the versions popover opens the viewer and nothing else; the choice between the draft revision and the active version is a separate control at the top of the popover; Restore as draft is an action of the viewer. | User |
+| D126 | Discard revision is offered in the popover as well as in the header menu, through the same confirmation, so no move of the removed Revision card is lost. | Agent |
+| D127 | The popover row carries version, event, date and the Active marker; the author, note and source of a version moved to the viewer. The Revision card's explanatory paragraph became the Content shown field's help, and a "Showing version n" badge marks the active version being shown. | Agent |
+| D128 | `EntitySwitcher` is extended rather than a sibling control built, so the project switcher and the version list share one popover, filter and row style. A failed or empty list draws no chevron, as before. | Agent |
+| D129 | Lane labels are shown once, in Configuration, and not repeated in Details. Configuration reuses `ViewPanel`'s no-selection state, the same groups the canvases' side panel shows. | Agent |
+
+**Capability check (challenge in the phase brief):** every action of the removed Revision card (switch between draft and active content), Versions card (view, restore) and header (discard revision, locked-state padlock on the track) is still reachable: the first two from the popover, discard from the popover and the header menu, the padlock unchanged in the header.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a browser-stored value (the remembered tab); a version's content shown in a dialog; a restore started from a new place.
+- *Verify:* the stored value is a tab key under the person's own key and holds no workflow content, and a stored key that is not a current tab is ignored; the viewer reads the same version endpoint as before and the Restore action is shown only with the right to manage, with the server checking it again; no new request, permission or personal data.
+- *Remediate:* none outstanding.
+
+**Checks run:** `tsc`, `eslint`, every `scripts/check_*.py`, `check_doc_links.py`, the 46 story files of the module and of every `EntitySwitcher` consumer (490 tests), and the whole `workflow-capture.spec.ts` (31 tests) against a rebuilt stack on a fresh database.
+
+**Found and fixed in this phase:** closing a step opened from a `?step=` address (no `tab` in it) dropped the page onto the remembered tab, so the Outline vanished under the person; closing a step now keeps the tab the page is on (story `AStepAddressOpensTheOutline`, Playwright "opens the workflow of a step with the step marked"). Docker's disk filled during the image build and stopped the Postgres container mid-`CREATE DATABASE`; it recovered from its log after `docker builder prune` and the phase database was recreated.
+
+**Reset note:** no migration changed in this phase; a local database needs no reset.

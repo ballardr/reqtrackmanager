@@ -1,8 +1,9 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { expectTextRows } from "../testing/menuRows";
+import { STRESS_TEXT } from "../testing/stressFixtures";
 import { withRouter } from "../testing/storybook-helpers";
 import { EntitySwitcher, type EntitySwitcherOption } from "./EntitySwitcher";
 
@@ -144,6 +145,56 @@ export const ReloadKeyPicksUpNewSiblings: Story = {
     await expect(canvas.queryByRole("button", { name: "Switch organisation" })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Add sibling" }));
     await waitFor(() => expect(canvas.getByRole("button", { name: "Switch organisation" })).toBeInTheDocument());
+  },
+};
+
+/** Options without `currentId` are all listed; an option with `onSelect` is a text row button, shows its detail and badge, and the
+ * header and footer controls sit around the list and can close the popover. */
+export const ActionOptionsWithHeaderAndFooter: Story = {
+  render: function Render(args) {
+    const picked = fn();
+    const discard = fn();
+    return (
+      <EntitySwitcher
+        {...args}
+        label="Versions"
+        currentId={undefined}
+        loadOptions={resolvedLoader([
+          { id: "v2", label: "Version 2", detail: "Saved, 2 Nov 2026", onSelect: () => picked("v2") },
+          { id: "v1", label: "Version 1", detail: "Activated, 1 Nov 2026", badge: <span className="badge">Active</span>, onSelect: () => picked("v1") },
+        ])}
+        header={() => <p className="text-muted" style={{ margin: 0 }}>Header control</p>}
+        footer={(close) => <button type="button" className="menu-item" onClick={() => { close(); discard(); }}>Discard</button>}
+      />
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Versions" }));
+    const dialog = within(document.body).getByRole("dialog", { name: "Versions" });
+    await expectTextRows(dialog);
+    await expect(within(dialog).getByText("Header control")).toBeInTheDocument();
+    await expect(within(dialog).getByRole("button", { name: /Version 1.*Active/ })).toHaveTextContent("Activated, 1 Nov 2026");
+    await userEvent.click(within(dialog).getByRole("button", { name: /Version 2/ }));
+    await expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument();
+  },
+};
+
+/** A long label and detail are cut inside the row; the popover never grows sideways. */
+export const LongTextStaysInTheRow: Story = {
+  args: {
+    currentId: undefined,
+    loadOptions: resolvedLoader([
+      { id: "a", label: `${STRESS_TEXT.name} ${STRESS_TEXT.word}`, detail: STRESS_TEXT.name, onSelect: () => undefined },
+      { id: "b", label: "Short", detail: "Short", onSelect: () => undefined },
+    ]),
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Switch organisation" }));
+    const dialog = within(within(document.body).getByRole("dialog", { name: "Switch organisation" }));
+    const list = dialog.getByRole("button", { name: /Short/ }).parentElement!;
+    await expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth);
+    for (const row of dialog.getAllByRole("button")) await expect(row.getBoundingClientRect().height).toBeLessThan(80);
   },
 };
 

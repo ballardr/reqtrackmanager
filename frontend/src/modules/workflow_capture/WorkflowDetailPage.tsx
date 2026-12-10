@@ -3,22 +3,24 @@
  *
  * One workflow as a routed page, for a project (`/projects/:projectId/modules/workflow_capture/:workflowId`) or the
  * organisation (`/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId`): its summary (state, purpose,
- * description, owner), a tab for each view of its steps (Outline, BPMN, Service blueprint), its versions and attachments;
- * in a project also its tags, places, links, history and comments. `?step=<id>` opens and marks one step in the outline;
- * `?view=draft|active` chooses the content shown while a revision is pending; `?tab=<view>` chooses the tab and
- * `?from=<workflow id>` offers the way back to a caller.
+ * description, owner) in a Details tab, a tab for each view of its steps (Outline, BPMN, Service blueprint) and a
+ * Configuration tab (views, pools, lanes, areas, stages); its versions sit beside the title and its attachments below; in
+ * a project also its tags, places, links, history and comments. `?step=<id>` opens and marks one step in the outline;
+ * `?view=draft|active` chooses the content shown while a revision is pending; `?tab=<tab>` chooses the tab (without it the
+ * page opens on the tab the person last used for this workflow, else Details) and `?from=<workflow id>` offers the way
+ * back to a caller.
  *
  * Responsibilities:
  * - Edit and delete the workflow, check its flow, and give the three views one edited content and one save (`useWorkflowEditor`,
  *   `useContentSaving`).
- * - Show a tab for each view the workflow does not hide.
+ * - Show a tab for each view the workflow does not hide, between Details and Configuration, and remember the person's tab.
  * - Publish a project's workflow to the organisation, and name where each side of a publish came from.
  * - Derive a proposal, adopt it as the current workflow, list a workflow's proposals, link a proposal to what it addresses
  *   (`RelatedRecordsPanel`) and open the comparison page.
  *
  * Design decisions:
- * - The views change one content, so a step added in one tab is in the others at once; Save and Undo are the page's, above
- *   the tabs, and they stay in step with whichever tab is open.
+ * - The views change one content, so a step added in one tab is in the others at once; Save and Undo and the flow check are
+ *   the page's, above the tabs, so an unsaved change or a refused activation is in sight on every tab.
  * - An organisation's workflow opened from a project is read-only (the server serves no project write for it) and shows no
  *   versions.
  * - The active version served during a revision is never edited: the controls apply to the draft.
@@ -39,7 +41,6 @@ import { DetailLayout } from "../../components/DetailLayout";
 import { EditHistoryButtons } from "../../components/EditHistoryButtons";
 import { FileAttachmentList } from "../../components/FileAttachmentList";
 import { InlineMessage } from "../../components/InlineMessage";
-import { InlineSelect } from "../../components/LabeledSelect";
 import { ListActions, ListActionsMenu } from "../../components/ListActions";
 import { MarkdownView } from "../../components/MarkdownView";
 import { PrincipalBadge } from "../../components/PrincipalBadge";
@@ -71,10 +72,11 @@ import { ContentSaveControls, ContentSaveNotices } from "./ContentSaving";
 import { FlowCheckCard } from "./FlowCheckCard";
 import { WORKFLOW_HELP } from "./help";
 import { resolveContent } from "./outline";
+import { readRememberedTab, writeRememberedTab } from "./rememberedTab";
 import { PublishDialog } from "./PublishDialog";
 import { ORG_WORKFLOWS_SECTION_KEY } from "./sections";
 import {
-  LANE_LABEL_LABEL, PERSPECTIVE_LABEL, VIEW_KIND_LABEL, VIEW_KINDS, codeRecord, type Capabilities, type RevisionView, type ViewKind,
+  PERSPECTIVE_LABEL, VIEW_KIND_LABEL, VIEW_KINDS, codeRecord, type Capabilities, type RevisionView, type ViewKind,
   type WorkflowDetail, type WorkflowValues,
 } from "./types";
 import { useConfirmedDelete } from "./useConfirmedDelete";
@@ -86,7 +88,12 @@ import { ViewPanel, type ViewSelection } from "./ViewPanel";
 import { WorkflowFormModal } from "./WorkflowFormModal";
 import { WorkflowOutline } from "./WorkflowOutline";
 import { WorkflowRefLink } from "./WorkflowRefLink";
-import { WorkflowVersionsCard } from "./WorkflowVersionsCard";
+import { WorkflowVersionSwitcher } from "./WorkflowVersionSwitcher";
+
+/** A tab of the page: Details, one of the views, or Configuration. */
+type PageTab = "details" | ViewKind | "configuration";
+
+const PAGE_TAB_LABEL: Record<PageTab, string> = { details: "Details", ...VIEW_KIND_LABEL, configuration: "Configuration" };
 
 /**
  * The page of one workflow. Each workflow gets its own state, so moving to a workflow it calls (or back to its caller)
@@ -176,9 +183,12 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
   }, [client, scope, workflowId, view, refresh]);
 
   const hidden = editor.model?.hidden_views ?? workflow?.content.hidden_views ?? [];
-  const tabs = VIEW_KINDS.filter((k) => !hidden.includes(k));
-  const requestedTab = params.get("tab");
-  const tab: ViewKind = tabs.find((k) => k === requestedTab) ?? tabs[0] ?? "outline";
+  const views = VIEW_KINDS.filter((k) => !hidden.includes(k));
+  const tabs: PageTab[] = ["details", ...views, "configuration"];
+  const chosen = (key: string | null) => tabs.find((k) => k === key);
+  // The address wins, then a step to show, then the tab the person last used here, then Details.
+  const tab: PageTab = chosen(params.get("tab")) ?? (params.get("step") ? chosen("outline") : undefined)
+    ?? chosen(user ? readRememberedTab(user.id, workflowId) : null) ?? "details";
 
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (workflow === null) return <Spinner />;
@@ -212,10 +222,11 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
     changed.set("view", next);
     setParams(changed, { replace: true });
   };
-  const showTab = (next: ViewKind) => {
+  const showTab = (next: PageTab) => {
     const changed = new URLSearchParams(params);
     changed.set("tab", next);
     setParams(changed, { replace: true });
+    if (user) writeRememberedTab(user.id, workflowId, next);
   };
 
   const openStep = params.get("step");
@@ -223,8 +234,12 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
     const changed = new URLSearchParams(params);
     if (stepId) {
       changed.set("step", stepId);
-      if (tabs.includes("outline")) changed.set("tab", "outline");
-    } else changed.delete("step");
+      if (views.includes("outline")) changed.set("tab", "outline");
+    } else {
+      changed.delete("step");
+      // A step address chose Outline without naming it; closing the step keeps the tab the page is on.
+      if (!changed.get("tab")) changed.set("tab", tab);
+    }
     setLastStep(stepId ?? openStep);
     setParams(changed, { replace: true });
   };
@@ -276,6 +291,13 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         codeOwner={ownerCode}
         back={back}
         returnTo={caller && <ReturnToCaller caller={caller} scope={scope} />}
+        titleAddon={own && (
+          <WorkflowVersionSwitcher
+            client={client} scope={scope} workflowId={workflow.id} rowVersion={workflow.row_version} canRestore={writable}
+            refreshKey={`${workflow.row_version}:${workflow.updated_at}:${refresh}`} revision={workflow.revision}
+            onShow={showView} onDiscard={states.discardRevision} onRestored={reload}
+          />
+        )}
         approval={approval.status}
         lifecycle={states.lifecycle}
         onEdit={editsStructure ? () => openForm("workflow") : undefined}
@@ -291,6 +313,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         badges={
           <>
             {workflow.revision && <Badge tone="warning">Revision pending</Badge>}
+            {workflow.revision?.showing === "active" && <Badge tone="muted">{`Showing version ${workflow.revision.active_version_no}`}</Badge>}
             {workflow.changed_since_submission && <Badge tone="warning">Changed since submission</Badge>}
             {workflow.status === "active" && (flow.result?.error_count ?? 0) > 0 && <Badge tone="danger">No longer valid</Badge>}
             <Badge tone="muted">{PERSPECTIVE_LABEL[workflow.perspective]}</Badge>
@@ -347,71 +370,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
       )}
       {changeNotice && <InlineMessage tone="warning">{changeNotice}</InlineMessage>}
 
-      {workflow.revision && (
-        <DetailCard
-          heading="Revision"
-          help={WORKFLOW_HELP.revisionView}
-          action={
-            <InlineSelect<RevisionView>
-              ariaLabel="Content shown"
-              autoWidth
-              placeholder={null}
-              value={workflow.revision.showing}
-              onChange={showView}
-              options={[{ value: "draft", label: "Draft revision" }, { value: "active", label: "Active version" }]}
-            />
-          }
-        >
-          <p style={{ margin: 0 }}>
-            {workflow.revision.showing === "active"
-              ? `Showing version ${workflow.revision.active_version_no}, which is in use. A revision of it is being written.`
-              : `Showing the draft revision. Version ${workflow.revision.active_version_no} stays in use until the revision is activated.`}
-          </p>
-        </DetailCard>
-      )}
-
-      <DetailCard>
-        {workflow.purpose && <RecordField markdown label="Purpose" value={workflow.purpose} />}
-        {workflow.description && <MarkdownView text={workflow.description} />}
-        {workflow.default_failure_description && (
-          <RecordField markdown label="Default failure mode" value={workflow.default_failure_description} />
-        )}
-        <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
-          <RecordFieldGroup help={WORKFLOW_HELP.owner} label="Owner"><PrincipalBadge principal={workflow.owner} /></RecordFieldGroup>
-          <RecordFieldGroup help={WORKFLOW_HELP.laneLabel} label="Lane labels">{LANE_LABEL_LABEL[workflow.lane_label]}</RecordFieldGroup>
-          {handler && (
-            <RecordFieldGroup help={WORKFLOW_HELP.defaultFailureStep} label="Failure handled by">
-              <button type="button" className="btn btn-sm" onClick={() => showStep(handler.id)}>
-                {code(handler.unique_code)}
-              </button>
-              <CellText lines={2}>{handler.name}</CellText>
-            </RecordFieldGroup>
-          )}
-          {workflow.derived_from && (
-            <RecordFieldGroup help={WORKFLOW_HELP.derivedFrom} label="Derived from">
-              <WorkflowRefLink record={workflow.derived_from} scope={scope} />
-            </RecordFieldGroup>
-          )}
-          {workflow.adopted_at && (
-            <RecordFieldGroup help={WORKFLOW_HELP.adoptedAt} label="Adopted">
-              {new Date(workflow.adopted_at).toLocaleString()}
-            </RecordFieldGroup>
-          )}
-          {workflow.published_from && (
-            <RecordFieldGroup help={WORKFLOW_HELP.publishedFrom} label="Published from">
-              <WorkflowRefLink record={workflow.published_from} scope={scope} />
-            </RecordFieldGroup>
-          )}
-          {workflow.published_copies.length > 0 && (
-            <RecordFieldGroup help={WORKFLOW_HELP.publishedCopies} label="Organisation copies">
-              {workflow.published_copies.map((copy) => <WorkflowRefLink key={copy.id} record={copy} scope={scope} />)}
-            </RecordFieldGroup>
-          )}
-        </div>
-      </DetailCard>
-
-      <ProposalsCard proposals={workflow.proposals} scope={scope} comparePath={comparePath} />
-
       <FlowCheckCard result={flow.result} codeOf={code} onCheck={() => void flow.run()} onOpenStep={showStep} />
 
       <ContentSaveNotices saving={saving} codeOf={code} onReload={() => setSelection(null)} />
@@ -423,7 +381,52 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
           </>
         )}
       </div>
-      <Tabs idPrefix="workflow-views" tabs={tabs.map((key) => ({ key, label: VIEW_KIND_LABEL[key] }))} active={tab} onChange={showTab} />
+      <Tabs idPrefix="workflow-views" tabs={tabs.map((key) => ({ key, label: PAGE_TAB_LABEL[key] }))} active={tab} onChange={showTab} />
+
+      {tab === "details" && (
+        <div className="stack" {...tabPanelProps("workflow-views", "details")}>
+        <DetailCard>
+          {workflow.purpose && <RecordField markdown label="Purpose" value={workflow.purpose} />}
+          {workflow.description && <MarkdownView text={workflow.description} />}
+          {workflow.default_failure_description && (
+            <RecordField markdown label="Default failure mode" value={workflow.default_failure_description} />
+          )}
+          <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
+            <RecordFieldGroup help={WORKFLOW_HELP.owner} label="Owner"><PrincipalBadge principal={workflow.owner} /></RecordFieldGroup>
+            {handler && (
+              <RecordFieldGroup help={WORKFLOW_HELP.defaultFailureStep} label="Failure handled by">
+                <button type="button" className="btn btn-sm" onClick={() => showStep(handler.id)}>
+                  {code(handler.unique_code)}
+                </button>
+                <CellText lines={2}>{handler.name}</CellText>
+              </RecordFieldGroup>
+            )}
+            {workflow.derived_from && (
+              <RecordFieldGroup help={WORKFLOW_HELP.derivedFrom} label="Derived from">
+                <WorkflowRefLink record={workflow.derived_from} scope={scope} />
+              </RecordFieldGroup>
+            )}
+            {workflow.adopted_at && (
+              <RecordFieldGroup help={WORKFLOW_HELP.adoptedAt} label="Adopted">
+                {new Date(workflow.adopted_at).toLocaleString()}
+              </RecordFieldGroup>
+            )}
+            {workflow.published_from && (
+              <RecordFieldGroup help={WORKFLOW_HELP.publishedFrom} label="Published from">
+                <WorkflowRefLink record={workflow.published_from} scope={scope} />
+              </RecordFieldGroup>
+            )}
+            {workflow.published_copies.length > 0 && (
+              <RecordFieldGroup help={WORKFLOW_HELP.publishedCopies} label="Organisation copies">
+                {workflow.published_copies.map((copy) => <WorkflowRefLink key={copy.id} record={copy} scope={scope} />)}
+              </RecordFieldGroup>
+            )}
+          </div>
+        </DetailCard>
+
+        <ProposalsCard proposals={workflow.proposals} scope={scope} comparePath={comparePath} />
+        </div>
+      )}
 
       {tab === "outline" && (
         <div className="stack" {...tabPanelProps("workflow-views", "outline")}>
@@ -439,10 +442,15 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
               </ListActionsMenu>
             )}
           />
-          <DetailCard heading="Pools, lanes, areas and stages" help={WORKFLOW_HELP.laneKind}>
+        </div>
+      )}
+      {tab === "configuration" && (
+        <div {...tabPanelProps("workflow-views", "configuration")}>
+          <DetailCard>
             <ViewPanel
               content={content} editor={editor} editable={editsContent} client={client} scope={scope} workflow={workflow}
-              projectId={projectId} codeOf={code} selection={null} onSelect={() => undefined} show={{ areas: true, stages: true }} context={`of ${code(workflow.unique_code)}`}
+              projectId={projectId} codeOf={code} selection={null} onSelect={() => undefined} show={{ areas: true, stages: true }}
+              context={`of ${code(workflow.unique_code)}`}
               onConnectFrom={() => undefined} onViewsChanged={reload} onEditWorkflow={editsStructure ? () => openForm("workflow") : undefined}
             />
           </DetailCard>
@@ -467,13 +475,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
             onEditWorkflow={editsStructure ? () => openForm("workflow") : undefined}
           />
         </div>
-      )}
-
-      {own && (
-        <WorkflowVersionsCard
-          client={client} scope={scope} workflowId={workflow.id} rowVersion={workflow.row_version} canRestore={writable}
-          refreshKey={`${workflow.row_version}:${workflow.updated_at}:${refresh}`} onRestored={reload}
-        />
       )}
 
       <DetailCard heading="Attachments" rank="supporting">

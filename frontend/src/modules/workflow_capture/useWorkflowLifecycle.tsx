@@ -88,7 +88,8 @@ const MOVES: Record<Move, MoveCopy> = {
  * @param approval The record's approval status (`useApprovalStatus`).
  * @param onChanged Reloads the page after a move.
  * @param onInvalid Shows what the flow check found when it refuses a move.
- * @returns `lifecycle` and `menuRows` for `RecordHeader`, and `dialog`, which the page renders inside its tree.
+ * @returns `lifecycle` and `menuRows` for `RecordHeader`, `dialog`, which the page renders inside its tree, and
+ *   `discardRevision`, which opens the same confirmation as the menu's row (absent unless the viewer may discard one).
  */
 export function useWorkflowLifecycle({
   workflow, client, scope, own, canManage, approval, onChanged, onInvalid,
@@ -101,12 +102,12 @@ export function useWorkflowLifecycle({
   approval: RecordApprovalStatus;
   onChanged: () => void;
   onInvalid: (problems: FlowProblem[]) => void;
-}): { lifecycle: LifecycleTrackProps | undefined; menuRows: ActionMenuItem[]; dialog: ReactNode } {
+}): { lifecycle: LifecycleTrackProps | undefined; menuRows: ActionMenuItem[]; dialog: ReactNode; discardRevision: (() => void) | undefined } {
   const { showToast } = useToast();
   const [move, setMove] = useState<Move | null>(null);
   const [discarding, setDiscarding] = useState<{ steps: string[] | null } | null>(null);
   const code = useWorkflowCode(scope.kind === "org" ? scope.organizationId : null);
-  if (!workflow) return { lifecycle: undefined, menuRows: [], dialog: null };
+  if (!workflow) return { lifecycle: undefined, menuRows: [], dialog: null, discardRevision: undefined };
 
   const { status } = workflow;
   const allowed = new Set(workflow.allowed_next_statuses);
@@ -145,9 +146,8 @@ export function useWorkflowLifecycle({
     if (status === "archived") offer("Reinstate", "reinstate");
   }
   if (own && canManage) offer("Save version", "save");
-  if (own && canManage && workflow.revision) {
-    menuRows.push({ label: "Discard revision", danger: true, onSelect: () => setDiscarding({ steps: null }) });
-  }
+  const discardRevision = own && canManage && workflow.revision ? () => setDiscarding({ steps: null }) : undefined;
+  if (discardRevision) menuRows.push({ label: "Discard revision", danger: true, onSelect: discardRevision });
   if (allowed.has("archived")) offer("Archive", "archive", true);
 
   async function run(chosen: Move, comment: string, current: WorkflowDetail) {
@@ -215,5 +215,5 @@ export function useWorkflowLifecycle({
     );
   }
 
-  return { lifecycle, menuRows, dialog };
+  return { lifecycle, menuRows, dialog, discardRevision };
 }

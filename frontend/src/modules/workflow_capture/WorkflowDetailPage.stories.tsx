@@ -7,14 +7,15 @@ import { ApiError } from "../../api/client";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { requiredCaptions } from "../../testing/requiredMarkers";
 import { STRESS_TEXT } from "../../testing/stressFixtures";
+import { clearRememberedTabs, readRememberedTab, writeRememberedTab } from "./rememberedTab";
 import type { ViewKind } from "./types";
 import { WorkflowDetailPage } from "./WorkflowDetailPage";
 import {
-  buildContent, buildDetail, buildPublishPreview, buildVersion, fakeWorkflowApi, mockSharedReads, ORG_ID, PROJECT_ID,
+  buildContent, buildDetail, buildPublishPreview, buildVersion, buildVersionDetail, fakeWorkflowApi, mockSharedReads, ORG_ID, PROJECT_ID,
   USED_BY, WORKFLOW_ID,
 } from "./workflowFixtures";
 
-/** The names of the tabs that choose a view of the steps (the page has other tabs, for links and activity). */
+/** The names of the tabs that choose a view of the steps (the page also has Details and Configuration). */
 const views = (canvas: { getAllByRole: (role: string) => HTMLElement[] }) => canvas.getAllByRole("tab")
   .map((tab) => tab.textContent ?? "").filter((name) => ["Outline", "BPMN", "Service blueprint"].includes(name));
 
@@ -40,6 +41,10 @@ const PROJECT_ROUTE_WITH_NEIGHBOUR: Decorator = (Story) => (
     </Routes>
   </MemoryRouter>
 );
+/** The project route opened on the Outline tab, where the steps are edited. */
+const OUTLINE_ROUTE = withRouter(
+  `/projects/${PROJECT_ID}/modules/workflow_capture/${WORKFLOW_ID}?tab=outline`, "/projects/:projectId/modules/workflow_capture/:workflowId",
+);
 const ORG_ROUTE = withRouter(
   `/orgs/${ORG_ID}/modules/workflow_capture/workflows/${WORKFLOW_ID}`,
   "/orgs/:organizationId/modules/workflow_capture/workflows/:workflowId",
@@ -49,7 +54,8 @@ const ORG_ROUTE = withRouter(
 const meta: Meta<typeof WorkflowDetailPage> = {
   title: "Modules/WorkflowCapture/WorkflowDetailPage",
   component: WorkflowDetailPage,
-  decorators: [withStatefulAuth(buildUser()), withToast()],
+  decorators: [withStatefulAuth(buildUser({ id: "user-1" })), withToast()],
+  beforeEach: clearRememberedTabs,
   parameters: { a11y: { test: "error" } },
 };
 export default meta;
@@ -74,10 +80,14 @@ export const ProjectWorkflow: Story = {
     );
     await expect(canvas.getByRole("list", { name: /Lifecycle/ })).toHaveTextContent("Draft");
     await expect(canvas.queryByText("In review")).not.toBeInTheDocument();
-    await expect(await canvas.findByText(/No versions are kept yet/)).toBeInTheDocument();
     await expect(canvas.getByText("Current")).toBeVisible();
-    await expect(views(canvas)).toEqual(["Outline", "BPMN", "Service blueprint"]);
+    await expect(canvas.getAllByRole("tab").map((tab) => tab.textContent).slice(0, 5)).toEqual([
+      "Details", "Outline", "BPMN", "Service blueprint", "Configuration",
+    ]);
+    await expect(canvas.getByRole("tab", { name: "Details", selected: true })).toBeInTheDocument();
     await expect(canvas.getByText("A workflow that is not available to you")).toBeInTheDocument();
+    await expect(canvas.queryByRole("table", { name: "Steps" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("tab", { name: "Outline" }));
     await expect(canvas.getByRole("table", { name: "Steps" })).toBeInTheDocument();
     await expect(canvas.getByTitle("Attach a file")).toBeInTheDocument();
   },
@@ -101,7 +111,7 @@ export const OrganisationWorkflowReadOnly: Story = {
   },
 };
 
-/** An active workflow being revised says which content is shown and lets the viewer switch. */
+/** An active workflow being revised says which content is shown; the versions popover switches it and discards the revision. */
 export const PendingRevision: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
@@ -115,11 +125,12 @@ export const PendingRevision: Story = {
   },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText(/Version 4 stays in use until the revision is activated/)).toBeInTheDocument();
-    await expect(canvas.getByText("Revision pending")).toBeInTheDocument();
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Content shown" }), "active");
+    await expect(await canvas.findByText("Revision pending")).toBeInTheDocument();
+    await expect(canvas.queryByText(/Showing version 4/)).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Versions" }));
+    await userEvent.selectOptions(await within(document.body).findByRole("combobox", { name: "Content shown" }), "active");
     await waitFor(() => expect(args.client?.get).toHaveBeenLastCalledWith(expect.anything(), WORKFLOW_ID, "active"));
-    await expect(await canvas.findByText(/Showing version 4, which is in use/)).toBeInTheDocument();
+    await expect(await canvas.findByText("Showing version 4")).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Workflow actions" }));
     await expect(within(document.body).getByRole("menuitem", { name: "Discard revision" })).toBeInTheDocument();
   },
@@ -149,7 +160,7 @@ export const SubmittingForReview: Story = {
 
 /** A change during an unguarded review is approved as changed; nothing marks it. */
 export const InReviewCanBeChanged: Story = {
-  decorators: [PROJECT_ROUTE],
+  decorators: [OUTLINE_ROUTE],
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
@@ -275,7 +286,7 @@ export const HiddenViewsHaveNoTab: Story = {
   },
 };
 
-/** Clearing a view's box in the workflow settings removes its tab at once, without a save, and a view can be shown again. */
+/** Clearing a view's box in the Configuration tab removes its tab at once, without a save, and a view can be shown again. */
 export const ChoosingViewsTakesEffectAtOnce: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
@@ -298,6 +309,7 @@ export const ChoosingViewsTakesEffectAtOnce: Story = {
     const canvas = within(canvasElement);
     await canvas.findByRole("heading", { level: 1, name: /Inspect a wind turbine/ });
     await expect(views(canvas)).toEqual(["Outline", "BPMN", "Service blueprint"]);
+    await userEvent.click(canvas.getByRole("tab", { name: "Configuration" }));
     await userEvent.click(await canvas.findByRole("checkbox", { name: "Show the BPMN view" }));
     await waitFor(() => expect(views(canvas)).toEqual(["Outline", "Service blueprint"]));
     await userEvent.click(canvas.getByRole("checkbox", { name: "Show the BPMN view" }));
@@ -323,6 +335,7 @@ export const MovingToAnotherWorkflowStartsClean: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("heading", { level: 1, name: /Inspect a wind turbine/ });
+    await userEvent.click(canvas.getByRole("tab", { name: "Outline" }));
     await userEvent.click(await canvas.findByRole("button", { name: "New step" }));
     const dialog = await within(document.body).findByRole("dialog", { name: "New step" });
     await userEvent.type(within(dialog).getByRole("textbox", { name: /^Name/ }), "Land the drone{Tab}");
@@ -338,7 +351,7 @@ export const MovingToAnotherWorkflowStartsClean: Story = {
 
 /** One edited content serves every tab: a step added in the outline is stored by the page's one Save. */
 export const OneSaveStoresTheEditsOfEveryTab: Story = {
-  decorators: [PROJECT_ROUTE],
+  decorators: [OUTLINE_ROUTE],
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
@@ -366,7 +379,7 @@ export const OneSaveStoresTheEditsOfEveryTab: Story = {
 
 /** The active version shown during a revision is read-only. */
 export const ActiveVersionIsNotEdited: Story = {
-  decorators: [PROJECT_ROUTE],
+  decorators: [OUTLINE_ROUTE],
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
@@ -737,5 +750,161 @@ export const OrganisationProposalHasNoRelatedRecords: Story = {
     await expect(within(document.body).getByRole("menuitem", { name: "Derive proposal" })).toBeInTheDocument();
     await expect(within(document.body).queryByRole("menuitem", { name: "Related records" })).not.toBeInTheDocument();
     await expect(within(document.body).queryByRole("menuitem", { name: /^Compare/ })).not.toBeInTheDocument();
+  },
+};
+
+/** The page opens on Details; the tab last used for this workflow, by this person, is opened next time. */
+export const RemembersTheLastTab: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: { client: fakeWorkflowApi() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("heading", { level: 1, name: /Inspect a wind turbine/ });
+    await expect(canvas.getByRole("tab", { name: "Details", selected: true })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("tab", { name: "Configuration" }));
+    await expect(readRememberedTab("user-1", WORKFLOW_ID)).toBe("configuration");
+    await expect(readRememberedTab("another-user", WORKFLOW_ID)).toBeNull();
+  },
+};
+
+/** A remembered tab is used when the address names none; the address wins over it. */
+export const OpensOnTheRememberedTab: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: () => {
+    mockSharedReads();
+    clearRememberedTabs();
+    writeRememberedTab("user-1", WORKFLOW_ID, "bpmn");
+  },
+  args: { client: fakeWorkflowApi() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("tab", { name: "BPMN", selected: true })).toBeInTheDocument();
+  },
+};
+
+/** A remembered view the workflow now hides is not offered; the page opens on Details. */
+export const RememberedHiddenViewFallsBackToDetails: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: () => {
+    mockSharedReads();
+    clearRememberedTabs();
+    writeRememberedTab("user-1", WORKFLOW_ID, "blueprint");
+  },
+  args: {
+    client: fakeWorkflowApi({
+      get: async () => buildDetail({ hidden_views: ["blueprint"], content: buildContent({ hidden_views: ["blueprint"] }) }),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByRole("tab", { name: "Details", selected: true })).toBeInTheDocument();
+  },
+};
+
+/** An address that names a step shows it in the outline, whatever tab was used last, and closing the step stays there. */
+export const AStepAddressOpensTheOutline: Story = {
+  decorators: [withRouter(
+    `/projects/${PROJECT_ID}/modules/workflow_capture/${WORKFLOW_ID}?step=step-2`, "/projects/:projectId/modules/workflow_capture/:workflowId",
+  )],
+  beforeEach: () => {
+    mockSharedReads();
+    clearRememberedTabs();
+    writeRememberedTab("user-1", WORKFLOW_ID, "configuration");
+  },
+  args: { client: fakeWorkflowApi() },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByRole("tab", { name: "Outline", selected: true })).toBeInTheDocument();
+    // The open step panel repeats the page's landmarks, so it is closed before the accessibility check.
+    const panel = within(await within(document.body).findByRole("dialog", { name: /^Step / }));
+    await userEvent.click(panel.getByRole("button", { name: /Close/ }));
+    // Closing the step leaves the page on Outline instead of falling back to the remembered tab.
+    await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: /^Step / })).not.toBeInTheDocument());
+    await expect(within(canvasElement).getByRole("tab", { name: "Outline", selected: true })).toBeInTheDocument();
+  },
+};
+
+/** Configuration holds the workflow's settings and its pools, lanes, areas and stages, not the Outline tab. */
+export const ConfigurationHoldsTheStructure: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: { client: fakeWorkflowApi() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("heading", { level: 1, name: /Inspect a wind turbine/ });
+    await userEvent.click(canvas.getByRole("tab", { name: "Outline" }));
+    await expect(canvas.queryByRole("heading", { name: /Pools and lanes/ })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("tab", { name: "Configuration" }));
+    await expect(await canvas.findByRole("heading", { name: /Workflow settings/ })).toBeInTheDocument();
+    await expect(canvas.getByRole("heading", { name: /Pools and lanes/ })).toBeInTheDocument();
+    await expect(canvas.getByRole("heading", { name: /Areas/ })).toBeInTheDocument();
+    await expect(canvas.getByRole("heading", { name: /Stages/ })).toBeInTheDocument();
+    await expect(canvas.getByText("Lane labels")).toBeInTheDocument();
+  },
+};
+
+/** The versions sit beside the title: a row opens the version, and it is restored from there. */
+export const VersionsBesideTheTitle: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      capabilities: async () => AUTHOR,
+      versions: async () => [buildVersion({ id: "version-2", version_no: 2, event: "saved", is_active: false }), buildVersion({ is_active: true })],
+      version: fn(async () => buildVersionDetail()),
+      restoreVersion: fn(async () => undefined as never),
+    }),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await userEvent.click(await canvas.findByRole("button", { name: "Versions" }));
+    const popover = within(await body.findByRole("dialog", { name: "Versions" }));
+    await expect(popover.getByRole("button", { name: /Version 1.*Active/ })).toBeInTheDocument();
+    await expect(popover.queryByRole("combobox", { name: "Content shown" })).not.toBeInTheDocument();
+    await userEvent.click(popover.getByRole("button", { name: /Version 1/ }));
+    const viewer = within(await body.findByRole("dialog", { name: "Version 1" }));
+    await expect(viewer.getByRole("table", { name: "Steps" })).toBeInTheDocument();
+    await userEvent.click(viewer.getByRole("button", { name: "Restore as draft" }));
+    await userEvent.click(within(await body.findByRole("dialog", { name: "Restore version 1?" })).getByRole("button", { name: "Restore" }));
+    await waitFor(() => expect(args.client?.restoreVersion).toHaveBeenCalledWith(expect.anything(), WORKFLOW_ID, "version-1", 1, undefined));
+  },
+};
+
+/** Someone who may not change the workflow can read a version but not restore it. */
+export const ReaderCannotRestoreAVersion: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      capabilities: async () => ({ ...AUTHOR, manage_workflows: false, manage_steps: false }),
+      versions: async () => [buildVersion({ is_active: true })],
+      version: async () => buildVersionDetail(),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Versions" }));
+    await userEvent.click(await within(document.body).findByRole("button", { name: /Version 1/ }));
+    const viewer = within(await within(document.body).findByRole("dialog", { name: "Version 1" }));
+    await expect(viewer.queryByRole("button", { name: "Restore as draft" })).not.toBeInTheDocument();
+  },
+};
+
+/** While a revision is pending the popover offers to discard it, with the same confirmation as the actions menu. */
+export const DiscardingARevisionFromTheVersions: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      capabilities: async () => AUTHOR,
+      get: async () => buildDetail({ has_pending_revision: true, revision: { active_version_no: 4, showing: "draft" } }),
+      versions: async () => [buildVersion({ version_no: 4, is_active: true })],
+      discardRevision: fn(async () => undefined as never),
+    }),
+  },
+  play: async ({ args, canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Versions" }));
+    await userEvent.click(await within(document.body).findByRole("button", { name: "Discard revision" }));
+    await userEvent.click(within(await within(document.body).findByRole("dialog", { name: "Discard this revision?" })).getByRole("button", { name: "Discard revision" }));
+    await waitFor(() => expect(args.client?.discardRevision).toHaveBeenCalled());
   },
 };

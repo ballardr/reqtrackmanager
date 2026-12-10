@@ -8,23 +8,35 @@
  *
  * It takes the current id and a `loadOptions` loader returning every candidate sibling (the current one is
  * filtered out), so no entity-specific logic lives here. The trigger renders nothing while loading or when the
- * list is empty; beyond a handful of siblings a substring filter appears. The trigger uses the borderless
+ * list is empty; beyond a handful of siblings a substring filter appears.
+ *
+ * The same popover lists the parts of one record that are not navigation: an option with `onSelect` instead of `href`
+ * is a button (the versions of a record open a viewer), `detail` adds a muted second line and `badge` a marker, and
+ * `header` and `footer` place a control above or below the list (a choice of what is shown, a record-level action).
+ * With no `currentId` every option is listed. The trigger uses the borderless
  * `.entity-switcher-trigger` class (`theme.css`), not `.btn`, so the chevron reads as part of the name.
  */
 import { ChevronDown } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
+import { CellText } from "./CellText";
 import { Popover } from "./Popover";
 
 /** Above this many siblings, a filter input appears above the list —
  * mirrors `UserAutocomplete`'s own `.slice(0, 8)` cap. */
 const FILTER_THRESHOLD = 8;
 
+/** One row of the popover: a link when it has `href`, otherwise a button that calls `onSelect`. */
 export interface EntitySwitcherOption {
   id: string;
   label: string;
-  href: string;
+  href?: string;
+  onSelect?: () => void;
+  /** A muted second line (a state, a date). */
+  detail?: string;
+  /** A marker after the label (a state pill). */
+  badge?: ReactNode;
 }
 
 /**
@@ -34,24 +46,30 @@ export interface EntitySwitcherOption {
  * @param label - Accessible name for both the trigger button and the
  *   popover it opens, e.g. "Switch organisation".
  * @param currentId - The id of the entity instance the current page is
- *   scoped to; excluded from the list of siblings offered.
+ *   scoped to; excluded from the list of siblings offered. Omit it to list every option.
  * @param loadOptions - Fetches every candidate sibling reachable by the
  *   current user (the current entity may be included; it is filtered out
  *   here). Re-run whenever `currentId` or `reloadKey` changes.
  * @param reloadKey - Optional; change it to refetch the options.
+ * @param header - Optional control drawn above the list; receives a function that closes the popover.
+ * @param footer - Optional control drawn below the list; receives a function that closes the popover.
  */
 export function EntitySwitcher({
   label,
   currentId,
   loadOptions,
   reloadKey,
+  header,
+  footer,
 }: {
   label: string;
-  currentId: string;
+  currentId?: string;
   loadOptions: () => Promise<EntitySwitcherOption[]>;
   /** For a caller whose options can change after mount (e.g. a version
    * just created), so the switcher doesn't keep its first list. */
   reloadKey?: string;
+  header?: (close: () => void) => ReactNode;
+  footer?: (close: () => void) => ReactNode;
 }) {
   const [siblings, setSiblings] = useState<EntitySwitcherOption[] | null>(null);
   const [open, setOpen] = useState(false);
@@ -62,7 +80,7 @@ export function EntitySwitcher({
     let cancelled = false;
     loadOptions()
       .then((options) => {
-        if (!cancelled) setSiblings(options.filter((o) => o.id !== currentId));
+        if (!cancelled) setSiblings(currentId === undefined ? options : options.filter((o) => o.id !== currentId));
       })
       .catch(() => {
         // A failed sibling-list fetch reads as "nothing to switch to": this secondary affordance disappears
@@ -96,6 +114,7 @@ export function EntitySwitcher({
       {open && (
         <Popover anchorRef={triggerRef} title={label} onClose={() => setOpen(false)}>
           <div className="stack" style={{ gap: "0.15rem" }}>
+            {header?.(() => setOpen(false))}
             {siblings.length > FILTER_THRESHOLD && (
               <input
                 className="input"
@@ -106,22 +125,34 @@ export function EntitySwitcher({
               />
             )}
             <div className="menu-list scroll-region" style={{ maxHeight: 320 }}>
-              {visible.map((s) => (
-                <Link
-                  key={s.id}
-                  to={s.href}
-                  className="menu-item"
-                  onClick={() => setOpen(false)}
-                >
-                  {s.label}
-                </Link>
-              ))}
+              {visible.map((s) => {
+                const row = (
+                  <>
+                    <span className="stack" style={{ gap: 0, minWidth: 0, flex: "1 1 auto" }}>
+                      <CellText lines={1}>{s.label}</CellText>
+                      {s.detail && <span className="text-muted menu-item-hint"><CellText lines={1}>{s.detail}</CellText></span>}
+                    </span>
+                    {s.badge && <span style={{ flex: "none" }}>{s.badge}</span>}
+                  </>
+                );
+                return s.href !== undefined ? (
+                  <Link key={s.id} to={s.href} className="menu-item" onClick={() => setOpen(false)}>{row}</Link>
+                ) : (
+                  <button
+                    key={s.id} type="button" className="menu-item"
+                    onClick={() => { setOpen(false); s.onSelect?.(); }}
+                  >
+                    {row}
+                  </button>
+                );
+              })}
               {visible.length === 0 && (
                 <p className="text-muted" style={{ margin: 0 }}>
                   No matches.
                 </p>
               )}
             </div>
+            {footer?.(() => setOpen(false))}
           </div>
         </Popover>
       )}

@@ -20,7 +20,8 @@ import {
  * The Service blueprint tab is filled in from the keyboard, saved automatically and downloaded as SVG and PNG. A view the
  * workflow hides has no tab and keeps its data. With Auto-save off, changes are kept as a draft in the browser, survive a
  * reload and are removed by signing out.
- * A workflow in review can be changed and stays in review; with the review guard it says it was changed.
+ * The workflow page opens on Details and reopens on the tab last used; its versions are listed beside the title and a revision's
+ * content is chosen there. A workflow in review can be changed and stays in review; with the review guard it says it was changed.
  * The flow check names what stops an activation, which succeeds once a default failure mode is recorded; a project's
  * content rule marks an active workflow it refuses.
  * A call activity calls another workflow, which names its caller, leads back to it and cannot be deleted while called. A
@@ -176,6 +177,11 @@ test.describe("Workflow Capture", () => {
     await table.getByRole("link", { name: recordCodeText("WFL-001") }).click();
 
     await expect(page.locator(".record-header h1")).toContainText("Inspect a turbine");
+    const pageTabs = page.getByRole("tablist").filter({ has: page.getByRole("tab", { name: "Outline" }) });
+    await expect(pageTabs.getByRole("tab")).toHaveText(["Details", "Outline", "BPMN", "Service blueprint", "Configuration"]);
+    await expect(pageTabs.getByRole("tab", { name: "Details" })).toHaveAttribute("aria-selected", "true");
+    await expect(page.getByRole("table", { name: "Steps" })).toBeHidden();
+    await pageTabs.getByRole("tab", { name: "Outline" }).click();
     const outline = page.getByRole("table", { name: "Steps" });
     await expect(outline.getByText("Plan the flight")).toBeVisible();
     await expect(outline.getByText("Manual task")).toBeVisible();
@@ -188,6 +194,11 @@ test.describe("Workflow Capture", () => {
 
     await page.locator(".record-header").getByRole("link", { name: "Workflows" }).click();
     await expect(table.getByText("Inspect a turbine")).toBeVisible();
+
+    // The page reopens on the tab last used for this workflow.
+    await table.getByRole("link", { name: recordCodeText("WFL-001") }).click();
+    await expect(pageTabs.getByRole("tab", { name: "Outline" })).toHaveAttribute("aria-selected", "true");
+    await expect(outline.getByText("Plan the flight")).toBeVisible();
   });
 
   test("adds a workflow by importing a file into the list", async ({ page, request }) => {
@@ -219,7 +230,7 @@ test.describe("Workflow Capture", () => {
     const empty = await post<{ id: string; unique_code: string }>(
       request, headers, `/projects/${world.projectId}/modules/workflow_capture/workflows`, { title: "Nothing yet" },
     );
-    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${empty.id}`);
+    await openTab(page, world, "outline", empty.id);
     await expect(page.getByText("This workflow has no steps.")).toBeVisible();
 
     await page.getByRole("region", { name: /^Steps/ }).getByRole("button", { name: "List actions" }).click();
@@ -281,11 +292,13 @@ test.describe("Workflow Capture", () => {
     await openTab(page, world, "outline", repair.id);
     await expect(page.getByText("This workflow has no steps.")).toBeVisible();
 
+    await page.getByRole("tab", { name: "Configuration" }).click();
     await page.getByRole("button", { name: "New lane" }).click();
     const laneName = page.getByRole("textbox", { name: "Lane name" });
     await laneName.fill("Technician");
     await laneName.press("Tab");
     await expect(laneName).toHaveValue("Technician");
+    await page.getByRole("tab", { name: "Outline" }).click();
 
     const addStep = async (name: string, menuRow?: string) => {
       if (menuRow) {
@@ -453,9 +466,10 @@ test.describe("Workflow Capture", () => {
     await promote("Active", "Approve this workflow?", "Approve");
 
     await expect(page.locator(".record-header").getByText("Self-approved")).toBeVisible();
-    const versions = page.getByRole("table", { name: "Versions" });
-    await expect(versions.getByText("Submitted for review")).toBeVisible();
-    await expect(versions.getByText("Activated")).toBeVisible();
+    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    const versions = page.getByRole("dialog", { name: "Versions" });
+    await expect(versions).toContainText("Submitted for review");
+    await expect(versions).toContainText("Activated");
   });
 
   test("keeps the active version in use while a revision is written, until it is discarded", async ({ page, request }) => {
@@ -463,7 +477,7 @@ test.describe("Workflow Capture", () => {
     await loginAs(page, world.email);
     const headers = await apiHeaders(request, world.email);
     const base = `/projects/${world.projectId}/modules/workflow_capture`;
-    await page.goto(`${base}/${world.workflowId}`);
+    await openTab(page, world, "outline");
     await page.getByRole("button", { name: "Workflow actions" }).click();
     await page.getByRole("menuitem", { name: "Promote to Active" }).click();
     await page.getByRole("dialog", { name: "Activate this workflow?" }).getByRole("button", { name: "Activate" }).click();
@@ -479,8 +493,10 @@ test.describe("Workflow Capture", () => {
     const outline = page.getByRole("table", { name: "Steps" });
     await expect(page.getByText("Revision pending")).toBeVisible();
     await expect(outline.getByText("Fly the new pattern")).toBeVisible();
+    await page.getByRole("button", { name: "Versions", exact: true }).click();
     await page.getByRole("combobox", { name: "Content shown" }).selectOption("active");
     await expect(outline.getByText("Fly the pattern")).toBeVisible();
+    await expect(page.getByText("Showing version 1", { exact: true })).toBeVisible();
 
     await page.getByRole("button", { name: "Workflow actions" }).click();
     await page.getByRole("menuitem", { name: "Discard revision" }).click();
@@ -494,14 +510,19 @@ test.describe("Workflow Capture", () => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
     const headers = await apiHeaders(request, world.email);
-    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
+    await openTab(page, world, "outline");
     await page.getByRole("button", { name: "Workflow actions" }).click();
     await page.getByRole("menuitem", { name: "Save version" }).click();
     const save = page.getByRole("dialog", { name: "Save a version?" });
     await save.getByRole("textbox", { name: "Note" }).fill("Both steps");
     await save.getByRole("button", { name: "Save version" }).click();
-    const versions = page.getByRole("table", { name: "Versions" });
-    await expect(versions.getByText("Both steps")).toBeVisible();
+    const versions = page.getByRole("dialog", { name: "Versions" });
+    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    await versions.getByRole("button", { name: /^Version 1/ }).click();
+    const viewer = page.getByRole("dialog", { name: "Version 1" });
+    await expect(viewer.getByText("Both steps", { exact: true })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(viewer).toBeHidden();
 
     const removed = await request.delete(`${API}/projects/${world.projectId}/modules/workflow_capture/steps/${world.stepId}`, { headers });
     expect(removed.ok()).toBeTruthy();
@@ -510,13 +531,15 @@ test.describe("Workflow Capture", () => {
     await expect(outline.getByText("Plan the flight")).toBeVisible();
     await expect(outline.getByText("Fly the pattern")).toBeHidden();
 
-    await versions.getByRole("button", { name: "Version 1 actions" }).click();
-    await page.getByRole("menuitem", { name: "Restore" }).click();
+    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    await versions.getByRole("button", { name: /^Version 1/ }).click();
+    await viewer.getByRole("button", { name: "Restore as draft" }).click();
     await page.getByRole("dialog", { name: "Restore version 1?" }).getByRole("button", { name: "Restore" }).click();
 
     const row = outline.getByRole("row").filter({ hasText: "Fly the pattern" });
     await expect(row.getByText(recordCodeText("STP-002"))).toBeVisible();
-    await expect(versions.getByText("Before a restore")).toBeVisible();
+    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    await expect(versions).toContainText("Before a restore");
   });
 
   test("draws the BPMN view, saves it with the other tabs and lists its steps in the outline", async ({ page, request }) => {
@@ -625,6 +648,7 @@ test.describe("Workflow Capture", () => {
     await dialog.getByRole("button", { name: "Import" }).click();
     await expect(page.locator(".record-header h1")).toContainText("Shop");
 
+    await page.getByRole("tab", { name: "Outline" }).click();
     const outline = page.getByRole("table", { name: "Steps" });
     await expect(outline.getByText("Send the order")).toBeVisible();
     await expect(outline.getByRole("row").filter({ hasText: "Send the order" })).toContainText("Buyer");
@@ -698,7 +722,8 @@ test.describe("Workflow Capture", () => {
     await addBlueprintGrid(request, world);
     await openTab(page, world, "outline");
     const tabs = page.getByRole("tablist").filter({ has: page.getByRole("tab", { name: "Outline" }) });
-    await expect(tabs.getByRole("tab")).toHaveCount(3);
+    await expect(tabs.getByRole("tab")).toHaveCount(5);
+    await tabs.getByRole("tab", { name: "Configuration" }).click();
 
     const visible = (view: string) => page.getByRole("checkbox", { name: `Show the ${view} view` });
     await visible("BPMN").click();
@@ -709,7 +734,8 @@ test.describe("Workflow Capture", () => {
     await expect(visible("Outline")).toBeDisabled();
 
     await page.reload();
-    await expect(tabs.getByRole("tab")).toHaveCount(1);
+    await expect(tabs.getByRole("tab")).toHaveCount(3);
+    await tabs.getByRole("tab", { name: "Configuration" }).click();
     await visible("Service blueprint").click();
     await page.getByRole("tab", { name: "Service blueprint" }).click();
     await expect(page.getByText("Line of visibility", { exact: true })).toBeVisible();
@@ -791,7 +817,7 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("combobox", { name: "Changes during review" }).selectOption("guarded");
     await expect(page.getByTestId("workflow-review-effective")).toContainText("Guarded, from this project");
 
-    await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
+    await openTab(page, world, "outline");
     await page.getByRole("button", { name: "Workflow actions" }).click();
     await page.getByRole("menuitem", { name: "Promote to In review" }).click();
     await page.getByRole("dialog", { name: "Submit this workflow for review?" }).getByRole("button", { name: "Submit" }).click();
@@ -845,6 +871,7 @@ test.describe("Workflow Capture", () => {
     await form.getByRole("combobox", { name: "Failure handled by" }).selectOption(world.stepId);
     await form.getByRole("button", { name: "Save" }).click();
     await expect(form).toBeHidden();
+    await page.getByRole("tab", { name: "Details" }).click();
     await expect(page.getByText("Failure handled by", { exact: true })).toBeVisible();
 
     await check.getByRole("button", { name: "Check workflow" }).click();
@@ -901,6 +928,7 @@ test.describe("Workflow Capture", () => {
       .filter({ hasText: "Raise a purchase order" });
     await row.getByRole("link").first().click();
 
+    await page.getByRole("tab", { name: "Outline" }).click();
     await page.getByRole("button", { name: "New step" }).click();
     const step = page.getByRole("dialog", { name: "New step" });
     await step.getByRole("textbox", { name: /^Name/ }).fill("Choose the supplier");
@@ -936,6 +964,7 @@ test.describe("Workflow Capture", () => {
     const outline = page.getByRole("table", { name: "Steps" });
     await outline.getByRole("link", { name: /Check the aircraft/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: /Check the aircraft/ })).toBeVisible();
+    await page.getByRole("tab", { name: "Outline" }).click();
     await expect(page.getByRole("list", { name: "Callers of this workflow" })).toContainText("Run the checks");
 
     await page.getByRole("button", { name: "Workflow actions" }).click();
@@ -973,7 +1002,9 @@ test.describe("Workflow Capture", () => {
     // Versions are shown on the organisation's own page of the copy.
     const copyId = new URL(page.url()).pathname.split("/").pop();
     await page.goto(`/orgs/${world.organizationId}/modules/workflow_capture/workflows/${copyId}`);
-    await expect(page.getByRole("table", { name: "Versions" })).toContainText("Published from a project");
+    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Versions" })).toContainText("Published from a project");
+    await page.keyboard.press("Escape");
 
     await page.goto(address);
     const second = await publish();
@@ -1007,6 +1038,7 @@ test.describe("Workflow Capture", () => {
     await form.getByRole("button", { name: "Save" }).click();
     await expect(form).toBeHidden();
 
+    await page.getByRole("tab", { name: "Configuration" }).click();
     const structure = page.getByRole("region", { name: /^Pools and lanes/ });
     await structure.getByRole("button", { name: "New lane" }).click();
     const laneName = structure.getByRole("textbox", { name: "Lane name" }).last();

@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views) and Phase 13c (frontend) built 2026-12-10; review phases 14 to 17 added 2026-12-10. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views), Phase 13c (frontend) and Phase 14 (page structure) built 2026-12-10; review phases 15 to 17a added 2026-12-10. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -12,7 +12,7 @@
 
 ## Status / Resume Here
 
-17 / 26 phases complete (Phase 0, the sign-off, is not counted). 120 decisions recorded (section 6). Phase 13c is built and its account is in `docs/decisions.md` ("Phase 13c"). Phases 14 to 17a are review changes the user starts individually; Phase 18 follows them (see the phase notes for what it inherits).
+18 / 26 phases complete (Phase 0, the sign-off, is not counted). 129 decisions recorded (section 6). Phase 14 is built and its account is in `docs/decisions.md` ("Phase 14"). Phases 15 to 17a are review changes the user starts individually; Phase 18 follows them (see the phase notes for what it inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -34,7 +34,7 @@
 | 13b1 | One step set, backend core: tables and migration 0220, step attributes and inheritance, outline resolution, API, flow check, calls to a workflow, versions, restore, derive, publish and republish, bundle and template, probes and generators | [x] Complete (2026-12-09), see Phase 13b1 notes |
 | 13b2 | One step set, backend views: layout, server drawings, BPMN export and import, reports, MCP tools and skill, seeds | [x] Complete (2026-12-10), see Phase 13b2 notes |
 | 13c | One step set, frontend: summary page with a tab per view and hiding, outline tree, BPMN view with saved position overrides, pools, import and export, blueprint view, server drawings, stories and Playwright specs | [x] Complete (2026-12-10), see Phase 13c notes |
-| 14 | Workflow page structure: Details first tab, version beside the title (chevron and popover) in place of the Revision and Versions cards, Configuration tab | [ ] |
+| 14 | Workflow page structure: Details first tab, version beside the title (chevron and popover) in place of the Revision and Versions cards, Configuration tab | [x] Complete (2026-12-10), see Phase 14 notes |
 | 15 | Links panel tabs: a generic extension point so a module adds tabs to a record's Links panel; Proposals move into it | [ ] |
 | 16 | Outline: default hidden columns (Type, Calls, Code; Pool and Lane when uniform), child-step guide line, connections popover in place of the Connections section | [ ] |
 | 17 | Canvases: BPMN gestures (two-finger pan, pinch zoom), Blueprint zoom, both taller | [ ] |
@@ -489,6 +489,16 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **Phase 18:** the website describes what the spec shows: the matrix, its Score column and its wording.
 - **Phase 19:** the demonstration seed (`seed_demo_data.seed_workflows`) is the data a fresh AI session exercises the tools against.
 
+## Phase 14 notes (2026-12-10)
+
+- Account, decisions D121 to D129 and the security review: `docs/decisions.md`, "Phase 14". Frontend only; no migration changed.
+- **Built:** tabs Details, the visible views, Configuration; the remembered tab (`rememberedTab.ts`, `localStorage`, per user and workflow); `WorkflowVersionSwitcher` beside the title replacing the Revision and Versions cards; `EntitySwitcher` extended (button rows, `detail`, `badge`, `header`, `footer`, optional `currentId`).
+- **For 15:** the Proposals card sits in the Details tab; it moves into the Links panel as a tab. The Derive proposal action stays in the header menu.
+- **For 16:** the Outline tab now holds only the steps table (and its Connections section); nothing else on it.
+- **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
+- **For 18:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
+- **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
 ## Phase 13c notes (2026-12-10)
 
 - Account, decisions D108 to D120, the two defects found and the security review: `docs/decisions.md`, "Phase 13c". No migration changed.
@@ -637,6 +647,7 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 | D97 | A step list file names the parent by code; position is among siblings | Agent |
 | D98 to D107 | BPMN import and layout details (data objects, ordering walk, documentation, saved positions, automatic events, column widths, Blueprint areas, `IMPORTED`, sub-process drawing, import rights) | Agent, see `docs/decisions.md` "Phase 13b2" |
 | D108 to D120 | Frontend of the one step set: one edited content with Undo and a diff Save, the outline as a table with fold controls, views stored at once, no QuickLinkField on the unsaved New step dialog, the markers endpoint, the Calls column, `context` for repeated groups, the page keyed by workflow, BPMN import in both list menus, no pool resize or Convert to BPMN, shared `CreatableSelect` | Agent |
+| D121 to D129 | Page structure: Details first and the default, remembered tab per person and workflow in the browser, flow check and save bar above the tabs, versions popover where a row opens the viewer and the content choice and Discard revision are separate controls, shared `EntitySwitcher` extended, Lane labels only in Configuration | D121, D122, D124, D125 User; others Agent |
 
 Anything found while building is raised with the user, not decided silently.
 
