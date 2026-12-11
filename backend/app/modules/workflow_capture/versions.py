@@ -31,7 +31,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.workflow_capture import outline
-from app.modules.workflow_capture.enums import ConnectionRouting, LaneLabel, LineNames, VersionEvent
+from app.modules.workflow_capture.enums import BoundaryPosition, BoundarySymbol, ConnectionRouting, LaneLabel, LineNames, VersionEvent
 from app.modules.workflow_capture.models import (
     Workflow,
     WorkflowArea,
@@ -126,6 +126,8 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
         "lane_label": workflow.lane_label,
         "line_names": workflow.line_names,
         "connection_routing": workflow.connection_routing,
+        "boundary_symbol": workflow.boundary_symbol,
+        "boundary_position": workflow.boundary_position,
         "hidden_views": sorted(workflow.hidden_views),
         "drawing_places": dict(workflow.drawing_places or {}),
         "default_failure_description": workflow.default_failure_description,
@@ -253,6 +255,8 @@ def shape(workflow: Workflow, version: WorkflowVersion) -> ContentOut:
         workflow_id=workflow.id, lane_label=content.get("lane_label", LaneLabel.NAME.value),
         line_names=content.get("line_names", LineNames.HEADER.value),
         connection_routing=content.get("connection_routing", ConnectionRouting.MERGE.value),
+        boundary_symbol=content.get("boundary_symbol", BoundarySymbol.CROSS.value),
+        boundary_position=content.get("boundary_position", BoundaryPosition.ON_EDGE.value),
         hidden_views=list(content.get("hidden_views", [])), drawing_places=dict(content.get("drawing_places") or {}),
         lanes=lanes, areas=areas, stages=stages, steps=steps,
         flows=flows,

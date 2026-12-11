@@ -45,6 +45,8 @@ def upgrade() -> None:
             lane_label VARCHAR(16) NOT NULL DEFAULT 'name',
             line_names VARCHAR(16) NOT NULL DEFAULT 'header',
             connection_routing VARCHAR(16) NOT NULL DEFAULT 'merge',
+            boundary_symbol VARCHAR(16) NOT NULL DEFAULT 'cross',
+            boundary_position VARCHAR(16) NOT NULL DEFAULT 'on_edge',
             hidden_views JSONB NOT NULL DEFAULT '[]'::jsonb,
             drawing_places JSONB NOT NULL DEFAULT '{{}}'::jsonb,
             default_failure_description TEXT NOT NULL DEFAULT '',

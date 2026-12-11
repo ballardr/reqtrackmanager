@@ -899,6 +899,50 @@ test.describe("Workflow Capture", () => {
     expect(png.content.subarray(1, 4).toString()).toBe("PNG");
   });
 
+  test("draws an error boundary event small on the edge of its activity and follows the Boundary event symbol and position settings on the screen and in the picture", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const base = `/projects/${world.projectId}/modules/workflow_capture/workflows/${world.workflowId}`;
+    const review = await post<{ id: string }>(request, headers, `${base}/steps`, { name: "Review the pictures after landing", step_type: "user_task" });
+    await post(request, headers, `${base}/flows`, {
+      source_step_id: review.id, target_step_id: world.stepId, flow_kind: "failure", label: "Pictures unusable",
+    });
+    await loginAs(page, world.email);
+    await openTab(page, world, "bpmn");
+    const host = page.locator(".react-flow__node").filter({ hasText: "Review the pictures" });
+    const event = page.locator(".react-flow__node[data-id^='boundary:']");
+    await expect(host).toBeVisible();
+    await expect(event).toHaveAccessibleName(/^Error boundary event: Pictures unusable/);
+
+    // The event is small beside its activity and centred on its edge (the shared drawing cases keep the step's text clear of it).
+    const geometry = async () => {
+      const [h, e] = [(await host.boundingBox())!, (await event.boundingBox())!];
+      return { h, e };
+    };
+    const { h, e } = await geometry();
+    expect(e.width).toBeLessThanOrEqual(h.height / 3 + 1);
+    expect(Math.abs(e.y + e.height / 2 - (h.y + h.height))).toBeLessThan(3);
+
+    // Changing the settings redraws the event wholly outside the box with a lightning bolt, in the picture as well.
+    const downloaded = async () => (await exportFile(page, "SVG picture")).content.toString();
+    const before = await downloaded();
+    await openTab(page, world, "details");
+    await page.locator(".record-header").getByRole("button", { name: /^Edit/ }).click();
+    const form = page.getByRole("dialog", { name: named("Edit", "WFL-001") });
+    await form.getByRole("combobox", { name: "Boundary event symbol" }).selectOption("bolt");
+    await form.getByRole("combobox", { name: "Boundary event position" }).selectOption("outside");
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toBeHidden();
+    await openTab(page, world, "bpmn");
+    await expect(host).toBeVisible();
+    await expect.poll(async () => {
+      const { h: box, e: mark } = await geometry();
+      return mark.y >= box.y + box.height - 1;
+    }).toBe(true);
+    const after = await downloaded();
+    expect(after).not.toBe(before);
+  });
+
   test("draws the connections as an optional Flow column: off on a fresh visit, lines join across rows, a loop and a failure read apart, it follows the outline order", async ({ page, request }) => {
     const world = await buildWorld(request);
     const headers = await apiHeaders(request, world.email);

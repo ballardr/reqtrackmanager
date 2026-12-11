@@ -75,6 +75,42 @@ def _bpmn_cases() -> list[tuple[str, dict[str, Any]]]:
                 _flow("4", "a", "b", "failure"),
             ],
         },
+        "error boundary events on every edge of an activity": {
+            "pools": [], "lanes": [],
+            "steps": [
+                _step("a", "Review the pictures after landing", "user_task", x=300, y=200),
+                _step("t", "Top", x=300, y=-100), _step("r", "Right", x=600, y=200), _step("l", "Left", x=0, y=200),
+                _step("b", "Bottom", x=300, y=420), _step("c", "Corner", x=600, y=420),
+            ],
+            "flows": [
+                {**_flow("1", "a", "t", "failure", "unusable"), "boundary": {"side": "top", "offset": 0}},
+                {**_flow("2", "a", "r", "failure"), "boundary": {"side": "right", "offset": 40}},
+                {**_flow("3", "a", "l", "failure"), "boundary": {"side": "left", "offset": 40}},
+                _flow("4", "a", "b", "failure"), _flow("5", "a", "c", "failure"),
+            ],
+        },
+        "error boundary events outside the edge, with a bolt": {
+            "pools": [], "lanes": [], "boundary_position": "outside", "boundary_symbol": "bolt",
+            "steps": [
+                _step("a", "Review the pictures after landing", "user_task", x=300, y=200),
+                _step("t", "Top", x=300, y=-100), _step("r", "Right", x=600, y=200), _step("l", "Left", x=0, y=200),
+                _step("b", "Bottom", x=300, y=420),
+            ],
+            "flows": [
+                {**_flow("1", "a", "t", "failure"), "boundary": {"side": "top", "offset": 60}},
+                {**_flow("2", "a", "r", "failure"), "boundary": {"side": "right", "offset": 40}},
+                {**_flow("3", "a", "l", "failure"), "boundary": {"side": "left", "offset": 40}},
+                _flow("4", "a", "b", "failure"),
+            ],
+        },
+        "error boundary events on a sub-process": {
+            "pools": [], "lanes": [],
+            "steps": [
+                _step("a", "Check", "sub_process", x=300, y=100), _step("b", "Fix", x=100, y=360),
+                _step("c", "Skip", x=300, y=360), _step("d", "Stop", x=500, y=360),
+            ],
+            "flows": [_flow("1", "a", "b", "failure"), _flow("2", "a", "c", "failure"), _flow("3", "a", "d", "failure")],
+        },
         "automatic events with places": {
             "pools": [{"id": "p1", "name": "Shop"}], "lanes": [],
             "steps": [

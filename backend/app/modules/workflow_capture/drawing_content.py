@@ -133,6 +133,7 @@ def bpmn_content(
             })
     return {
         "pools": pools, "lanes": lanes, "steps": steps, "flows": flows, "connection_routing": content.connection_routing,
+        "boundary_symbol": content.boundary_symbol, "boundary_position": content.boundary_position,
     }
 
 

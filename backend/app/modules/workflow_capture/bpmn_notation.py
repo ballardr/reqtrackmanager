@@ -6,7 +6,7 @@ at, and which connections the notation allows between two kinds of element.
 
 Responsibilities:
 - `TAG_BY_TYPE` and `TYPE_BY_TAG`: the element a step type is written as and read from.
-- `ACTIVITIES`, `EVENTS`, `GATEWAYS`, `SIZES`, `BOUNDARY_SIZE`: groups of types and their drawn sizes.
+- `ACTIVITIES`, `EVENTS`, `GATEWAYS`, `SIZES`, `BOUNDARY_SIZE` and its clearances: groups of types and their drawn sizes.
 - `link_problem`: why notation does not allow a connection between two kinds of element.
 
 Design decisions:
@@ -50,8 +50,14 @@ EVENTS = frozenset({"start_event", "intermediate_event", "end_event"})
 GATEWAYS = frozenset({
     "exclusive_gateway", "parallel_gateway", "inclusive_gateway", "event_based_gateway", "complex_gateway",
 })
-#: The size a boundary event is drawn at, as (width, height).
-BOUNDARY_SIZE = (36, 36)
+#: The size a boundary event is drawn at, as (width, height): small enough to sit on an activity's edge without covering it.
+BOUNDARY_SIZE = (24, 24)
+#: Space kept between a boundary event and the corner of its edge or the next shape.
+BOUNDARY_CLEARANCE = 4
+#: How far in from a corner an event on the top edge of an activity stays, so it does not cover the activity's sign.
+SIGN_CLEARANCE = 20
+#: The activities drawn with a marker (the plus of a sub-process) at the middle of the bottom edge.
+BOTTOM_MARKED = frozenset({"sub_process", "call_activity", "transaction", "adhoc_sub_process"})
 #: The kinds of end that are not steps: a pool, and an element this module draws as it is without projecting it.
 POOL_END = "pool"
 OTHER_END = "other"

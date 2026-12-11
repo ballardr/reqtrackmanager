@@ -89,6 +89,16 @@ _WORKFLOW_FIELDS = [
         "(they share a point and a stretch of line) or `separate` (each has its own point).",
     ),
     _body(
+        "boundary_symbol", "string",
+        "The mark of an error boundary event in the BPMN view: `cross` (default), `bolt` (the BPMN lightning bolt) or "
+        "`exclamation`.",
+    ),
+    _body(
+        "boundary_position", "string",
+        "Where an error boundary event is drawn: `on_edge` (centred on the edge of its activity, default) or `outside` "
+        "(wholly outside the edge).",
+    ),
+    _body(
         "default_failure_description", "string",
         "What happens to any failure not handled by a failure path, in Markdown; the flow check accepts it in place of a "
         "failure path on every activity.",

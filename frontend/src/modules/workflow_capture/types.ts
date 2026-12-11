@@ -37,6 +37,16 @@ export type ConnectionRouting = "merge" | "separate";
 
 export const CONNECTION_ROUTING_LABEL: Record<ConnectionRouting, string> = { merge: "Merge", separate: "Separate" };
 
+/** The mark an error boundary event is drawn with. */
+export type BoundarySymbol = "cross" | "bolt" | "exclamation";
+
+export const BOUNDARY_SYMBOL_LABEL: Record<BoundarySymbol, string> = { cross: "Cross", bolt: "Lightning bolt", exclamation: "Exclamation mark" };
+
+/** Where an error boundary event is drawn: centred on the edge of its activity, or wholly outside it. */
+export type BoundaryPosition = "on_edge" | "outside";
+
+export const BOUNDARY_POSITION_LABEL: Record<BoundaryPosition, string> = { on_edge: "On the edge", outside: "Outside the edge" };
+
 /** The kinds of record a lane may stand for. */
 export type ActorType = "persona" | "stakeholder" | "stakeholder_group" | "architecture_element";
 
@@ -287,6 +297,8 @@ export interface Workflow extends ProjectScopedRow {
   lane_label: LaneLabel;
   line_names: LineNames;
   connection_routing: ConnectionRouting;
+  boundary_symbol: BoundarySymbol;
+  boundary_position: BoundaryPosition;
   /** The views the page hides; their data is kept. */
   hidden_views: ViewKind[];
   derived_from: WorkflowRef | null;
@@ -391,6 +403,8 @@ export interface WorkflowContent {
   lane_label: LaneLabel;
   line_names: LineNames;
   connection_routing: ConnectionRouting;
+  boundary_symbol: BoundarySymbol;
+  boundary_position: BoundaryPosition;
   hidden_views: ViewKind[];
   /** Where a person put the automatic start and end events and the error boundary events, by key (`drawingPlaces`). */
   drawing_places: Record<string, DrawingPlace>;
@@ -570,6 +584,8 @@ export interface WorkflowValues {
   lane_label: LaneLabel;
   line_names: LineNames;
   connection_routing: ConnectionRouting;
+  boundary_symbol: BoundarySymbol;
+  boundary_position: BoundaryPosition;
   derived_from_workflow_id: string | null;
   owner: PrincipalRef | null;
 }

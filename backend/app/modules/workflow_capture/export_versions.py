@@ -58,6 +58,8 @@ from app.modules.workflow_capture.constants import (
     TEXT_MAX,
 )
 from app.modules.workflow_capture.enums import (
+    BoundaryPosition,
+    BoundarySymbol,
     ConnectionRouting,
     FlowKind,
     LaneKind,
@@ -243,6 +245,7 @@ def export_versions(
             "title": stored["title"], "purpose": stored["purpose"], "description": stored["description"],
             "perspective": stored["perspective"], "lane_label": stored.get("lane_label"),
             "line_names": stored.get("line_names"), "connection_routing": stored.get("connection_routing"),
+            "boundary_symbol": stored.get("boundary_symbol"), "boundary_position": stored.get("boundary_position"),
             "default_failure_description": stored["default_failure_description"],
             "default_failure_step": (
                 step_ref_of.get(stored["default_failure_step_id"]) if stored["default_failure_step_id"] else None
@@ -577,6 +580,9 @@ def import_versions(
             "line_names": bundle_value(LineNames, stored.get("line_names"), LineNames.HEADER.value),
             "connection_routing": bundle_value(
                 ConnectionRouting, stored.get("connection_routing"), ConnectionRouting.MERGE.value),
+            "boundary_symbol": bundle_value(BoundarySymbol, stored.get("boundary_symbol"), BoundarySymbol.CROSS.value),
+            "boundary_position": bundle_value(
+                BoundaryPosition, stored.get("boundary_position"), BoundaryPosition.ON_EDGE.value),
             "default_failure_description": carried_pictures(db, PICTURES, workflow.id, default_failure),
             "default_failure_step_id": (
                 built.handlers.get(str(stored.get("default_failure_step"))) if default_failure.strip() else None

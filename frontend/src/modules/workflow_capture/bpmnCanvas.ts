@@ -19,7 +19,7 @@
 import type { GraphCanvasEdge, GraphCanvasNode, GraphMarkerText } from "../../components/GraphCanvas";
 import { SIDE_POINTS } from "../../components/graphAttachPoints";
 import { isDrawnActivity } from "./bpmnNotation";
-import { errorBoundarySvg, labelPlace, shapeSvg, wrapLabel } from "./bpmnShapes";
+import { errorBoundarySvg, labelPlace, shapeSvg } from "./bpmnShapes";
 import { AUTO_PREFIX } from "./drawingPlaces";
 import type { LayoutContentIn, LayoutOut } from "./layoutBpmn";
 import type { DrawnType } from "./outline";
@@ -88,9 +88,9 @@ export function canvasNodes(laid: LayoutOut, content: LayoutContentIn): GraphCan
     const flow = content.flows.find((f) => f.id === boundary.flow_id);
     const pool = poolOfStep.get(boundary.step_id) ?? null;
     nodes.push({
-      id: `${BOUNDARY_PREFIX}${boundary.flow_id}`, label: "Error boundary event", x: boundary.x, y: boundary.y,
-      width: boundary.width, height: boundary.height, marker: true, symbolSvg: errorBoundarySvg(boundary.width, boundary.height),
-      markerText: flow?.label ? { lines: wrapLabel(flow.label, 18, 1), onFill: false } : undefined, movable: true,
+      id: `${BOUNDARY_PREFIX}${boundary.flow_id}`, label: flow?.label ? `Error boundary event: ${flow.label}` : "Error boundary event",
+      x: boundary.x, y: boundary.y, width: boundary.width, height: boundary.height, marker: true,
+      symbolSvg: errorBoundarySvg(boundary.width, boundary.height, boundary.symbol), movable: true,
       leavesParent: true, connectable: false, parentId: pool && poolIds.has(pool) ? pool : undefined,
     });
   }

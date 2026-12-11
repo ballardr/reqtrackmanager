@@ -157,10 +157,10 @@ def _step(canvas: _Canvas, step_type: str, name: str, box: Box) -> None:
     canvas.parts.append(_lines(lines, at, top, _ANCHOR[block.align]))
 
 
-def _error_boundary(canvas: _Canvas, name: str, box: Box) -> None:
+def _error_boundary(canvas: _Canvas, name: str, box: Box, symbol: str) -> None:
     x, y, w, h = box
     canvas.cover(x, y, w, h)
-    canvas.parts.append(f'<g transform="translate({n(x)} {n(y)})">{shapes.error_boundary_body(w, h)}</g>')
+    canvas.parts.append(f'<g transform="translate({n(x)} {n(y)})">{shapes.error_boundary_body(w, h, symbol)}</g>')
     lines, block = shapes.label_of("intermediate_event", name, w, h)
     if block is None:
         return
@@ -188,5 +188,5 @@ def render_drawing(drawn: Mapping[str, Any]) -> str:
     for step in drawn["steps"]:
         _step(canvas, step["type"], step["name"], (step["x"], step["y"], step["width"], step["height"]))
     for event in drawn["boundaries"]:
-        _error_boundary(canvas, "", (event["x"], event["y"], event["width"], event["height"]))
+        _error_boundary(canvas, "", (event["x"], event["y"], event["width"], event["height"]), event["symbol"])
     return canvas.document()

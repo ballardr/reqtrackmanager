@@ -26,6 +26,8 @@ from pydantic import BaseModel, Field
 
 from app.modules.workflow_capture.constants import COMMENT_MAX, MAX_BPMN_BYTES, MAX_STEPS, NAME_MAX, TEXT_MAX
 from app.modules.workflow_capture.enums import (
+    BoundaryPosition,
+    BoundarySymbol,
     ConnectionRouting,
     ContentRule,
     FlowKind,
@@ -55,6 +57,8 @@ class WorkflowCreate(BaseModel):
     lane_label: LaneLabel = LaneLabel.NAME
     line_names: LineNames = LineNames.HEADER
     connection_routing: ConnectionRouting = ConnectionRouting.MERGE
+    boundary_symbol: BoundarySymbol = BoundarySymbol.CROSS
+    boundary_position: BoundaryPosition = BoundaryPosition.ON_EDGE
     default_failure_description: str = Field(default="", max_length=TEXT_MAX)
     derived_from_workflow_id: uuid.UUID | None = None
     owner: PrincipalRef | None = None
@@ -72,6 +76,8 @@ class WorkflowUpdate(BaseModel):
     lane_label: LaneLabel | None = None
     line_names: LineNames | None = None
     connection_routing: ConnectionRouting | None = None
+    boundary_symbol: BoundarySymbol | None = None
+    boundary_position: BoundaryPosition | None = None
     default_failure_description: str | None = Field(default=None, max_length=TEXT_MAX)
     default_failure_step_id: uuid.UUID | None = None
     derived_from_workflow_id: uuid.UUID | None = None
@@ -278,6 +284,8 @@ class WorkflowOut(ProjectScopedRow):
     lane_label: str = "name"
     line_names: str = "header"
     connection_routing: str = "merge"
+    boundary_symbol: str = "cross"
+    boundary_position: str = "on_edge"
     hidden_views: list[str] = Field(default_factory=list)
     default_failure_description: str = ""
     default_failure_step_id: uuid.UUID | None = None
@@ -427,6 +435,8 @@ class ContentOut(BaseModel):
     #: The workflow's `LineNames`, so a service blueprint can write the names of its lines.
     line_names: str = "header"
     connection_routing: str = "merge"
+    boundary_symbol: str = "cross"
+    boundary_position: str = "on_edge"
     hidden_views: list[str] = Field(default_factory=list)
     #: The places of the shapes of the BPMN view that no record holds (`drawing_places`).
     drawing_places: dict[str, dict[str, Any]] = Field(default_factory=dict)

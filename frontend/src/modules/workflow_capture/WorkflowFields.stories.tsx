@@ -21,7 +21,8 @@ type Story = StoryObj<typeof WorkflowFields>;
 
 function Held() {
   const [values, setValues] = useState<WorkflowValues>({
-    title: "Inspect", purpose: "", description: "", perspective: "current", lane_label: "name", line_names: "header", connection_routing: "merge", derived_from_workflow_id: null, owner: null,
+    title: "Inspect", purpose: "", description: "", perspective: "current", lane_label: "name", line_names: "header", connection_routing: "merge", boundary_symbol: "cross", boundary_position: "on_edge",
+    derived_from_workflow_id: null, owner: null,
     default_failure_description: "", default_failure_step_id: null,
   });
   return (
@@ -47,6 +48,12 @@ export const EveryField: Story = {
     const routing = canvas.getByRole("combobox", { name: "Connection routing" });
     await expect(routing).toHaveValue("merge");
     await expect(within(routing).getAllByRole("option").map((o) => o.textContent)).toEqual(["Merge", "Separate"]);
+    const symbol = canvas.getByRole("combobox", { name: "Boundary event symbol" });
+    await expect(symbol).toHaveValue("cross");
+    await expect(within(symbol).getAllByRole("option").map((o) => o.textContent)).toEqual(["Cross", "Lightning bolt", "Exclamation mark"]);
+    const position = canvas.getByRole("combobox", { name: "Boundary event position" });
+    await expect(position).toHaveValue("on_edge");
+    await expect(within(position).getAllByRole("option").map((o) => o.textContent)).toEqual(["On the edge", "Outside the edge"]);
     await userEvent.type(canvas.getByRole("textbox", { name: "Workflow title" }), " a turbine");
     await expect(canvas.getByRole("textbox", { name: "Workflow title" })).toHaveValue("Inspect a turbine");
   },

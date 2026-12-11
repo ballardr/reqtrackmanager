@@ -28,12 +28,14 @@
  *
  * Dependencies: `bpmnNotation`, `bpmnRouting`, `connectionSeparation`, `outline`.
  */
-import { BOUNDARY_SIZE, BPMN_SIZES, EVENT_TYPES, GATEWAY_TYPES } from "./bpmnNotation";
+import {
+  BOTTOM_MARKED, BOUNDARY_CLEARANCE, BOUNDARY_SIZE, BPMN_SIZES, EVENT_TYPES, GATEWAY_TYPES, isDrawnActivity, SIGN_CLEARANCE,
+} from "./bpmnNotation";
 import { route, type BoundarySide } from "./bpmnRouting";
 import { autoKey, boundaryKey, type BoundaryPlace } from "./drawingPlaces";
 import { separate, type Connection, type Outline } from "./connectionSeparation";
 import { OUTSIDE_THE_FLOW, derivedType, type DrawnType } from "./outline";
-import type { ConnectionRouting, StepType, WorkflowContent } from "./types";
+import type { BoundaryPosition, BoundarySymbol, ConnectionRouting, StepType, WorkflowContent } from "./types";
 
 const COLUMN = 120;
 const LAYER_GAP = 60;
@@ -77,6 +79,10 @@ export interface LayoutContentIn {
   flows: LayoutFlowIn[];
   /** How connections share a side of a shape; `merge` when omitted. */
   connection_routing?: ConnectionRouting;
+  /** Whether error boundary events are centred on the edge of their activity or outside it; `on_edge` when omitted. */
+  boundary_position?: BoundaryPosition;
+  /** The mark of an error boundary event; `cross` when omitted. */
+  boundary_symbol?: BoundarySymbol;
 }
 
 export interface Placed {
@@ -94,7 +100,7 @@ export interface LayoutOut {
   pools: Placed[];
   lanes: Placed[];
   steps: (Placed & { type: DrawnType })[];
-  boundaries: { flow_id: string; step_id: string; side: BoundarySide; x: number; y: number; width: number; height: number }[];
+  boundaries: { flow_id: string; step_id: string; side: BoundarySide; symbol: BoundarySymbol; x: number; y: number; width: number; height: number }[];
   flows: { id: string; kind: LayoutFlowKind; source: string; target: string; label: string; points: [number, number][] }[];
 }
 
@@ -186,6 +192,32 @@ const placed = (step: LayoutStepIn): boolean => step.x !== null && step.y !== nu
 
 /** A placed step's top left corner in the coordinates of its pool: its saved position, clear of the name strip and top edge. */
 const placedOrigin = (step: LayoutStepIn): [number, number] => [Math.max(POOL_STRIP, step.x as number), Math.max(0, step.y as number)];
+
+/**
+ * The distances along an edge of `count` events that have no place, spread evenly. On an edge that carries a marker at its
+ * middle (`avoidCentre`) one slot more is spread and the one nearest the middle is left empty.
+ */
+function defaultOffsets(length: number, count: number, avoidCentre: boolean): number[] {
+  if (count === 0) return [];
+  const slots = avoidCentre ? count + 1 : count;
+  const spots = Array.from({ length: slots }, (_, i) => Math.floor((length * (i + 1)) / (slots + 1)));
+  if (avoidCentre) {
+    let nearest = 0;
+    spots.forEach((spot, i) => {
+      if (Math.abs(spot - Math.floor(length / 2)) < Math.abs(spots[nearest] - Math.floor(length / 2))) nearest = i;
+    });
+    spots.splice(nearest, 1);
+  }
+  return spots;
+}
+
+/** An event's distance along an edge, kept clear of the corners (and of an activity's sign on its top edge). */
+function keepOffCorners(offset: number, length: number, side: BoundarySide, type: DrawnType): number {
+  const reach = Math.floor(BOUNDARY_SIZE.width / 2) + BOUNDARY_CLEARANCE;
+  const low = reach + (side === "top" && isDrawnActivity(type) ? SIGN_CLEARANCE : 0);
+  if (length < low + reach) return Math.floor(length / 2);
+  return Math.min(Math.max(low, offset), length - reach);
+}
 
 /** Where a level of a workflow's BPMN view is drawn. */
 export function layout(content: LayoutContentIn): LayoutOut {
@@ -303,6 +335,9 @@ export function layout(content: LayoutContentIn): LayoutOut {
       failing.set(flow.source, [...(failing.get(flow.source) ?? []), flow]);
     }
   }
+  const types = new Map<string, DrawnType>(steps.map((s) => [s.id, s.type]));
+  const outside = content.boundary_position === "outside";
+  const symbol: BoundarySymbol = content.boundary_symbol ?? "cross";
   const boundaryBoxes = new Map<string, Box>();
   const boundarySides = new Map<string, BoundarySide>();
   const outBoundaries: LayoutOut["boundaries"] = [];
@@ -310,25 +345,30 @@ export function layout(content: LayoutContentIn): LayoutOut {
     const [x, y, w, h] = boxes.get(source) as Box;
     const { width: bw, height: bh } = BOUNDARY_SIZE;
     const spread = handled.filter((f) => !f.boundary);
+    const spots = defaultOffsets(w, spread.length, BOTTOM_MARKED.includes(types.get(source) as DrawnType));
     for (const flow of handled) {
       let side: BoundarySide = "bottom";
       let offset: number;
       if (flow.boundary) {
         side = flow.boundary.side;
-        offset = Math.min(Math.max(0, flow.boundary.offset), side === "left" || side === "right" ? h : w);
+        offset = flow.boundary.offset;
       } else {
-        offset = Math.floor((w * (spread.indexOf(flow) + 1)) / (spread.length + 1));
+        offset = spots[spread.indexOf(flow)];
       }
-      const cx = side === "top" || side === "bottom" ? x + offset : side === "left" ? x : x + w;
-      const cy = side === "left" || side === "right" ? y + offset : side === "top" ? y : y + h;
+      offset = keepOffCorners(offset, side === "left" || side === "right" ? h : w, side, types.get(source) as DrawnType);
+      let cx = side === "top" || side === "bottom" ? x + offset : side === "left" ? x : x + w;
+      let cy = side === "left" || side === "right" ? y + offset : side === "top" ? y : y + h;
+      if (outside) {
+        cx += side === "left" ? -Math.floor(bw / 2) : side === "right" ? Math.floor(bw / 2) : 0;
+        cy += side === "top" ? -Math.floor(bh / 2) : side === "bottom" ? Math.floor(bh / 2) : 0;
+      }
       const box: Box = [cx - Math.floor(bw / 2), cy - Math.floor(bh / 2), bw, bh];
       boundaryBoxes.set(flow.id, box);
       boundarySides.set(flow.id, side);
-      outBoundaries.push({ flow_id: flow.id, step_id: source, side, x: box[0], y: box[1], width: bw, height: bh });
+      outBoundaries.push({ flow_id: flow.id, step_id: source, side, symbol, x: box[0], y: box[1], width: bw, height: bh });
     }
   }
 
-  const types = new Map(steps.map((s) => [s.id, s.type]));
   const toBox = ([x, y, width, height]: Box) => ({ x, y, width, height });
   const outlineOf = (type: DrawnType | undefined): Outline =>
     GATEWAY_TYPES.includes(type as StepType) ? "diamond" : EVENT_TYPES.includes(type as StepType) ? "circle" : "rect";
@@ -434,5 +474,8 @@ export function bpmnContent(content: WorkflowContent, words: ReadonlyMap<string,
       });
     }
   }
-  return { pools: poolsOut, lanes: lanesOut, steps: stepsOut, flows, connection_routing: content.connection_routing };
+  return {
+    pools: poolsOut, lanes: lanesOut, steps: stepsOut, flows, connection_routing: content.connection_routing,
+    boundary_position: content.boundary_position, boundary_symbol: content.boundary_symbol,
+  };
 }

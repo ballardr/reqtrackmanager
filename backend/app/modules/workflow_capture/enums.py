@@ -149,6 +149,21 @@ class ConnectionRouting(str, enum.Enum):
     SEPARATE = "separate"
 
 
+class BoundarySymbol(str, enum.Enum):
+    """The mark an error boundary event is drawn with in the BPMN view and its downloads."""
+
+    CROSS = "cross"
+    BOLT = "bolt"
+    EXCLAMATION = "exclamation"
+
+
+class BoundaryPosition(str, enum.Enum):
+    """Where an error boundary event is drawn relative to the edge of its activity."""
+
+    ON_EDGE = "on_edge"
+    OUTSIDE = "outside"
+
+
 WORKFLOW_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft", "in_review": "In review", "active": "Active", "archived": "Archived",
 }
@@ -156,6 +171,8 @@ PERSPECTIVE_LABEL: dict[str, str] = {"current": "Current", "proposed": "Proposed
 LANE_LABEL_LABEL: dict[str, str] = {"name": "Lane name", "name_and_actor": "Lane name and actor", "actor": "Actor"}
 LINE_NAMES_LABEL: dict[str, str] = {"header": "Header column", "right": "Right edge", "hidden": "Hidden"}
 CONNECTION_ROUTING_LABEL: dict[str, str] = {"merge": "Merge", "separate": "Separate"}
+BOUNDARY_SYMBOL_LABEL: dict[str, str] = {"cross": "Cross", "bolt": "Lightning bolt", "exclamation": "Exclamation mark"}
+BOUNDARY_POSITION_LABEL: dict[str, str] = {"on_edge": "On the edge", "outside": "Outside the edge"}
 VIEW_KIND_LABEL: dict[str, str] = {"outline": "Outline", "bpmn": "BPMN", "blueprint": "Service blueprint"}
 STEP_TYPE_LABEL: dict[str, str] = {
     "task": "Task", "user_task": "User task", "service_task": "Service task", "manual_task": "Manual task",

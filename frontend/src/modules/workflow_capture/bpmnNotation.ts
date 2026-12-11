@@ -49,7 +49,14 @@ export interface Size {
 const sizes = (types: readonly DrawnType[], width: number, height: number): Record<string, Size> =>
   Object.fromEntries(types.map((type) => [type, { width, height }]));
 
-export const BOUNDARY_SIZE: Size = { width: 36, height: 36 };
+/** The size a boundary event is drawn at: small enough to sit on an activity's edge without covering it. */
+export const BOUNDARY_SIZE: Size = { width: 24, height: 24 };
+/** Space kept between a boundary event and the corner of its edge or the next shape. */
+export const BOUNDARY_CLEARANCE = 4;
+/** How far in from a corner an event on the top edge of an activity stays, so it does not cover the activity's sign. */
+export const SIGN_CLEARANCE = 20;
+/** The activities drawn with a marker (the plus of a sub-process) at the middle of the bottom edge. */
+export const BOTTOM_MARKED: readonly DrawnType[] = ["sub_process", "call_activity", "transaction", "adhoc_sub_process"];
 
 /** The size an element of a type is drawn at. */
 export const BPMN_SIZES: Record<DrawnType, Size> = {

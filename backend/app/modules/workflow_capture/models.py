@@ -77,6 +77,8 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         lane_label: A `LaneLabel` value: what drawings write on a lane that has an actor.
         line_names: A `LineNames` value: where the service blueprint writes the names of its lines.
         connection_routing: A `ConnectionRouting` value: whether connections that share a side of a shape merge or are drawn apart.
+        boundary_symbol: A `BoundarySymbol` value: the mark of an error boundary event.
+        boundary_position: A `BoundaryPosition` value: whether an error boundary event is centred on or outside its activity's edge.
         hidden_views: The `ViewKind` values the workflow does not show; at least one view stays visible.
         drawing_places: `{key: place}` for the shapes of the BPMN view that no record holds (`drawing_places`).
         default_failure_description / default_failure_step_id: What happens to a failure no step handles itself, and
@@ -119,6 +121,8 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
     lane_label: Mapped[str] = mapped_column(String(16), default="name", server_default="name")
     line_names: Mapped[str] = mapped_column(String(16), default="header", server_default="header")
     connection_routing: Mapped[str] = mapped_column(String(16), default="merge", server_default="merge")
+    boundary_symbol: Mapped[str] = mapped_column(String(16), default="cross", server_default="cross")
+    boundary_position: Mapped[str] = mapped_column(String(16), default="on_edge", server_default="on_edge")
     hidden_views: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     drawing_places: Mapped[dict[str, Any]] = mapped_column(JSONB, default=dict, server_default="{}")
     default_failure_description: Mapped[str] = mapped_column(Text, default="", server_default="")

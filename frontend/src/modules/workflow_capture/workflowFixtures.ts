@@ -25,7 +25,7 @@ export function buildWorkflow(overrides: Partial<Workflow> = {}): Workflow {
     id: WORKFLOW_ID, project_id: PROJECT_ID, organization_id: null, unique_code: "WFL-001", title: "Inspect a wind turbine",
     purpose: "Record the condition of the blades.", description: "The **pilot** flies a fixed pattern.",
     default_failure_description: "", default_failure_step_id: null,
-    perspective: "current", adopted_at: null, lane_label: "name", line_names: "header", connection_routing: "merge", derived_from: null, status: "draft",
+    perspective: "current", adopted_at: null, lane_label: "name", line_names: "header", connection_routing: "merge", boundary_symbol: "cross", boundary_position: "on_edge", derived_from: null, status: "draft",
     has_pending_revision: false,
     owner: { type: "org_group", id: "group-1", label: "Field team", member_count: 3, exists: true },
     hidden_views: [], step_count: 2, row_version: 1, created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-02T09:00:00Z",
@@ -117,7 +117,7 @@ export function buildLane(overrides: Partial<Lane> = {}): Lane {
 /** A workflow's content, resolved as the server returns it. */
 export function buildContent(overrides: Partial<WorkflowContent> = {}): WorkflowContent {
   return resolveContent({
-    workflow_id: WORKFLOW_ID, lane_label: "name", line_names: "header", connection_routing: "merge", hidden_views: [], drawing_places: {},
+    workflow_id: WORKFLOW_ID, lane_label: "name", line_names: "header", connection_routing: "merge", boundary_symbol: "cross", boundary_position: "on_edge", hidden_views: [], drawing_places: {},
     lanes: [buildLane()], areas: [], stages: [],
     steps: [
       buildStep(),

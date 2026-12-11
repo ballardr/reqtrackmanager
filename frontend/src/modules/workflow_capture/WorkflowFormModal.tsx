@@ -23,7 +23,8 @@ import { WorkflowFields } from "./WorkflowFields";
 
 const BLANK: WorkflowValues = {
   title: "", purpose: "", description: "", default_failure_description: "", default_failure_step_id: null,
-  perspective: "current", lane_label: "name", line_names: "header", connection_routing: "merge", derived_from_workflow_id: null, owner: null,
+  perspective: "current", lane_label: "name", line_names: "header", connection_routing: "merge",
+  boundary_symbol: "cross", boundary_position: "on_edge", derived_from_workflow_id: null, owner: null,
 };
 
 function valuesOf(workflow: WorkflowDetail): WorkflowValues {
@@ -32,7 +33,8 @@ function valuesOf(workflow: WorkflowDetail): WorkflowValues {
     default_failure_description: workflow.default_failure_description,
     default_failure_step_id: workflow.default_failure_step_id,
     perspective: workflow.perspective, lane_label: workflow.lane_label, line_names: workflow.line_names,
-    connection_routing: workflow.connection_routing,
+    connection_routing: workflow.connection_routing, boundary_symbol: workflow.boundary_symbol,
+    boundary_position: workflow.boundary_position,
     derived_from_workflow_id: workflow.derived_from?.id ?? null,
     owner: principalRef(workflow.owner),
   };

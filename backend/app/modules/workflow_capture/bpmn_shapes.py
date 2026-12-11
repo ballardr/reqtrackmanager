@@ -3,12 +3,13 @@ Module: modules.workflow_capture.bpmn_shapes
 
 The BPMN 2.0 notation as the server draws it: each element's shape as SVG, and where its label goes.
 
-Responsibilities: `shape_body`/`shape_svg`, `error_boundary_body`/`error_boundary_svg`, `wrap_label`, `label_of`,
+Responsibilities: `shape_body`/`shape_svg`, `error_boundary_body`/`error_boundary_svg` (the mark is the workflow's `boundary_symbol`), `wrap_label`, `label_of`,
 `other_title`.
 
 Design decisions:
 - The browser draws the same shapes and wraps labels the same way (`frontend/src/modules/workflow_capture/bpmnShapes.ts`);
   `bpmnDrawingCases.json` there holds the cases both are tested against, so a change is made in both.
+- An activity's text keeps `ACTIVITY_TEXT_INSET` clear of its left and right edges, so it never meets a boundary event.
 - One neutral slate with at least 3:1 contrast on a light and a dark background.
 - The markup holds numbers and constants only, never a word of the document.
 """
@@ -19,7 +20,7 @@ import math
 import re
 from dataclasses import dataclass
 
-from app.modules.workflow_capture.bpmn_notation import ACTIVITIES
+from app.modules.workflow_capture.bpmn_notation import ACTIVITIES, BOUNDARY_CLEARANCE, BOUNDARY_SIZE
 
 INK = "#64748b"
 #: The width of one character and the height of one line of a label, in canvas units.
@@ -28,6 +29,8 @@ LINE_HEIGHT = 12
 #: The width and the most lines of a label drawn below a shape.
 BELOW_WIDTH = 110
 BELOW_LINES = 3
+#: Space an activity's text keeps from its left and right edges, so it never meets a boundary event on either.
+ACTIVITY_TEXT_INSET = BOUNDARY_SIZE[0] // 2 + BOUNDARY_CLEARANCE
 
 
 def number(value: float) -> str:
@@ -188,21 +191,38 @@ def shape_body(step_type: str, width: float, height: float) -> str:
     return f'<path d="M14 1H1V{number(h - 1)}H14" {_stroke(1.5)}/>'
 
 
-def error_boundary_body(width: float, height: float) -> str:
+#: The corners of the lightning bolt, in units of a tenth of the event's smaller side.
+_BOLT = ((-0.46, -1.38), (-1.23, 0.31), (-0.31, 0.15), (-0.77, 1.38), (1.08, -0.46), (0.15, -0.31), (0.62, -1.38))
+
+
+def _boundary_mark(symbol: str, cx: float, cy: float, d: float) -> str:
+    """The mark inside an error boundary event's rings: `cross`, `bolt` or `exclamation` (a cross for any other word)."""
+    if symbol == "bolt":
+        corners = "L".join(f"{number(cx + d * x)} {number(cy + d * y)}" for x, y in _BOLT)
+        return f'<path d="M{corners}Z" {_stroke(1.2)}/>'
+    if symbol == "exclamation":
+        return (
+            f'<path d="M{number(cx)} {number(cy - d * 1.4)}V{number(cy + d * 0.3)}" {_stroke(2.2)}/>'
+            f'<circle cx="{number(cx)}" cy="{number(cy + d * 1.1)}" r="{number(d * 0.4)}" fill="{INK}"/>'
+        )
+    e = d * 1.15
+    return (
+        f'<path d="M{number(cx - e)} {number(cy - e)}L{number(cx + e)} {number(cy + e)}'
+        f'M{number(cx + e)} {number(cy - e)}L{number(cx - e)} {number(cy + e)}" {_stroke(2.2)}/>'
+    )
+
+
+def error_boundary_body(width: float, height: float, symbol: str = "cross") -> str:
     """The markup of an error boundary event: a filled double circle, so the activity's border does not show through,
-    with the outline of a flash."""
+    with the workflow's mark (`symbol`) inside."""
     w, h = max(10, width), max(10, height)
     cx, cy = w / 2, h / 2
     radius = min(w, h) / 2
     d = min(w, h) * 0.18
-    corners = (
-        (-1.3, 1.4), (-0.4, -1.3), (0.4, 0.3), (1.3, -1.4), (0.4, 1.3), (-0.4, -0.3),
-    )
-    flash = "L".join(f"{number(cx + d * x)} {number(cy + d * y)}" for x, y in corners)
     return (
         f'<circle cx="{number(cx)}" cy="{number(cy)}" r="{number(radius - 1)}" fill="#ffffff" stroke="{INK}" '
-        f'stroke-width="1.5"/><circle cx="{number(cx)}" cy="{number(cy)}" r="{number(radius - 4)}" {_stroke(1.5)}/>'
-        f'<path d="M{flash}Z" {_stroke(1.2)}/>'
+        f'stroke-width="1.5"/><circle cx="{number(cx)}" cy="{number(cy)}" r="{number(radius - 4)}" {_stroke(1)}/>'
+        f'{_boundary_mark(symbol, cx, cy, d)}'
     )
 
 
@@ -214,10 +234,10 @@ def _document(width: float, height: float, body: str) -> str:
     )
 
 
-def error_boundary_svg(width: float, height: float) -> str:
+def error_boundary_svg(width: float, height: float, symbol: str = "cross") -> str:
     """An error boundary event as an SVG document of its own."""
     w, h = max(10, width), max(10, height)
-    return _document(w, h, error_boundary_body(w, h))
+    return _document(w, h, error_boundary_body(w, h, symbol))
 
 
 def shape_svg(step_type: str, width: float, height: float) -> str:
@@ -243,7 +263,8 @@ def label_of(step_type: str, name: str, width: float, height: float) -> tuple[li
         return [], None
     inside = math.floor((width - 12) / CHAR_WIDTH)
     if step_type in ACTIVITIES:
-        return wrap_label(name, inside, max(1, math.floor((height - 40) / LINE_HEIGHT))), None
+        across = math.floor((width - 2 * ACTIVITY_TEXT_INSET) / CHAR_WIDTH)
+        return wrap_label(name, across, max(1, math.floor((height - 40) / LINE_HEIGHT))), None
     if step_type == "annotation":
         lines = wrap_label(name, inside, max(1, math.floor((height - 8) / LINE_HEIGHT)))
         return lines, LabelBlock(8, 4, width - 10, height - 8, "left")

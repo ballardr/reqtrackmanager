@@ -10,6 +10,7 @@
  * - The server draws the same shapes and wraps labels the same way for downloads and reports
  *   (`backend/app/modules/workflow_capture/bpmn_shapes.py`); `bpmnDrawingCases.json` holds the cases both are tested
  *   against, so a change is made in both.
+ * - An activity's text keeps `ACTIVITY_TEXT_INSET` clear of its left and right edges, so it never meets a boundary event.
  * - The canvas cuts and wraps nothing in a marker's label, so it is wrapped here and long text ends with an ellipsis; the
  *   whole name is the element's accessible name and is in the selection panel.
  * - One neutral slate with at least 3:1 contrast on the light and dark canvas, because an image drawn from a data URI
@@ -18,8 +19,9 @@
  * Dependencies: `components/GraphCanvas` types, `bpmnNotation`.
  */
 import type { GraphMarkerText } from "../../components/GraphCanvas";
-import { isDrawnActivity } from "./bpmnNotation";
+import { BOUNDARY_CLEARANCE, BOUNDARY_SIZE, isDrawnActivity } from "./bpmnNotation";
 import type { DrawnType } from "./outline";
+import type { BoundarySymbol } from "./types";
 
 const INK = "#64748b";
 /** The width of one character and the height of one line of a label, in canvas units. */
@@ -28,6 +30,8 @@ const LINE_HEIGHT = 12;
 /** The width and the most lines of a label drawn below a shape. */
 const BELOW_WIDTH = 110;
 const BELOW_LINES = 3;
+/** Space an activity's text keeps from its left and right edges, so it never meets a boundary event on either. */
+export const ACTIVITY_TEXT_INSET = Math.floor(BOUNDARY_SIZE.width / 2) + BOUNDARY_CLEARANCE;
 
 /** A number with at most two decimals and no trailing zeros. */
 const n = (value: number): string => String(Math.floor(value * 100 + 0.5) / 100);
@@ -130,19 +134,32 @@ export function shapeSvg(type: DrawnType, width: number, height: number): string
   return svgOf(w, h, shapeBody(type, w, h));
 }
 
-/** @returns The SVG of an error boundary event: a filled double circle with the outline of a flash. */
-export function errorBoundarySvg(width: number, height: number): string {
+/** The corners of the lightning bolt, in units of a tenth of the event's smaller side. */
+const BOLT: [number, number][] = [[-0.46, -1.38], [-1.23, 0.31], [-0.31, 0.15], [-0.77, 1.38], [1.08, -0.46], [0.15, -0.31], [0.62, -1.38]];
+
+/** The mark inside an error boundary event's rings. */
+function boundaryMark(symbol: BoundarySymbol, cx: number, cy: number, d: number): string {
+  if (symbol === "bolt") {
+    return `<path d="M${BOLT.map(([x, y]) => `${n(cx + d * x)} ${n(cy + d * y)}`).join("L")}Z" ${stroke(1.2)}/>`;
+  }
+  if (symbol === "exclamation") {
+    return `<path d="M${n(cx)} ${n(cy - d * 1.4)}V${n(cy + d * 0.3)}" ${stroke(2.2)}/><circle cx="${n(cx)}" cy="${n(cy + d * 1.1)}" r="${n(d * 0.4)}" fill="${INK}"/>`;
+  }
+  const e = d * 1.15;
+  return `<path d="M${n(cx - e)} ${n(cy - e)}L${n(cx + e)} ${n(cy + e)}M${n(cx + e)} ${n(cy - e)}L${n(cx - e)} ${n(cy + e)}" ${stroke(2.2)}/>`;
+}
+
+/** @returns The SVG of an error boundary event: a filled double circle with the workflow's mark inside. */
+export function errorBoundarySvg(width: number, height: number, symbol: BoundarySymbol = "cross"): string {
   const w = Math.max(10, width);
   const h = Math.max(10, height);
   const cx = w / 2;
   const cy = h / 2;
   const radius = Math.min(w, h) / 2;
   const d = Math.min(w, h) * 0.18;
-  const corners = [[-1.3, 1.4], [-0.4, -1.3], [0.4, 0.3], [1.3, -1.4], [0.4, 1.3], [-0.4, -0.3]];
-  const flash = corners.map(([x, y]) => `${n(cx + d * x)} ${n(cy + d * y)}`).join("L");
   return svgOf(w, h, (
     `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius - 1)}" fill="#ffffff" stroke="${INK}" stroke-width="1.5"/>`
-    + `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius - 4)}" ${stroke(1.5)}/><path d="M${flash}Z" ${stroke(1.2)}/>`
+    + `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(radius - 4)}" ${stroke(1)}/>${boundaryMark(symbol, cx, cy, d)}`
   ));
 }
 
@@ -153,7 +170,8 @@ export function labelPlace(
   if (!name) return { lines: [], block: null };
   const inside = Math.floor((width - 12) / CHAR_WIDTH);
   if (isDrawnActivity(type)) {
-    return { lines: wrapLabel(name, inside, Math.max(1, Math.floor((height - 40) / LINE_HEIGHT))), block: null };
+    const across = Math.floor((width - 2 * ACTIVITY_TEXT_INSET) / CHAR_WIDTH);
+    return { lines: wrapLabel(name, across, Math.max(1, Math.floor((height - 40) / LINE_HEIGHT))), block: null };
   }
   if (type === "annotation") {
     const lines = wrapLabel(name, inside, Math.max(1, Math.floor((height - 8) / LINE_HEIGHT)));

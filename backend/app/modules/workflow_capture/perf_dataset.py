@@ -24,7 +24,16 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_ARTEFACT_TYPE,
     WORKFLOW_CODE_PREFIX,
 )
-from app.modules.workflow_capture.enums import ConnectionRouting, LaneLabel, LineNames, Perspective, StepType, WorkflowStatus
+from app.modules.workflow_capture.enums import (
+    BoundaryPosition,
+    BoundarySymbol,
+    ConnectionRouting,
+    LaneLabel,
+    LineNames,
+    Perspective,
+    StepType,
+    WorkflowStatus,
+)
 from app.modules.workflow_capture.models import Workflow, WorkflowLane, WorkflowStep
 from app.services.perf_dataset import textgen
 from app.services.perf_dataset.context import PerfProjectContext
@@ -75,6 +84,7 @@ def generate_workflows(ctx: PerfProjectContext) -> dict[str, int]:
                 "derived_from_workflow_id": rng.choice(batch.ids) if proposed else None,
                 "lane_label": LaneLabel.NAME.value, "line_names": LineNames.HEADER.value,
                 "connection_routing": ConnectionRouting.MERGE.value, "hidden_views": [], "drawing_places": {},
+                "boundary_symbol": BoundarySymbol.CROSS.value, "boundary_position": BoundaryPosition.ON_EDGE.value,
                 "status": WorkflowStatus.DRAFT.value, "owner_type": "user" if owner else None, "owner_id": owner,
                 "row_version": 1,
             },

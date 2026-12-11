@@ -29,7 +29,7 @@ import { toErrorMessage, useToast } from "../../context/ToastContext";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { WORKFLOW_HELP } from "./help";
 import {
-  CONNECTION_ROUTING_LABEL, LANE_LABEL_LABEL, LINE_NAMES_LABEL, VIEW_KIND_LABEL, VIEW_KINDS, type ViewKind, type WorkflowContent, type WorkflowDetail,
+  BOUNDARY_POSITION_LABEL, BOUNDARY_SYMBOL_LABEL, CONNECTION_ROUTING_LABEL, LANE_LABEL_LABEL, LINE_NAMES_LABEL, VIEW_KIND_LABEL, VIEW_KINDS, type ViewKind, type WorkflowContent, type WorkflowDetail,
 } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
 import { WorkflowStructure } from "./WorkflowStructure";
@@ -83,6 +83,8 @@ export function WorkflowSettingsPanel({
           <RecordFieldGroup label="Lane labels" help={WORKFLOW_HELP.laneLabel}>{LANE_LABEL_LABEL[workflow.lane_label]}</RecordFieldGroup>
           <RecordFieldGroup label="Line names" help={WORKFLOW_HELP.lineNames}>{LINE_NAMES_LABEL[workflow.line_names]}</RecordFieldGroup>
           <RecordFieldGroup label="Connection routing" help={WORKFLOW_HELP.connectionRouting}>{CONNECTION_ROUTING_LABEL[workflow.connection_routing]}</RecordFieldGroup>
+          <RecordFieldGroup label="Boundary event symbol" help={WORKFLOW_HELP.boundarySymbol}>{BOUNDARY_SYMBOL_LABEL[workflow.boundary_symbol]}</RecordFieldGroup>
+          <RecordFieldGroup label="Boundary event position" help={WORKFLOW_HELP.boundaryPosition}>{BOUNDARY_POSITION_LABEL[workflow.boundary_position]}</RecordFieldGroup>
           <FormGridFull>
             <RecordFieldGroup label="Visible views" help={WORKFLOW_HELP.views}>
               <div className="row" role="group" aria-label="Visible views" style={{ gap: "var(--space-2) var(--space-5)" }}>

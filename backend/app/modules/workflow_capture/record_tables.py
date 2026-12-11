@@ -58,12 +58,16 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_SUBCOMPONENT_KEY,
 )
 from app.modules.workflow_capture.enums import (
+    BOUNDARY_POSITION_LABEL,
+    BOUNDARY_SYMBOL_LABEL,
     CONNECTION_ROUTING_LABEL,
     LANE_LABEL_LABEL,
     LINE_NAMES_LABEL,
     PERSPECTIVE_LABEL,
     STEP_TYPE_LABEL,
     WORKFLOW_STATUS_LABEL,
+    BoundaryPosition,
+    BoundarySymbol,
     ConnectionRouting,
     LaneLabel,
     LineNames,
@@ -266,6 +270,34 @@ def _connection_routing_parser(ctx: RecordImportContext, text: str) -> Connectio
     raise RecordCellError(f"Connection routing '{text}' is not one of: {', '.join(CONNECTION_ROUTING_LABEL.values())}.")
 
 
+def _boundary_symbol_parser(ctx: RecordImportContext, text: str) -> BoundarySymbol | None:
+    """A boundary symbol cell, by its label or stored value; blank leaves the default.
+
+    Raises:
+        RecordCellError: The text is neither.
+    """
+    if not text:
+        return None
+    for member in BoundarySymbol:
+        if text.casefold() in (member.value, BOUNDARY_SYMBOL_LABEL[member.value].casefold()):
+            return member
+    raise RecordCellError(f"Boundary symbol '{text}' is not one of: {', '.join(BOUNDARY_SYMBOL_LABEL.values())}.")
+
+
+def _boundary_position_parser(ctx: RecordImportContext, text: str) -> BoundaryPosition | None:
+    """A boundary position cell, by its label or stored value; blank leaves the default.
+
+    Raises:
+        RecordCellError: The text is neither.
+    """
+    if not text:
+        return None
+    for member in BoundaryPosition:
+        if text.casefold() in (member.value, BOUNDARY_POSITION_LABEL[member.value].casefold()):
+            return member
+    raise RecordCellError(f"Boundary position '{text}' is not one of: {', '.join(BOUNDARY_POSITION_LABEL.values())}.")
+
+
 def _line_names_parser(ctx: RecordImportContext, text: str) -> LineNames | None:
     """A line names cell, by its label or stored value; blank leaves the default.
 
@@ -328,6 +360,16 @@ def _workflow_columns(db: Session, scope: Scope) -> list[RecordColumn]:
             choices=tuple(CONNECTION_ROUTING_LABEL.values()),
         ),
         RecordColumn(
+            "boundary_symbol", "Boundary event symbol", lambda t, r: BOUNDARY_SYMBOL_LABEL[r.boundary_symbol],
+            _boundary_symbol_parser, kind="enum", editable=True,
+            choices=tuple(BOUNDARY_SYMBOL_LABEL.values()),
+        ),
+        RecordColumn(
+            "boundary_position", "Boundary event position", lambda t, r: BOUNDARY_POSITION_LABEL[r.boundary_position],
+            _boundary_position_parser, kind="enum", editable=True,
+            choices=tuple(BOUNDARY_POSITION_LABEL.values()),
+        ),
+        RecordColumn(
             "derived_from", "Derived from",
             lambda t, r: t.sources.get(r.derived_from_workflow_id, "") if r.derived_from_workflow_id else "", _source_parser,
         ),
@@ -351,6 +393,8 @@ def _create_workflow(ctx: RecordImportContext, values: Mapping[str, Any]) -> Wor
         "lane_label": values.get("lane_label") or LaneLabel.NAME,
         "line_names": values.get("line_names") or LineNames.HEADER,
         "connection_routing": values.get("connection_routing") or ConnectionRouting.MERGE,
+        "boundary_symbol": values.get("boundary_symbol") or BoundarySymbol.CROSS,
+        "boundary_position": values.get("boundary_position") or BoundaryPosition.ON_EDGE,
         "default_failure_description": values.get("default_failure", ""),
         "derived_from_workflow_id": values.get("derived_from"), "owner": values.get("owner"),
     })
@@ -362,6 +406,7 @@ def _update_workflow(ctx: RecordImportContext, workflow: Workflow, values: Mappi
     for key, name in (
         ("title", "title"), ("purpose", "purpose"), ("description", "description"), ("perspective", "perspective"),
         ("lane_label", "lane_label"), ("line_names", "line_names"), ("connection_routing", "connection_routing"),
+        ("boundary_symbol", "boundary_symbol"), ("boundary_position", "boundary_position"),
         ("derived_from", "derived_from_workflow_id"), ("owner", "owner"),
         ("default_failure", "default_failure_description"), ("default_failure_step", "default_failure_step_id"),
     ):

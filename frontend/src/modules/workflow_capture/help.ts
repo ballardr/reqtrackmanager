@@ -15,6 +15,10 @@ export const WORKFLOW_HELP = {
     "Where the Service blueprint and its downloads write the names of the three lines between areas.\nHeader column: at the left, in the column of lane names, level with each line.\nRight edge: above each line at the right edge; a connection that passes there can cross a name.\nHidden: the lines are drawn without names.",
   connectionRouting:
     "How connections that arrive at or leave from one side of a shape are drawn in the BPMN and Service blueprint views and their downloads.\nMerge: those that leave a side share a point and a stretch of line, and those that arrive on a side share one.\nSeparate: each connection has its own point on the side, and no two connections run along each other; short bends are drawn at an angle.\nIn both, connections in opposite directions between two shapes are always drawn apart.",
+  boundarySymbol:
+    "The mark drawn inside an error boundary event, the small circle on the edge of an activity where its failure path starts, in the BPMN view and its downloads.\nCross: an X; reads as a failure at a glance. This is not the BPMN notation's mark.\nLightning bolt: the mark BPMN 2.0 uses for an error event.\nExclamation mark: reads as a warning. This is not the BPMN notation's mark.\nA downloaded BPMN file names the element as an error boundary event whichever mark is chosen.",
+  boundaryPosition:
+    "Where an error boundary event is drawn relative to the edge of its activity.\nOn the edge: centred on the edge, half inside the box, the usual BPMN position.\nOutside the edge: wholly outside, touching the edge, so nothing overlaps the box.\nA person can still drag an event to another edge.",
   laneActor:
     "The Persona, Stakeholder, Stakeholder Group or architecture element the lane stands for. The workflow is linked to that record, and the link appears in the Links panel of both. A downloaded picture names a Stakeholder only where the organisation's policy and your permissions allow personal data, and otherwise shows the record's code.",
   perspective:

@@ -1,6 +1,6 @@
 # Module 16 — Workflow Capture (BPMN and Service Blueprints) — Plan
 
-**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views), Phase 13c (frontend), Phase 14 (page structure), Phase 15 (Proposals tab), Phase 16 (steps outline), Phase 17 (canvases), Phase 17a (side panel scroll fault) and Phase 18 (canvas editors) built 2026-12-10; Phase 22 (BPMN drag fault), Phase 23 (tree rows) and Phase 24 (Configuration tab), Phase 25 (step numbers and the connections card), Phase 26 (drag to reorder) and Phase 27 (the Flow column) built 2026-12-11; review phases 16 to 17a added 2026-12-10; review phases 18 to 20 added 2026-12-10 (the tail renumbered 21 to 24); review phases 21 to 24 added 2026-12-10 (the tail renumbered again, now 25 to 28); review phases 25 to 31 added 2026-12-11 (the tail renumbered, now 32 to 35). **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
+**Status:** planned 2026-10-22; Phase 0 signed off (section 6); current/proposed design added 2026-10-23 (3.9), diagram drawing decided 2026-12-08 (section 6). Phase 1 (registration skeleton) built 2026-12-02; Phase 2 (records, API and read-only screens) built 2026-12-07; Phase 3 (lifecycle, approval and versions) built 2026-12-07; Phase 4 (written outline editor), Phase 5 (BPMN editor core), Phase 6 (BPMN files, pools and layout), Phase 7 (flow validation) and Phase 8 (service blueprints) built 2026-12-08; Phase 9 (calls and publishing), Phase 10 (lane actors), Phase 10a (current and proposed), Phase 11 (reports, bundles and MCP tools) and Phase 12 (seeds, Storybook and Playwright) built 2026-12-09; Phase 13a (the one-step-set design, no code) written 2026-12-09; Phase 13b1 (backend core) built 2026-12-09; Phase 13b2 (backend views), Phase 13c (frontend), Phase 14 (page structure), Phase 15 (Proposals tab), Phase 16 (steps outline), Phase 17 (canvases), Phase 17a (side panel scroll fault) and Phase 18 (canvas editors) built 2026-12-10; Phase 22 (BPMN drag fault), Phase 23 (tree rows) and Phase 24 (Configuration tab), Phase 25 (step numbers and the connections card), Phase 26 (drag to reorder), Phase 27 (the Flow column) and Phase 28 (BPMN boundary events) built 2026-12-11; review phases 16 to 17a added 2026-12-10; review phases 18 to 20 added 2026-12-10 (the tail renumbered 21 to 24); review phases 21 to 24 added 2026-12-10 (the tail renumbered again, now 25 to 28); review phases 25 to 31 added 2026-12-11 (the tail renumbered, now 32 to 35). **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`.
 
 **Source:** user request 2026-10-22 (**Decided by: User**): a module to document how stakeholders use a system, so workflows can be linked to pain points and requirements. A workflow can be written, drawn, or both. The drawing uses standard BPMN 2.0 styling and each activity/step is linkable. The module also captures service blueprint diagrams. Each workflow has title, purpose and description.
 
@@ -14,7 +14,7 @@
 
 ## Status / Resume Here
 
-32 / 40 phases complete (Phase 0, the sign-off, is not counted). 238 decisions recorded (section 6 and `docs/decisions.md`). Phases 22 to 27 are built and their account is in `docs/decisions.md` ("Phase 22" to "Phase 27"). Phases 28 to 31 (review items of 2026-12-11, see "Review items of 2026-12-11") come next, then Phase 32 (docs); the user starts each (see the phase notes for what Phase 32 inherits).
+33 / 40 phases complete (Phase 0, the sign-off, is not counted). 247 decisions recorded (section 6 and `docs/decisions.md`). Phases 22 to 28 are built and their account is in `docs/decisions.md` ("Phase 22" to "Phase 28"). Phases 29 to 31 (review items of 2026-12-11, see "Review items of 2026-12-11") come next, then Phase 32 (docs); the user starts each (see the phase notes for what Phase 32 inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -51,7 +51,7 @@
 | 25 | Outline: a Step number column first, and the connections popover with incoming first and each connection as reason, direction and step | [x] Complete (2026-12-11), see Phase 25 notes |
 | 26 | Outline: drag a step to reorder or move it, in place of Move up and Move down | [x] Complete (2026-12-11), see Phase 26 notes |
 | 27 | Outline: an optional Flow column that draws the connections as a branch graph beside the rows | [x] Complete (2026-12-11), see Phase 27 notes |
-| 28 | BPMN boundary events: drawn on the outside of the box, a symbol that means what it says, and no text behind them | [ ] |
+| 28 | BPMN boundary events: drawn on the outside of the box, a symbol that means what it says, and no text behind them | [x] |
 | 29 | Service blueprint: text placement that reads the free space around a line and wraps | [ ] |
 | 30 | Configuration tab rows: tree lines that end at the last row and meet the controls, and the row menu beside the controls | [ ] |
 | 31 | BPMN: choose connections when adding and editing an element, and no silent placement after an end event | [ ] |
@@ -563,6 +563,15 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
 - **For 32:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
+## Phase 28 notes (2026-12-11)
+
+- Account, decisions D239 to D247 and the security review: `docs/decisions.md`, "Phase 28". One migration edit (unreleased 0220: two columns), so a local database must be reset.
+- **User input:** two questions, with mock-ups of each option. Symbol: a per-workflow setting, default Cross (the others: the BPMN lightning bolt, redrawn, and an exclamation mark). Position: also a setting (on the edge or wholly outside). The user's own words added that the event was too large for its box, so it is 24 units, not 36.
+- **Built:** `boundary_symbol` and `boundary_position` through the model, API, versions, Derive, restore, bundles, CSV, MCP and the workflow form and Configuration tab; one drawing rule in `bpmnShapes`/`bpmn_shapes`, `layoutBpmn`/`layout_bpmn` (small opaque event, clear of corners and the activity's sign, spread leaving a sub-process plus sign free, text inset); the event shows no name of its own (the connection's label is its name); shared cases regenerated.
+- **For 29 to 31:** the activity's text is now narrower by 3 characters per line; any BPMN story that asserts wrapped text of an activity uses `labelPlace`.
+- **For 32 (docs):** describe the two settings and the three marks (the bolt is the BPMN mark; the cross and the exclamation mark are departures, drawing only), and put them in the notation legend; take the BPMN screenshot after Phases 28 to 31.
+- **Traps:** `bpmnDrawingCases.json` is written one case per line (a `json.dump(indent=...)` rewrite changes the whole file); `regen_workflow_drawing_cases.py` recomputes every layout in `bpmnLayoutCases.json`; the existing drag test still passes because a dropped place is snapped to the nearest edge from the event's centre, which is outward by half its size in the outside position.
 
 ## Phase 27 notes (2026-12-11)
 

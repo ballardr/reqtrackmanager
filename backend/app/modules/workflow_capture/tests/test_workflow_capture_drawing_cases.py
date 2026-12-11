@@ -59,7 +59,7 @@ def test_every_type_is_drawn_as_the_browser_draws_it():
 
 def test_an_error_boundary_event_is_drawn_as_the_browser_draws_it():
     for case in _cases()["errorBoundaries"]:
-        assert error_boundary_svg(case["width"], case["height"]) == case["svg"]
+        assert error_boundary_svg(case["width"], case["height"], case["symbol"]) == case["svg"]
 
 
 def test_labels_are_wrapped_and_placed_alike():

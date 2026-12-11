@@ -97,10 +97,12 @@ def test_an_error_boundary_event_sits_on_the_edge_and_the_distance_it_was_given(
     assert layout_bpmn.layout(level)["boundaries"][0]["side"] == "bottom"
     step = layout_bpmn.layout(level)["steps"][0]
     for side, offset, centre in (
-        ("top", 20, (step["x"] + 20, step["y"])),
+        ("top", 60, (step["x"] + 60, step["y"])),
         ("bottom", 90, (step["x"] + 90, step["y"] + step["height"])),
         ("left", 30, (step["x"], step["y"] + 30)),
-        ("right", 10_000, (step["x"] + step["width"], step["y"] + step["height"])),
+        # A distance past the end of an edge, or in a corner, is kept clear of the corner.
+        ("right", 10_000, (step["x"] + step["width"], step["y"] + step["height"] - 16)),
+        ("top", 0, (step["x"] + 36, step["y"])),
     ):
         level["flows"][0]["boundary"] = {"side": side, "offset": offset}
         drawn = layout_bpmn.layout(level)

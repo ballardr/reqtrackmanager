@@ -29,7 +29,7 @@ import { labelOptions } from "../../utils/labelOptions";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { WORKFLOW_HELP } from "./help";
 import {
-  CONNECTION_ROUTING_LABEL, LANE_LABEL_LABEL, LINE_NAMES_LABEL, NAME_MAX, PERSPECTIVE_LABEL, TEXT_MAX, type ConnectionRouting, type LaneLabel, type LineNames, type Perspective, type Workflow,
+  BOUNDARY_POSITION_LABEL, BOUNDARY_SYMBOL_LABEL, CONNECTION_ROUTING_LABEL, LANE_LABEL_LABEL, LINE_NAMES_LABEL, NAME_MAX, PERSPECTIVE_LABEL, TEXT_MAX, type BoundaryPosition, type BoundarySymbol, type ConnectionRouting, type LaneLabel, type LineNames, type Perspective, type Workflow,
   type WorkflowDetail, type WorkflowValues,
 } from "./types";
 
@@ -147,6 +147,14 @@ export function WorkflowFields({
       <LabeledSelect
         label="Connection routing" help={WORKFLOW_HELP.connectionRouting} placeholder={null} value={values.connection_routing}
         onChange={(value) => set("connection_routing", value as ConnectionRouting)} options={labelOptions(CONNECTION_ROUTING_LABEL)}
+      />
+      <LabeledSelect
+        label="Boundary event symbol" help={WORKFLOW_HELP.boundarySymbol} placeholder={null} value={values.boundary_symbol}
+        onChange={(value) => set("boundary_symbol", value as BoundarySymbol)} options={labelOptions(BOUNDARY_SYMBOL_LABEL)}
+      />
+      <LabeledSelect
+        label="Boundary event position" help={WORKFLOW_HELP.boundaryPosition} placeholder={null} value={values.boundary_position}
+        onChange={(value) => set("boundary_position", value as BoundaryPosition)} options={labelOptions(BOUNDARY_POSITION_LABEL)}
       />
       <PrincipalFormField
         label="Owner" help={WORKFLOW_HELP.owner} ariaLabel="Owner" orgUsers={orgUsers} organizationId={organizationId}

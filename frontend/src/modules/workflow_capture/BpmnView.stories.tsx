@@ -8,7 +8,9 @@ import { BpmnView } from "./BpmnView";
 import { EditorHost } from "./EditorHost";
 import { lineOverlaps } from "./connectionSeparation";
 import { expectEditorFits } from "./editorFits";
+import { labelPlace } from "./bpmnShapes";
 import { bpmnContent, layout } from "./layoutBpmn";
+import type { DrawnType } from "./outline";
 import type { WorkflowContent } from "./types";
 import type { ViewSelection } from "./viewSelection";
 import { buildBpmnContent, buildContent, buildDetail, buildStep, fakeWorkflowApi, mockSharedReads, PROJECT_ID } from "./workflowFixtures";
@@ -443,5 +445,82 @@ export const MutualConnectionsAreDrawnApart: Story = {
     }
     const [there, back] = laidConnections(BOTH_WAYS("merge")).filter((f) => f.id === "flow-1" || f.id === "flow-2");
     await expect(there.points[0][0]).not.toBe(back.points[0][0]);
+  },
+};
+
+/** One activity with a long name and a failure connection on each edge, and a second pair on one edge. */
+const BOUNDARY_EDGES = (): WorkflowContent => buildContent({
+  lanes: [],
+  steps: [
+    buildStep({ id: "step-1", unique_code: "STP-001", name: "Review the pictures after landing", step_type: "user_task", position: 0, lane_id: null, bpmn_x: 300, bpmn_y: 200 }),
+    buildStep({ id: "step-2", unique_code: "STP-002", name: "Retake", step_type: "user_task", position: 1, lane_id: null, bpmn_x: 40, bpmn_y: 40 }),
+    buildStep({ id: "step-3", unique_code: "STP-003", name: "Report", step_type: "user_task", position: 2, lane_id: null, bpmn_x: 600, bpmn_y: 40 }),
+    buildStep({ id: "step-4", unique_code: "STP-004", name: "Escalate", step_type: "user_task", position: 3, lane_id: null, bpmn_x: 600, bpmn_y: 360 }),
+    buildStep({ id: "step-5", unique_code: "STP-005", name: "Archive", step_type: "user_task", position: 4, lane_id: null, bpmn_x: 40, bpmn_y: 360 }),
+  ],
+  flows: [
+    { id: "flow-1", source_step_id: "step-1", target_step_id: "step-2", flow_kind: "failure", label: "Pictures unusable" },
+    { id: "flow-2", source_step_id: "step-1", target_step_id: "step-3", flow_kind: "failure", label: "Card unreadable" },
+    { id: "flow-3", source_step_id: "step-1", target_step_id: "step-4", flow_kind: "failure", label: "Pictures lost in transit" },
+    { id: "flow-4", source_step_id: "step-1", target_step_id: "step-5", flow_kind: "failure", label: "" },
+  ],
+  drawing_places: {
+    "boundary:step-1:step-2": { side: "left", offset: 40 },
+    "boundary:step-1:step-3": { side: "top", offset: 40 },
+    "boundary:step-1:step-4": { side: "right", offset: 40 },
+  },
+});
+
+/** The block an activity's text is drawn in: centred, as wide as its longest line. */
+function textBlock(step: { type: DrawnType; name: string; x: number; y: number; width: number; height: number }) {
+  const { lines } = labelPlace(step.type, step.name, step.width, step.height);
+  const width = Math.max(...lines.map((line) => line.length)) * 5.8;
+  const height = lines.length * 12;
+  return { x: step.x + (step.width - width) / 2, y: step.y + (step.height - height) / 2, width, height };
+}
+
+const meets = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
+  a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** A failure connection's event on each edge of an activity with a long name: drawn small, over the box, with no text behind it. */
+export const BoundaryEventsOnEveryEdge: Story = {
+  args: { content: BOUNDARY_EDGES() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText(NODE("Review the pictures after landing"));
+    const laid = layout(bpmnContent(BOUNDARY_EDGES()));
+    const host = laid.steps.find((s) => s.id === "step-1");
+    if (!host) throw new Error("The host is not laid out.");
+    await expect(laid.boundaries.map((b) => b.side).sort()).toEqual(["bottom", "left", "right", "top"]);
+    for (const event of laid.boundaries) {
+      await expect(event.width, "an event is small beside its activity").toBeLessThanOrEqual(host.height / 3);
+      await expect(meets(textBlock(host), event), event.side).toBe(false);
+    }
+    await expect(canvasElement.querySelectorAll(".react-flow__node[data-id^='boundary:']").length).toBe(4);
+    await expect(canvas.getByLabelText(/^Error boundary event: Pictures unusable, node$/)).toBeInTheDocument();
+  },
+};
+
+/** With the position Outside the edge each event touches the box from outside and covers none of it, whichever mark is set. */
+export const BoundaryEventsOutsideTheEdge: Story = {
+  args: { content: { ...BOUNDARY_EDGES(), boundary_position: "outside", boundary_symbol: "bolt" } },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByLabelText(NODE("Review the pictures after landing"));
+    const laid = layout(bpmnContent({ ...BOUNDARY_EDGES(), boundary_position: "outside", boundary_symbol: "bolt" }));
+    const host = laid.steps.find((s) => s.id === "step-1");
+    if (!host) throw new Error("The host is not laid out.");
+    for (const event of laid.boundaries) {
+      await expect(meets(host, event), event.side).toBe(false);
+      await expect(event.symbol).toBe("bolt");
+    }
+  },
+};
+
+/** The exclamation mark, in the dark theme. */
+export const BoundaryEventsWithAnExclamationMark: Story = {
+  args: { content: { ...BOUNDARY_EDGES(), boundary_symbol: "exclamation" } },
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByLabelText(NODE("Review the pictures after landing"));
+    await expect(canvasElement.querySelectorAll(".react-flow__node[data-id^='boundary:']").length).toBe(4);
   },
 };

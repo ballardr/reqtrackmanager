@@ -39,7 +39,16 @@ from __future__ import annotations
 from collections.abc import Mapping, Sequence
 from typing import Any
 
-from app.modules.workflow_capture.bpmn_notation import BOUNDARY_SIZE, EVENTS, GATEWAYS, SIZES
+from app.modules.workflow_capture.bpmn_notation import (
+    ACTIVITIES,
+    BOTTOM_MARKED,
+    BOUNDARY_CLEARANCE,
+    BOUNDARY_SIZE,
+    EVENTS,
+    GATEWAYS,
+    SIGN_CLEARANCE,
+    SIZES,
+)
 from app.modules.workflow_capture.bpmn_routing import route
 from app.modules.workflow_capture.connection_separation import Connection, separate
 
@@ -151,6 +160,27 @@ def _placed_origin(step: Mapping[str, Any]) -> tuple[int, int]:
     return max(POOL_STRIP, step["x"]), max(0, step["y"])
 
 
+def _default_offsets(length: int, count: int, avoid_centre: bool) -> list[int]:
+    """The distances along an edge of `count` events that have no place, spread evenly. On an edge that carries a marker at
+    its middle (`avoid_centre`) one slot more is spread and the one nearest the middle is left empty."""
+    if count == 0:
+        return []
+    slots = count + 1 if avoid_centre else count
+    spots = [(length * (i + 1)) // (slots + 1) for i in range(slots)]
+    if avoid_centre:
+        spots.pop(min(range(slots), key=lambda i: (abs(spots[i] - length // 2), i)))
+    return spots
+
+
+def _keep_off_corners(offset: int, length: int, side: str, step_type: str) -> int:
+    """An event's distance along an edge, kept clear of the corners (and of an activity's sign on its top edge)."""
+    reach = BOUNDARY_SIZE[0] // 2 + BOUNDARY_CLEARANCE
+    low = reach + (SIGN_CLEARANCE if side == "top" and step_type in ACTIVITIES else 0)
+    if length < low + reach:
+        return length // 2
+    return min(max(low, offset), length - reach)
+
+
 def layout(content: Mapping[str, Any]) -> dict[str, Any]:
     """Where a level of a workflow's BPMN view is drawn.
 
@@ -159,11 +189,11 @@ def layout(content: Mapping[str, Any]) -> dict[str, Any]:
             `pool_id`, `lane_id`, `x`, `y`) in outline order, `type` being the BPMN type each is drawn as, `x`, `y` a
             saved position or `None`, and optionally `width` and `height` for a step drawn larger than its type; `flows`
             (`id`, `source`, `target`, `kind`, `label`, and for a failure connection optionally `boundary`: `side`,
-            `offset`) between those steps; optionally `connection_routing`, `merge` or `separate`.
+            `offset`) between those steps; optionally `connection_routing`, `merge` or `separate`, `boundary_position`, `on_edge` or `outside`, and `boundary_symbol`.
 
     Returns:
         `width`, `height`, `pools` and `lanes` (`id`, `name`, `x`, `y`, `width`, `height`), `steps` (`id`, `name`, `type`,
-        `x`, `y`, `width`, `height`), `boundaries` (`flow_id`, `step_id`, `side`, `x`, `y`, `width`, `height`) and `flows` (`id`,
+        `x`, `y`, `width`, `height`), `boundaries` (`flow_id`, `step_id`, `side`, `symbol`, `x`, `y`, `width`, `height`) and `flows` (`id`,
         `kind`, `source`, `target`, `label`, `points`).
     """
     pools: Sequence[Mapping[str, Any]] = content["pools"]
@@ -278,6 +308,9 @@ def layout(content: Mapping[str, Any]) -> dict[str, Any]:
     for flow in flows:
         if flow["kind"] == "failure" and flow["source"] in boxes and flow["target"] in boxes:
             failing.setdefault(flow["source"], []).append(flow)
+    types_of = {s["id"]: s["type"] for s in steps}
+    outside = content.get("boundary_position", "on_edge") == "outside"
+    symbol = content.get("boundary_symbol", "cross")
     boundary_boxes: dict[str, tuple[int, int, int, int]] = {}
     boundary_sides: dict[str, str] = {}
     out_boundaries: list[dict[str, Any]] = []
@@ -285,20 +318,25 @@ def layout(content: Mapping[str, Any]) -> dict[str, Any]:
         x, y, w, h = boxes[source]
         bw, bh = BOUNDARY_SIZE
         spread = [f for f in handled if not f.get("boundary")]
+        spots = _default_offsets(w, len(spread), types_of[source] in BOTTOM_MARKED)
         for flow in handled:
             place = flow.get("boundary")
             if place:
                 side = place["side"]
-                offset = min(max(0, place["offset"]), h if side in ("left", "right") else w)
+                offset = place["offset"]
             else:
-                side, offset = "bottom", (w * (spread.index(flow) + 1)) // (len(spread) + 1)
+                side, offset = "bottom", spots[spread.index(flow)]
+            offset = _keep_off_corners(offset, h if side in ("left", "right") else w, side, types_of[source])
             cx = x + offset if side in ("top", "bottom") else x if side == "left" else x + w
             cy = y + offset if side in ("left", "right") else y if side == "top" else y + h
+            if outside:
+                cx += {"left": -(bw // 2), "right": bw // 2}.get(side, 0)
+                cy += {"top": -(bh // 2), "bottom": bh // 2}.get(side, 0)
             box = (cx - bw // 2, cy - bh // 2, bw, bh)
             boundary_boxes[flow["id"]] = box
             boundary_sides[flow["id"]] = side
             out_boundaries.append({
-                "flow_id": flow["id"], "step_id": source, "side": side, "x": box[0], "y": box[1], "width": bw, "height": bh,
+                "flow_id": flow["id"], "step_id": source, "side": side, "symbol": symbol, "x": box[0], "y": box[1], "width": bw, "height": bh,
             })
 
     types = {s["id"]: s["type"] for s in steps}
