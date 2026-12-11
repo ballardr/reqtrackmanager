@@ -26,6 +26,7 @@ export const ResolvesAsTheServerDoes: StoryObj = {
       for (const [id, place] of Object.entries(found.effective)) await expect(effective[id], `${found.name}: ${id}`).toEqual(place);
       await expect(read.implied.map((i) => [i.source_id, i.target_id, i.kind]), found.name).toEqual(found.implied);
       await expect(read.order, found.name).toEqual(found.order);
+      await expect(Object.fromEntries(read.numbers), found.name).toEqual(found.numbers);
     }
   },
 };

@@ -20,6 +20,8 @@
  * - The outline changes the same edited content as the BPMN and Blueprint views, so a change made here is drawn there and
  *   one Save stores them all.
  * - A step's place and stage are shown as the step has them in effect; one it continues from the step above is muted.
+ * - The Step number (`2.1`, the step's place in the outline, derived and never stored) is the first column and is shown
+ *   by default; sorting by it is the outline order, and a click on its header reverses the outline into a flat list.
  * - Type, Calls and Code start hidden; Pool and Lane start hidden while every step has the same one, because a column that
  *   never differs says nothing. A saved column choice wins.
  * - The Code is optional because a step is a sub-record: it is found by its name, inside its workflow.
@@ -59,10 +61,13 @@ import { STEP_TYPE_LABEL, codeRecord, type Flow, type Step, type WorkflowContent
 import { useWorkflowCode } from "./useWorkflowCode";
 import type { WorkflowEditor } from "./useWorkflowEditor";
 
-const STEP_SORT_KEYS = ["order", "code", "name", "type", "pool", "lane", "stage", "calls", "description"] as const;
+const STEP_SORT_KEYS = ["number", "code", "name", "type", "pool", "lane", "stage", "calls", "description"] as const;
+
+/** A number as text that sorts by value, so `10` follows `9` and `1.10` follows `1.9`. */
+const numberSortValue = (s: Step) => s.number.split(".").map((part) => part.padStart(6, "0")).join(".");
 
 const stepSortValues = {
-  order: (s: Step) => s.position,
+  number: numberSortValue,
   code: (s: Step) => s.unique_code,
   name: (s: Step) => s.name,
   type: (s: Step) => STEP_TYPE_LABEL[s.step_type],
@@ -127,12 +132,12 @@ export function WorkflowOutline({
   bare?: boolean;
   context?: string;
 }) {
-  const listSort = useListSort("workflow_outline", STEP_SORT_KEYS, "order", true);
+  const listSort = useListSort("workflow_outline", STEP_SORT_KEYS, "number", true);
   const marked = useRef<HTMLSpanElement>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const code = useWorkflowCode(content.steps.find((s) => s.organization_id)?.organization_id);
-  const inOrder = listSort.sort.key === "order" && listSort.sort.direction === "asc";
+  const inOrder = listSort.sort.key === "number" && listSort.sort.direction === "asc";
 
   // The page is locked while a step's panel is open, so the marked step is centred when no panel is open and it is out
   // of view; a visible step does not move.
@@ -193,7 +198,7 @@ export function WorkflowOutline({
   /** The step's name as the control that opens it, in its tree row (the fold control and the guide lines of its depth). */
   const nameCell = (s: Step) => {
     const children = siblingsOf(content, s.id).length;
-    const tied = connectionsOf(content, s.id, nameOf);
+    const tied = connectionsOf(content, s.id);
     const text = (
       <span className="stack" style={{ gap: "var(--space-1)", minWidth: 0 }}>
         <span ref={s.id === highlightStepId ? marked : undefined}>
@@ -222,7 +227,7 @@ export function WorkflowOutline({
         focusable={false} focusWithin style={{ display: "flex", minWidth: 0 }}
         card={() => (
           <div className="hover-card__body">
-            <ConnectionGroups connections={tied} ariaLabel={`connections of ${nameOf(s.id)}`} />
+            <ConnectionGroups connections={tied} ariaLabel={`connections of ${nameOf(s.id)}`} onOpenStep={onOpenStep} tabbable={false} />
           </div>
         )}
       >
@@ -232,6 +237,10 @@ export function WorkflowOutline({
   };
 
   const columns: DirectoryColumn<Step>[] = [
+    {
+      key: "number", label: "Step number", sortable: true, optional: true, minWidth: "5rem",
+      render: (s) => <span className="text-muted">{s.number}</span>,
+    },
     {
       key: "code", label: "Code", sortable: true, optional: true, defaultHidden: true,
       render: (s) => (isNew(s.id) ? <span className="text-muted">New</span> : <ScopedRecordCode record={codeRecord(s)} />),
@@ -282,7 +291,7 @@ export function WorkflowOutline({
       {opened && onOpenStep && (
         <StepPanel
           step={opened} projectId={projectId && !isNew(opened.id) ? projectId : undefined} onClose={() => onOpenStep(null)}
-          connections={<ConnectionGroups connections={connectionsOf(content, opened.id, nameOf)} ariaLabel={`connections of ${nameOf(opened.id)}`} />}
+          connections={<ConnectionGroups connections={connectionsOf(content, opened.id)} ariaLabel={`connections of ${nameOf(opened.id)}`} onOpenStep={onOpenStep} />}
           editing={editing && edit ? (
             <StepSettings
               step={opened} content={content} editor={editing.editor} editable client={editing.client} scope={scope}

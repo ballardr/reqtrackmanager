@@ -1,22 +1,30 @@
 /**
  * Module: modules/workflow_capture/connectionsOf
  *
- * The connections of one step, read from a workflow's content: those that leave it and those that reach it, explicit and
- * implied, each with the code and name of the step at the other end. A pure function of the content, so the hover card, the
- * step's panel and the dialog that changes them agree.
+ * The connections of one step, read from a workflow's content: those that reach it and those that leave it, explicit and
+ * implied, each with the step at the other end and the reason the connection exists. A pure function of the content, so
+ * the hover card, the step's panel and the dialog that changes them agree.
+ *
+ * Design decisions:
+ * - The reason is the connection's own label when it has one (a gateway condition), otherwise the words of its kind
+ *   (`FLOW_REASON_LABEL`), so every screen words a connection the same way.
+ * - Incoming connections come first: what a step waits for is read before what it starts.
+ * - Within a group the connections follow the outline order of the step at the other end, explicit before implied.
  *
  * Dependencies: this module's types.
  */
-import type { Flow, FlowKind, WorkflowContent } from "./types";
+import { FLOW_REASON_LABEL, type Flow, type FlowKind, type Step, type WorkflowContent } from "./types";
 
 /** One connection as seen from one step. */
 export interface StepConnection {
   key: string;
   direction: "outgoing" | "incoming";
-  /** The code and name of the step at the other end. */
-  other: string;
+  /** The step at the other end, or `null` when the content has no such step. */
+  other: Step | null;
   kind: FlowKind;
   label: string;
+  /** Why the connection exists: its label, or else the words of its kind. */
+  reason: string;
   /** The stored connection, or `null` for one the order of the steps implies. */
   flow: Flow | null;
   sourceId: string;
@@ -26,17 +34,20 @@ export interface StepConnection {
 /**
  * @param content The workflow's content, with its implied connections.
  * @param stepId The step whose connections are read.
- * @param nameOf The code and name of a step, by id.
- * @returns The step's explicit connections, then its implied ones, each group leaving the step before reaching it.
+ * @returns The step's connections, those reaching it first, then those leaving it.
  */
-export function connectionsOf(content: WorkflowContent, stepId: string, nameOf: (id: string) => string): StepConnection[] {
+export function connectionsOf(content: WorkflowContent, stepId: string): StepConnection[] {
+  const index = new Map(content.steps.map((s, i) => [s.id, i]));
   const make = (
     key: string, sourceId: string, targetId: string, kind: FlowKind, label: string, flow: Flow | null,
-  ): StepConnection => ({
-    key, sourceId, targetId, kind, label, flow,
-    direction: sourceId === stepId ? "outgoing" : "incoming",
-    other: nameOf(sourceId === stepId ? targetId : sourceId),
-  });
+  ): StepConnection => {
+    const otherId = sourceId === stepId ? targetId : sourceId;
+    return {
+      key, sourceId, targetId, kind, label, flow, reason: label || FLOW_REASON_LABEL[kind],
+      direction: sourceId === stepId ? "outgoing" : "incoming",
+      other: content.steps.find((s) => s.id === otherId) ?? null,
+    };
+  };
   const touches = (source: string, target: string) => source === stepId || target === stepId;
   const all = [
     ...content.flows.filter((f) => touches(f.source_step_id, f.target_step_id))
@@ -44,6 +55,12 @@ export function connectionsOf(content: WorkflowContent, stepId: string, nameOf: 
     ...content.implied_flows.filter((f) => touches(f.source_step_id, f.target_step_id))
       .map((f) => make(`${f.source_step_id}:${f.target_step_id}`, f.source_step_id, f.target_step_id, f.flow_kind, "", null)),
   ];
-  const rank = (c: StepConnection) => (c.direction === "outgoing" ? 0 : 1);
-  return all.sort((a, b) => rank(a) - rank(b));
+  const rank = (c: StepConnection) => (c.direction === "incoming" ? 0 : 1);
+  const place = (c: StepConnection) => index.get(c.other?.id ?? "") ?? Number.MAX_SAFE_INTEGER;
+  return all.sort((a, b) => rank(a) - rank(b) || place(a) - place(b));
+}
+
+/** @returns The number and name of the step at the other end of a connection, as a screen reader and a menu name it. */
+export function otherStepName(c: StepConnection): string {
+  return c.other ? `${c.other.number} ${c.other.name}` : "";
 }

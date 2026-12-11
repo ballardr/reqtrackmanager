@@ -393,6 +393,8 @@ class StepOut(ProjectScopedRow):
     position: int
     depth: int = 0
     has_children: bool = False
+    #: The step's place in the outline (`2.1`), derived on every read and never stored.
+    number: str = ""
     lane_id: uuid.UUID | None
     stage_id: uuid.UUID | None = None
     effective_pool_id: uuid.UUID | None = None

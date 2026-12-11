@@ -13,6 +13,8 @@ Design decisions:
 - A step is placed by its workflow's code and, in the outline, its parent step's code (blank for the top level); an
   import creates it there. Its lane and stage are named. A blank lane or stage continues the previous step's, as in the
   outline. An update never moves a step to another workflow; a changed parent or position moves it within its workflow.
+- A step's number (`2.1`, its place in the outline) is exported and never imported: it is derived, so an import cannot
+  set it and a moved step gets a new one; the code stays the step's stable name.
 - A source workflow of another owner is written qualified by that owner's code.
 - A call is written as the called workflow's code. Another project's is not named: its cell says only that there is
   one, and importing that text leaves the call as it is.
@@ -453,6 +455,7 @@ class _StepPrepared:
     lanes: dict[uuid.UUID, str]
     stages: dict[uuid.UUID, str]
     calls: dict[uuid.UUID, str]
+    numbers: dict[str, str]
 
 
 def _call_cells(db: Session, scope: Scope, workflow_ids: set[uuid.UUID]) -> dict[uuid.UUID, str]:
@@ -494,12 +497,15 @@ def _prepare_steps(db: Session, scope: Scope, rows: list[WorkflowStep]) -> _Step
     workflow_ids = {r.workflow_id for r in rows}
     lane_ids = {r.lane_id for r in rows if r.lane_id}
     parent_ids = {r.parent_step_id for r in rows if r.parent_step_id}
-    # query-order-ok: fills a dict keyed by workflow id
-    workflows = {
-        workflow_id: code for workflow_id, code in db.execute(
-            select(Workflow.id, Workflow.unique_code).where(Workflow.id.in_(workflow_ids))
-        ).all()
-    } if workflow_ids else {}
+    held_workflows = list(
+        db.scalars(select(Workflow).where(Workflow.id.in_(workflow_ids)).order_by(Workflow.id))
+    ) if workflow_ids else []
+    workflows = {workflow.id: workflow.unique_code for workflow in held_workflows}
+    numbers = {
+        step_id: number
+        for held in shapes.load_many(db, held_workflows, with_flows=False).values()
+        for step_id, number in held.resolved.numbers.items()
+    } if held_workflows else {}
     # query-order-ok: fills a dict keyed by step id
     parents = {
         step_id: code for step_id, code in db.execute(
@@ -517,6 +523,7 @@ def _prepare_steps(db: Session, scope: Scope, rows: list[WorkflowStep]) -> _Step
         tags=tag_service.tag_names_for_records(db, STEP_ARTEFACT_TYPE, ids) if ids else {}, workflows=workflows,
         parents=parents, lanes=lanes, stages=stages,
         calls=_call_cells(db, scope, {r.called_workflow_id for r in rows if r.called_workflow_id}),
+        numbers=numbers,
     )
 
 
@@ -539,6 +546,7 @@ def _list_org_steps(db: Session, user: User, organization: Organization, filters
 
 def _step_columns(db: Session, scope: Scope) -> list[RecordColumn]:
     return [
+        RecordColumn("step_number", "Step number", lambda t, r: t.numbers.get(str(r.id), "")),
         RecordColumn("name", "Name", lambda t, r: r.name, text_parser, required=True),
         RecordColumn("description", "Description", lambda t, r: r.description, text_parser, markdown=True),
         RecordColumn(

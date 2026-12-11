@@ -34,12 +34,20 @@ def test_the_shared_outline_cases_resolve_as_the_browser_resolves_them():
     for case in json.loads(_CASES.read_text())["resolve"]:
         resolved = _read(case)
         assert resolved.order == case["order"], case["name"]
+        assert resolved.numbers == case["numbers"], case["name"]
         assert outline.implied_pairs(resolved) == [tuple(p) for p in case["implied"]], case["name"]
         for step_id, (pool, lane, area, stage) in case["effective"].items():
             found = resolved.effective[step_id]
             assert (found.pool_id, found.lane_id, found.area_id, found.stage_id) == (pool, lane, area, stage), (
                 case["name"], step_id,
             )
+
+
+def test_a_number_is_the_place_in_the_outline_and_follows_a_step_that_moves():
+    before = outline.resolve(_steps(("a", None, "task"), ("b", None, "task"), ("c", "a", "task")), [], [])
+    assert before.numbers == {"a": "1", "c": "1.1", "b": "2"}
+    after = outline.resolve(_steps(("a", None, "task"), ("c", None, "task"), ("b", "c", "task")), [], [])
+    assert after.numbers == {"a": "1", "c": "2", "b": "2.1"}
 
 
 def _steps(*steps: tuple) -> list[StepIn]:

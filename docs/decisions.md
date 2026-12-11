@@ -24096,3 +24096,34 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 - *Identify:* presentation and focus only; no input, endpoint, stored field, permission or dependency changed. The failure mode is rendered through `MarkdownView`, the same sanitised path as the Details tab.
 - *Verify:* a read-only viewer still sees the lists as text and no Add control; every control keeps its accessible name; no raw HTML is inserted.
 - *Remediate:* none outstanding.
+
+
+## Module 16 (Workflow Capture) Phase 25: step numbers and the connections card (2026-12-11)
+
+**What was found.** The outline is read by position, but a step showed no number, so a person could not say "step 3" or follow a connection by position. The connections card (hover or focus on a step's name) listed *Outgoing* before *Incoming*, named the other step by code and name only, said nothing about why a connection exists (only a kind other than a sequence was named) and hid a group with no rows.
+
+**What was built.**
+- `Resolved.numbers` in `outline.py` and `outline.ts`: a step's number is its place in the outline (`1`, `1.1`, `2`), taken in the walk that already orders the steps, and pinned by `numbers` in every case of `outlineCases.json` (four cases added: nesting, twelve siblings, a step moved to another parent, an annotation). `StepOut.number` carries it on every read (live, kept version) and `resolveContent` writes it for an unsaved edit, so the browser, the server, a version and the export give the same number.
+- A **Step number** column, first in the outline and shown by default, sortable (the sort key `number` replaces `order`; the value is the number padded per segment, so 10 follows 9 and 1.10 follows 1.9). The default sort is by it, which is the outline order and the tree; a click on the header reverses it into a flat list.
+- The step export has a `step_number` column after the code, export-only (`RecordColumn` without `parse`), read from the same resolution in one statement per workflow set.
+- `connectionsOf(content, stepId)` returns the other step itself and a `reason`; `ConnectionGroups` draws *Incoming* first, then *Outgoing*, each row as `<reason> – to|from – <number> <name> (<code>)` in one clamped `CellText`, the code muted through `ScopedRecordCode`. The reasons are `FLOW_REASON_LABEL` (On completion, On failure, On message, Associated with); a connection's own label replaces them. A row opens the step at the other end where the screen can (the card and the step panel).
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D214 | The number is derived on every read from the outline walk and never stored, so a move renumbers and the code stays the stable name. Every step counts, including an annotation, because the number is the place in the outline. | Agent |
+| D215 | The column is shown by default and stays in the column chooser (the flexible reading) instead of being fixed; it is `optional`, not `defaultHidden`. | Agent |
+| D216 | Sorting by the number is the outline order; the sort key is renamed from `order` to `number` (the key was never released). Ascending draws the tree; descending is a flat list, as any other sort. | Agent |
+| D217 | The export carries the number as a derived column the import ignores (an import with a changed number changes nothing). Reason: the file is the import file, and a number a person edited cannot be applied to a position that the outline decides. | Agent |
+| D218 | One label map (`FLOW_REASON_LABEL`) words a connection's reason on every screen; a connection's own label (a gateway condition) is its reason when it has one. Implied connections use the same words with the *Implied* badge; the automatic start and end are not steps and are not listed. | Agent |
+| D219 | An incoming row reads "from" where an outgoing row reads "to", since "to" on an incoming row states the opposite direction. | Agent (for the user's review) |
+| D220 | Both groups are always drawn; an empty one says "None". The old "This step has no connections." line is removed. | Agent |
+| D221 | A row of the hover card opens its step by pointer or touch; the card holds no tab stops (the `HoverCard` contract), so its rows are not tabbable and a press on one does not move focus. The keyboard route is the step's panel (Enter on the name), whose connection rows are ordinary buttons. | Agent |
+
+**Tests.** Shared outline cases in both implementations (and a server test of renumbering after a move); the step API carries the number; the export carries the column and a file with a wrong number imports unchanged; stories for the column (first, default, follows an added or nested step, numeric sort over eleven steps and a nested one) and for the rows (both groups, empty group, failure, labelled, implied, every kind, a row opening a step, long text); a Playwright case for the column and the card. Run: the module's server tests and the guard tests (500 passed), all 317 module stories, the workflow Playwright specs (46 passed; the lane-actor spec timed out at 32.6 s while four pytest workers ran beside it and passed in 19.5 s alone, so the two are run one after the other), every `scripts/check_*.py`, ESLint, `tsc -b`, ruff and mypy.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a derived read-only value in the step API and the step export; no input, endpoint, stored field, permission or dependency changed.
+- *Verify:* the number is computed from the workflow's own steps, so it names nothing a reader could not already see; the export column is export-only and spreadsheet-safe text of digits and dots.
+- *Remediate:* none outstanding.
+
+**For Phase 31 (docs).** The website's outline page describes the Step number column and the connections card (incoming first, the reasons, "None"); the glossary gains *Step number*; the export page names the derived column. Screenshots of the outline are taken after Phases 25 to 30.

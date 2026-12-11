@@ -63,6 +63,51 @@ export const StartsWithTheColumnsAVisitNeeds: Story = {
       await expect(within(table).queryByRole("columnheader", { name: hidden })).not.toBeInTheDocument();
     }
     await expect(within(table).queryByText("STP-001")).not.toBeInTheDocument();
+    // The Step number is the first column and is shown at once.
+    await expect(within(table).getAllByRole("columnheader")[0]).toHaveTextContent("Step number");
+    const [, first, second] = within(table).getAllByRole("row");
+    await expect(within(first).getAllByRole("cell")[0]).toHaveTextContent("1");
+    await expect(within(second).getAllByRole("cell")[0]).toHaveTextContent("2");
+  },
+};
+
+/** A step's number is its place in the outline: children follow their parent's number, and a moved or added step renumbers. */
+export const TheStepNumberFollowsTheOutline: Story = {
+  render: () => <Editable />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const numbers = () => canvas.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent);
+    await expect(numbers()).toEqual(["1", "2"]);
+    await choose(canvasElement, "Actions for STP-002", "Make a child of the step above");
+    await waitFor(() => expect(numbers()).toEqual(["1", "1.1"]));
+    await choose(canvasElement, "Actions for STP-001", "Add step below");
+    const form = within(await within(document.body).findByRole("dialog", { name: "New step" }));
+    await userEvent.type(form.getByRole("textbox", { name: /^Name/ }), "Between");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(numbers()).toEqual(["1", "1.1", "2"]));
+    await expect(within(canvas.getAllByRole("row")[3]).getByText("Between", { selector: ".cell-text" })).toBeInTheDocument();
+  },
+};
+
+/** The number sorts by value, so 10 follows 9 and a nested 10.1 follows 9, both ways round. */
+export const SortingByTheStepNumberIsNumeric: Story = {
+  args: {
+    content: buildContent({
+      flows: [],
+      steps: [
+        ...Array.from({ length: 11 }, (_, i) => buildStep({
+          id: `step-${i + 1}`, unique_code: `STP-0${String(i + 1).padStart(2, "0")}`, name: `Step ${i + 1}`, position: i, lane_id: null,
+        })),
+        buildStep({ id: "step-12", unique_code: "STP-012", name: "Under ten", parent_step_id: "step-10", position: 0, lane_id: null }),
+      ],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const numbers = () => canvas.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent);
+    await expect(numbers()).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "10.1", "11"]);
+    await userEvent.click(within(canvas.getByRole("table")).getByRole("button", { name: "Step number" }));
+    await waitFor(() => expect(numbers()).toEqual(["11", "10.1", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1"]));
   },
 };
 
@@ -100,13 +145,14 @@ export const ConnectionsOpenOnHoverAndFocus: Story = {
     await userEvent.hover(canvas.getByRole("button", { name: "Plan the flight" }));
     const card = within(await body.findByRole("tooltip"));
     await expect(card.getByText("Outgoing")).toBeInTheDocument();
-    await expect(card.getByText("STP-002 Fly the pattern · Plan agreed")).toBeInTheDocument();
+    await expect(card.getByText("None")).toBeInTheDocument();
+    await expect(card.getByText("Plan agreed – to – 2 Fly the pattern")).toBeInTheDocument();
     await userEvent.unhover(canvas.getByRole("button", { name: "Plan the flight" }));
     await waitFor(() => expect(body.queryByRole("tooltip")).not.toBeInTheDocument());
     canvas.getByRole("button", { name: "Fly the pattern" }).focus();
     const focused = within(await body.findByRole("tooltip"));
     await expect(focused.getByText("Incoming")).toBeInTheDocument();
-    await expect(focused.getByText("STP-001 Plan the flight · Plan agreed")).toBeInTheDocument();
+    await expect(focused.getByText("Plan agreed – from – 1 Plan the flight")).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body.queryByRole("tooltip")).not.toBeInTheDocument());
   },
@@ -215,7 +261,7 @@ export const ImpliedConnectionsCanBeMadeExplicit: Story = {
     await choose(canvasElement, "Actions for STP-001", "Edit connections");
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Connections of STP-001 Plan the flight" }));
     await expect(dialog.getByText("Implied")).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole("button", { name: "Actions for the connection to STP-002 Fly the pattern" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Actions for the connection to 2 Fly the pattern" }));
     await userEvent.click(within(document.body).getByRole("menuitem", { name: "Make explicit" }));
     await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
     await waitFor(() => expect(dialog.queryByText("Implied")).not.toBeInTheDocument());
@@ -340,7 +386,7 @@ export const AddsAndRemovesAConnection: Story = {
     const body = within(document.body);
     await choose(canvasElement, "Actions for STP-001", "Edit connections");
     const dialog = within(await body.findByRole("dialog", { name: "Connections of STP-001 Plan the flight" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Actions for the connection to STP-002 Fly the pattern" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Actions for the connection to 2 Fly the pattern" }));
     await userEvent.click(body.getByRole("menuitem", { name: "Delete connection" }));
     // With the explicit connection gone, the order of the steps still implies one.
     await expect(await dialog.findByText("Implied")).toBeInTheDocument();
@@ -352,7 +398,7 @@ export const AddsAndRemovesAConnection: Story = {
     await userEvent.click(form.getByRole("button", { name: "Save" }));
     // Saving returns to the step's connections.
     const back = within(await body.findByRole("dialog", { name: "Connections of STP-001 Plan the flight" }));
-    await expect(await back.findByText("STP-002 Fly the pattern · Agreed")).toBeInTheDocument();
+    await expect(await back.findByText("Agreed – to – 2 Fly the pattern")).toBeInTheDocument();
   },
 };
 
@@ -363,7 +409,7 @@ export const EditsAConnection: Story = {
     const body = within(document.body);
     await choose(canvasElement, "Actions for STP-001", "Edit connections");
     const dialog = within(await body.findByRole("dialog", { name: "Connections of STP-001 Plan the flight" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Actions for the connection to STP-002 Fly the pattern" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Actions for the connection to 2 Fly the pattern" }));
     await userEvent.click(body.getByRole("menuitem", { name: "Edit connection" }));
     const form = within(await body.findByRole("dialog", { name: "Edit connection" }));
     const label = form.getByRole("textbox", { name: "Label" });
@@ -371,7 +417,7 @@ export const EditsAConnection: Story = {
     await userEvent.type(label, "Cleared");
     await userEvent.click(form.getByRole("button", { name: "Save" }));
     const back = within(await body.findByRole("dialog", { name: "Connections of STP-001 Plan the flight" }));
-    await expect(await back.findByText("STP-002 Fly the pattern · Cleared")).toBeInTheDocument();
+    await expect(await back.findByText("Cleared – to – 2 Fly the pattern")).toBeInTheDocument();
   },
 };
 
@@ -402,7 +448,7 @@ export const AnOpenedStepShowsItsConnections: Story = {
   play: async ({ canvasElement }) => {
     const panel = within(await within(document.body).findByRole("dialog", { name: "Step STP-002" }));
     await expect(panel.getByText("Incoming")).toBeInTheDocument();
-    await expect(panel.getByText("STP-001 Plan the flight · Plan agreed")).toBeInTheDocument();
+    await expect(panel.getByText("Plan agreed – from – 1 Plan the flight")).toBeInTheDocument();
     await expect(canvasElement).toBeTruthy();
   },
 };

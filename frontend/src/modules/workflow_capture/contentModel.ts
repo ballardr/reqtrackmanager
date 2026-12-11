@@ -89,7 +89,7 @@ export function outlineOrder(content: WorkflowContent): Step[] {
 function blankStep(content: WorkflowContent, id: string, base: Partial<Step>): Step {
   return {
     id, project_id: null, organization_id: null, unique_code: "", name: "", description: "", step_type: "task",
-    parent_step_id: null, position: 0, depth: 0, has_children: false, lane_id: null, stage_id: null,
+    parent_step_id: null, position: 0, depth: 0, has_children: false, number: "", lane_id: null, stage_id: null,
     effective_pool_id: null, effective_lane_id: null, effective_area_id: null, effective_stage_id: null,
     pool_name: null, lane_name: null, area_name: null, stage_name: null, bpmn_x: null, bpmn_y: null, call: null,
     workflow_id: content.workflow_id, workflow_code: "", workflow_title: "", row_version: 0, created_at: "", updated_at: "",

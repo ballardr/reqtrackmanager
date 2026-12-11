@@ -379,7 +379,22 @@ test.describe("Workflow Capture", () => {
     await connection.getByRole("button", { name: "Save" }).click();
     // A step's connections are in its card, opened by focusing the step, and changed in the dialog of its actions menu.
     await outline.getByRole("button", { name: "Inspect the damage", exact: true }).focus();
-    await expect(page.locator(".hover-card")).toContainText("Sand the surface · Repairable");
+    await expect(page.locator(".hover-card")).toContainText("Repairable – to – 2 Sand the surface");
+    await page.keyboard.press("Escape");
+
+    // The Step number is the first column, shown on a fresh visit, and is the step's place in the outline.
+    await expect(outline.getByRole("columnheader").first()).toHaveText("Step number");
+    await expect(outline.locator("tbody tr td:first-child")).toHaveText(["1", "2", "2.1"]);
+
+    // Hovering a step opens its connections, incoming first, each as reason, direction and the other step; a row opens that step.
+    await outline.getByRole("button", { name: "Sand the surface", exact: true }).hover();
+    const card = page.locator(".hover-card");
+    await expect(card).toContainText("Repairable – from – 1 Inspect the damage");
+    const text = (await card.innerText()).replace(/\s+/g, " ");
+    expect(text.indexOf("Incoming")).toBeLessThan(text.indexOf("Outgoing"));
+    await expect(card.getByText("None")).toBeVisible();
+    await card.getByRole("button", { name: /^Open Repairable – from – 1 Inspect the damage/ }).click();
+    await expect(page.getByRole("dialog", { name: /^Step/ }).getByRole("textbox", { name: /^Name/ })).toHaveValue("Inspect the damage");
     await page.keyboard.press("Escape");
 
     // Auto-save stores the whole edit, so the outline is the same after a reload.
@@ -391,7 +406,7 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("menuitem", { name: "Edit connections" }).click();
     const connections = page.getByRole("dialog", { name: /^Connections of .*Inspect the damage$/ });
     await expect(connections).toContainText("Repairable");
-    await connections.getByRole("button", { name: /^Actions for the connection to .*Sand the surface$/ }).click();
+    await connections.getByRole("button", { name: /^Actions for the connection to 2 Sand the surface$/ }).click();
     await page.getByRole("menuitem", { name: "Delete connection" }).click();
     await expect(connections.getByText("Repairable")).toBeHidden();
   });

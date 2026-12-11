@@ -109,6 +109,11 @@ export const FLOW_KIND_LABEL: Record<FlowKind, string> = {
   sequence: "Sequence", message: "Message", association: "Association", failure: "Failure",
 };
 
+/** Why a connection of each kind exists, as a step's connection list says it (a connection's own label replaces it). */
+export const FLOW_REASON_LABEL: Record<FlowKind, string> = {
+  sequence: "On completion", failure: "On failure", message: "On message", association: "Associated with",
+};
+
 /** What steps a workflow needs before it may be submitted or activated. */
 export type ContentRule = "optional" | "steps_required";
 
@@ -355,6 +360,8 @@ export interface Step extends ProjectScopedRow {
   position: number;
   depth: number;
   has_children: boolean;
+  /** The step's place in the outline (`2.1`), derived from the outline and never stored. */
+  number: string;
   lane_id: string | null;
   stage_id: string | null;
   effective_pool_id: string | null;

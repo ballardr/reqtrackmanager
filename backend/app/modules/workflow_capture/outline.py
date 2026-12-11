@@ -5,8 +5,8 @@ What a workflow's one set of steps means once its outline is read: where each st
 each process starts and ends.
 
 Responsibilities:
-- `resolve`: from steps, lanes and explicit connections, the order of the outline, each step's effective pool, lane, area
-  and stage, the connections the outline implies, and each process's start and end.
+- `resolve`: from steps, lanes and explicit connections, the order of the outline, each step's number, effective pool,
+  lane, area and stage, the connections the outline implies, and each process's start and end.
 - `activity`: whether a step is an activity (may have a failure path) given its type, its call and its children.
 
 Design decisions:
@@ -15,6 +15,9 @@ Design decisions:
 - Effective values are never stored. A step's own pool or lane and stage win; otherwise the previous sibling's effective
   value, otherwise the parent's. A child starts from its parent's value, and the step after a parent's group continues from
   the parent's previous sibling, so a child's lane never leaks out of its group.
+- A step's number is its place in the outline (`1`, `1.1`, `1.2`, `2`): its one-based index among its siblings, after its
+  parent's number. It is derived on every read and never stored, so it follows a step that moves; the step's code stays
+  its stable name. Every step counts, including one outside the flow.
 - A step stores one place that may name a pool or a lane. A lane sets its pool; a pool alone leaves no lane.
 - An implied connection joins two consecutive siblings unless the first is an end event or has an explicit outgoing
   sequence connection, or the second is the target of an explicit sequence connection. It is a sequence connection inside
@@ -143,6 +146,7 @@ class Resolved:
 
     Attributes:
         order: Every step id in outline order (a parent before its children).
+        numbers: Each step's number in the outline, such as `2.1`.
         effective: Each step's effective place.
         implied: The connections the outline implies, in outline order.
         processes: Each process.
@@ -150,6 +154,7 @@ class Resolved:
     """
 
     order: list[str] = field(default_factory=list)
+    numbers: dict[str, str] = field(default_factory=dict)
     effective: dict[str, Effective] = field(default_factory=dict)
     implied: list[Implied] = field(default_factory=list)
     processes: list[Process] = field(default_factory=list)
@@ -208,10 +213,12 @@ def resolve(steps: Iterable[StepIn], lanes: Iterable[LaneIn], flows: Iterable[Fl
     leaves = {f.source_id for f in explicit}
     entered = {f.target_id for f in explicit}
 
-    def walk(parent: str | None, inherited: tuple[str | None, str | None, str | None], depth: int) -> None:
+    def walk(parent: str | None, inherited: tuple[str | None, str | None, str | None], depth: int, prefix: str) -> None:
         previous = inherited
         taking_part: list[StepIn] = []
-        for step in children.get(parent, []):
+        for index, step in enumerate(children.get(parent, []), start=1):
+            number = f"{prefix}{index}"
+            result.numbers[step.id] = number
             pool, lane = _place(step.place_id, lane_by_id) if step.place_id else (previous[0], previous[1])
             stage = step.stage_id if step.stage_id is not None else previous[2]
             area = lane_by_id[lane].area_id if lane in lane_by_id else None
@@ -221,7 +228,7 @@ def resolve(steps: Iterable[StepIn], lanes: Iterable[LaneIn], flows: Iterable[Fl
             if step.step_type not in OUTSIDE_THE_FLOW:
                 taking_part.append(step)
             if step.id in children:
-                walk(step.id, previous, depth + 1)
+                walk(step.id, previous, depth + 1, f"{number}.")
         for first, second in zip(taking_part, taking_part[1:], strict=False):
             if first.step_type == StepType.END_EVENT.value or first.id in leaves or second.id in entered:
                 continue
@@ -234,7 +241,7 @@ def resolve(steps: Iterable[StepIn], lanes: Iterable[LaneIn], flows: Iterable[Fl
         for pool, ids in grouped.items():
             result.processes.append(Process(parent, pool, tuple(ids)))
 
-    walk(None, (None, None, None), 0)
+    walk(None, (None, None, None), 0, "")
     return result
 
 

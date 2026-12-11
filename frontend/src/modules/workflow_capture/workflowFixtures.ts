@@ -101,7 +101,7 @@ export function buildStep(overrides: Partial<Step> = {}): Step {
   const lane = overrides.lane_id === undefined ? "lane-1" : overrides.lane_id;
   return {
     id: "step-1", project_id: PROJECT_ID, organization_id: null, unique_code: "STP-001", name: "Plan the flight",
-    description: "", step_type: "user_task", parent_step_id: null, position: 0, depth: 0, has_children: false,
+    description: "", step_type: "user_task", parent_step_id: null, position: 0, depth: 0, has_children: false, number: "1",
     lane_id: lane, stage_id: null, effective_pool_id: null, effective_lane_id: lane, effective_area_id: null,
     effective_stage_id: null, pool_name: null, lane_name: lane ? "Pilot" : null, area_name: null, stage_name: null,
     bpmn_x: null, bpmn_y: null, call: null, workflow_id: WORKFLOW_ID, workflow_code: "WFL-001",

@@ -127,7 +127,13 @@
         "b",
         "c",
         "d"
-      ]
+      ],
+      "numbers": {
+        "a": "1",
+        "b": "2",
+        "c": "3",
+        "d": "4"
+      }
     },
     {
       "name": "a child starts from its parent and its lane never leaks out of its group",
@@ -272,7 +278,14 @@
         "c1",
         "c2",
         "after"
-      ]
+      ],
+      "numbers": {
+        "a": "1",
+        "p": "2",
+        "c1": "2.1",
+        "c2": "2.2",
+        "after": "3"
+      }
     },
     {
       "name": "a pool alone leaves no lane and a lane in an area carries the area",
@@ -359,7 +372,11 @@
       "order": [
         "a",
         "b"
-      ]
+      ],
+      "numbers": {
+        "a": "1",
+        "b": "2"
+      }
     },
     {
       "name": "an implied connection is a message across pools",
@@ -467,7 +484,12 @@
         "a",
         "b",
         "c"
-      ]
+      ],
+      "numbers": {
+        "a": "1",
+        "b": "2",
+        "c": "3"
+      }
     },
     {
       "name": "no connection is implied after an end event or around an explicit one",
@@ -555,7 +577,15 @@
         "x",
         "y",
         "z"
-      ]
+      ],
+      "numbers": {
+        "s": "1",
+        "a": "2",
+        "e": "3",
+        "x": "4",
+        "y": "5",
+        "z": "6"
+      }
     },
     {
       "name": "a failure connection does not replace an implied connection",
@@ -613,7 +643,12 @@
         "a",
         "b",
         "c"
-      ]
+      ],
+      "numbers": {
+        "a": "1",
+        "b": "2",
+        "c": "3"
+      }
     },
     {
       "name": "an annotation takes no part and the steps either side of it are consecutive",
@@ -670,7 +705,13 @@
         "n",
         "b",
         "d"
-      ]
+      ],
+      "numbers": {
+        "a": "1",
+        "n": "2",
+        "b": "3",
+        "d": "4"
+      }
     },
     {
       "name": "a step whose parent is missing is read at the top level and a cycle of parents is cut",
@@ -732,7 +773,472 @@
         "p",
         "q",
         "self"
-      ]
+      ],
+      "numbers": {
+        "a": "1",
+        "p": "2",
+        "q": "2.1",
+        "self": "3"
+      }
+    },
+    {
+      "name": "steps are numbered by their place in the outline, children after their parent's number",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "b1",
+          "parent_id": "b",
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "b2",
+          "parent_id": "b",
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "b21",
+          "parent_id": "b2",
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "c",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        }
+      ],
+      "flows": [],
+      "effective": {},
+      "implied": [
+        [
+          "b1",
+          "b2",
+          "sequence"
+        ],
+        [
+          "a",
+          "b",
+          "sequence"
+        ],
+        [
+          "b",
+          "c",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "b",
+        "b1",
+        "b2",
+        "b21",
+        "c"
+      ],
+      "numbers": {
+        "a": "1",
+        "b": "2",
+        "b1": "2.1",
+        "b2": "2.2",
+        "b21": "2.2.1",
+        "c": "3"
+      }
+    },
+    {
+      "name": "ten or more siblings are numbered in order, so 10 follows 9",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "s1",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "s2",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "s3",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "s4",
+          "parent_id": null,
+          "position": 3,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "s5",
+          "parent_id": null,
+          "position": 4,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "s6",
+          "parent_id": null,
+          "position": 5,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "s7",
+          "parent_id": null,
+          "position": 6,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "s8",
+          "parent_id": null,
+          "position": 7,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "s9",
+          "parent_id": null,
+          "position": 8,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "s10",
+          "parent_id": null,
+          "position": 9,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "s11",
+          "parent_id": null,
+          "position": 10,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "s12",
+          "parent_id": null,
+          "position": 11,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "t",
+          "parent_id": "s10",
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "u",
+          "parent_id": "s10",
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        }
+      ],
+      "flows": [],
+      "effective": {},
+      "implied": [
+        [
+          "t",
+          "u",
+          "sequence"
+        ],
+        [
+          "s1",
+          "s2",
+          "sequence"
+        ],
+        [
+          "s2",
+          "s3",
+          "sequence"
+        ],
+        [
+          "s3",
+          "s4",
+          "sequence"
+        ],
+        [
+          "s4",
+          "s5",
+          "sequence"
+        ],
+        [
+          "s5",
+          "s6",
+          "sequence"
+        ],
+        [
+          "s6",
+          "s7",
+          "sequence"
+        ],
+        [
+          "s7",
+          "s8",
+          "sequence"
+        ],
+        [
+          "s8",
+          "s9",
+          "sequence"
+        ],
+        [
+          "s9",
+          "s10",
+          "sequence"
+        ],
+        [
+          "s10",
+          "s11",
+          "sequence"
+        ],
+        [
+          "s11",
+          "s12",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "s7",
+        "s8",
+        "s9",
+        "s10",
+        "t",
+        "u",
+        "s11",
+        "s12"
+      ],
+      "numbers": {
+        "s1": "1",
+        "s2": "2",
+        "s3": "3",
+        "s4": "4",
+        "s5": "5",
+        "s6": "6",
+        "s7": "7",
+        "s8": "8",
+        "s9": "9",
+        "s10": "10",
+        "t": "10.1",
+        "u": "10.2",
+        "s11": "11",
+        "s12": "12"
+      }
+    },
+    {
+      "name": "a step moved into another parent takes its place there and the siblings it left close up",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "c",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "a1",
+          "parent_id": "a",
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "b",
+          "parent_id": "a",
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "a2",
+          "parent_id": "a",
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        }
+      ],
+      "flows": [],
+      "effective": {},
+      "implied": [
+        [
+          "a1",
+          "b",
+          "sequence"
+        ],
+        [
+          "b",
+          "a2",
+          "sequence"
+        ],
+        [
+          "a",
+          "c",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "a1",
+        "b",
+        "a2",
+        "c"
+      ],
+      "numbers": {
+        "a": "1",
+        "a1": "1.1",
+        "b": "1.2",
+        "a2": "1.3",
+        "c": "2"
+      }
+    },
+    {
+      "name": "an annotation takes a number like any other step",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "n",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "annotation",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false
+        }
+      ],
+      "flows": [],
+      "effective": {},
+      "implied": [
+        [
+          "a",
+          "b",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "n",
+        "b"
+      ],
+      "numbers": {
+        "a": "1",
+        "n": "2",
+        "b": "3"
+      }
     }
   ]
 }

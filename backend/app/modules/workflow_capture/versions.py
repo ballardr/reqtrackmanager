@@ -237,7 +237,7 @@ def shape(workflow: Workflow, version: WorkflowVersion) -> ContentOut:
             id=uuid.UUID(step_id), project_id=workflow.project_id, organization_id=workflow.organization_id,
             unique_code=s["code"] or "", name=s["name"], description=s["description"], step_type=s["step_type"],
             parent_step_id=uuid.UUID(s["parent_id"]) if s.get("parent_id") else None, position=s["position"],
-            depth=eff.depth, has_children=step_id in resolved.containers,
+            depth=eff.depth, has_children=step_id in resolved.containers, number=resolved.numbers[step_id],
             lane_id=uuid.UUID(s["lane_id"]) if s["lane_id"] else None,
             stage_id=uuid.UUID(s["stage_id"]) if s["stage_id"] else None,
             effective_pool_id=_uuid(eff.pool_id), effective_lane_id=_uuid(eff.lane_id),

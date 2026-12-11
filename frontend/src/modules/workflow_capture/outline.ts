@@ -5,8 +5,8 @@
  * which steps are containers.
  *
  * Responsibilities:
- * - `resolve`: from steps, lanes and explicit connections, the order of the outline, each step's effective pool, lane,
- *   area and stage, and the connections the outline implies.
+ * - `resolve`: from steps, lanes and explicit connections, the order of the outline, each step's number, effective pool,
+ *   lane, area and stage, and the connections the outline implies.
  * - `resolveContent`: the same, written into a `WorkflowContent` so a screen shows an unsaved edit as the server would.
  * - `derivedType`: the BPMN type a step is drawn as.
  *
@@ -14,6 +14,8 @@
  * - A pure function of plain values with string ids: it is the browser's copy of
  *   `backend/app/modules/workflow_capture/outline.py`, and both pass the cases in `outlineCases.json`, so an edit that
  *   has not been saved re-flows exactly as it will once the server has it.
+ * - A step's number is its place in the outline (`1`, `1.1`, `2`): its one-based index among its siblings after its
+ *   parent's number, derived on every read and never stored. Every step counts, including one outside the flow.
  * - Effective values are never stored. A step's own place and stage win; otherwise the previous sibling's, otherwise
  *   the parent's. A child starts from its parent's value and the step after a group continues from the one before the
  *   group, so a child's lane never leaks out.
@@ -68,6 +70,7 @@ export interface Effective {
 
 export interface Resolved {
   order: string[];
+  numbers: Map<string, string>;
   effective: Map<string, Effective>;
   implied: { source_id: string; target_id: string; kind: "sequence" | "message" }[];
   containers: Set<string>;
@@ -123,7 +126,7 @@ export function resolve(steps: readonly StepIn[], lanes: readonly LaneIn[], flow
   for (const group of children.values()) group.sort((a, b) => a.position - b.position || compare(a.id, b.id));
 
   const result: Resolved = {
-    order: [], effective: new Map(), implied: [],
+    order: [], numbers: new Map(), effective: new Map(), implied: [],
     containers: new Set([...children.keys()].filter((key): key is string => key !== null)),
   };
   const explicit = flows.filter((flow) => flow.kind === "sequence");
@@ -136,10 +139,12 @@ export function resolve(steps: readonly StepIn[], lanes: readonly LaneIn[], flow
     return lane.kind === "pool" ? [lane.id, null] : [lane.pool_id, lane.id];
   };
 
-  const walk = (parent: string | null, inherited: Inherited, depth: number) => {
+  const walk = (parent: string | null, inherited: Inherited, depth: number, prefix: string) => {
     let previous = inherited;
     const taking: StepIn[] = [];
-    for (const step of children.get(parent) ?? []) {
+    for (const [index, step] of (children.get(parent) ?? []).entries()) {
+      const number = `${prefix}${index + 1}`;
+      result.numbers.set(step.id, number);
       const [pool, lane] = step.place_id ? place(step.place_id) : [previous[0], previous[1]];
       const stage = step.stage_id !== null ? step.stage_id : previous[2];
       const area = lane !== null && laneById.has(lane) ? laneById.get(lane)?.area_id ?? null : null;
@@ -147,7 +152,7 @@ export function resolve(steps: readonly StepIn[], lanes: readonly LaneIn[], flow
       previous = [pool, lane, stage];
       result.order.push(step.id);
       if (!OUTSIDE_THE_FLOW.includes(step.step_type)) taking.push(step);
-      if (children.has(step.id)) walk(step.id, previous, depth + 1);
+      if (children.has(step.id)) walk(step.id, previous, depth + 1, `${number}.`);
     }
     for (let i = 0; i + 1 < taking.length; i += 1) {
       const first = taking[i];
@@ -157,12 +162,12 @@ export function resolve(steps: readonly StepIn[], lanes: readonly LaneIn[], flow
       result.implied.push({ source_id: first.id, target_id: second.id, kind: same ? "sequence" : "message" });
     }
   };
-  walk(null, [null, null, null], 0);
+  walk(null, [null, null, null], 0, "");
   return result;
 }
 
 /**
- * Writes the resolution into a content: the steps in outline order with their effective places, names, depth and
+ * Writes the resolution into a content: the steps in outline order with their numbers, effective places, names, depth and
  * children, and the implied connections. Stored values (`lane_id`, `stage_id`, `position`) are not changed.
  */
 export function resolveContent(content: WorkflowContent): WorkflowContent {
@@ -182,7 +187,7 @@ export function resolveContent(content: WorkflowContent): WorkflowContent {
     const e = read.effective.get(id) as Effective;
     return {
       ...step,
-      depth: e.depth, has_children: read.containers.has(id),
+      depth: e.depth, has_children: read.containers.has(id), number: read.numbers.get(id) ?? "",
       effective_pool_id: e.pool_id, effective_lane_id: e.lane_id, effective_area_id: e.area_id, effective_stage_id: e.stage_id,
       pool_name: e.pool_id ? lanes.get(e.pool_id)?.name ?? null : null,
       lane_name: e.lane_id ? lanes.get(e.lane_id)?.name ?? null : null,

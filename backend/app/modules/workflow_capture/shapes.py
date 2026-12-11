@@ -170,6 +170,7 @@ def _step_out(step: WorkflowStep, held: Loaded, names: Mapping[str, str]) -> Ste
         id=step.id, project_id=step.project_id, organization_id=step.organization_id, unique_code=step.unique_code,
         name=step.name, description=step.description, step_type=step.step_type, parent_step_id=step.parent_step_id,
         position=step.position, depth=eff.depth, has_children=str(step.id) in held.resolved.containers,
+        number=held.resolved.numbers[str(step.id)],
         lane_id=step.lane_id, stage_id=step.stage_id, effective_pool_id=_uuid(eff.pool_id),
         effective_lane_id=_uuid(eff.lane_id), effective_area_id=_uuid(eff.area_id),
         effective_stage_id=_uuid(eff.stage_id), pool_name=names.get(eff.pool_id or ""),

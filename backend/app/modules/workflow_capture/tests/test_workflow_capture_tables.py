@@ -111,6 +111,23 @@ def test_steps_are_created_in_the_named_workflow_and_cannot_change_workflow(clie
     assert detail(client, token, base, workflow["id"])["step_count"] == 4
 
 
+def test_a_step_file_carries_the_outline_number_and_an_import_ignores_it(client, admin_token):
+    _, project, token = setup(client, admin_token, "WF Step Number Co")
+    base = project_base(project["id"])
+    workflow, first, second = built_workflow(client, token, base)
+    child = add_step(client, token, base, workflow["id"], "Sub step", parent_step_id=first["id"])
+    tier = _tier("projects", project["id"], "workflow_step")
+    rows = _rows(client, token, tier)
+    assert list(rows[0])[:2] == ["code", "step_number"]
+    assert {r["code"]: r["step_number"] for r in rows} == {
+        first["unique_code"]: "1", child["unique_code"]: "1.1", second["unique_code"]: "2",
+    }
+    lying = [{**r, "step_number": "9.9"} for r in rows]
+    resp = _import(client, token, tier, lying)
+    assert resp.status_code == 200, resp.text
+    assert {r["code"]: r["step_number"] for r in _rows(client, token, tier)} == {r["code"]: r["step_number"] for r in rows}
+
+
 def test_the_organisations_own_workflows_and_steps_export_and_import(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Org Table Co")
     shared = org_base(org["id"])

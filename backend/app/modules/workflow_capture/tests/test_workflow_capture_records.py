@@ -128,6 +128,9 @@ def test_steps_nest_and_move_keeping_their_links(client, admin_token):
     # The parent with children is drawn as a sub-process.
     shown = {s["id"]: s for s in detail(client, token, base, workflow["id"])["content"]["steps"]}
     assert shown[second["id"]]["has_children"] is True
+    # The number is the place in the outline and follows the step that moved.
+    assert (shown[first["id"]]["number"], shown[second["id"]]["number"], shown[child["id"]]["number"]) == ("1", "2", "2.1")
+
 
 
 def test_a_step_with_a_link_or_comment_is_deleted_only_on_request_and_its_code_is_not_reused(client, admin_token):
