@@ -29,6 +29,34 @@ const actions = (
 
 export const ShortText: Story = { args: { children: "Short title", actions } };
 
+/** A row of controls of a bounded width keeps its actions beside them, not at the far edge; long content still shrinks. */
+export const ActionsFollowTheContent: Story = {
+  args: {
+    actionsFollowContent: true, actions: <button className="btn btn-sm">Edit</button>,
+    children: <input aria-label="Name" defaultValue="Name" style={{ width: 120 }} />,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const field = canvas.getByRole("textbox", { name: "Name" }).getBoundingClientRect();
+    const edit = canvas.getByRole("button", { name: "Edit" }).getBoundingClientRect();
+    await expect(edit.left - field.right).toBeGreaterThanOrEqual(0);
+    await expect(edit.left - field.right).toBeLessThan(16);
+  },
+};
+
+/** With the actions following, a long unbroken text still wraps inside its box and the actions stay beside it. */
+export const LongTextStillKeepsFollowingActionsBesideIt: Story = {
+  args: { actionsFollowContent: true, children: LONG, actions },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const edit = canvas.getByRole("button", { name: "Edit" }).getBoundingClientRect();
+    const text = canvasElement.querySelector(".item-row__content")!.getBoundingClientRect();
+    await expect(edit.left).toBeGreaterThanOrEqual(text.right - 1);
+    await expect(Math.abs((edit.top + edit.height / 2) - (text.top + text.height / 2))).toBeLessThan(text.height);
+    await expect(canvasElement.querySelector(".item-row")!.getBoundingClientRect().width).toBeLessThanOrEqual(420);
+  },
+};
+
 /** A 200-character title wraps within its own box; both buttons stay beside it. */
 export const LongTitleKeepsActionsBesideIt: Story = {
   args: { children: LONG, actions },

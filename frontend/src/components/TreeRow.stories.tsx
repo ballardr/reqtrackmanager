@@ -59,6 +59,36 @@ function Tree({ long = false, details = false }: { long?: boolean; details?: boo
   );
 }
 
+/** Rows of fields of different heights: a child's branch and the end of the last child's line are placed by the row's own layout. */
+function FieldTree() {
+  const rows = [
+    { id: "p", name: "Clinic", depth: 0, children: 3, height: 36 },
+    { id: "a", name: "Nurse", depth: 1, children: 0, height: 36 },
+    { id: "b", name: "Doctor", depth: 1, children: 0, height: 64 },
+    { id: "c", name: "Technician", depth: 1, children: 0, height: 36 },
+    { id: "d", name: "Laboratory", depth: 0, children: 0, height: 36 },
+  ];
+  const guides = treeGuides(rows.map((n) => n.depth));
+  return (
+    <ul style={{ listStyle: "none", margin: 0, padding: 0, width: 420, ["--tree-pad-y" as string]: "var(--space-1)" }}>
+      {rows.map((n, i) => (
+        <li key={n.id}>
+          <div className="tree-host">
+            <ItemRow
+              as="div" data-stress-row actionsFollowContent
+              actions={<button type="button" className="btn btn-sm" aria-label={`Actions for ${n.name}`}>…</button>}
+            >
+              <TreeRow align="field" depth={n.depth} guides={guides[i]} hasChildren={n.children > 0} expanded name={n.name} onToggle={() => undefined}>
+                <input aria-label={`${n.name} name`} defaultValue={n.name} style={{ boxSizing: "border-box", height: n.height, width: "calc(200px - var(--tree-depth, 0) * var(--tree-indent))" }} />
+              </TreeRow>
+            </ItemRow>
+          </div>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 /** The one row of a tree in a list or table cell: guide lines from the chevron to the last child's elbow, a plain chevron. */
 const meta: Meta<typeof Tree> = { title: "Components/TreeRow", component: Tree };
 export default meta;
@@ -113,6 +143,41 @@ export const LinesPassBehindADetailsPanel: Story = {
     const panel = within(canvasElement).getByText("Details of Label").closest(".tree-row--details")!;
     await expect(panel.querySelector(".tree-row__stem--through")).not.toBeNull();
     await expect(panel.querySelectorAll(".tree-row__line")).toHaveLength(0);
+  },
+};
+
+/**
+ * In a row of fields every branch meets the middle of its field, whatever the field's height, and the line of the last
+ * child ends on its branch instead of running past it; the row's actions follow the field.
+ */
+export const BranchesMeetTheMiddleOfFieldRowsAndTheLastLineStops: Story = {
+  render: () => <FieldTree />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const items = canvas.getAllByRole("listitem");
+    for (const item of items.slice(1, 4)) {
+      const line = item.querySelector(".tree-row__line")!;
+      const field = item.querySelector("input")!.getBoundingClientRect();
+      const lineBox = line.getBoundingClientRect();
+      const branchY = lineBox.top + parseFloat(getComputedStyle(line, "::after").top) + 0.5;
+      await expect(Math.abs(branchY - (field.top + field.height / 2))).toBeLessThan(1.5);
+      if (line.classList.contains("tree-row__line--end")) await expect(lineBox.bottom - branchY).toBeLessThan(1.5);
+    }
+    await expect(items[3].querySelector(".tree-row__line")).toHaveClass("tree-row__line--end");
+    for (const item of items) {
+      const field = item.querySelector("input")!.getBoundingClientRect();
+      const actions = within(item as HTMLElement).getByRole("button", { name: /^Actions for/ }).getBoundingClientRect();
+      await expect(actions.left - field.right).toBeGreaterThanOrEqual(0);
+      await expect(actions.left - field.right).toBeLessThan(16);
+    }
+  },
+};
+
+/** Rows of fields of any height keep their lines, branches and actions with long text in every cell. */
+export const LongTextInFieldRows: Story = {
+  render: () => <TextStress width={420} render={() => <FieldTree />} />,
+  play: async ({ canvasElement }) => {
+    await expectStressStable(canvasElement);
   },
 };
 

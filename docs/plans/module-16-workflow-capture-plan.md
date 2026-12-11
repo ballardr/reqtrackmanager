@@ -14,7 +14,7 @@
 
 ## Status / Resume Here
 
-34 / 40 phases complete (Phase 0, the sign-off, is not counted). 254 decisions recorded (section 6 and `docs/decisions.md`). Phases 22 to 29 are built and their account is in `docs/decisions.md` ("Phase 22" to "Phase 29"). Phases 30 and 31 (review items of 2026-12-11, see "Review items of 2026-12-11") come next, then Phase 32 (docs); the user starts each (see the phase notes for what Phase 32 inherits).
+35 / 40 phases complete (Phase 0, the sign-off, is not counted). 258 decisions recorded (section 6 and `docs/decisions.md`). Phases 22 to 30 are built and their account is in `docs/decisions.md` ("Phase 22" to "Phase 30"). Phase 31 (the last review item of 2026-12-11, see "Review items of 2026-12-11") comes next, then Phase 32 (docs); the user starts each (see the phase notes for what Phase 32 inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -53,7 +53,7 @@
 | 27 | Outline: an optional Flow column that draws the connections as a branch graph beside the rows | [x] Complete (2026-12-11), see Phase 27 notes |
 | 28 | BPMN boundary events: drawn on the outside of the box, a symbol that means what it says, and no text behind them | [x] Complete (2026-12-11), see Phase 28 notes |
 | 29 | Service blueprint: text placement that reads the free space around a line and wraps | [x] Complete (2026-12-11), see Phase 29 notes |
-| 30 | Configuration tab rows: tree lines that end at the last row and meet the controls, and the row menu beside the controls | [ ] |
+| 30 | Configuration tab rows: tree lines that end at the last row and meet the controls, and the row menu beside the controls | [x] Complete (2026-12-12), see Phase 30 notes |
 | 31 | BPMN: choose connections when adding and editing an element, and no silent placement after an end event | [ ] |
 | 32 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
 | 33 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [ ] |
@@ -563,6 +563,16 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
 - **For 32:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
+## Phase 30 notes (2026-12-12)
+
+- Account, decisions D255 to D258 and the security review: `docs/decisions.md`, "Phase 30". Frontend only: no migration, no stored field, no new dependency.
+- **User input:** none asked; the plan named the faults and the outcome. The one real choice (the menu follows the controls in one column, not each row's own last control) is recorded as an Agent decision with its alternative.
+- **Cause:** the last child's branch is a pseudo-element of its line, and a percentage elbow (`50%`, a row of fields) resolved against the line (half the row), not the row; so the branch sat a quarter of the way down while the line ran on to the middle. The menu sat at the row's far edge because `ItemRow` pushes its actions there.
+- **Built:** the branch of a last child on the line's lower edge (`theme.css`); `ItemRow` `actionsFollowContent`; `WorkflowStructure` rows with one name column (narrower by the indent) and a fixed actor column where any lane has an actor; the area's "Line above" note under its row; style guide updates (tree and text beside controls); stories (`TreeRow` field rows and long text, `WorkflowStructure` lines and menus, actors in one column, `ItemRow` following actions) and one Playwright case at three widths. The geometry stories fail with either fix removed (checked).
+- **For 32 (docs):** screenshots of the Configuration tab's pools, lanes, areas and stages after Phases 30 and 31; no description changes.
+- **Open, for the user:** in the first full run of `workflow-capture.spec.ts` one test ("opens the workflow of a step with the step marked", the step dialog's Name field at line 299) failed; it passed alone three times, 16 times at four workers and in a second full run (48 of 48). The failing run's artifacts were overwritten by the next run, so the cause is not established; a run at eight workers failed the same test for another reason (the sign-in did not finish: host saturation, the known worker limit). The next failure of it should be kept (`cp -r test-results` before another run) and read for what the dialog showed.
+- **Traps:** `playwright test --project=default` still runs the `global-state-mutators` project (its SSO specs need Keycloak and fail without it, and change the Default Organization's SSO settings), so run a single spec with `--no-deps`; `docker compose build frontend` then `up -d --no-deps frontend` with the same `-f` files as the running stack (its override file names the e2e database); a percentage inside a pseudo-element is measured against that pseudo-element's containing block, the line, not the row.
 
 ## Phase 29 notes (2026-12-11)
 

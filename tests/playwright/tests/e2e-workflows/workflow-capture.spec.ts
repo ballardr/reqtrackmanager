@@ -1201,6 +1201,56 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
   });
 
+  test("keeps the last lane's line on its branch, the branch level with its field and each menu beside its controls at every width", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const made = await post<{ id: string }>(request, headers, `/projects/${world.projectId}/modules/workflow_capture/workflows`, { title: "Inspect a blade" });
+    const base = `/projects/${world.projectId}/modules/workflow_capture/workflows/${made.id}`;
+    const pool = await post<{ id: string }>(request, headers, `${base}/lanes`, { name: "Crew", kind: "pool" });
+    for (const name of ["Rigger", "Analyst", "Supervisor"]) await post(request, headers, `${base}/lanes`, { name, kind: "lane", pool_id: pool.id });
+    await post(request, headers, `${base}/lanes`, { name: "Laboratory", kind: "pool" });
+    await post(request, headers, `${base}/stages`, { name: "Arrive" });
+    await loginAs(page, world.email);
+
+    for (const width of [1400, 1000, 600]) {
+      await page.setViewportSize({ width, height: 900 });
+      await openTab(page, world, "configuration", made.id);
+      const structure = page.getByRole("region", { name: /^Pools and lanes/ });
+      const items = structure.getByRole("list", { name: "Pools and lanes" }).getByRole("listitem");
+      await expect(items).toHaveCount(5);
+      // The last lane's open details sit under it, as in use: its line still ends on its own branch.
+      await structure.getByRole("button", { name: "Actions for lane Supervisor" }).click();
+      await page.getByRole("menuitem", { name: "Edit details" }).click();
+
+      const geometry = await page.evaluate(() => {
+        const lists = [...document.querySelectorAll<HTMLElement>('ul[aria-label="Pools and lanes"], ul[aria-label="Stages"]')];
+        const rows = lists.flatMap((list) => [...list.children].map((li) => {
+          const input = li.querySelector("input")!.getBoundingClientRect();
+          const menu = li.querySelector<HTMLElement>('button[aria-label^="Actions for"]')!.getBoundingClientRect();
+          const line = li.querySelector<HTMLElement>(".tree-row__line--end");
+          const lineBox = line?.getBoundingClientRect();
+          const branchY = line && lineBox ? lineBox.top + parseFloat(getComputedStyle(line, "::after").top) + 0.5 : null;
+          return {
+            gap: menu.left - input.right, menuLeft: menu.left, field: input.top + input.height / 2,
+            lineBottom: lineBox?.bottom ?? null, branchY,
+          };
+        }));
+        return rows;
+      });
+      expect(geometry).toHaveLength(6);
+      for (const row of geometry) {
+        expect(row.gap).toBeGreaterThanOrEqual(0);
+        expect(row.gap).toBeLessThan(16);
+      }
+      const poolMenus = geometry.slice(0, 5).map((row) => row.menuLeft);
+      expect(Math.max(...poolMenus) - Math.min(...poolMenus)).toBeLessThan(1);
+      const ended = geometry.filter((row) => row.branchY !== null);
+      expect(ended).toHaveLength(1);
+      expect(Math.abs(ended[0].branchY! - ended[0].field)).toBeLessThan(2);
+      expect(ended[0].lineBottom! - ended[0].branchY!).toBeLessThan(2);
+    }
+  });
+
   test("adds a pool and a lane in the BPMN view, moves a step into the lane and keeps a moved position", async ({ page, request }) => {
     const world = await buildWorld(request);
     await saveManually(request, world.email);

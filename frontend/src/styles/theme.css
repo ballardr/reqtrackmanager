@@ -1261,6 +1261,15 @@ a.figure-projects-link:hover {
   margin-left: auto;
 }
 
+/* A row of controls (fields, a link): the actions follow the controls instead of sitting at the row's far edge, so a menu
+   is never a wide gap away from what it acts on. The content keeps its own size and shrinks only when the row is narrow. */
+.item-row--follow > .item-row__content {
+  flex: 0 1 auto;
+}
+.item-row--follow > .item-row__actions {
+  margin-left: 0;
+}
+
 /* A row whose text is itself one button that chooses the row (`ConnectionSummaryRow`): it looks like the row's text, with
    a hover edge and the product focus ring, so the row's own actions beside it stay separate controls. */
 .item-row__choose {
@@ -2957,6 +2966,12 @@ td:has(.tree-row) {
 }
 .tree-row__line--leaf::after {
   width: var(--tree-indent);
+}
+/* The last child's line is only as tall as the elbow, so the branch sits on its lower edge: a `top` measured against the
+   line would resolve a percentage elbow (a row of fields) to a share of the line, not of the row. */
+.tree-row__line--end.tree-row__line--own::after {
+  bottom: 0;
+  top: auto;
 }
 /* Rows stack as cards below 720px, where a cell has no column to guide. */
 @media (max-width: 720px) {

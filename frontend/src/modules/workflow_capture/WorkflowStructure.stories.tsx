@@ -12,6 +12,9 @@ import {
   WORKFLOW_ID,
 } from "./workflowFixtures";
 
+/** The most room the actor's column may leave between a short actor link and the menu that follows it, in pixels. */
+const ACTOR_COLUMN_SLACK = 240;
+
 const SCOPE = { kind: "project" as const, projectId: PROJECT_ID };
 
 interface HostArgs {
@@ -270,6 +273,65 @@ export const TheLineRunsPastAPoolsOpenDetails: Story = {
     await choose(canvasElement, "Actions for pool Clinic", "Edit details");
     const item = within(canvas.getByRole("list", { name: "Pools and lanes" })).getAllByRole("listitem")[0];
     await expect(item.querySelector(".tree-row--details .tree-row__stem")).not.toBeNull();
+  },
+};
+
+/** The distance from a control's right edge to the left edge of the actions menu that follows it. */
+const gapAfter = (control: Element, menu: Element) => menu.getBoundingClientRect().left - control.getBoundingClientRect().right;
+
+/**
+ * The last lane's line ends on its branch, which meets the middle of its name field; every row's actions menu follows
+ * its controls and the menus of a list stand in one column.
+ */
+export const LinesAndMenusSitBesideTheControls: Story = {
+  args: { content: buildBpmnContent({ areas: buildBlueprintContent().areas, stages: buildBlueprintContent().stages }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await choose(canvasElement, "Actions for lane Doctor", "Edit details");
+    const items = within(canvas.getByRole("list", { name: "Pools and lanes" })).getAllByRole("listitem");
+    const doctor = items[2];
+    const line = doctor.querySelector(".tree-row__line--end")!;
+    const field = within(doctor as HTMLElement).getByRole("textbox", { name: "Lane name" }).getBoundingClientRect();
+    const branchY = line.getBoundingClientRect().top + parseFloat(getComputedStyle(line, "::after").top) + 0.5;
+    await expect(Math.abs(branchY - (field.top + field.height / 2))).toBeLessThan(1.5);
+    await expect(line.getBoundingClientRect().bottom - branchY).toBeLessThan(1.5);
+    const lefts: number[] = [];
+    for (const item of items) {
+      const name = item.querySelector("input")!;
+      const menu = within(item as HTMLElement).getByRole("button", { name: /^Actions for/ });
+      await expect(gapAfter(name, menu)).toBeGreaterThanOrEqual(0);
+      await expect(gapAfter(name, menu)).toBeLessThan(16);
+      lefts.push(menu.getBoundingClientRect().left);
+    }
+    await expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThan(1);
+    for (const [label, kind] of [["Areas", "area"], ["Stages", "stage"]] as const) {
+      const rows = within(canvas.getByRole("list", { name: label })).queryAllByRole("listitem");
+      for (const row of rows) {
+        await expect(gapAfter(row.querySelector("input")!, within(row as HTMLElement).getByRole("button", { name: new RegExp(`^Actions for ${kind}`) }))).toBeLessThan(16);
+      }
+    }
+  },
+};
+
+/** With an actor on a lane every row keeps the actor's column, and the menu follows it in one column. */
+export const ActorsKeepTheMenusInOneColumn: Story = {
+  args: {
+    content: buildContent({
+      lanes: [
+        buildLane({ id: "pool-1", name: "Clinic", kind: "pool" }),
+        buildLane({ id: "lane-1", name: "Nurse", pool_id: "pool-1", position: 1, actor: buildActor({ name: "Field pilot" }) }),
+        buildLane({ id: "lane-2", name: "Doctor", pool_id: "pool-1", position: 2 }),
+      ],
+      areas: [], stages: [], steps: [], flows: [],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const items = within(within(canvasElement).getByRole("list", { name: "Pools and lanes" })).getAllByRole("listitem");
+    const menus = items.map((item) => within(item as HTMLElement).getByRole("button", { name: /^Actions for/ }).getBoundingClientRect());
+    await expect(Math.max(...menus.map((m) => m.left)) - Math.min(...menus.map((m) => m.left))).toBeLessThan(1);
+    const link = within(items[1] as HTMLElement).getByRole("link", { name: /Persona: PER-001/ }).getBoundingClientRect();
+    await expect(menus[1].left - link.right).toBeGreaterThanOrEqual(0);
+    await expect(menus[1].left - link.right).toBeLessThan(ACTOR_COLUMN_SLACK);
   },
 };
 

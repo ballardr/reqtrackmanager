@@ -24261,3 +24261,35 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 **Review table.** Modular boundary, tenancy, codes, search, placements, save and activate, bundles, migration, MCP: not applicable (drawing only, no stored field). Seeds: the demo workflow already holds the failure connection. Perf: layout cost measured (40 steps and 45 connections 0.18 s, 120 and 150 0.84 s on the server). Website: the Workflow Capture pages do not exist yet (Phase 32).
 
 **For Phase 32 (docs).** Describe that words on a connection wrap to three lines and show the whole text on hover (screen) and as a title (download); screenshot of the Service blueprint after Phases 29 to 31.
+
+## Module 16 (Workflow Capture) Phase 30: Configuration tab rows (2026-12-12)
+
+**What was found.** Reproduced in Storybook at the demo workflow's pools and lanes with a lane's details open, and with long text. Three faults, two causes:
+- *The last lane's line ran past its branch and the branch sat above the middle of the name field.* A row of fields sets the elbow to `50%` (`--tree-elbow-y`). The branch of a child is a pseudo-element of its line, and `top: var(--tree-elbow-y)` on it resolves a percentage against the line, not the row. A middle child's line is the height of the row, so its branch was right; the last child's line is only as tall as the elbow, so its branch landed at a quarter of the row (11 px above the middle of a 36 px field, 14 px at two-line rows) while the line ran on to the middle.
+- *The actions menu sat a wide gap from the controls.* `ItemRow` places its actions at the row's far edge, and the lists are bounded at 44 rem and 26 rem while the name field is 18 rem, so the gap was 330 px at 44 rem (about 70 px in the areas and stages).
+- A second, smaller fault of the same kind: an area row held its "Line above" note inside the content beside the menu, so the menu centred on two lines and sat below its field.
+
+**What was built.**
+- `theme.css`: the branch of a last child (`.tree-row__line--end.tree-row__line--own::after`) sits on the line's lower edge, so the line ends on its branch and the branch meets the middle of the field whatever the field's height. The branch of a middle child is unchanged.
+- `ItemRow` gains `actionsFollowContent` (`.item-row--follow`): the content keeps its own size and the actions follow it. `WorkflowStructure` uses it on every row of its four lists.
+- The name column is one width in every row of a list (`NAME_WIDTH` less `--tree-depth` times `--tree-indent`), so a lane's name field is narrower than its pool's by the indent and the column after it starts at the same place at every depth; when any lane has an actor, a fixed-width column (`ACTOR_WIDTH`) follows in every row (empty in a row without one), so the menus stand in one column directly after the controls.
+- The "Line above" note of an area is drawn under its row, indented by the grip.
+- Stories: `BranchesMeetTheMiddleOfFieldRowsAndTheLastLineStops` and `LongTextInFieldRows` (`TreeRow`, fields of 36 and 64 px), `LinesAndMenusSitBesideTheControls` and `ActorsKeepTheMenusInOneColumn` (`WorkflowStructure`); the first and third fail with either fix removed (checked). Playwright: "keeps the last lane's line on its branch, the branch level with its field and each menu beside its controls at every width" (1400, 1000 and 600 px, a lane's details open).
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D255 | The fix for the last child's branch is in the shared tree rule (the branch on the line's lower edge), not in the Configuration tab, because the steps outline draws the same row; the outline's last child's branch moves up one pixel onto the line's end, which closes a one pixel hang the corner had. | Agent |
+| D256 | The menu follows the controls at one gap, in one column per list (a fixed name column and, where any lane has an actor, a fixed actor column), not directly after each row's own last control. A menu at a different place in each row (after a long or a short actor link, after a pool and after a lane) would break the column the stress check and the eye both read down. The cost: a row with no actor in a list that has actors keeps a blank actor column before its menu. The alternative (each menu after its own last control) is a one-line change if the user prefers it. | Agent |
+| D257 | `actionsFollowContent` is a prop of the shared `ItemRow`, not a class of this module, because every row of fields beside an actions menu has the same fault. Other `ItemRow` users keep the default (text fills the row). | Agent |
+| D258 | The list width caps (44 rem, 26 rem) stay: they bound the panel under a row and the details form; the rows no longer depend on them to keep a menu close. | Agent |
+
+**A failure that is not explained.** In the first full run of `workflow-capture.spec.ts` after this change, "opens the workflow of a step with the step marked" failed at its Name assertion (line 299) and the other 47 tests passed. It passed alone three times and 16 times at four workers, and the whole file then passed (48 of 48); a run at eight workers failed it at the earlier sign-in or address assertion (host saturation, the repository's known worker limit), not at line 299. The failing run's screenshot and error context were overwritten by the next run, so the page's state at the failure is not known and the cause is not established. This is an open finding, not a closed one: the next failure of it is kept before any other run and read for what the step dialog showed (a read-only panel before the edit permission loads, a missing dialog, or another value). It was not changed by this phase's code (the step dialog is untouched).
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a layout change in shared styles and one component; no new endpoint, permission, dependency, stored value or secret.
+- *Verify:* the rows render the same text children and controls as before; no value reaches markup differently.
+- *Remediate:* none outstanding.
+
+**Review table.** Modular boundary, tenancy, codes, search, placements, save and activate, bundles, migration, MCP, seeds, perf: not applicable (presentation only). Style guide: the tree pattern states the last child's branch rule and the text-beside-controls pattern states `actionsFollowContent`.
+
+**For Phase 32 (docs).** Screenshots of the Configuration tab's pools, lanes, areas and stages (menus beside the fields, lines ending at the last lane) after Phases 30 and 31; no description changes.
