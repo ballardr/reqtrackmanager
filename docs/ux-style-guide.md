@@ -573,6 +573,7 @@ Every expandable tree (`TreeView`, `TreeSelect`, `FolderTreeList`, the link trac
   - **A panel under a row** (a lane's details) is `TreeRowDetails`, which carries the lines past the panel so none is broken.
   - **Lines are hidden where table rows stack as cards** (under 720px); the indentation stays.
   - **`gridStability`** compares the controls of a tree row without its indentation; a tree story still has a `LongText` variant.
+- **Relations between rows are an optional column, not tree lines.** A list whose rows are joined by connections (the steps outline's Flow column) draws them as a branch graph in a column of their own, off until chosen, hidden from assistive technology (the text form stays available) and empty while the list is not in its own order. Each row draws only its own piece of every line (`flowGraph`, `FlowGraphCell`), a kind is never carried by colour alone (dashes and dots), and a hover or focus on a row or line highlights the connection and the rows it joins. The lines are thicker, curved and arrowed, so they read apart from the thin straight tree lines.
 - **One-choice picker row.** Under its parent heading a row shows the node's own name ("Performance" under "Propulsion"), not the whole path. The path (`pathLabel`) stays the row's accessible name and the text of the trigger once chosen, so a path never wraps at the popover's width.
 
 ## Pattern: row reorder

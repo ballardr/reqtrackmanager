@@ -41,6 +41,10 @@ UNSORTABLE: dict[tuple[str, str], str] = {
     ("hooks/useActivityColumns.tsx", "event"): _HISTORY + " (the event wording is composed in the browser)",
     ("hooks/useActivityColumns.tsx", "record"): _HISTORY + " (the record label is resolved after the read)",
     ("hooks/useActivityColumns.tsx", "person"): _HISTORY,
+    ("modules/workflow_capture/WorkflowOutline.tsx", "flow"): (
+        "the Flow column is a drawing of the connections between rows in outline order; it holds no value to order by, "
+        "and the graph is unavailable while the list is ordered by anything else"
+    ),
     ("modules/traceability/MatrixResult.tsx", "record"): (
         "a generated matrix grid: its rows are the first column's records in the matrix's own order, a page at a time"
     ),

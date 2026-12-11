@@ -148,6 +148,7 @@ export function DirectoryTable<Row>({
   alignTop = false,
   compactLines = false,
   stackedSort,
+  rowExtras,
 }: {
   /** Accessible name for the `<table>` itself. */
   ariaLabel: string;
@@ -201,6 +202,9 @@ export function DirectoryTable<Row>({
   rowAccent?: string;
   /** Starts every cell at the top of its row (default: centred), where cells of a row differ in height by design. */
   alignTop?: boolean;
+  /** A class and a `data-row-id` for a row, for a list that marks rows (a connection's two ends) and finds the row under
+   * the pointer or the focus by `closest("[data-row-id]")`. */
+  rowExtras?: (row: Row) => { className?: string; rowId?: string };
   /** For a two-line table whose fields are short (a role picker, a status, a date): its lines stack as cards under 36rem of
    * its own room instead of 49rem, so a table in a panel beside a navigation menu keeps its columns. */
   compactLines?: boolean;
@@ -286,14 +290,18 @@ export function DirectoryTable<Row>({
     );
   };
 
-  const rowProps = {
-    className: rowAccent ? "entity-accent-row" : undefined,
-    style: rowAccent ? ({ ["--entity-accent-color" as string]: rowAccent } as CSSProperties) : undefined,
+  const rowPropsOf = (row: Row) => {
+    const extras = rowExtras?.(row);
+    return {
+      className: [rowAccent ? "entity-accent-row" : undefined, extras?.className].filter(Boolean).join(" ") || undefined,
+      style: rowAccent ? ({ ["--entity-accent-color" as string]: rowAccent } as CSSProperties) : undefined,
+      "data-row-id": extras?.rowId,
+    };
   };
 
   const bodyRows = (row: Row) => (
     <>
-      <tr {...rowProps}>
+      <tr {...rowPropsOf(row)}>
         {selection && (
           <td rowSpan={span}>
             {(selection.selectable?.(row) ?? true) && (
@@ -317,7 +325,7 @@ export function DirectoryTable<Row>({
           <td rowSpan={span}><ReferencesCell references={referenced[placements.rowId(row)]} /></td>
         )}
       </tr>
-      {lower.length > 0 && <tr {...rowProps}>{lower.map((cell) => bodyCell(row, cell))}</tr>}
+      {lower.length > 0 && <tr {...rowPropsOf(row)}>{lower.map((cell) => bodyCell(row, cell))}</tr>}
     </>
   );
 

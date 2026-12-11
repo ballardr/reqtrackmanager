@@ -24162,3 +24162,36 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 - *Remediate:* none outstanding.
 
 **For Phase 32 (docs).** The outline page describes the grip (drag, hold on touch, Space and arrows, the click menu), the unavailable grip while sorted away from Step number, and the confirmation with Undo; the Configuration page names the same grip on pools, lanes, areas and stages; the accessibility page states the WCAG 2.5.7 route. Screenshots are taken after Phases 25 to 30.
+
+## Module 16 (Workflow Capture) Phase 27: the outline's Flow column (2026-12-11)
+
+**What was found.** The outline showed the order of the steps and, in a card, one step's connections, but nothing showed the shape of the flow down the whole list: where it branches, where a loop returns and where a failure leaves.
+
+**What was built.**
+- An optional **Flow** column in the steps outline, off until chosen and kept in the column choice, that draws the connections (explicit and implied) as a branch graph: a step is a dot level with its name's first line; the main sequence is one straight lane joining each row to the next; any other connection leaves its row in a curve, runs down a lane of its own and rejoins its target with an arrowhead; a loop (a connection to an earlier row) runs in a lane outside the forward branches it spans. A failure is dashed and red, a message dotted and blue, an association dotted with no arrowhead; no kind rests on colour alone.
+- `flowGraph.ts`: a pure function (`layoutFlowGraph`) from the visible rows, the connections and each step's visible anchor to a lane per connection and the piece each row draws; its table of cases is `flowGraph.stories.tsx` (a sequence, an unconnected step, a branch, a branch and merge, a loop beside a forward branch, parallel branches, lane reuse, a failure beside the sequence, an association, a folded parent, an explicit connection standing for its implied twin, the lane cap, a missing step).
+- `FlowGraphCell.tsx` and `flowGraph.css`: each row draws only its own pieces (a dot, vertical lines, an elbow, an arrowhead) from its lane numbers and its own box, so nothing is measured and the lines of two rows meet whatever their heights (a story and a Playwright case check the join with wrapped, very long names).
+- A folded parent draws the connections of its hidden steps against its own row; a connection inside the folded group is not drawn and twins that result are drawn once.
+- The column is unavailable while the list is sorted away from outline order: the heading stays, its cells are empty and its `(?)` says why.
+- Hovering or focusing a row, or hovering a line, highlights the connection and shades the rows it joins; the rest fade. Where the viewer may change the workflow, a click on a line opens the connection's editor (a stored connection in its own dialog, an implied one in the connections dialog of its source step).
+- `DirectoryTable` gained `rowExtras` (a class and a `data-row-id` per row), and the outline's table now starts every cell at the top of its row (`alignTop`), so a step's dot and tree chevron stay level with the name's first line in a row made tall by another cell.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D231 | The Flow column is screen only, hidden by default, unavailable (with its reason) when the list is not in outline order, and never part of Sort by, Export or Import, because the BPMN and Service blueprint drawings already carry the flow in downloads. It is named in `check_every_column_sortable.py`'s `UNSORTABLE` with this reason. | User (screen only, hidden by default, unavailable when sorted away), Agent (the rest) |
+| D232 | The graph is `aria-hidden`: the text form of the same connections is the step's connections card (Phase 25) and its panel, so a keyboard or screen reader user loses nothing. Because a click on a line is a pointer shortcut, the keyboard route to the same editor stays the row's "Edit connections" action. | Agent |
+| D233 | A connection joining neighbouring rows takes the main lane, the strongest kind first (sequence, message, failure, association) when several join one pair; the others take a lane of their own. | Agent |
+| D234 | Lanes: forward connections take the lowest free lane, shortest first; a loop takes a lane outside the forward connections it spans; two connections touching one row never share a lane (the end of one and the start of another would read as one line). | Agent |
+| D235 | At most four lanes are drawn beside the main sequence; further connections are counted and each of their two rows shows "+n". The column's width follows the lanes drawn, with a floor that holds its heading. | Agent |
+| D236 | A message and an association are both dotted; the association differs by having no arrowhead and by its colour. A BPMN drawing uses dashed for a message; the graph follows the plan's wording (failure dashed, message dotted) instead, since its failure line is the one that must read apart in a narrow column. | Agent |
+| D237 | The column is hidden below 720px, where rows stack as cards and have no column to run a line down. | Agent |
+| D238 | The outline's table is top-aligned (`alignTop`) whether or not the Flow column is drawn, so the tree lines and the graph keep to the first line of the name; this also corrects the chevron and its guide lines in rows made tall by a wrapped description. | Agent |
+
+**Tests.** Storybook: the lane rules (13 stories); the outline (off on a fresh visit and listed in the chooser, the drawing and its joins, a folded parent, unavailable while sorted away and returning, hover and focus highlight, a line opening its editor, a read-only outline's line being only a picture, `LongText` with the lines still meeting); `DirectoryTable` `rowExtras`. Playwright: the column is off on a fresh visit and kept once chosen, lines join across rows and the dot is level with its name in light and dark, a failure is dashed and a forward branch solid, a loop arrives with an arrowhead, hovering shades the two rows, a line opens its editor, and the column is unavailable on Sort by Name and back on Step number.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a client-only drawing of data the page already holds; no endpoint, permission, stored field, dependency or migration changed.
+- *Verify:* the click on a line opens the same dialogs as the row menu and saves through the same edit path, so a viewer without edit rights has neither the click nor the dialog; the drawing shows no value the connections card does not.
+- *Remediate:* none outstanding.
+
+**For Phase 32 (docs).** The outline page describes the Flow column (the chooser, the lanes, line styles and arrowheads, folded parents, the unavailable state, hover and click) with a screenshot taken after Phases 28 to 31; the accessibility page states that the graph is a picture and the connections card is its text form.

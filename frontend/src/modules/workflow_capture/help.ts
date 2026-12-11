@@ -5,6 +5,10 @@
  * every value, one per line.
  */
 export const WORKFLOW_HELP = {
+  flowColumn:
+    "A branch graph of how the steps connect, drawn beside the rows. Each step is a dot; the main line joins a step to the one below it, and a connection that skips ahead or returns to an earlier step runs in a lane to the side, with an arrow at the step it reaches.\nSolid: on completion.\nDashed: on failure.\nDotted: a message, or an association with no arrow.\nConnections beyond four lanes are counted as +n.\nPoint at a row or a line to highlight the connection and the steps it joins.",
+  flowColumnUnavailable:
+    "Unavailable while the steps are sorted by another column: the graph follows the order of the outline. Sort by Step number, ascending, to draw it.",
   laneLabel:
     "What drawings and their downloads write on a pool or lane that has an actor.\nLane name: the name typed for the lane.\nLane name and actor: the name, then the actor in brackets.\nActor: the actor in place of the name.\nA lane with no actor always shows its name.",
   lineNames:

@@ -111,6 +111,23 @@ export const BasicSortableTable: Story = {
   },
 };
 
+/** A list that marks rows names them with `rowExtras`: a class and an id the page finds under the pointer. */
+export const RowExtrasMarkARowWithAClassAndAnId: Story = {
+  render: () => (
+    <DirectoryTable
+      ariaLabel="Marked rows" columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id}
+      rowExtras={(r) => ({ rowId: r.id, className: r.id === "u-priya" ? "marked" : undefined })}
+      emptyState={<p>None</p>}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const rows = canvasElement.querySelectorAll("tbody tr");
+    await expect(rows[0]).toHaveAttribute("data-row-id", "u-alex");
+    await expect(rows[1]).toHaveClass("marked");
+    await expect(rows[0]).not.toHaveClass("marked");
+  },
+};
+
 /** Each cell after the first carries its column's text label, which the stacked phone layout draws above the value. */
 export const CellsAfterTheFirstCarryTheirColumnLabel: Story = {
   render: () => <SortDemo />,

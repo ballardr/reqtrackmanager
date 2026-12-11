@@ -13,6 +13,9 @@
  *   or stage, and the connections the order implies that were added or removed (`moveEffects`).
  * - Show a step's connections, explicit and implied, in a card opened by hovering or focusing the step, and in the dialog
  *   of the step's actions menu where they are changed.
+ * - Draw the connections as an optional Flow column, a branch graph beside the rows (`flowGraph`, `FlowGraphCell`):
+ *   hovering or focusing a row or a line highlights the connection and the rows it joins, and a click on a line opens the
+ *   connection where the viewer may change it.
  * - Show what each step calls and which steps elsewhere call the workflow.
  * - Open a step beside the page, as text or, where the viewer may change it, as its fields.
  *
@@ -30,9 +33,12 @@
  * - The Code is optional because a step is a sub-record: it is found by its name, inside its workflow.
  * - The name is the control that opens a step, so it is the same whichever columns are shown; the row has no other
  *   trigger.
+ * - The Flow column is off until chosen, is never part of Sort by, Export or Import, and draws only in outline order: a
+ *   re-sorted or filtered table has no "next row" for a line to join, so its cells are empty and its heading says why. A
+ *   folded parent draws the connections of its hidden steps against its own row.
  *
  * External dependencies: `DirectoryTable`, `TreeRow`, `RowReorder`, `HoverCard`, `contentModel`, `moveEffects`, `StepSettings`,
- * `StepDialogs`, `StepConnections`.
+ * `StepDialogs`, `StepConnections`, `flowGraph`, `FlowGraphCell`.
  */
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -64,9 +70,17 @@ import { StepDeleteDialog, StepSettings } from "./StepSettings";
 import { StepPanel } from "./StepPanel";
 import { ConnectionGroups, StepConnectionsDialog } from "./StepConnections";
 import { connectionsOf } from "./connectionsOf";
+import { flowEdges, layoutFlowGraph, visibleAnchors, type PlacedEdge } from "./flowGraph";
+import { FlowGraphCell } from "./FlowGraphCell";
 import { STEP_TYPE_LABEL, codeRecord, type Flow, type Step, type WorkflowContent } from "./types";
 import { useWorkflowCode } from "./useWorkflowCode";
 import type { WorkflowEditor } from "./useWorkflowEditor";
+
+/** What the pointer or focus is on: a row (all its connections) or one connection. */
+type Active = { kind: "row"; id: string } | { kind: "edge"; key: string };
+
+/** The Flow column's width: the lanes drawn and the room the heading and its help need. */
+const flowWidth = (lanes: number) => `${Math.max(lanes * 0.875 + 1, 5.5).toFixed(3)}rem`;
 
 const STEP_SORT_KEYS = ["number", "code", "name", "type", "pool", "lane", "stage", "calls", "description"] as const;
 
@@ -143,6 +157,7 @@ export function WorkflowOutline({
   const marked = useRef<HTMLSpanElement>(null);
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  const [active, setActive] = useState<Active | null>(null);
   const code = useWorkflowCode(content.steps.find((s) => s.organization_id)?.organization_id);
   const inOrder = listSort.sort.key === "number" && listSort.sort.direction === "asc";
 
@@ -205,6 +220,25 @@ export function WorkflowOutline({
     const guides = inOrder ? treeGuides(rows.map((row) => row.depth)) : [];
     return new Map(rows.map((row, i) => [row.id, guides[i]]));
   }, [rows, inOrder]);
+  const graph = useMemo(
+    () => (inOrder ? layoutFlowGraph(rows.map((r) => r.id), flowEdges(content), visibleAnchors(content.steps, new Set(rows.map((r) => r.id)))) : null),
+    [content, rows, inOrder],
+  );
+  // The connections and rows to highlight for what the pointer or focus is on.
+  const lit = useMemo(() => {
+    const edges = new Set<PlacedEdge>();
+    const joined = new Set<string>();
+    if (!graph || !active) return { edges, rows: joined };
+    const order = rows.map((r) => r.id);
+    for (const edge of graph.edges) {
+      const on = active.kind === "edge" ? edge.keys.includes(active.key) : order[edge.from] === active.id || order[edge.to] === active.id;
+      if (!on) continue;
+      edges.add(edge);
+      joined.add(order[edge.from]);
+      joined.add(order[edge.to]);
+    }
+    return { edges, rows: joined };
+  }, [graph, active, rows]);
   const branches = inOrder && content.steps.some((s) => s.has_children);
   const toggleFold = (id: string) => setFolded((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
   const sameForEvery = (value: (s: Step) => string | null) => new Set(content.steps.map(value)).size <= 1;
@@ -262,6 +296,16 @@ export function WorkflowOutline({
       render: (s) => <span className="text-muted">{s.number}</span>,
     },
     {
+      key: "flow", label: "Flow", optional: true, defaultHidden: true, fixedWidth: flowWidth(graph?.laneCount ?? 0),
+      help: graph ? WORKFLOW_HELP.flowColumn : WORKFLOW_HELP.flowColumnUnavailable,
+      render: (s) => {
+        const row = graph?.rows.get(s.id);
+        return row && graph ? (
+          <FlowGraphCell graph={row} laneCount={graph.laneCount} active={lit.edges} dotActive={lit.rows.has(s.id)} clickable={Boolean(editing)} />
+        ) : null;
+      },
+    },
+    {
       key: "code", label: "Code", sortable: true, optional: true, defaultHidden: true,
       render: (s) => (isNew(s.id) ? <span className="text-muted">New</span> : <ScopedRecordCode record={codeRecord(s)} />),
     },
@@ -293,6 +337,27 @@ export function WorkflowOutline({
     }] : []),
   ];
   const shown = useOptionalColumns("workflow_outline", columns);
+  // The graph's pointer and focus handling, row shading and fading run only while its column is drawn.
+  const flowing = graph !== null && shown.columns.some((c) => c.key === "flow");
+
+  /** Marks what the pointer or focus is on: a line (one connection) or else a row (all its connections). */
+  function point(target: EventTarget | null) {
+    let next: Active | null = null;
+    if (target instanceof Element) {
+      const edge = target.closest<HTMLElement>("[data-flow-edge]")?.dataset.flowEdge;
+      const row = target.closest<HTMLElement>("[data-row-id]")?.dataset.rowId;
+      next = edge ? { kind: "edge", key: edge } : row ? { kind: "row", id: row } : null;
+    }
+    setActive((prev) => (prev?.kind === next?.kind && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
+  }
+
+  /** Opens the editor of the connection whose line was clicked: a stored one in its own dialog, an implied one among its step's. */
+  function openConnection(target: EventTarget) {
+    const key = target instanceof Element ? target.closest<HTMLElement>("[data-flow-edge]")?.dataset.flowEdge : undefined;
+    const edge = key ? graph?.edges.find((e) => e.keys.includes(key)) : undefined;
+    if (!edge) return;
+    setDialog(edge.flow ? { kind: "flow", flow: edge.flow } : { kind: "connections", stepId: edge.sourceId });
+  }
 
   const opened = content.steps.find((s) => s.id === openStepId);
   const body = (
@@ -306,16 +371,25 @@ export function WorkflowOutline({
         allowParent={(moverId, parentId) => parentId === null || moveProblem(content, moverId, parentId) === null}
         onMove={moveTo}
       >
-        <DirectoryTable
-          ariaLabel="Steps"
-          columns={shown.columns}
-          rows={rows}
-          sort={listSort.sort}
-          onSort={listSort.onHeaderSort}
-          rowKey={(s) => s.id}
-          placements={projectId ? { projectId, artefactType: "workflow_step", rowId: (s) => s.id } : undefined}
-          emptyState={<p className="text-muted">This workflow has no steps.</p>}
-        />
+        <div
+          className="flow-scope" data-flow-active={flowing && active ? "true" : undefined}
+          onMouseOver={flowing ? (e) => point(e.target) : undefined} onMouseLeave={flowing ? () => point(null) : undefined}
+          onFocus={flowing ? (e) => point(e.target) : undefined} onBlur={flowing ? () => point(null) : undefined}
+          onClick={flowing && editing ? (e) => openConnection(e.target) : undefined}
+        >
+          <DirectoryTable
+            ariaLabel="Steps"
+            columns={shown.columns}
+            rows={rows}
+            sort={listSort.sort}
+            onSort={listSort.onHeaderSort}
+            rowKey={(s) => s.id}
+            alignTop
+            rowExtras={flowing ? (s) => ({ rowId: s.id, className: lit.rows.has(s.id) ? "flow-row--linked" : undefined }) : undefined}
+            placements={projectId ? { projectId, artefactType: "workflow_step", rowId: (s) => s.id } : undefined}
+            emptyState={<p className="text-muted">This workflow has no steps.</p>}
+          />
+        </div>
       </RowReorder>
       <UsedBySection usedBy={content.used_by} scope={scope} context={context} />
       {opened && onOpenStep && (

@@ -207,6 +207,44 @@ export function buildStructureContent(overrides: Partial<WorkflowContent> = {}):
   return buildContent({ lanes, areas, stages, steps: [], flows: [], ...overrides });
 }
 
+/**
+ * A request-handling flow that shows every part of the branch graph: a gateway whose "Rejected" branch skips ahead, a
+ * failure that returns to an earlier step, a connection that skips to the end and a step with two child steps. Rows in
+ * outline order: 1 Receive request, 2 Check request, 3 Decide, 4 Approve, 5 Fulfil, 6 Reject, 7 Review (7.1 Collect
+ * evidence, 7.2 Assess), 8 Done.
+ */
+export function buildFlowContent(overrides: Partial<WorkflowContent> = {}): WorkflowContent {
+  const step = (n: number, name: string, step_type: Step["step_type"], extra: Partial<Step> = {}) => buildStep({
+    id: `step-${n}`, unique_code: `STP-00${n}`, name, step_type, position: n - 1, lane_id: null, ...extra,
+  });
+  const flow = (id: string, source: number, target: number, flow_kind: Flow["flow_kind"], label: string): Flow => ({
+    id, source_step_id: `step-${source}`, target_step_id: `step-${target}`, flow_kind, label,
+  });
+  return buildContent({
+    lanes: [],
+    steps: [
+      step(1, "Receive request", "start_event", { position: 0 }),
+      step(2, "Check request", "user_task", { position: 1 }),
+      step(3, "Decide", "exclusive_gateway", { position: 2 }),
+      step(4, "Approve", "user_task", { position: 3 }),
+      step(5, "Fulfil", "service_task", { position: 4 }),
+      step(6, "Reject", "user_task", { position: 5 }),
+      step(7, "Review", "user_task", { position: 6 }),
+      step(8, "Collect evidence", "manual_task", { parent_step_id: "step-7", position: 0 }),
+      step(9, "Assess", "manual_task", { parent_step_id: "step-7", position: 1 }),
+      step(10, "Done", "end_event", { position: 7 }),
+    ],
+    flows: [
+      flow("flow-1", 3, 4, "sequence", "Approved"),
+      flow("flow-2", 3, 6, "sequence", "Rejected"),
+      flow("flow-3", 5, 10, "sequence", "Fulfilled"),
+      flow("flow-4", 5, 2, "failure", "Check again"),
+      flow("flow-5", 7, 10, "sequence", "Reviewed"),
+    ],
+    ...overrides,
+  });
+}
+
 /** The markers of `buildBlueprintContent`: a Pain Point on one step and a tag on another. */
 export const BLUEPRINT_MARKERS: Marker[] = [
   { step_id: "step-3", pain_points: [{ id: "pain-1", unique_code: "PAI-001", project_id: PROJECT_ID, organization_id: null }], tags: [] },

@@ -10,8 +10,8 @@ import { EditorHost } from "./EditorHost";
 import { WorkflowOutline } from "./WorkflowOutline";
 import type { WorkflowContent } from "./types";
 import {
-  buildActor, buildBpmnContent, buildCall, buildContent, buildDetail, buildLane, buildStep, fakeWorkflowApi, LOCKED_CALL,
-  USED_BY, WORKFLOW_ID,
+  buildActor, buildBpmnContent, buildCall, buildContent, buildDetail, buildFlowContent, buildLane, buildStep, fakeWorkflowApi,
+  LOCKED_CALL, USED_BY, WORKFLOW_ID,
 } from "./workflowFixtures";
 
 const SCOPE = { kind: "project" as const, projectId: "project-1" };
@@ -535,10 +535,160 @@ export const CallsAndCallers: Story = {
   },
 };
 
+const withFlowColumn = withStatefulAuth(buildUser({ ui_preferences: { column_choice_workflow_outline: ["number", "flow", "description"] } }));
+
+/** The pieces a row draws, by what they are. */
+const piecesOf = (row: Element, selector: string) => [...row.querySelectorAll(selector)];
+const rowOf = (canvasElement: HTMLElement, name: string) => {
+  const found = [...canvasElement.querySelectorAll("tbody tr")].find((r) => r.querySelector(".tree-row__body")?.textContent?.trim() === name) as HTMLElement | undefined;
+  if (!found) throw new Error(`no row for ${name}`);
+  return found;
+};
+/** The row's name cell, where a pointer rests to point at the row. */
+const nameOf = (row: HTMLElement) => row.querySelector(".tree-row__body") as HTMLElement;
+
+/** The Flow column is a choice: a fresh visit does not draw it, and the chooser lists it. */
+export const FlowColumnStartsOff: Story = {
+  args: { content: buildFlowContent() },
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole("table", { name: "Steps" });
+    await expect(within(table).queryByRole("columnheader", { name: /^Flow/ })).not.toBeInTheDocument();
+    await expect(canvasElement.querySelector(".flow-cell")).toBeNull();
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Choose columns" }));
+    await expect(within(document.body).getByRole("checkbox", { name: "Flow" })).not.toBeChecked();
+  },
+};
+
+/** Each row draws its own piece of the lines, so the pieces of two rows meet and a dot is level with its row's name. */
+export const FlowColumnDrawsTheConnectionsAsBranches: Story = {
+  decorators: [withFlowColumn],
+  args: { content: buildFlowContent() },
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole("table", { name: "Steps" });
+    await expect(within(table).getByRole("columnheader", { name: /^Flow/ })).toBeInTheDocument();
+    await expect(canvasElement.querySelectorAll(".flow-dot")).toHaveLength(10);
+    // The graph is a picture: it is hidden from assistive technology, and the connections card stays the text form.
+    await expect(canvasElement.querySelector(".flow-cell")).toHaveAttribute("aria-hidden", "true");
+
+    // "Check request" to "Decide" is the main sequence: the line leaves one row where the next row's arrives.
+    const check = rowOf(canvasElement, "Check request");
+    const decide = rowOf(canvasElement, "Decide");
+    const down = check.querySelector(".flow-line--down") as HTMLElement;
+    const up = decide.querySelector(".flow-line--up") as HTMLElement;
+    await expect(Math.abs(down.getBoundingClientRect().bottom - up.getBoundingClientRect().top)).toBeLessThanOrEqual(1.5);
+
+    // A dot is level with the name's first line, however tall the row.
+    for (const name of ["Receive request", "Fulfil", "Review"]) {
+      const row = rowOf(canvasElement, name);
+      const dot = row.querySelector(".flow-dot")!.getBoundingClientRect();
+      const text = nameOf(row).getBoundingClientRect();
+      await expect(Math.abs(dot.top + dot.height / 2 - (text.top + 12))).toBeLessThanOrEqual(8);
+    }
+
+    // The "Rejected" branch skips Approve and Fulfil: it starts at Decide, runs through them and ends at Reject, one lane out.
+    const lane = (name: string) => piecesOf(rowOf(canvasElement, name), '.flow-branch[data-flow-edge="flow-2"]').length;
+    await expect([lane("Decide"), lane("Approve"), lane("Fulfil"), lane("Reject")]).toEqual([1, 1, 1, 1]);
+    await expect(lane("Check request")).toBe(0);
+    // The failure is dashed and the arrow of a branch is where it arrives.
+    const failure = canvasElement.querySelector(".flow-piece--failure.flow-vertical") as HTMLElement;
+    await expect(getComputedStyle(failure).borderLeftStyle).toBe("dashed");
+    await expect(piecesOf(rowOf(canvasElement, "Reject"), ".flow-arrow--left")).toHaveLength(1);
+  },
+};
+
+/** Folding Review hides its child steps; the connections that reach them are drawn against Review. */
+export const FlowColumnDrawsAFoldedParentsConnectionsOnItsRow: Story = {
+  decorators: [withFlowColumn],
+  args: {
+    content: buildFlowContent({
+      flows: [
+        { id: "flow-9", source_step_id: "step-8", target_step_id: "step-10", flow_kind: "sequence", label: "Early exit" },
+      ],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelectorAll(".flow-dot")).toHaveLength(10);
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /^Hide the 2 child steps of Review/ }));
+    await expect(canvasElement.querySelectorAll(".flow-dot")).toHaveLength(8);
+    const review = rowOf(canvasElement, "Review");
+    // Collect evidence's connection to Done is drawn from the Review row; Done is the next row, so it is the main line.
+    await expect(piecesOf(review, '.flow-line--down[data-flow-edge="flow-9"]')).toHaveLength(1);
+  },
+};
+
+/** The graph follows the outline's order: sorted by another column it is unavailable and says why, and it returns with the order. */
+export const FlowColumnIsUnavailableWhileSortedAway: Story = {
+  decorators: [withFlowColumn],
+  args: { content: buildFlowContent() },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelectorAll(".flow-dot").length).toBeGreaterThan(0);
+    await userEvent.click(within(within(canvasElement).getByRole("columnheader", { name: /^Name/ })).getByRole("button", { name: /Name/ }));
+    await expect(canvasElement.querySelectorAll(".flow-dot")).toHaveLength(0);
+    // The heading is still there and its help gives the reason.
+    await expect(within(canvasElement).getByRole("columnheader", { name: /^Flow/ })).toBeInTheDocument();
+    await userEvent.click(within(within(canvasElement).getByRole("columnheader", { name: /^Flow/ })).getByRole("button", { name: /Help: Flow/ }));
+    await expect(await within(document.body).findByText(/Unavailable while the steps are sorted by another column/)).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(within(within(canvasElement).getByRole("columnheader", { name: /^Step number/ })).getByRole("button"));
+    await waitFor(() => expect(canvasElement.querySelectorAll(".flow-dot").length).toBeGreaterThan(0));
+  },
+};
+
+/** Pointing at a row or a line highlights its connections and the rows they join; leaving clears it. */
+export const FlowColumnHighlightsAConnectionAndItsRows: Story = {
+  decorators: [withFlowColumn],
+  args: { content: buildFlowContent(), onOpenStep: fn() },
+  play: async ({ canvasElement }) => {
+    const scope = canvasElement.querySelector(".flow-scope") as HTMLElement;
+    await expect(scope).not.toHaveAttribute("data-flow-active");
+    // A row: Decide has two outgoing connections, so Approve and Reject are shaded with it.
+    await userEvent.hover(nameOf(rowOf(canvasElement, "Decide")));
+    await expect(scope).toHaveAttribute("data-flow-active", "true");
+    const shaded = () => [...canvasElement.querySelectorAll("tr.flow-row--linked")].map((r) => r.querySelector(".directory-table-row-trigger")?.textContent);
+    await expect(shaded()).toEqual(expect.arrayContaining(["Decide", "Approve", "Reject", "Check request"]));
+    await userEvent.unhover(nameOf(rowOf(canvasElement, "Decide")));
+    await waitFor(() => expect(scope).not.toHaveAttribute("data-flow-active"));
+    // A line: the failure runs from Fulfil to Check request and highlights only those two rows.
+    await userEvent.hover(canvasElement.querySelector('.flow-vertical[data-flow-edge="flow-4"]') as HTMLElement);
+    await waitFor(() => expect(shaded().sort()).toEqual(["Check request", "Fulfil"]));
+    await expect(canvasElement.querySelectorAll(".flow-piece.is-active").length).toBeGreaterThan(0);
+    // Keyboard focus on a name highlights as hover does.
+    await userEvent.unhover(canvasElement.querySelector('.flow-vertical[data-flow-edge="flow-4"]') as HTMLElement);
+    (rowOf(canvasElement, "Approve").querySelector(".directory-table-row-trigger") as HTMLElement).focus();
+    await waitFor(() => expect(scope).toHaveAttribute("data-flow-active", "true"));
+  },
+};
+
+/** A line opens its connection's editor where the viewer may change it; read-only, a line is only a picture. */
+export const AFlowLineOpensItsConnectionsEditor: Story = {
+  decorators: [withFlowColumn],
+  render: () => <Editable content={buildFlowContent()} />,
+  play: async ({ canvasElement }) => {
+    await userEvent.click(canvasElement.querySelector('.flow-vertical[data-flow-edge="flow-2"]') as HTMLElement);
+    const dialog = await within(document.body).findByRole("dialog", { name: "Edit connection" });
+    await expect(within(dialog).getByDisplayValue("Rejected")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument());
+    // An implied connection has no dialog of its own: it opens its step's connections.
+    await userEvent.click(canvasElement.querySelector(".flow-line--down") as HTMLElement);
+    await expect(await within(document.body).findByRole("dialog")).toBeInTheDocument();
+  },
+};
+
+export const FlowColumnIsOnlyAPictureWhenReadOnly: Story = {
+  decorators: [withFlowColumn],
+  args: { content: buildFlowContent() },
+  play: async ({ canvasElement }) => {
+    await expect(canvasElement.querySelector(".flow-cell--clickable")).toBeNull();
+    await userEvent.click(canvasElement.querySelector('.flow-vertical[data-flow-edge="flow-2"]') as HTMLElement);
+    await expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument();
+  },
+};
+
 export const LongText: Story = {
   decorators: [
     withStatefulAuth(buildUser({
-      ui_preferences: { column_choice_workflow_outline: ["code", "type", "pool", "lane", "stage", "calls", "description"] },
+      ui_preferences: { column_choice_workflow_outline: ["code", "type", "pool", "lane", "stage", "calls", "description", "flow"] },
     })),
   ],
   render: () => (
@@ -569,5 +719,18 @@ export const LongText: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expectStressStable(canvasElement);
+    // Wrapped names make tall rows, and the graph's lines still meet from one row to the next.
+    let joins = 0;
+    for (const table of canvasElement.querySelectorAll("table")) {
+      const rows = [...table.querySelectorAll("tbody tr")];
+      rows.forEach((row, i) => {
+        const down = row.querySelector(".flow-line--down");
+        const up = rows[i + 1]?.querySelector(".flow-line--up");
+        if (!down || !up) return;
+        joins += 1;
+        expect(Math.abs(down.getBoundingClientRect().bottom - up.getBoundingClientRect().top)).toBeLessThanOrEqual(1.5);
+      });
+    }
+    await expect(joins).toBeGreaterThan(0);
   },
 };

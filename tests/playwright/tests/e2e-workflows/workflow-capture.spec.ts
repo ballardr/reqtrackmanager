@@ -19,6 +19,9 @@ import {
  * scrolls the page, a move saved after another session renamed the step keeps the rename, and the grip is unavailable while the outline is sorted by another column.
  * The outline starts with Code, Type and Calls hidden (and a pool or lane every step shares), brings a column back through
  * the chooser, shows a step's connections in a card on keyboard focus and changes them in a dialog of the step's menu.
+ * The outline's optional Flow column draws the connections as a branch graph: off on a fresh visit, lines that meet from row to
+ * row, a failure dashed and a loop arriving with an arrowhead, highlighted on hover, a line opening its connection's editor, and
+ * unavailable while the outline is sorted by another column.
  * The steps and the pools and lanes are tree rows: a plain chevron, a line from it to the last child, no child-count badge,
  * and pools that fold.
  * The BPMN tab draws the steps and saves them with the other tabs; removing a linked step asks what becomes of it; a save
@@ -894,6 +897,69 @@ test.describe("Workflow Capture", () => {
     const png = await exportFile(page, "PNG picture");
     expect(png.name).toMatch(/Shop\.png$/);
     expect(png.content.subarray(1, 4).toString()).toBe("PNG");
+  });
+
+  test("draws the connections as an optional Flow column: off on a fresh visit, lines join across rows, a loop and a failure read apart, it follows the outline order", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const base = `/projects/${world.projectId}/modules/workflow_capture/workflows/${world.workflowId}`;
+    const listed = await request.get(`${API}/projects/${world.projectId}/modules/workflow_capture/steps?workflow_id=${world.workflowId}`, { headers });
+    const steps = await listed.json() as { id: string; name: string }[];
+    const plan = steps.find((s) => s.name === "Plan the flight")!;
+    const fly = steps.find((s) => s.name === "Fly the pattern")!;
+    const review = await post<{ id: string }>(request, headers, `${base}/steps`, { name: "Review the pictures", step_type: "user_task" });
+    const close = await post<{ id: string }>(request, headers, `${base}/steps`, { name: "Close the inspection", step_type: "end_event" });
+    await post(request, headers, `${base}/flows`, { source_step_id: review.id, target_step_id: plan.id, flow_kind: "failure", label: "Pictures unusable" });
+    await post(request, headers, `${base}/flows`, { source_step_id: fly.id, target_step_id: close.id, flow_kind: "sequence", label: "Skip review" });
+
+    await loginAs(page, world.email);
+    await openTab(page, world, "outline");
+    const outline = page.getByRole("table", { name: "Steps" });
+    // Off until chosen, and kept once chosen.
+    await expect(outline.getByRole("columnheader", { name: /^Flow/ })).toHaveCount(0);
+    await expect(page.locator(".flow-cell")).toHaveCount(0);
+    const stored = page.waitForResponse((r) => r.url().includes("/auth/me/preferences") && r.request().method() === "PATCH");
+    await showOutlineColumns(page, "Flow");
+    await stored;
+    await expect(outline.getByRole("columnheader", { name: /^Flow/ })).toBeVisible();
+    await expect(page.locator(".flow-dot")).toHaveCount(4);
+    await page.reload();
+    await expect(page.locator(".flow-dot")).toHaveCount(4);
+
+    // A step's piece of a line meets the next row's, and the dot is level with the step's name, in light and dark.
+    for (const theme of ["light", "dark"]) {
+      await page.evaluate((t) => document.documentElement.setAttribute("data-theme", t), theme);
+      const rows = outline.locator("tbody tr");
+      const down = await rows.nth(0).locator(".flow-line--down").boundingBox();
+      const up = await rows.nth(1).locator(".flow-line--up").boundingBox();
+      expect(Math.abs(down!.y + down!.height - up!.y)).toBeLessThanOrEqual(1.5);
+      const dot = (await rows.nth(0).locator(".flow-dot").boundingBox())!;
+      const name = (await rows.nth(0).locator(".tree-row__body").boundingBox())!;
+      expect(Math.abs(dot.y + dot.height / 2 - (name.y + 12))).toBeLessThanOrEqual(8);
+    }
+    // The failure back to the first step is dashed and arrives with an arrowhead; the skip is a solid branch.
+    expect(await page.locator('.flow-vertical.flow-piece--failure').first().evaluate((el) => getComputedStyle(el).borderLeftStyle)).toBe("dashed");
+    expect(await page.locator('.flow-vertical.flow-piece--sequence').first().evaluate((el) => getComputedStyle(el).borderLeftStyle)).toBe("solid");
+    await expect(outline.locator("tbody tr").first().locator(".flow-arrow--left")).toHaveCount(1);
+
+    // Pointing at a step shades the rows its connections join.
+    await outline.getByRole("button", { name: "Review the pictures", exact: true }).hover();
+    await expect(page.locator(".flow-scope")).toHaveAttribute("data-flow-active", "true");
+    await expect(page.locator("tr.flow-row--linked")).toHaveCount(2);
+    // A line opens its connection's editor.
+    await page.mouse.move(0, 0);
+    await page.locator(".flow-vertical[data-flow-edge]").first().click({ force: true });
+    await expect(page.getByRole("dialog", { name: "Edit connection" }).or(page.getByRole("dialog", { name: /^Connections of / }))).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Sorted by another column the graph is unavailable; sorted by Step number again it is back.
+    await outline.getByRole("columnheader", { name: /^Name/ }).getByRole("button").click();
+    await expect(page.locator(".flow-dot")).toHaveCount(0);
+    await expect(outline.getByRole("columnheader", { name: /^Flow/ })).toBeVisible();
+    await outline.getByRole("columnheader", { name: /^Step number/ }).getByRole("button").click();
+    await expect(page.locator(".flow-dot")).toHaveCount(4);
+    // Its choice never reaches the outline's sort keys or export.
+    expect(await page.locator("th", { hasText: /^Flow/ }).locator("button.th-sort").count()).toBe(0);
   });
 
   test("draws the steps and the pools and lanes as trees: the line runs from the chevron to the last child, pools fold", async ({ page, request }) => {

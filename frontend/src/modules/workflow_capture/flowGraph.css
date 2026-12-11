@@ -1,0 +1,130 @@
+/* `FlowGraphCell`: one row's piece of the outline's branch graph. A line is placed from its lane number and the row's own
+   box, never measured, so the pieces of neighbouring rows meet. The dot is level with the centre of the row's chevron
+   (`--tree-pad-y` is the cell's top padding, set where the tree rows set it). Lane `n` runs at the centre of column `n`. */
+td:has(.flow-cell) {
+  position: relative;
+  --tree-pad-y: var(--space-3);
+}
+.flow-cell {
+  --flow-pitch: 0.875rem;
+  --flow-inset: 0.5rem;
+  --flow-radius: 0.5rem;
+  --flow-stroke: 1.5px;
+  --flow-dot: 0.5rem;
+  --flow-dot-y: calc(var(--tree-pad-y) + var(--tree-toggle-size) / 2);
+  --flow-x0: calc(var(--flow-pitch) / 2);
+  --flow-colour: var(--color-text-muted);
+  height: 0;
+  width: calc(var(--flow-lanes) * var(--flow-pitch));
+}
+.flow-cell__plane {
+  bottom: -1px;
+  inset-inline-start: var(--flow-inset);
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  width: calc(var(--flow-lanes) * var(--flow-pitch));
+}
+.flow-branch {
+  --flow-xl: calc(var(--flow-pitch) * (var(--lane) + 0.5));
+}
+.flow-piece--failure { --flow-colour: var(--color-danger); }
+.flow-piece--message { --flow-colour: var(--color-info); }
+.flow-piece.is-active { --flow-colour: var(--color-accent); --flow-stroke: 2.5px; z-index: 1; }
+/* Lines are shaped by their border; dashes and dots carry the kind without the colour. */
+.flow-line,
+.flow-vertical,
+.flow-elbow {
+  border-color: var(--flow-colour);
+  border-style: solid;
+  border-width: 0;
+  box-sizing: border-box;
+  pointer-events: auto;
+  position: absolute;
+}
+.flow-piece--failure { --flow-style: dashed; }
+.flow-piece--message,
+.flow-piece--association { --flow-style: dotted; }
+.flow-line,
+.flow-vertical,
+.flow-elbow { border-style: var(--flow-style, solid); }
+.flow-line {
+  border-inline-start-width: var(--flow-stroke);
+  inset-inline-start: calc(var(--flow-x0) - var(--flow-stroke) / 2);
+}
+.flow-line--up { height: var(--flow-dot-y); top: 0; }
+.flow-line--down { bottom: 0; top: var(--flow-dot-y); }
+.flow-vertical {
+  border-inline-start-width: var(--flow-stroke);
+  inset-inline-start: calc(var(--flow-xl) - var(--flow-stroke) / 2);
+}
+.flow-vertical--through { bottom: 0; top: 0; }
+.flow-vertical--below { bottom: 0; top: calc(var(--flow-dot-y) - var(--flow-stroke) / 2 + var(--flow-radius)); }
+.flow-vertical--above { height: calc(var(--flow-dot-y) + var(--flow-stroke) / 2 - var(--flow-radius)); top: 0; }
+.flow-elbow {
+  border-inline-end-width: var(--flow-stroke);
+  height: var(--flow-radius);
+  inset-inline-start: var(--flow-x0);
+  width: calc(var(--flow-xl) - var(--flow-x0) + var(--flow-stroke) / 2);
+}
+.flow-elbow--start {
+  border-start-end-radius: var(--flow-radius);
+  border-top-width: var(--flow-stroke);
+  top: calc(var(--flow-dot-y) - var(--flow-stroke) / 2);
+}
+.flow-elbow--end {
+  border-bottom-width: var(--flow-stroke);
+  border-end-end-radius: var(--flow-radius);
+  top: calc(var(--flow-dot-y) + var(--flow-stroke) / 2 - var(--flow-radius));
+}
+.flow-arrow {
+  background: var(--flow-colour);
+  height: 0.45rem;
+  position: absolute;
+  width: 0.45rem;
+}
+.flow-arrow--down {
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  inset-inline-start: calc(var(--flow-x0) - 0.225rem);
+  top: calc(var(--flow-dot-y) - var(--flow-dot) / 2 - 0.45rem);
+}
+.flow-arrow--left {
+  clip-path: polygon(100% 0, 100% 100%, 0 50%);
+  inset-inline-start: calc(var(--flow-x0) + var(--flow-dot) / 2);
+  top: calc(var(--flow-dot-y) - 0.225rem);
+}
+.flow-dot {
+  background: var(--color-text-muted);
+  border-radius: 50%;
+  height: var(--flow-dot);
+  inset-inline-start: calc(var(--flow-x0) - var(--flow-dot) / 2);
+  position: absolute;
+  top: calc(var(--flow-dot-y) - var(--flow-dot) / 2);
+  width: var(--flow-dot);
+}
+.flow-dot.is-active { background: var(--color-accent); }
+.flow-more {
+  color: var(--color-text-muted);
+  font-size: 0.7rem;
+  inset-inline-end: 0;
+  line-height: 1;
+  position: absolute;
+  top: calc(var(--flow-dot-y) - 0.35em);
+}
+/* A line is a target only where it opens an editor; hovering still highlights it. */
+.flow-cell--clickable .flow-piece { cursor: pointer; }
+/* A wider target than the 1.5px line, which is too thin to hover. */
+.flow-line::before,
+.flow-vertical::before {
+  content: "";
+  inset-block: 0;
+  inset-inline: -0.35rem;
+  position: absolute;
+}
+/* With a connection or a row highlighted, the others fade and the rows it joins are shaded. */
+[data-flow-active="true"] .flow-piece:not(.is-active),
+[data-flow-active="true"] .flow-dot:not(.is-active) { opacity: 0.35; }
+tr.flow-row--linked > td { background: color-mix(in srgb, var(--color-accent) 10%, transparent); }
+@media (max-width: 720px) {
+  .flow-cell { display: none; }
+}
