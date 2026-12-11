@@ -68,6 +68,16 @@ export function contentSignature(content: WorkflowContent): string {
 const byPosition = <T extends { position: number }>(items: readonly T[]): T[] => [...items].sort((a, b) => a.position - b.position);
 const renumbered = <T extends { position: number }>(items: readonly T[]): T[] => items.map((item, position) => ({ ...item, position }));
 
+/** The items renumbered with `id` at `position` among them (clamped), or `null` when there is no such item. */
+function reposition<T extends { id: string; position: number }>(items: readonly T[], id: string, position: number): T[] | null {
+  const ordered = byPosition(items);
+  const moving = ordered.find((item) => item.id === id);
+  if (!moving) return null;
+  const others = ordered.filter((item) => item.id !== id);
+  const at = Math.max(0, Math.min(position, others.length));
+  return renumbered([...others.slice(0, at), moving, ...others.slice(at)]);
+}
+
 /** The steps of one parent in sibling order. */
 export const siblingsOf = (content: WorkflowContent, parent: string | null): Step[] =>
   byPosition(content.steps.filter((s) => s.parent_step_id === parent));
@@ -311,6 +321,17 @@ export function moveLane(content: WorkflowContent, id: string, delta: -1 | 1): W
   return settle(content, { ...content, lanes: content.lanes.map((l) => (positions.has(l.id) ? { ...l, position: positions.get(l.id) as number } : l)) });
 }
 
+/** Puts the pool or lane at `position` among those of its own group (the pools, the lanes of one pool, or the lanes of no pool). */
+export function moveLaneTo(content: WorkflowContent, id: string, position: number): WorkflowContent {
+  const lane = content.lanes.find((l) => l.id === id);
+  if (!lane) return content;
+  const group = content.lanes.filter((l) => sameScope(l, lane.kind, lane.pool_id));
+  const moved = reposition(group, id, position);
+  if (!moved) return content;
+  const positions = new Map(moved.map((l) => [l.id, l.position]));
+  return settle(content, { ...content, lanes: content.lanes.map((l) => (positions.has(l.id) ? { ...l, position: positions.get(l.id) as number } : l)) });
+}
+
 /** Removes a lane, or a pool with its lanes; steps set in one continue from the step before them. */
 export function removeLane(content: WorkflowContent, id: string): WorkflowContent {
   const lane = content.lanes.find((l) => l.id === id);
@@ -351,13 +372,10 @@ export function removeArea(content: WorkflowContent, id: string): WorkflowConten
   return settle(content, { ...content, areas, lanes });
 }
 
-export function moveArea(content: WorkflowContent, id: string, delta: -1 | 1): WorkflowContent {
-  const items = byPosition(content.areas);
-  const at = items.findIndex((a) => a.id === id);
-  const to = at + delta;
-  if (at < 0 || to < 0 || to >= items.length) return content;
-  [items[at], items[to]] = [items[to], items[at]];
-  return settle(content, { ...content, areas: renumbered(items) });
+/** Puts the area at `position` among the areas, the others keeping their order. */
+export function moveAreaTo(content: WorkflowContent, id: string, position: number): WorkflowContent {
+  const areas = reposition(content.areas, id, position);
+  return areas ? settle(content, { ...content, areas }) : content;
 }
 
 export function addStage(content: WorkflowContent, name: string): Added {
@@ -383,6 +401,12 @@ export function moveStage(content: WorkflowContent, id: string, delta: -1 | 1): 
   if (at < 0 || to < 0 || to >= items.length) return content;
   [items[at], items[to]] = [items[to], items[at]];
   return settle(content, { ...content, stages: renumbered(items) });
+}
+
+/** Puts the stage at `position` among the stages, the others keeping their order. */
+export function moveStageTo(content: WorkflowContent, id: string, position: number): WorkflowContent {
+  const stages = reposition(content.stages, id, position);
+  return stages ? settle(content, { ...content, stages }) : content;
 }
 
 /** A name a new record starts with that no other of its kind has: `Lane 2`, `Lane 3`. */

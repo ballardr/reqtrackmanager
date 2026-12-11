@@ -43,7 +43,7 @@ SUB_RECORD_LISTS = {
 }
 ARRAY = re.compile(r"DirectoryColumn<[^\n]*?>\[\]\s*=\s*\[")
 KEY = re.compile(r"\bkey:\s*[\"'`]([^\"'`$]+)[\"'`](?:,\s*label:\s*([^\n]{0,60}))?")
-NOT_DATA = {"actions", "preview", "select"}
+NOT_DATA = {"actions", "preview", "select", "reorder"}
 OFFERS = re.compile(r"\buseOptionalColumns\(|\buseColumnChoice\(|<ColumnChooser\b")
 
 

@@ -25,7 +25,7 @@ import { useContributedColumns, type ListRecords } from "./useContributedColumns
 /** Columns that hold row controls, not data: they are never listed as a shown column. */
 /** The row controls that follow the data; a module's column is drawn before the first of them. */
 const TRAILING_CONTROL_COLUMNS: ReadonlySet<string> = new Set(["actions", "preview", "order"]);
-const CONTROL_COLUMNS: ReadonlySet<string> = new Set([...TRAILING_CONTROL_COLUMNS, "select"]);
+const CONTROL_COLUMNS: ReadonlySet<string> = new Set([...TRAILING_CONTROL_COLUMNS, "select", "reorder"]);
 
 /** A column's name for the chooser: its `chooserLabel`, its text label, or its key. */
 function chooserName<Row>(column: DirectoryColumn<Row>): string {

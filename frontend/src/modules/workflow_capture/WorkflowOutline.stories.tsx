@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
+import { dragGripTo } from "../../testing/rowDrag";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
@@ -53,6 +54,12 @@ async function choose(canvasElement: HTMLElement, menu: string, item: string) {
   await userEvent.click(within(document.body).getByRole("menuitem", { name: item }));
 }
 
+/** Opens a step's move menu from its grip and chooses a move. */
+async function move(canvasElement: HTMLElement, step: string, item: string) {
+  await userEvent.click(within(canvasElement).getByRole("button", { name: new RegExp(`^Move \\d+(\\.\\d+)* ${step}$`) }));
+  await userEvent.click(within(document.body).getByRole("menuitem", { name: item }));
+}
+
 /** A visit needs the name and description; Code, Type and Calls start hidden, and so do a pool and lane every step shares. */
 export const StartsWithTheColumnsAVisitNeeds: Story = {
   play: async ({ canvasElement }) => {
@@ -76,9 +83,9 @@ export const TheStepNumberFollowsTheOutline: Story = {
   render: () => <Editable />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const numbers = () => canvas.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent);
+    const numbers = () => canvas.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[1].textContent);
     await expect(numbers()).toEqual(["1", "2"]);
-    await choose(canvasElement, "Actions for STP-002", "Make a child of the step above");
+    await move(canvasElement, "Fly the pattern", "Make a child of the step above");
     await waitFor(() => expect(numbers()).toEqual(["1", "1.1"]));
     await choose(canvasElement, "Actions for STP-001", "Add step below");
     const form = within(await within(document.body).findByRole("dialog", { name: "New step" }));
@@ -314,18 +321,21 @@ export const AddsAStepInANewLane: Story = {
   },
 };
 
-/** Reordering is by menu, so it needs no pointer; the first step cannot move up. */
+/** Moving is by the grip's menu as well as by dragging, so it needs no drag; the first step cannot move up. */
 export const ReordersSteps: Story = {
   render: () => <Editable />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Actions for STP-001" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Move 1 Plan the flight" }));
     const menu = within(within(document.body).getByRole("menu"));
     await expect(menu.queryByRole("menuitem", { name: "Move up" })).not.toBeInTheDocument();
+    await expect(menu.queryByRole("menuitem", { name: "Make a child of the step above" })).not.toBeInTheDocument();
     await userEvent.click(menu.getByRole("menuitem", { name: "Move down" }));
     const rows = canvas.getAllByRole("row").slice(1);
     await expect(rows[0]).toHaveTextContent("Fly the pattern");
     await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+    // The move is confirmed with the step's new number, and can be undone from the toast.
+    await expect(await within(document.body).findByText("Moved Plan the flight to step 2.")).toBeInTheDocument();
   },
 };
 
@@ -333,10 +343,37 @@ export const NestsAStepUnderTheOneAbove: Story = {
   render: () => <Editable />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await choose(canvasElement, "Actions for STP-002", "Make a child of the step above");
+    await move(canvasElement, "Fly the pattern", "Make a child of the step above");
     await expect(await canvas.findByRole("button", { name: "Hide the 1 child step of Plan the flight" })).toBeInTheDocument();
-    await choose(canvasElement, "Actions for STP-002", "Move out of its parent");
+    await move(canvasElement, "Fly the pattern", "Move out of its parent");
     await waitFor(() => expect(canvas.queryByRole("button", { name: /child step of Plan the flight/ })).not.toBeInTheDocument());
+  },
+};
+
+/** A step dragged above the first row takes the first number, and the move is confirmed with its new number. */
+export const DraggingAStepRenumbersIt: Story = {
+  render: () => <Editable />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const numbers = () => canvas.getAllByRole("row").slice(1).map((row) => `${within(row).getAllByRole("cell")[1].textContent} ${within(row).getByText(/Plan the flight|Fly the pattern/, { selector: ".cell-text" }).textContent}`);
+    await expect(numbers()).toEqual(["1 Plan the flight", "2 Fly the pattern"]);
+    const first = canvas.getAllByRole("row")[1].getBoundingClientRect();
+    const name = canvas.getAllByRole("row")[1].querySelector(".tree-row__body")!.getBoundingClientRect();
+    await dragGripTo(canvas.getByRole("button", { name: "Move 2 Fly the pattern" }), name.left + 2, first.top + 1);
+    await waitFor(() => expect(numbers()).toEqual(["1 Fly the pattern", "2 Plan the flight"]));
+    await expect(await within(document.body).findByText("Moved Fly the pattern to step 1.")).toBeInTheDocument();
+    await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+  },
+};
+
+/** A move that changes where later steps continue from says so, with the connections the order implies that changed. */
+export const AMoveSaysWhatElseItChanged: Story = {
+  render: () => <Editable content={buildBpmnContent()} />,
+  play: async ({ canvasElement }) => {
+    await move(canvasElement, "Check the record", "Move down");
+    const toast = await within(document.body).findByText(/^Moved Check the record to step/);
+    await expect(toast).toBeInTheDocument();
+    await expect(await within(document.body).findByText(/continue from a different pool, lane or stage|implied by the order/)).toBeInTheDocument();
   },
 };
 
@@ -346,6 +383,10 @@ export const NoMoveWhileSortedByName: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(within(canvas.getByRole("table")).getByRole("button", { name: "Name" }));
+    const grip = canvas.getByRole("button", { name: /^Move 1 Plan the flight: Sort by Step number, ascending/ });
+    await expect(grip).toHaveAttribute("aria-disabled", "true");
+    await userEvent.click(grip);
+    await expect(within(document.body).queryByRole("menu")).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Actions for STP-001" }));
     await expect(within(document.body).queryByRole("menuitem", { name: /Move/ })).not.toBeInTheDocument();
   },

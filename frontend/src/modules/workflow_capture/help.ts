@@ -55,7 +55,7 @@ export const WORKFLOW_HELP = {
   contentLock:
     "Projects follow the organisation's rule for the content of a workflow and cannot choose their own. Their choices apply again when this is turned off.",
   outline:
-    "The steps of the workflow in order, as a tree: a step can have child steps. Each step shows the pool, lane and stage it sits in, which it continues from the step above unless it names its own. Connections between steps are listed below the steps; the ones the order implies are marked Implied.",
+    "The steps of the workflow in order, as a tree: a step can have child steps. Each step shows the pool, lane and stage it sits in, which it continues from the step above unless it names its own. Connections between steps are listed below the steps; the ones the order implies are marked Implied.\nTo move a step, drag its grip, or press Space on it and use the arrow keys (Right and Left change its parent); click the grip for a menu of moves. Moving needs the steps sorted by Step number, ascending.",
   purpose:
     "Why the workflow exists: the outcome it is meant to achieve. Typically one or two sentences.",
   description:

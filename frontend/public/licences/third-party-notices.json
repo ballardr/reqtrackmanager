@@ -3291,6 +3291,54 @@
   },
   {
    "components": [
+    "frontend"
+   ],
+   "direct": false,
+   "ecosystem": "npm",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/@dnd-kit/accessibility/v/3.1.1",
+   "name": "@dnd-kit/accessibility",
+   "review": "none",
+   "texts": [
+    "537607e3f153"
+   ],
+   "version": "3.1.1"
+  },
+  {
+   "components": [
+    "frontend"
+   ],
+   "direct": true,
+   "ecosystem": "npm",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/@dnd-kit/core/v/6.3.1",
+   "name": "@dnd-kit/core",
+   "review": "none",
+   "texts": [
+    "537607e3f153"
+   ],
+   "version": "6.3.1"
+  },
+  {
+   "components": [
+    "frontend"
+   ],
+   "direct": false,
+   "ecosystem": "npm",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://www.npmjs.com/package/@dnd-kit/utilities/v/3.2.2",
+   "name": "@dnd-kit/utilities",
+   "review": "none",
+   "texts": [
+    "537607e3f153"
+   ],
+   "version": "3.2.2"
+  },
+  {
+   "components": [
     "docs"
    ],
    "direct": false,
@@ -23222,7 +23270,8 @@
   },
   {
    "components": [
-    "docs"
+    "docs",
+    "frontend"
    ],
    "direct": false,
    "ecosystem": "npm",
@@ -24867,13 +24916,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/cyclopts/5.7.3/",
+   "link": "https://pypi.org/project/cyclopts/5.7.4/",
    "name": "cyclopts",
    "review": "none",
    "texts": [
     "f14b20048c12"
    ],
-   "version": "5.7.3"
+   "version": "5.7.4"
   },
   {
    "components": [
@@ -25226,13 +25275,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/idna/3.21/",
+   "link": "https://pypi.org/project/idna/3.22/",
    "name": "idna",
    "review": "none",
    "texts": [
     "1a9a4f0e3d47"
    ],
-   "version": "3.21"
+   "version": "3.22"
   },
   {
    "components": [

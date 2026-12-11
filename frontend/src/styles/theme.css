@@ -2966,6 +2966,59 @@ td:has(.tree-row) {
   }
 }
 
+/* `RowReorder` (components/RowReorder.tsx): the grip that moves a row, the line that shows where it will land and the chip
+   that follows the pointer. The wrapper is the box the line is placed in. */
+.row-reorder {
+  position: relative;
+}
+.row-reorder__grip {
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.row-reorder__grip[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+[data-reordering="true"] .row-reorder__grip,
+[data-reordering="true"] {
+  cursor: grabbing;
+}
+.row-reorder__moving {
+  opacity: 0.45;
+}
+.row-reorder__line {
+  background: var(--color-accent);
+  border-radius: 1px;
+  height: 2px;
+  margin-top: -1px;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  z-index: 5;
+}
+.row-reorder__line::before {
+  background: var(--color-accent);
+  border-radius: 50%;
+  content: "";
+  height: 8px;
+  left: -4px;
+  position: absolute;
+  top: -3px;
+  width: 8px;
+}
+.row-reorder__chip {
+  background: var(--color-surface);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm, 4px);
+  box-shadow: var(--shadow-sm);
+  display: block;
+  max-width: 24rem;
+  padding: var(--space-1) var(--space-2);
+  width: max-content;
+}
+
 /* `TreeSelect` row: the label takes the row and its checkbox sits in one column at the right edge, so the
    boxes line up whatever the depth. The whole row is the click target and highlights to tie the box to its label. */
 .tree-select-option {

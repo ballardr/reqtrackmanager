@@ -2,13 +2,15 @@
  * Module: modules/workflow_capture/WorkflowOutline
  *
  * A workflow's steps as an outline: the tree of steps in order with each step's type, pool, lane and stage, and where the
- * viewer may change the workflow, its editor. Everything is reached by keyboard through buttons and menus, with no
- * dragging.
+ * viewer may change the workflow, its editor. A step is moved by dragging its grip, lifting it with the keyboard or a menu
+ * of one-step moves on the grip, all through the shared `RowReorder`.
  *
  * Responsibilities:
  * - Show the tree of steps through the shared `TreeRow`, with child steps under their parent that can be folded away
  *   and a guide line from the parent's chevron down its children.
- * - Add, edit, reorder, nest and delete steps, and add, edit and delete connections, in the edited content.
+ * - Add, edit, move (reorder and nest) and delete steps, and add, edit and delete connections, in the edited content.
+ * - Say what a move changed beyond the step's own place: its new number, the steps that now continue from another pool, lane
+ *   or stage, and the connections the order implies that were added or removed (`moveEffects`).
  * - Show a step's connections, explicit and implied, in a card opened by hovering or focusing the step, and in the dialog
  *   of the step's actions menu where they are changed.
  * - Show what each step calls and which steps elsewhere call the workflow.
@@ -16,7 +18,8 @@
  *
  * Design decisions:
  * - Steps are moved only while the table is in outline order: moving a row of a re-sorted table would not move it where
- *   it appears to go.
+ *   it appears to go, so the grip is unavailable, with its reason, while the table is sorted otherwise. A row under a
+ *   folded step is not shown and so is not a drop place; a step that calls a workflow takes no children.
  * - The outline changes the same edited content as the BPMN and Blueprint views, so a change made here is drawn there and
  *   one Save stores them all.
  * - A step's place and stage are shown as the step has them in effect; one it continues from the step above is muted.
@@ -28,7 +31,8 @@
  * - The name is the control that opens a step, so it is the same whichever columns are shown; the row has no other
  *   trigger.
  *
- * External dependencies: `DirectoryTable`, `TreeRow`, `HoverCard`, `contentModel`, `StepSettings`, `StepDialogs`, `StepConnections`.
+ * External dependencies: `DirectoryTable`, `TreeRow`, `RowReorder`, `HoverCard`, `contentModel`, `moveEffects`, `StepSettings`,
+ * `StepDialogs`, `StepConnections`.
  */
 import { Plus } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -41,9 +45,11 @@ import { DetailCard } from "../../components/DetailCard";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { HoverCard } from "../../components/HoverCard";
 import { MarkdownSummary } from "../../components/MarkdownSummary";
+import { ReorderGrip, RowReorder, type ReorderRow, type RowMove } from "../../components/RowReorder";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import { TreeRow } from "../../components/TreeRow";
 import { treeGuides } from "../../components/treeGuides";
+import { useToast } from "../../context/ToastContext";
 import { useListSort } from "../../hooks/useListSort";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { markdownPlainText } from "../../utils/markdownPlain";
@@ -51,6 +57,7 @@ import { sortRows } from "../../utils/sortRows";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { CallLink, UsedBySection } from "./CallParts";
 import { moveProblem, moveStep, removeStep, siblingsOf, isNew, outlineOrder } from "./contentModel";
+import { moveEffects, moveMessage } from "./moveEffects";
 import { WORKFLOW_HELP } from "./help";
 import { ConnectionDialog, NewStepDialog } from "./StepDialogs";
 import { StepDeleteDialog, StepSettings } from "./StepSettings";
@@ -80,7 +87,7 @@ const stepSortValues = {
 
 /** What the viewer may change in the outline, and the means to change it. */
 export interface OutlineEditing {
-  editor: Pick<WorkflowEditor, "edit">;
+  editor: Pick<WorkflowEditor, "edit"> & Partial<Pick<WorkflowEditor, "undo">>;
   client: WorkflowApi;
   workflowId: string;
 }
@@ -157,33 +164,42 @@ export function WorkflowOutline({
   const edit = editing?.editor.edit;
   const nameOf = (id: string) => names.get(id) ?? "";
 
-  const nest = (step: Step) => {
-    const above = siblingsOf(content, step.parent_step_id).find((s) => s.position === step.position - 1);
-    return above && moveProblem(content, step.id, above.id) === null ? above : undefined;
-  };
-
   function stepMenu(step: Step): ActionMenuItem[] {
     if (!editing || !edit) return [];
-    const siblings = siblingsOf(content, step.parent_step_id);
-    const index = siblings.findIndex((s) => s.id === step.id);
-    const parent = content.steps.find((s) => s.id === step.parent_step_id);
-    const above = nest(step);
     const items: ActionMenuItem[] = [
       { label: "Edit step", onSelect: () => onOpenStep?.(step.id) },
       { label: "Add step below", onSelect: () => setDialog({ kind: "step", after: step.id }) },
       { label: "Add child step", disabled: step.call !== null, title: step.call ? "A step that calls a workflow has no child steps." : undefined, onSelect: () => setDialog({ kind: "step", under: step.id }) },
     ];
-    if (inOrder) {
-      if (index > 0) items.push({ label: "Move up", onSelect: () => edit((c) => moveStep(c, step.id, { parent_step_id: step.parent_step_id, position: index - 1 })) });
-      if (index < siblings.length - 1) items.push({ label: "Move down", onSelect: () => edit((c) => moveStep(c, step.id, { parent_step_id: step.parent_step_id, position: index + 1 })) });
-      if (above) items.push({ label: "Make a child of the step above", onSelect: () => edit((c) => moveStep(c, step.id, { parent_step_id: above.id })) });
-      if (parent) items.push({ label: "Move out of its parent", onSelect: () => edit((c) => moveStep(c, step.id, { parent_step_id: parent.parent_step_id, after_step_id: parent.id })) });
-    }
     items.push({ label: "Connect from this step", onSelect: () => setDialog({ kind: "flow", from: step.id }) });
     items.push({ label: "Edit connections", onSelect: () => setDialog({ kind: "connections", stepId: step.id }) });
     items.push({ label: "Delete step", danger: true, onSelect: () => setDialog({ kind: "delete", step }) });
     return items;
   }
+
+  const { showToast } = useToast();
+  const reorderRows = useMemo<ReorderRow[]>(
+    () => (inOrder ? rows.map((s) => ({
+      id: s.id, parentId: s.parent_step_id, depth: s.depth, childCount: siblingsOf(content, s.id).length, expanded: !folded.has(s.id),
+    })) : []),
+    [content, rows, folded, inOrder],
+  );
+  const labelOfStep = (id: string) => {
+    const step = content.steps.find((s) => s.id === id);
+    return step ? `${step.number} ${step.name}` : "";
+  };
+  const moveTo = (move: RowMove) => {
+    const moving = content.steps.find((s) => s.id === move.id);
+    if (!moving || !edit) return;
+    const place = { parent_step_id: move.parentId, position: move.position };
+    const message = moveMessage(moving.name, moveEffects(content, moveStep(content, move.id, place), move.id));
+    edit((c) => moveStep(c, move.id, place));
+    const undo = editing?.editor.undo;
+    showToast(message.text, "success", {
+      details: message.details.length > 0 ? message.details : undefined,
+      action: undo ? { label: "Undo", onClick: undo } : undefined,
+    });
+  };
 
   const guidesOf = useMemo(() => {
     const guides = inOrder ? treeGuides(rows.map((row) => row.depth)) : [];
@@ -237,6 +253,10 @@ export function WorkflowOutline({
   };
 
   const columns: DirectoryColumn<Step>[] = [
+    ...(editing ? [{
+      key: "reorder", label: "", fixedWidth: "3rem",
+      render: (s: Step) => <ReorderGrip id={s.id} />,
+    }] : []),
     {
       key: "number", label: "Step number", sortable: true, optional: true, minWidth: "5rem",
       render: (s) => <span className="text-muted">{s.number}</span>,
@@ -277,16 +297,26 @@ export function WorkflowOutline({
   const opened = content.steps.find((s) => s.id === openStepId);
   const body = (
     <>
-      <DirectoryTable
-        ariaLabel="Steps"
-        columns={shown.columns}
-        rows={rows}
-        sort={listSort.sort}
-        onSort={listSort.onHeaderSort}
-        rowKey={(s) => s.id}
-        placements={projectId ? { projectId, artefactType: "workflow_step", rowId: (s) => s.id } : undefined}
-        emptyState={<p className="text-muted">This workflow has no steps.</p>}
-      />
+      <RowReorder
+        rows={reorderRows}
+        enabled={inOrder}
+        disabledReason="Sort by Step number, ascending, to move steps."
+        noun="step"
+        labelOf={labelOfStep}
+        allowParent={(moverId, parentId) => parentId === null || moveProblem(content, moverId, parentId) === null}
+        onMove={moveTo}
+      >
+        <DirectoryTable
+          ariaLabel="Steps"
+          columns={shown.columns}
+          rows={rows}
+          sort={listSort.sort}
+          onSort={listSort.onHeaderSort}
+          rowKey={(s) => s.id}
+          placements={projectId ? { projectId, artefactType: "workflow_step", rowId: (s) => s.id } : undefined}
+          emptyState={<p className="text-muted">This workflow has no steps.</p>}
+        />
+      </RowReorder>
       <UsedBySection usedBy={content.used_by} scope={scope} context={context} />
       {opened && onOpenStep && (
         <StepPanel

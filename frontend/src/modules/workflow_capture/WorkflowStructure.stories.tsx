@@ -159,12 +159,48 @@ export const ADuplicateLaneNameIsRefused: Story = {
   },
 };
 
+/** Opens a row's move menu from its grip and chooses a move. */
+async function move(canvasElement: HTMLElement, row: string, item: string, list?: string) {
+  const scope = list ? within(within(canvasElement).getByRole("list", { name: list })) : within(canvasElement);
+  await userEvent.click(scope.getByRole("button", { name: `Move ${row}` }));
+  await userEvent.click(within(document.body).getByRole("menuitem", { name: item }));
+}
+
+const names = (canvasElement: HTMLElement, list: string) =>
+  within(within(canvasElement).getByRole("list", { name: list })).getAllByRole("textbox").map((box) => (box as HTMLInputElement).value);
+
 export const MovesAStage: Story = {
   args: { content: buildBlueprintContent() },
   play: async ({ canvasElement }) => {
+    await move(canvasElement, "Arrive", "Move down");
+    await waitFor(() => expect(names(canvasElement, "Stages")).toEqual(["Order", "Arrive", "Pay"]));
+    await expect(await within(document.body).findByText("Moved stage Arrive.")).toBeInTheDocument();
+  },
+};
+
+export const MovesAnArea: Story = {
+  args: { content: buildBlueprintContent() },
+  play: async ({ canvasElement }) => {
+    const before = names(canvasElement, "Areas");
+    await move(canvasElement, before[1], "Move up", "Areas");
+    await waitFor(() => expect(names(canvasElement, "Areas").slice(0, 2)).toEqual([before[1], before[0]]));
+  },
+};
+
+/** A lane moves among the lanes of its pool and a pool among the pools; neither is offered a place under another row. */
+export const PoolsAndLanesMoveWithinTheirOwnGroup: Story = {
+  args: { content: buildBpmnContent() },
+  play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await choose(canvasElement, "Actions for stage Arrive", "Move later");
-    await waitFor(() => expect(within(canvas.getByRole("list", { name: "Stages" })).getAllByRole("textbox")[0]).toHaveValue("Order"));
+    const laneNames = () => within(canvas.getByRole("list", { name: "Pools and lanes" })).getAllByRole("textbox").map((box) => (box as HTMLInputElement).value);
+    await expect(laneNames()).toEqual(["Clinic", "Nurse", "Doctor", "Laboratory"]);
+    await userEvent.click(canvas.getByRole("button", { name: "Move Doctor" }));
+    const menu = within(await within(document.body).findByRole("menu"));
+    await expect(menu.getAllByRole("menuitem").map((m) => m.textContent?.trim())).toEqual(["Move up"]);
+    await userEvent.click(menu.getByRole("menuitem", { name: "Move up" }));
+    await waitFor(() => expect(laneNames()).toEqual(["Clinic", "Doctor", "Nurse", "Laboratory"]));
+    await move(canvasElement, "Laboratory", "Move up");
+    await waitFor(() => expect(laneNames()).toEqual(["Laboratory", "Clinic", "Doctor", "Nurse"]));
   },
 };
 

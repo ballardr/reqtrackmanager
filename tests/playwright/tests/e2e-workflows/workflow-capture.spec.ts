@@ -14,6 +14,9 @@ import {
  * step's address opens its workflow with the step marked; the organisation's own workflows are listed on Org Resources.
  * With approval required a workflow is submitted and approved; a revision of an active one keeps the active version in use
  * until it is discarded; a kept version restores deleted steps.
+ * A step is moved by dragging its grip with a mouse (up, down, into a parent and out of one), by lifting it with the keyboard,
+ * by holding it on a touch screen, or from the grip's menu; the order is kept after a reload, a drag near the window's edge
+ * scrolls the page, a move saved after another session renamed the step keeps the rename, and the grip is unavailable while the outline is sorted by another column.
  * The outline starts with Code, Type and Calls hidden (and a pool or lane every step shares), brings a column back through
  * the chooser, shows a step's connections in a card on keyboard focus and changes them in a dialog of the step's menu.
  * The steps and the pools and lanes are tree rows: a plain chevron, a line from it to the last child, no child-count badge,
@@ -131,6 +134,18 @@ async function showOutlineColumns(page: Page, ...names: string[]) {
   await page.getByRole("button", { name: "Choose columns" }).click();
   for (const name of names) await page.getByRole("checkbox", { name, exact: true }).check();
   await page.keyboard.press("Escape");
+}
+
+/** Drags a grip to a point with a real mouse: press, a first move past the drag distance, a gradual move, release. */
+async function dragGrip(page: Page, handle: Locator, x: number, y: number): Promise<void> {
+  const box = (await handle.boundingBox())!;
+  const startX = box.x + box.width / 2;
+  const startY = box.y + box.height / 2;
+  await page.mouse.move(startX, startY);
+  await page.mouse.down();
+  await page.mouse.move(startX + 8, startY + 8);
+  await page.mouse.move(x, y, { steps: 10 });
+  await page.mouse.up();
 }
 
 /** Downloads one format from a view's Export menu. */
@@ -365,7 +380,8 @@ test.describe("Workflow Capture", () => {
     await page.keyboard.press("Enter");
     await expect(outline.getByText("Check the edge")).toBeVisible();
 
-    await outline.getByRole("row").filter({ hasText: "Inspect the damage" }).getByRole("button", { name: /^Actions for / }).click();
+    // A step moves through its grip's menu as well as by dragging it.
+    await outline.getByRole("row").filter({ hasText: "Inspect the damage" }).getByRole("button", { name: /^Move \d+ Inspect the damage$/ }).click();
     await page.getByRole("menuitem", { name: "Move up" }).click();
     await expect(names.first()).toContainText("Inspect the damage");
 
@@ -383,8 +399,8 @@ test.describe("Workflow Capture", () => {
     await page.keyboard.press("Escape");
 
     // The Step number is the first column, shown on a fresh visit, and is the step's place in the outline.
-    await expect(outline.getByRole("columnheader").first()).toHaveText("Step number");
-    await expect(outline.locator("tbody tr td:first-child")).toHaveText(["1", "2", "2.1"]);
+    await expect(outline.getByRole("columnheader").nth(1)).toHaveText("Step number");
+    await expect(outline.locator("tbody tr td:nth-child(2)")).toHaveText(["1", "2", "2.1"]);
 
     // Hovering a step opens its connections, incoming first, each as reason, direction and the other step; a row opens that step.
     await outline.getByRole("button", { name: "Sand the surface", exact: true }).hover();
@@ -411,13 +427,160 @@ test.describe("Workflow Capture", () => {
     await expect(connections.getByText("Repairable")).toBeHidden();
   });
 
+  test("moves a step by dragging its grip: up, into a parent, out of it, with the keyboard, kept after a reload", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const steps = `/projects/${world.projectId}/modules/workflow_capture/workflows/${world.workflowId}/steps`;
+    for (const name of ["Land safely", "Report findings"]) await post(request, headers, steps, { name, step_type: "user_task" });
+    await loginAs(page, world.email);
+    await openTab(page, world, "outline");
+    const outline = page.getByRole("table", { name: "Steps" });
+    const order = () => outline.locator("tbody tr").evaluateAll((rows) => rows.map((row) => `${row.querySelector("td:nth-child(2)")?.textContent} ${row.querySelector(".cell-text")?.textContent}`));
+    const grip = (name: string) => outline.getByRole("button", { name: new RegExp(`^Move \\d+(\\.\\d+)* ${name}$`) });
+    await expect.poll(order).toEqual(["1 Plan the flight", "2 Fly the pattern", "3 Land safely", "4 Report findings"]);
+    const saved = () => expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+
+    // Up: the last step is dragged above the first, and the move is confirmed with its new number.
+    const top = (await outline.locator("tbody tr").first().boundingBox())!;
+    const bodyLeft = (await outline.locator(".tree-row__body").first().boundingBox())!.x;
+    await dragGrip(page, grip("Report findings"), bodyLeft + 2, top.y + 1);
+    await expect.poll(order).toEqual(["1 Report findings", "2 Plan the flight", "3 Fly the pattern", "4 Land safely"]);
+    await expect(page.getByText("Moved Report findings to step 1.")).toBeVisible();
+
+    // Into a parent: dropped below Plan the flight and indented one level, a step becomes its first child.
+    const plan = (await outline.getByRole("row").filter({ hasText: "Plan the flight" }).boundingBox())!;
+    await dragGrip(page, grip("Land safely"), bodyLeft + 20, plan.y + plan.height);
+    await expect.poll(order).toEqual(["1 Report findings", "2 Plan the flight", "2.1 Land safely", "3 Fly the pattern"]);
+    await expect(outline.getByRole("button", { name: "Hide the 1 child step of Plan the flight" })).toBeVisible();
+
+    // Out of it: dropped below its own row at the top level, the child follows its parent.
+    const child = (await outline.getByRole("row").filter({ hasText: "Land safely" }).boundingBox())!;
+    await dragGrip(page, grip("Land safely"), bodyLeft + 2, child.y + child.height);
+    await expect.poll(order).toEqual(["1 Report findings", "2 Plan the flight", "3 Land safely", "4 Fly the pattern"]);
+
+    // A step is lifted with Space, moved with the arrows (Right and Left change its parent) and dropped with Space.
+    const live = page.locator("[data-reorder-live]");
+    await grip("Fly the pattern").focus();
+    await page.keyboard.press("Space");
+    await expect(live).toHaveText(/^Picked up 4 Fly the pattern\./);
+    await page.keyboard.press("ArrowUp");
+    await expect(live).toHaveText(/^4 Fly the pattern would go /);
+    await page.keyboard.press("Escape");
+    await expect.poll(order).toEqual(["1 Report findings", "2 Plan the flight", "3 Land safely", "4 Fly the pattern"]);
+    await grip("Fly the pattern").focus();
+    await page.keyboard.press("Space");
+    await expect(live).toHaveText(/^Picked up 4 Fly the pattern\./);
+    await page.keyboard.press("ArrowUp");
+    await expect(live).toHaveText(/would go (before|after|first|last|between)/);
+    const afterUp = await live.textContent();
+    await page.keyboard.press("ArrowRight");
+    await expect(live).not.toHaveText(afterUp ?? "");
+    await page.keyboard.press("Space");
+    await expect.poll(order).toEqual(["1 Report findings", "2 Plan the flight", "2.1 Fly the pattern", "3 Land safely"]);
+    await expect(live).toHaveText(/^Dropped 4 Fly the pattern first in 2 Plan the flight\.$/);
+
+    // Kept: the whole edit is stored, so the outline is the same after a reload.
+    await saved();
+    await page.reload();
+    await expect.poll(order).toEqual(["1 Report findings", "2 Plan the flight", "2.1 Fly the pattern", "3 Land safely"]);
+  });
+
+  test.describe("on a touch screen", () => {
+    test.use({ hasTouch: true });
+
+    test("lifts a step by holding its grip, and drags it", async ({ page, request }) => {
+      const world = await buildWorld(request);
+      await loginAs(page, world.email);
+      await openTab(page, world, "outline");
+      const outline = page.getByRole("table", { name: "Steps" });
+      const grip = outline.getByRole("button", { name: /^Move 2 Fly the pattern$/ });
+      const box = (await grip.boundingBox())!;
+      const top = (await outline.locator("tbody tr").first().boundingBox())!;
+      const bodyLeft = (await outline.locator(".tree-row__body").first().boundingBox())!.x;
+      const touch = await page.context().newCDPSession(page);
+      const at = (x: number, y: number) => ({ touchPoints: [{ x, y }] });
+      const startX = box.x + box.width / 2;
+      const startY = box.y + box.height / 2;
+      await touch.send("Input.dispatchTouchEvent", { type: "touchStart", ...at(startX, startY) });
+      // A press must rest before the row lifts, so a swipe scrolls the page instead.
+      await new Promise((resolve) => { setTimeout(resolve, 400); });
+      for (let step = 1; step <= 8; step += 1) {
+        const x = startX + ((bodyLeft + 2 - startX) * step) / 8;
+        const y = startY + ((top.y + 1 - startY) * step) / 8;
+        await touch.send("Input.dispatchTouchEvent", { type: "touchMove", ...at(x, y) });
+      }
+      await expect(page.locator(".row-reorder__line")).toHaveCount(1);
+      await touch.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+      await expect(outline.locator("tbody tr").first()).toContainText("Fly the pattern");
+      await expect(page.getByText("Moved Fly the pattern to step 1.")).toBeVisible();
+    });
+  });
+
+  test("keeps the grip unavailable while the outline is sorted by another column", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await openTab(page, world, "outline");
+    const outline = page.getByRole("table", { name: "Steps" });
+    await outline.getByRole("button", { name: "Name", exact: true }).click();
+    const grip = outline.getByRole("button", { name: "Move 1 Plan the flight: Sort by Step number, ascending, to move steps." });
+    await expect(grip).toHaveAttribute("aria-disabled", "true");
+    await grip.hover();
+    await expect(page.getByText("Sort by Step number, ascending, to move steps.").first()).toBeVisible();
+    await grip.click({ force: true });
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await dragGrip(page, grip, 10, 10);
+    await expect(page.locator(".row-reorder__line")).toHaveCount(0);
+  });
+
+  test("scrolls the page while a step is dragged near its edge, and a move keeps another session's rename of the step", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const base = `/projects/${world.projectId}/modules/workflow_capture`;
+    for (let n = 1; n <= 24; n += 1) await post(request, headers, `${base}/workflows/${world.workflowId}/steps`, { name: `Extra step ${n}`, step_type: "task" });
+    await saveManually(request, world.email);
+    await page.setViewportSize({ width: 1280, height: 900 });
+    await loginAs(page, world.email);
+    await openTab(page, world, "outline");
+    const outline = page.getByRole("table", { name: "Steps" });
+    await expect(outline.locator("tbody tr")).toHaveCount(26);
+    const last = outline.getByRole("button", { name: /^Move 26 Extra step 24$/ });
+    await last.scrollIntoViewIfNeeded();
+    const before = await page.evaluate(() => window.scrollY);
+    expect(before).toBeGreaterThan(0);
+    const box = (await last.boundingBox())!;
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(box.x + box.width / 2 + 8, box.y + box.height / 2 + 8);
+    await page.mouse.move(box.x + 40, 8, { steps: 10 });
+    await expect.poll(() => page.evaluate(() => window.scrollY), { timeout: 10_000 }).toBeLessThan(before);
+    await page.keyboard.press("Escape");
+    await page.mouse.up();
+    await expect(page.locator(".row-reorder__line")).toHaveCount(0);
+    await expect(outline.locator("tbody tr").last()).toContainText("Extra step 24");
+
+    // Another session renames the step; the move is saved without undoing the rename.
+    const current = await (await request.get(`${API}${base}/steps/${world.stepId}`, { headers })).json();
+    const renamed = await request.put(`${API}${base}/steps/${world.stepId}`, { headers, data: { row_version: current.row_version, name: "Fly the full pattern" } });
+    expect(renamed.ok(), `PUT step: ${renamed.status()}`).toBeTruthy();
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    const third = (await outline.locator("tbody tr").nth(2).boundingBox())!;
+    const bodyLeft = (await outline.locator(".tree-row__body").first().boundingBox())!.x;
+    await dragGrip(page, outline.getByRole("button", { name: /^Move 2 Fly the pattern$/ }), bodyLeft + 2, third.y + third.height);
+    await expect(outline.locator("tbody tr").nth(2)).toContainText("Fly the pattern");
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+    await page.reload();
+    await expect(outline.locator("tbody tr").nth(2)).toContainText("Fly the full pattern");
+  });
+
   test("links a step from its panel and removes the link when the step is deleted", async ({ page, request }) => {
     const world = await buildWorld(request);
     await saveManually(request, world.email);
     await loginAs(page, world.email);
     await openTab(page, world, "outline");
     const outline = page.getByRole("table", { name: "Steps" });
-    await outline.getByRole("row").filter({ hasText: "Fly the pattern" }).getByRole("button", { name: "Fly the pattern" }).click();
+    await outline.getByRole("row").filter({ hasText: "Fly the pattern" }).getByRole("button", { name: "Fly the pattern", exact: true }).click();
 
     const panel = page.getByRole("dialog", { name: named("Step", "STP-002") });
     await openAddLinkDialog(page, panel);

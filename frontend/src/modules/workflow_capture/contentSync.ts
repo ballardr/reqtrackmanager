@@ -14,7 +14,8 @@
  * - A step is placed with the same arithmetic as the server (`moveStep` renumbers its siblings densely), so a pass
  *   knows where each step is without asking. A second pass reads the content again and confirms nothing is left to write;
  *   a pass that still finds differences runs once more, so a rule the browser and server read differently cannot lose a
- *   change silently.
+ *   change silently. A record the person did not edit takes the values another session stored since the page loaded, so
+ *   the confirming pass never writes the person's stale copy over that session's change.
  * - A deletion the server refuses because a step has links or comments is collected; with no choice made the sync
  *   reports all such steps in one refusal, `keep` leaves them in place and `delete` removes them with their links.
  * - The places of the automatic start and end events and of the error boundary events are written once the steps they name
@@ -240,11 +241,36 @@ export async function syncContent(
   deps: SyncDeps, baseline: WorkflowContent, local: WorkflowContent, created: Created, choice?: "keep" | "delete",
 ): Promise<void> {
   let current = baseline;
+  let wanted = local;
   for (let attempt = 0; attempt < 4; attempt += 1) {
-    if ((await pass(deps, current, local, created, choice)) === 0) return;
+    if ((await pass(deps, current, wanted, created, choice)) === 0) return;
     current = await deps.load();
+    wanted = adoptOthersEdits(baseline, current, local);
   }
   throw new Error("The changes could not be stored consistently. Reload the workflow and make them again.");
+}
+
+/** `edited` with, for each record the person left as it was loaded, the values another session has stored since. */
+function adoptOthersEdits(loaded: WorkflowContent, stored: WorkflowContent, edited: WorkflowContent): WorkflowContent {
+  const byId = <T extends { id: string }>(items: readonly T[]) => new Map(items.map((i) => [i.id, i]));
+  const adopt = <T extends { id: string }>(edits: readonly T[], was: readonly T[], now: readonly T[], keys: readonly (keyof T)[]): T[] => {
+    const before = byId(was);
+    const after = byId(now);
+    return edits.map((edit) => {
+      const had = before.get(edit.id);
+      const has = after.get(edit.id);
+      if (!had || !has || keys.some((k) => JSON.stringify(had[k]) !== JSON.stringify(edit[k]))) return edit;
+      return { ...edit, ...Object.fromEntries(keys.map((k) => [k, has[k]])) };
+    });
+  };
+  return {
+    ...edited,
+    steps: adopt(edited.steps, loaded.steps, stored.steps, ["name", "description", "step_type", "lane_id", "stage_id", "call", "bpmn_x", "bpmn_y"]),
+    areas: adopt(edited.areas, loaded.areas, stored.areas, ["name", "line_above", "line_label"]),
+    lanes: adopt(edited.lanes, loaded.lanes, stored.lanes, ["name", "pool_id", "area_id"]),
+    stages: adopt(edited.stages, loaded.stages, stored.stages, ["name"]),
+    flows: adopt(edited.flows, loaded.flows, stored.flows, ["source_step_id", "target_step_id", "flow_kind", "label"]),
+  };
 }
 
 /** Whether any record of `content` is not stored yet. */

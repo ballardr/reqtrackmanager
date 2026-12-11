@@ -575,6 +575,18 @@ Every expandable tree (`TreeView`, `TreeSelect`, `FolderTreeList`, the link trac
   - **`gridStability`** compares the controls of a tree row without its indentation; a tree story still has a `LongText` variant.
 - **One-choice picker row.** Under its parent heading a row shows the node's own name ("Performance" under "Propulsion"), not the whole path. The path (`pathLabel`) stays the row's accessible name and the text of the trigger once chosen, so a path never wraps at the popover's width.
 
+## Pattern: row reorder
+
+The order of the rows of a list or tree is changed through one control, `RowReorder` with a `ReorderGrip` in each row (`frontend/src/components/RowReorder.tsx`), never a list's own Move up and Move down rows.
+
+- **One grip, three routes.** A mouse or pen drags the grip; a touch holds it for a moment, then drags (a swipe scrolls the page); the keyboard lifts the row with Space, moves the line with Up and Down, changes the row's parent with Right and Left (a flat list passes `nest={false}`), drops with Space and cancels with Escape. A click or Enter on the grip opens a menu of the one-step moves (Move up, Move down, Make a child of the row above, Move out of its parent), so no move needs a drag (WCAG 2.5.7).
+- **One line shows the place.** The line runs between two rows, indented to the depth the row takes there; the places come from `reorderSlots` (a place the row holds, a place in its own subtree and a place the caller refuses are never offered). A drop with no line moves nothing. The page scrolls while a row is dragged near its edge.
+- **Announced.** A polite live region says what was picked up, where the row would go on each key or pointer move, and where it was dropped.
+- **Where the grip sits.** In a table it is the first column (`key: "reorder"`, a row-controls column: not sortable, not in the column chooser); in a list of rows it is the first control of the row, with a panel under the row indented by the grip's width.
+- **Available only in the order that moving means.** A list sorted or filtered away from its own order draws the grip unavailable (`aria-disabled`) with the reason in its tooltip.
+- **Groups of kinds.** A caller that keeps kinds in separate runs (pools after the lanes of no pool) refuses the other places with `allowSlot`.
+- **Confirmation.** A move ends with the shared toast naming the row and its new place; a caller says what else changed (the steps outline names the steps that now continue from another pool, lane or stage and the connections the order implies that changed).
+
 ## Pattern: scroll region
 
 Every capped or scrolling list takes the same scroll behaviour, from one rule in `styles/theme.css`: `ScrollRegion` (or the `scroll-region` class where the element is not a component), and the shared thin scrollbar for a scroller that keeps its own layout class.
@@ -1933,7 +1945,7 @@ Typography: the app's own system-font stack (`-apple-system, BlinkMacSystemFont,
 | Edit / rename | `Pencil` | |
 | Delete permanently | `Trash2` | A second exception (`CommentThread.tsx` using `X` for this) was fixed in the sixth pass. |
 | Reversible on/off toggle (disable/enable) | `Power` | First use: `ServerOrganisationsPage.tsx`'s per-row `ActionMenu` — distinct from `Trash2` (irreversible) and `Archive`/`ArchiveRestore` (a different, project-scoped lifecycle state) below. |
-| Reorder up/down, or a sorted column's direction | `ArrowUp` / `ArrowDown` | Shared between manual reorder and `SortableHeader`'s sort-direction indicator — see "Pattern: sortable column header." |
+| Reorder up/down, or a sorted column's direction | `ArrowUp` / `ArrowDown` | The keys of the keyboard route of `RowReorder` ("Pattern: row reorder") and `SortableHeader`'s sort-direction indicator ("Pattern: sortable column header"). The grip itself is `GripVertical`. |
 | Expand / collapse | `ChevronUp` / `ChevronDown` | Reserved for `CollapsibleSection`. `SplitButtonTrigger` also uses a `ChevronDown` for its secondary-options affordance (`Pattern: split-button trigger`) — a different job at a different location (beside a button, not inside an accordion header), not a collision, but worth remembering both exist. |
 | Close a dialog | `X` | `Modal.tsx`/`SidePanel.tsx`'s own close button — distinct from `Trash2` above; not used for delete anywhere anymore. |
 | Archive / restore | `Archive` / `ArchiveRestore` | |

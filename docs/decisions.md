@@ -24126,4 +24126,39 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 - *Verify:* the number is computed from the workflow's own steps, so it names nothing a reader could not already see; the export column is export-only and spreadsheet-safe text of digits and dots.
 - *Remediate:* none outstanding.
 
-**For Phase 31 (docs).** The website's outline page describes the Step number column and the connections card (incoming first, the reasons, "None"); the glossary gains *Step number*; the export page names the derived column. Screenshots of the outline are taken after Phases 25 to 30.
+**For Phase 32 (docs).** The website's outline page describes the Step number column and the connections card (incoming first, the reasons, "None"); the glossary gains *Step number*; the export page names the derived column. Screenshots of the outline are taken after Phases 25 to 30.
+
+
+## Module 16 (Workflow Capture) Phase 26: drag a step to reorder or move it (2026-12-11)
+
+**What was found.** Reordering the outline meant opening a row menu once for every one-place move, and a step could not be moved to another parent at all from the outline's menu in one action. The repository had no row-reorder control (drag existed only in the calendar and on the canvases) and no drag library.
+
+**What was built.**
+- One shared control, `RowReorder` and `ReorderGrip` (`components/RowReorder.tsx`), over a pure slot engine (`components/reorderSlots.ts`). A drop place is a gap between two visible rows plus a depth; the engine turns it into a parent and a position counted with the moved row removed, refuses a place inside the mover's own subtree and honours the list's own rules through `allowParent` and `allowSlot`.
+- Three routes on one grip: a mouse or pen drag; a touch held for 250 ms, then dragged (a swipe still scrolls); the keyboard (Space lifts, Up and Down move the line, Right and Left change the parent, Space drops, Escape cancels) with a live announcement for each step. An insertion line (with a dot at its start) shows where the row will land; the page scrolls while the pointer is near its edge; a chip shows the row being moved.
+- The grip is unavailable, with its reason in its accessible name and tooltip, while the list is sorted away from its own order ("Sort by Step number, ascending, to move steps.").
+- A click or Enter on the grip opens a menu of one-step moves (Move up, Move down, Make a child of the row above, Move out of its parent).
+- The outline's Move up, Move down, Make child and Move out menu rows are removed. A move reports itself in a toast with Undo ("Moved Fly the pattern to step 2.1."), and says so when the step's effective pool, lane or stage, or its implied connections, changed (`moveEffects.ts`, which compares the outline before and after).
+- The Configuration tab's pools and lanes, areas and stages adopt the control (a lane stays within its own pool, a pool stays after the loose lanes). `contentModel` gained `reposition`, `moveLaneTo`, `moveAreaTo` and `moveStageTo`.
+- A drag survives a concurrent edit: the confirming pass of `syncContent` took the server's reloaded content as the new baseline while still holding the page's stale copy of every record, so a save that moved or edited one record wrote the old name of a record another session had renamed. The confirming pass now takes, for each record the person did not edit, the values the server holds.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D222 | The library is `@dnd-kit/core` 6.3.1 (MIT), with its mouse, touch and keyboard sensors and its drag overlay, wrapped once in `RowReorder`; the collision and drop geometry are the control's own (`collisionDetection` returns nothing) because a drop place needs a depth as well as a row. An own pointer implementation was rejected: it would re-implement auto-scroll, touch activation and the keyboard sensor. The notices (`frontend/public/licences/third-party-*.json`) are regenerated and `check_licences.py` passes. | User |
+| D223 | Move up and Move down rows are removed from the outline (**the user's decision, 2026-12-11**) and from the Configuration tab's lists. The canvas popover editors for lanes and stages keep their Move rows: they edit one record from a canvas and show no list to drag within. | User (outline), Agent (canvas editors) |
+| D224 | WCAG 2.5.7 (Dragging Movements) is met by a single-pointer alternative on the same grip: a click opens a menu of the one-step moves. The menu offers four moves, and the longer distances are covered by repeating a move or by the keyboard route. | User |
+| D225 | The Configuration tab adopts the control now rather than later, so the product has one reorder pattern, not two. | User |
+| D226 | A click within 300 ms of a drag's end opens no menu, so a release over the grip is not read as a click. | Agent |
+| D227 | A drop between two rows chooses a depth from the pointer's horizontal place (the keyboard uses Right and Left); a place the list refuses (a parent that would break a rule `moveProblem` states, a lane outside its pool) shows no line and drops nothing. A row folded under a parent has the gap after its subtree, not inside it. | Agent |
+| D228 | Reordering stores nothing new: the same move request and versions as before, so there is no migration, no endpoint change and no bundle change. | Agent |
+| D229 | The confirming pass of `syncContent` adopts another session's stored values for any record the person did not edit. A record the person did edit still writes the person's values (the last save wins for that record), as before. | Agent |
+| D230 | The check scripts treat `reorder` as a row-controls column: never sortable, never optional (`useOptionalColumns`, `check_optional_columns.py`). | Agent |
+
+**Tests.** Storybook: the slot engine (nine stories), the shared control (ten: a real-pointer drag into and out of a parent, a release on a row, a refused parent, keyboard lift and drop, Escape, the grip menu, a flat list, an unavailable grip, `LongText`), the outline (drag renumbers, a move says what else it changed, no move while sorted by Name) and the Configuration lists (stage, area, pool and lane moves). Playwright (`workflow-capture.spec.ts`): drag up, into a parent and out of one with a real pointer, reload keeps the order, the keyboard route with its announcement, a touch long-press drag, the grip unavailable while sorted by Name, page scroll while dragging near an edge, and a move that keeps another session's rename.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* one new runtime dependency (`@dnd-kit/core` and its three small packages) and a client-only interaction; no endpoint, permission, stored field or migration changed. The move still goes through the existing step move endpoint and its permission, version and cycle checks.
+- *Verify:* the licences are MIT and appear in the regenerated notices; `npm audit` reports nothing for the added packages; a drop onto a descendant is refused by the engine and again by the server; a viewer sees no grip.
+- *Remediate:* none outstanding.
+
+**For Phase 32 (docs).** The outline page describes the grip (drag, hold on touch, Space and arrows, the click menu), the unavailable grip while sorted away from Step number, and the confirmation with Undo; the Configuration page names the same grip on pools, lanes, areas and stages; the accessibility page states the WCAG 2.5.7 route. Screenshots are taken after Phases 25 to 30.
