@@ -14,7 +14,7 @@
 
 ## Status / Resume Here
 
-33 / 40 phases complete (Phase 0, the sign-off, is not counted). 247 decisions recorded (section 6 and `docs/decisions.md`). Phases 22 to 28 are built and their account is in `docs/decisions.md` ("Phase 22" to "Phase 28"). Phases 29 to 31 (review items of 2026-12-11, see "Review items of 2026-12-11") come next, then Phase 32 (docs); the user starts each (see the phase notes for what Phase 32 inherits).
+34 / 40 phases complete (Phase 0, the sign-off, is not counted). 254 decisions recorded (section 6 and `docs/decisions.md`). Phases 22 to 29 are built and their account is in `docs/decisions.md` ("Phase 22" to "Phase 29"). Phases 30 and 31 (review items of 2026-12-11, see "Review items of 2026-12-11") come next, then Phase 32 (docs); the user starts each (see the phase notes for what Phase 32 inherits).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -51,8 +51,8 @@
 | 25 | Outline: a Step number column first, and the connections popover with incoming first and each connection as reason, direction and step | [x] Complete (2026-12-11), see Phase 25 notes |
 | 26 | Outline: drag a step to reorder or move it, in place of Move up and Move down | [x] Complete (2026-12-11), see Phase 26 notes |
 | 27 | Outline: an optional Flow column that draws the connections as a branch graph beside the rows | [x] Complete (2026-12-11), see Phase 27 notes |
-| 28 | BPMN boundary events: drawn on the outside of the box, a symbol that means what it says, and no text behind them | [x] |
-| 29 | Service blueprint: text placement that reads the free space around a line and wraps | [ ] |
+| 28 | BPMN boundary events: drawn on the outside of the box, a symbol that means what it says, and no text behind them | [x] Complete (2026-12-11), see Phase 28 notes |
+| 29 | Service blueprint: text placement that reads the free space around a line and wraps | [x] Complete (2026-12-11), see Phase 29 notes |
 | 30 | Configuration tab rows: tree lines that end at the last row and meet the controls, and the row menu beside the controls | [ ] |
 | 31 | BPMN: choose connections when adding and editing an element, and no silent placement after an end event | [ ] |
 | 32 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
@@ -563,6 +563,15 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
 - **For 32:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
+## Phase 29 notes (2026-12-11)
+
+- Account, decisions D248 to D254 and the security review: `docs/decisions.md`, "Phase 29". Drawing only: no migration, no stored field, no new dependency.
+- **User input:** none asked; the plan's own rule (candidates on both sides, clearance, closeness to the line and its middle, deterministic ties, wrapping to two or three lines with an ellipsis and the whole text kept) was followed and the width (14 characters) and the scoring are recorded as Agent decisions for the user's review.
+- **Built:** `blueprint_layout.py`/`blueprintLayout.ts` (`_candidates`, `_choose`, `_best`, `_place_all`, the `_Taken` cell index, `label_full`, a nearness check in `overlaps`), the `<title>` of the words in `blueprint_svg.py` and `BlueprintGrid.tsx`, two shared cases (a very long text, two parallel connections with words), a style guide update ("text on a drawing keeps clear of everything").
+- **For 30 and 31:** the placement runs after separation, so a change to routing needs the shared cases regenerated (`scripts/regen_workflow_drawing_cases.py`) and the browser story re-run; connection words are now at most 14 characters wide per line, so a corridor holding words is narrower than before.
+- **For 32 (docs):** see the decision entry (the wrapping, the tooltip and the download title); screenshot of the Service blueprint after Phases 29 to 31.
+- **Traps:** the shared cases must be regenerated after every change to the placement (stale expectations show as a browser/server mismatch, not as a placement fault); a variable named `worded` already exists in `layout()` (mypy reads the later use as `list[str]`); the placement is greedy, so a change to the candidate order or the score can move an unrelated text in a crowded case (the crowded shared case is the canary); Playwright's `toHaveText` on a `<text>` joins its `tspan` lines without a space, so assert on the `tspan` list.
 
 ## Phase 28 notes (2026-12-11)
 

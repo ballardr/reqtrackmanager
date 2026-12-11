@@ -3,7 +3,8 @@ Module: modules.workflow_capture.bpmn_shapes
 
 The BPMN 2.0 notation as the server draws it: each element's shape as SVG, and where its label goes.
 
-Responsibilities: `shape_body`/`shape_svg`, `error_boundary_body`/`error_boundary_svg` (the mark is the workflow's `boundary_symbol`), `wrap_label`, `label_of`,
+Responsibilities: `shape_body`/`shape_svg`, `error_boundary_body`/`error_boundary_svg` (the mark is the workflow's
+`boundary_symbol`), `wrap_label`, `label_of`,
 `other_title`.
 
 Design decisions:

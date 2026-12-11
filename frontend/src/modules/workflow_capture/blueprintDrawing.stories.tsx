@@ -61,6 +61,53 @@ export const TheRuleFindsAConnectionAlongAnother: StoryObj = {
   },
 };
 
+const demo = () => {
+  const found = cases.cases.find((c) => c.name.startsWith("the demo workflow") && c.name.endsWith("header"));
+  const content = found?.content as LayoutContent;
+  return { content, markers: (found?.markers ?? {}) as unknown as Record<string, string[]> };
+};
+
+/** The failure connection of the demo workflow: its words wrap to two lines and sit on the free side of the line, not beside the line that joins two steps. */
+export const TheFailureWordsTakeTheRoomySide: StoryObj = {
+  render: () => <p>Placement of the failure words.</p>,
+  play: async () => {
+    const { content, markers } = demo();
+    const drawn = layout(content, markers);
+    const failure = drawn.flows.find((flow) => flow.id === "f");
+    await expect(failure?.label).toEqual(["Pictures", "unusable"]);
+    await expect(failure?.label_full).toBe("Pictures unusable");
+    const box = failure?.label_box as { x: number; y: number; width: number; height: number };
+    await expect(box.x).toBeGreaterThan(failure?.points[1][0] as number);
+    await expect(failure?.label_anchor).toBe("start");
+    await expect(box.height).toBe(2 * 12);
+  },
+};
+
+/** A text of any length wraps to at most three lines, the last ending with an ellipsis, and the whole text is kept. */
+export const AVeryLongTextWrapsAndKeepsItsWholeText: StoryObj = {
+  render: () => <p>Wrapping.</p>,
+  play: async () => {
+    const found = cases.cases.find((c) => c.name.startsWith("a very long connection text") && c.name.endsWith("merge"));
+    const flow = layout(found?.content as LayoutContent, {}).flows[0];
+    await expect(flow.label).toHaveLength(3);
+    await expect(flow.label[2].endsWith("…")).toBe(true);
+    await expect(flow.label_full.startsWith("Declined because the card issuer")).toBe(true);
+    await expect(flow.label_box?.height).toBe(3 * 12);
+  },
+};
+
+/** The same content always draws the same, and the words of one corridor do not move when a connection elsewhere is edited. */
+export const TheSameDiagramDrawsTheSame: StoryObj = {
+  render: () => <p>Determinism.</p>,
+  play: async () => {
+    const { content, markers } = demo();
+    await expect(layout(content, markers)).toEqual(layout(content, markers));
+    const other = { ...content, flows: content.flows.map((flow) => (flow.id === "i56" ? { ...flow, label: "a note on a connection after the failure" } : flow)) };
+    const before = layout(content, markers).flows.find((flow) => flow.id === "f")?.label_box;
+    await expect(layout(other, markers).flows.find((flow) => flow.id === "f")?.label_box).toEqual(before);
+  },
+};
+
 /** A text is estimated at 0.55 em a character, rounded up: the same figure the server uses. */
 export const TextWidthIsEstimated: StoryObj = {
   render: () => <p>Text width.</p>,

@@ -189,7 +189,8 @@ def layout(content: Mapping[str, Any]) -> dict[str, Any]:
             `pool_id`, `lane_id`, `x`, `y`) in outline order, `type` being the BPMN type each is drawn as, `x`, `y` a
             saved position or `None`, and optionally `width` and `height` for a step drawn larger than its type; `flows`
             (`id`, `source`, `target`, `kind`, `label`, and for a failure connection optionally `boundary`: `side`,
-            `offset`) between those steps; optionally `connection_routing`, `merge` or `separate`, `boundary_position`, `on_edge` or `outside`, and `boundary_symbol`.
+            `offset`) between those steps; optionally `connection_routing`, `merge` or `separate`, `boundary_position`,
+            `on_edge` or `outside`, and `boundary_symbol`.
 
     Returns:
         `width`, `height`, `pools` and `lanes` (`id`, `name`, `x`, `y`, `width`, `height`), `steps` (`id`, `name`, `type`,

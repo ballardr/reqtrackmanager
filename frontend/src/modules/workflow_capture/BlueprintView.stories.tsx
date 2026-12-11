@@ -382,6 +382,35 @@ export const WordsOnConnectionsMeetNoStepAndNoOtherWords: Story = {
   },
 };
 
+/** A connection with long words keeps the grid's shape: the words wrap to three lines at most and a cut text shows its whole text. */
+export const LongConnectionText: Story = {
+  render: (args) => (
+    <TextStress
+      width={1100}
+      render={(long) => {
+        const base = buildBlueprintContent();
+        const content = {
+          ...base,
+          flows: [
+            { id: "flow-1", source_step_id: "step-1", target_step_id: "step-3", flow_kind: "failure" as const, label: long ? STRESS_TEXT.name : "Declined" },
+            ...base.flows.filter((flow) => flow.id !== "flow-1"),
+          ],
+        };
+        return <Host {...args} content={content} context={long ? "of the long one" : "of the short one"} />;
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await expectStressStable(canvasElement);
+    const long = canvasElement.querySelector<HTMLElement>('[data-stress="long"]') as HTMLElement;
+    const words = [...long.querySelectorAll<SVGTextElement>(".blueprint__layer text")].filter((text) => text.querySelector("title"));
+    await expect(words).toHaveLength(1);
+    await expect(words[0].querySelectorAll("tspan")).toHaveLength(3);
+    await expect(words[0].querySelector("title")?.textContent).toBe(STRESS_TEXT.name);
+    await expect(words[0].textContent).toContain("…");
+  },
+};
+
 /** Connections in both directions between steps, and a step that three connections reach and two leave. */
 const BOTH_WAYS = (routing: "merge" | "separate", name = "") => buildBlueprintContent({
   connection_routing: routing,

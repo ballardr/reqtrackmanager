@@ -1556,13 +1556,14 @@ test.describe("Workflow Capture", () => {
   test("keeps the words of a connection off the steps and the lines, even a failure connection back to an earlier stage", async ({ page, request }) => {
     const world = await buildWorld(request);
     const { api, headers, steps } = await placeTheSteps(request, world);
-    await post(request, headers, `${api.replace(API, "")}/flows`, {
+    const failure = await post<{ id: string }>(request, headers, `${api.replace(API, "")}/flows`, {
       source_step_id: steps[1].id, target_step_id: steps[0].id, flow_kind: "failure", label: "Pictures unusable",
     });
     await loginAs(page, world.email);
     await openTab(page, world, "blueprint");
     const words = page.locator(".blueprint__layer").last().locator("text");
-    await expect(words).toHaveText("Pictures unusable");
+    // The words wrap to two lines.
+    await expect(words.locator("tspan")).toHaveText(["Pictures", "unusable"]);
     const meets = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
       a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
     const text = (await words.boundingBox())!;
@@ -1581,6 +1582,69 @@ test.describe("Workflow Capture", () => {
       }).length;
     });
     expect(crossing).toBe(0);
+
+    // The words are nearer their own connection than any other connection.
+    const nearest = () => page.evaluate((id) => {
+      const box = (document.querySelector(".blueprint__layer:last-of-type text") as SVGGraphicsElement).getBoundingClientRect();
+      const gap = (rect: DOMRect) => Math.max(rect.left - box.right, box.left - rect.right, rect.top - box.bottom, box.top - rect.bottom, 0);
+      const lines = [...document.querySelectorAll<SVGPolylineElement>(".blueprint__layer:first-of-type g[data-flow]")];
+      const gaps = lines.map((g) => ({ own: g.getAttribute("data-flow") === id, gap: gap(g.querySelector("polyline")!.getBoundingClientRect()) }));
+      return { own: Math.min(...gaps.filter((g) => g.own).map((g) => g.gap)), others: Math.min(...gaps.filter((g) => !g.own).map((g) => g.gap), Infinity) };
+    }, failure.id);
+    const near = await nearest();
+    expect(near.own, "the words sit beside their own connection").toBeLessThanOrEqual(8);
+    expect(near.others).toBeGreaterThanOrEqual(near.own);
+
+    // An edit elsewhere (the workflow's own text) does not move the words, and the download draws them where the screen does.
+    const where = () => words.locator("tspan").evaluateAll((spans) => spans.map((span) => `${span.getAttribute("x")},${span.getAttribute("y")}`));
+    const placed = await where();
+    await page.reload();
+    await expect(words.locator("tspan")).toHaveText(["Pictures", "unusable"]);
+    expect(await where()).toEqual(placed);
+    const svg = (await exportFile(page, "SVG picture")).content.toString();
+    const [first, second] = placed.map((pair) => pair.split(",").map(Number));
+    expect(svg).toContain(`<text x="${first[0]}" y="${first[1]}"`);
+    expect(svg).toContain(`<text x="${second[0]}" y="${second[1]}"`);
+    expect(svg).toContain("<title>Pictures unusable</title>");
+  });
+
+  test("puts the words of a failure connection on the side with room, not beside the line that joins two steps", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const { api, headers } = await addBlueprintGrid(request, world);
+    const path = api.replace(API, "");
+    const inspect = await post<{ id: string }>(request, headers, `${path}/stages`, { name: "Inspect" });
+    const report = await post<{ id: string }>(request, headers, `${path}/stages`, { name: "Report" });
+    const areas = ((await (await request.get(api, { headers })).json()) as { content: { areas: { id: string }[] } }).content.areas;
+    const pilot = await post<{ id: string }>(request, headers, `${path}/lanes`, { name: "Pilot", kind: "lane", area_id: areas[1].id });
+    const analyst = await post<{ id: string }>(request, headers, `${path}/lanes`, { name: "Analyst", kind: "lane", area_id: areas[3].id });
+    const stepsPath = `/projects/${world.projectId}/modules/workflow_capture/workflows/${world.workflowId}/steps`;
+    const step = (name: string, lane: string, stage: string) => post<{ id: string }>(request, headers, stepsPath, { name, step_type: "task", lane_id: lane, stage_id: stage });
+    const fly = await step("Fly the pattern", pilot.id, inspect.id);
+    const transfer = await step("Transfer the pictures from the memory card", pilot.id, inspect.id);
+    const review = await step("Review the pictures", analyst.id, report.id);
+    const flow = (source: string, target: string, kind: string, label = "") => post<{ id: string }>(request, headers, `${path}/flows`, { source_step_id: source, target_step_id: target, flow_kind: kind, label });
+    await flow(fly.id, transfer.id, "sequence");
+    await flow(transfer.id, review.id, "sequence");
+    const failure = await flow(review.id, fly.id, "failure", "Pictures unusable");
+    await loginAs(page, world.email);
+    await openTab(page, world, "blueprint");
+    const words = page.locator(".blueprint__layer").last().locator("text");
+    await expect(words.locator("tspan")).toHaveText(["Pictures", "unusable"]);
+    // The words are drawn right of the failure line's vertical stretch, on the side with room.
+    const gutter = Number((await page.locator(`.blueprint__layer:first-of-type g[data-flow="${failure.id}"] polyline`).getAttribute("points"))!.split(" ")[1].split(",")[0]);
+    const left = Number(await words.locator("tspan").first().getAttribute("x"));
+    expect(await words.getAttribute("text-anchor")).toBe("start");
+    expect(left, "the words are right of the failure line").toBeGreaterThan(gutter);
+    // They are nearer their own line than any other connection.
+    const text = (await words.boundingBox())!;
+    const line = (await page.locator(`.blueprint__layer:first-of-type g[data-flow="${failure.id}"] polyline`).boundingBox())!;
+    const others = await page.locator(`.blueprint__layer:first-of-type g[data-flow]:not([data-flow="${failure.id}"]) polyline`).evaluateAll(
+      (shapes) => shapes.map((shape) => { const r = shape.getBoundingClientRect(); return { x: r.x, y: r.y, width: r.width, height: r.height }; }),
+    );
+    const gap = (a: { x: number; y: number; width: number; height: number }, b: { x: number; y: number; width: number; height: number }) =>
+      Math.max(b.x - (a.x + a.width), a.x - (b.x + b.width), b.y - (a.y + a.height), a.y - (b.y + b.height), 0);
+    const own = gap(text, line);
+    for (const other of others) expect(gap(text, other), "the words are nearer their own line than another").toBeGreaterThanOrEqual(own);
   });
 
   test("opens the editor of a diagram element in a popover on it, with no panel beside either diagram", async ({ page, request }) => {

@@ -113,12 +113,16 @@ function Lines({ drawn }: { drawn: Layout }) {
   );
 }
 
-/** The words on connections, above the steps. */
+/** The words on connections, above the steps. A text cut short with an ellipsis shows its whole text as a tooltip. */
 function FlowWords({ drawn }: { drawn: Layout }) {
   return (
     <svg className="blueprint__layer" width={drawn.width} height={drawn.height} aria-hidden="true">
       {drawn.flows.filter((flow) => flow.label.length > 0).map((flow) => (
-        <text key={flow.id} textAnchor={flow.label_anchor}>
+        <text
+          key={flow.id} textAnchor={flow.label_anchor}
+          style={flow.label_full === flow.label.join(" ") ? undefined : { pointerEvents: "all" }}
+        >
+          {flow.label_full !== flow.label.join(" ") && <title>{flow.label_full}</title>}
           {flow.label.map((line, number) => (
             <tspan key={number} x={flow.label_x} y={flow.label_y + LABEL_SIZE + number * LABEL_STEP}>{line}</tspan>
           ))}

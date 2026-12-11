@@ -4,7 +4,8 @@ Module: modules.workflow_capture.blueprint_svg
 A service blueprint drawn as one SVG document, for downloads and reports, so a file shows what the screen shows.
 
 Responsibilities: `render_blueprint` draws the stage and lane names, the grid, the lines between areas with their names
-where the layout places them, the connections with their words, each step with the words that mark it, and says how many
+where the layout places them, the connections with their words (the whole text as the group's title, since a long text
+ends with an ellipsis), each step with the words that mark it, and says how many
 steps are not on the grid.
 
 Design decisions:
@@ -109,10 +110,14 @@ def render_blueprint(content: Mapping[str, Any], markers: Mapping[str, Sequence[
         parts.append(_text(step["marker_lines"], centre, top, size=9, fill=_MUTED, step=grid.MARKER_LINE))
     for flow in drawn["flows"]:
         if flow["label"]:
-            parts.append(_text(
-                flow["label"], flow["label_x"], flow["label_y"], size=grid.LABEL_SIZE, anchor=flow["label_anchor"],
-                step=grid.LABEL_STEP,
-            ))
+            parts.append(
+                f'<g><title>{_safe(flow["label_full"])}</title>'
+                + _text(
+                    flow["label"], flow["label_x"], flow["label_y"], size=grid.LABEL_SIZE, anchor=flow["label_anchor"],
+                    step=grid.LABEL_STEP,
+                )
+                + "</g>"
+            )
     if drawn["off_grid"]:
         count = drawn["off_grid"]
         note = "1 step is not on the grid." if count == 1 else f"{count} steps are not on the grid."

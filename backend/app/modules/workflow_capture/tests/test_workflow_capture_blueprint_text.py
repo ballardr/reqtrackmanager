@@ -110,7 +110,8 @@ def test_a_connection_that_goes_back_uses_the_corridor_of_the_stage_before_and_p
     ]
     drawn = layout(_content([_flow("1", "c", "a", "Needs another visit")], steps=steps), {})
     words = drawn["flows"][0]
-    needed = text_width("Needs another visit", grid.LABEL_SIZE) + grid.ROOM_PAD
+    assert words["label"] == ["Needs another", "visit"]
+    needed = max(text_width(line, grid.LABEL_SIZE) for line in words["label"]) + grid.ROOM_PAD
     assert [s["width"] for s in drawn["stages"]] == [grid.CELL_WIDTH, grid.CELL_WIDTH + needed, grid.CELL_WIDTH]
     gutter = words["points"][1][0]
     assert words["label_anchor"] == "end" and words["label_box"]["x"] + words["label_box"]["width"] < gutter
@@ -142,6 +143,74 @@ def test_the_failure_connection_of_the_demo_workflow_keeps_its_words_off_the_lin
     box = _box(drawn, "f")
     old_centre = next(f for f in drawn["flows"] if f["id"] == "f")["points"][1][0]
     assert not box["x"] <= old_centre <= box["x"] + box["width"], "the words are not drawn across the line"
+
+
+def _room_to_others(drawn: dict, flow_id: str) -> int:
+    """The room between the words of a connection and the nearest other connection, step or text."""
+    own = f"connection {flow_id}"
+    room = grid._box_rect(_box(drawn, flow_id))
+    return min(
+        grid._gap(room, rect) for what, rect in grid._obstacles(drawn)
+        if what != own and what != "rule" and what != f"words of connection {flow_id}"
+    )
+
+
+def _demo_arrangement() -> dict:
+    """The blueprint of the demo workflow: a failure connection returns from a late stage past the line that joins two
+    steps of the middle stage, with wide free space on the failure line's other side."""
+    steps = [
+        {"id": "1", "name": "Fly the pattern", "lane_id": "l1", "stage_id": "s2", "children": 0},
+        {"id": "2", "name": "Transfer the pictures from the memory card", "lane_id": "l1", "stage_id": "s2", "children": 0},
+        {"id": "3", "name": "Review the pictures", "lane_id": "l2", "stage_id": "s3", "children": 2},
+        {"id": "4", "name": "Report sent", "lane_id": "l2", "stage_id": "s3", "children": 0},
+    ]
+    flows = [_flow("a", "1", "2"), _flow("b", "2", "3"), _flow("c", "3", "4"), _flow("f", "3", "1", "Pictures unusable", "failure")]
+    return _content(flows, steps=steps)
+
+
+def test_the_words_of_the_failure_connection_take_the_roomy_side_and_wrap_to_two_lines():
+    drawn = layout(_demo_arrangement(), {"2": ["PAI-001", "Fail point"]})
+    failure = next(f for f in drawn["flows"] if f["id"] == "f")
+    box = failure["label_box"]
+    line_x = failure["points"][1][0]
+    assert failure["label"] == ["Pictures", "unusable"] and failure["label_full"] == "Pictures unusable"
+    assert box["height"] == 2 * grid.LABEL_STEP and box["width"] == max(text_width(w, grid.LABEL_SIZE) for w in failure["label"])
+    assert box["x"] > line_x and failure["label_anchor"] == "start", "the words are on the free side of the failure line"
+    assert _room_to_others(drawn, "f") >= grid.NEAR
+    assert overlaps(drawn) == []
+
+
+def test_words_follow_the_direction_of_their_connection_right_of_a_downward_line_and_left_of_an_upward_one():
+    steps = [
+        {"id": "a", "name": "First", "lane_id": "l1", "stage_id": "s1", "children": 0},
+        {"id": "c", "name": "Second", "lane_id": "l2", "stage_id": "s2", "children": 0},
+    ]
+    down = layout(_content([_flow("1", "a", "c", "ok")], steps=steps, stages=2), {})["flows"][0]
+    up = layout(_content([_flow("1", "c", "a", "ok")], steps=steps, stages=2), {})["flows"][0]
+    assert down["label_anchor"] == "start" and up["label_anchor"] == "end"
+
+
+def test_a_very_long_text_wraps_to_three_lines_ends_with_an_ellipsis_and_keeps_its_whole_text():
+    text = "Declined because the card issuer could not confirm the balance within the agreed time"
+    steps = [
+        {"id": "a", "name": "First", "lane_id": "l1", "stage_id": "s1", "children": 0},
+        {"id": "c", "name": "Second", "lane_id": "l2", "stage_id": "s2", "children": 0},
+    ]
+    content = _content([_flow("1", "a", "c", text)], steps=steps, stages=2)
+    flow = layout(content, {})["flows"][0]
+    assert len(flow["label"]) == grid.LABEL_LINES and flow["label"][-1].endswith("…")
+    assert all(len(line) <= grid.LABEL_CHARS for line in flow["label"]) and flow["label_full"] == text
+    assert flow["label_box"]["height"] == grid.LABEL_LINES * grid.LABEL_STEP, "the placement uses the wrapped size"
+    svg = render_blueprint(content, {})
+    assert f"<title>{text}</title>" in svg and "…" in svg
+
+
+def test_the_same_diagram_always_draws_the_same_and_an_edit_elsewhere_does_not_move_a_text():
+    flows = [_flow("1", "x1", "x2", "approved by the manager"), _flow("2", "x2", "x3", "declined")]
+    first = layout(_content(flows), {})
+    assert first == layout(_content(flows), {})
+    changed = layout(_content([flows[0], _flow("2", "x2", "x3", "declined for another reason")]), {})
+    assert _box(changed, "1") == _box(first, "1")
 
 
 def test_the_rule_reports_words_over_a_step_a_line_a_rule_and_other_words():

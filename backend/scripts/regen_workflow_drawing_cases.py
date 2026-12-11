@@ -212,6 +212,15 @@ def _blueprint_cases() -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
             "steps": [step("a", "l1", "s1"), step("b", "l1", "s1"), step("c", "l1", "s1")],
             "flows": [flow("1", "a", "c"), flow("2", "a", "b"), flow("3", "c", "a", "back")],
         },
+        "a very long connection text wraps to three lines and ends with an ellipsis": {
+            **base, "steps": [step("a", "l1", "s1"), step("b", "l2", "s2")],
+            "flows": [flow("1", "a", "b", "Declined because the card issuer could not confirm the balance within the agreed time")],
+        },
+        "two parallel connections with words": {
+            **base,
+            "steps": [step("a", "l1", "s1"), step("b", "l2", "s1"), step("c", "l1", "s2"), step("d", "l2", "s2")],
+            "flows": [flow("1", "a", "c", "approved"), flow("2", "b", "d", "declined by the reviewer")],
+        },
     }
     found: list[tuple[str, dict[str, Any], dict[str, Any]]] = []
     for name, content in contents.items():

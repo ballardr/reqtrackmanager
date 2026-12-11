@@ -17,9 +17,15 @@
  * - A connection between neighbouring steps of one stage runs straight, unless it has words; one that would cross another
  *   step of that stage, or that has words, runs beside the column instead, in the free corridor between two columns.
  * - Words on a connection and the names of the lines are text the layout places, so no text meets another text, a step or a
- *   line. A corridor grows to the width of the words of the connections that use it, the words take the nearest free
- *   place beside the connection, and `overlaps` reports any text that still meets something. A text's width is estimated
- *   (`textWidth`), the same on the server, so both agree to the pixel.
+ *   line. The words of a connection wrap to `LABEL_CHARS` characters and `LABEL_LINES` lines, the last ending with an
+ *   ellipsis (`label_full` keeps the whole text for a tooltip). A corridor grows to the width of those lines and
+ *   `choose` takes the best place beside the connection, the words with the fewest free places first: every free place along each side of each straight stretch
+ *   is scored by its clearance to everything else drawn (a place nearer another connection, step or text than `NEAR`
+ *   loses to any place with more room, so words never read as belonging to a neighbouring line), then by the stretch (the
+ *   middle one first) and by closeness to the middle of it; equal places are told apart by side (left of an upward
+ *   line, right of a downward one), so the same diagram always draws the same. `overlaps` reports any text that still
+ *   meets something or is nearer another connection than its own. A text's width is estimated (`textWidth`), the same on
+ *   the server, so both agree to the pixel.
  * - Each connection is then given its own place on a side of its steps and its own track by `separate`, as the workflow's
  *   `connection_routing` says (`merge` when omitted), before any words are placed.
  * - The names of the three lines of a blueprint are written in the header column, at the right edge or not at all
@@ -50,8 +56,8 @@ const LANE_CHARS = 21;
 /** The words on a connection: font size, distance between lines, characters to a line and most lines. */
 export const LABEL_SIZE = 10;
 export const LABEL_STEP = MARKER_LINE;
-const LABEL_CHARS = STEP_CHARS;
-const LABEL_LINES = 2;
+const LABEL_CHARS = 14;
+const LABEL_LINES = 3;
 /** The name of a line: font size, distance between lines, characters to a line, most lines and distance from the edge. */
 export const LINE_NAME_SIZE = 9;
 export const LINE_NAME_STEP = 11;
@@ -61,6 +67,9 @@ const LINE_NAME_INSET = 6;
 /** Space kept between a text and what it is beside, and added to a corridor beyond the width of its widest words. */
 const CLEAR = 4;
 const ROOM_PAD = 8;
+/** The room words need beside another connection, a step or a text before a place with more room is preferred, and the room beyond which more makes no difference. */
+const NEAR = 8;
+const FREE_CAP = 12;
 
 const DASH: Partial<Record<FlowKind, string>> = { message: "6 4", association: "2 3", failure: "4 2" };
 export interface LayoutContent {
@@ -95,7 +104,7 @@ export interface Layout {
   steps: PlacedStep[];
   flows: {
     id: string; source: string; target: string; points: [number, number][]; dash: string | null; arrow: boolean; label: string[];
-    label_box: TextBox | null; label_anchor: Anchor; label_x: number; label_y: number;
+    label_full: string; label_box: TextBox | null; label_anchor: Anchor; label_x: number; label_y: number;
   }[];
   off_grid: number;
 }
@@ -220,34 +229,36 @@ function offsets(reach: number): number[] {
   return found;
 }
 
+/** A place for words: the room, the anchor of the text, the anchor's x, the stretch's rank and the offset from the stretch's middle. */
+type Candidate = [Rect, Anchor, number, number, number];
+
 /**
- * Where the words of a connection may go, best first: beside each segment (the preferred one first, then the longest), on
- * the preferred side, from the middle of the segment outwards. Each is `[room, anchor, anchor x]`, the anchor being that of
- * the text (`start` and `end` are against the connection, `middle` above or below it). `wider` also offers places beyond the
- * ends of the segment, where a neighbouring connection may have left room.
+ * Where the words of a connection may go: beside each straight stretch (the preferred one first, then the longest), on both
+ * sides, from the middle of the stretch outwards, the side that follows the direction of the stretch first (right of a
+ * downward one, left of an upward one). The anchor is that of the text (`start` and `end` are against the connection,
+ * `middle` above or below it). `wider` also offers places beyond the ends of the stretch, where a neighbouring connection
+ * may have left room.
  */
-function candidates(
-  points: readonly [number, number][], width: number, height: number, backward: boolean, wider = false,
-): [Rect, Anchor, number][] {
+function candidates(points: readonly [number, number][], width: number, height: number, wider = false): Candidate[] {
   const extra = wider ? 2 : 1;
   const pairs = points.slice(1).map((b, index) => [points[index], b] as const);
   const preferred = labelSegment(points);
   const order = pairs.map((_, index) => index).filter((index) => length(pairs[index][0], pairs[index][1]) > 0 && (pairs[index][0][0] === pairs[index][1][0] || pairs[index][0][1] === pairs[index][1][1]))
     .sort((i, j) => Number(i !== preferred) - Number(j !== preferred) || length(pairs[j][0], pairs[j][1]) - length(pairs[i][0], pairs[i][1]) || i - j);
-  const found: [Rect, Anchor, number][] = [];
-  for (const index of order) {
+  const found: Candidate[] = [];
+  order.forEach((index, rank) => {
     const [[ax, ay], [bx, by]] = pairs[index];
     if (ax === bx) {
       const low = Math.min(ay, by);
       const high = Math.max(ay, by);
-      const sides: Anchor[] = backward ? ["end", "start"] : ["start", "end"];
+      const sides: Anchor[] = by > ay ? ["start", "end"] : ["end", "start"];
       const middle = half(low + high) - half(height);
       const reach = half(high - low) + extra * height;
       for (const side of sides) {
         const x0 = side === "start" ? ax + CLEAR : ax - CLEAR - width;
         for (const offset of offsets(reach)) {
           const y0 = middle + offset;
-          found.push([[x0, y0, x0 + width, y0 + height], side, side === "start" ? x0 : x0 + width]);
+          found.push([[x0, y0, x0 + width, y0 + height], side, side === "start" ? x0 : x0 + width, rank, offset]);
         }
       }
     } else {
@@ -258,47 +269,152 @@ function candidates(
       for (const y0 of [ay - CLEAR - height, ay + CLEAR]) {
         for (const offset of offsets(reach)) {
           const x0 = middle + offset;
-          found.push([[x0, y0, x0 + width, y0 + height], "middle", x0 + half(width)]);
+          found.push([[x0, y0, x0 + width, y0 + height], "middle", x0 + half(width), rank, offset]);
         }
       }
     }
-  }
+  });
   return found;
 }
 
+/** The room between two rectangles that do not meet: the larger of the horizontal and the vertical gap, 0 if they touch. */
+const gap = (a: Rect, b: Rect) => Math.max(Math.max(b[0] - a[2], a[0] - b[2], 0), Math.max(b[1] - a[3], a[1] - b[3], 0));
+
 /**
- * Gives `flow` the place for its words: the first free one, or, when nothing near it is free, the one that meets the fewest
- * things. Fills `label_box`, `label_anchor`, `label_x` and `label_y` (the top of the words) and adds the words to `taken`.
+ * The rectangles a text may not meet, indexed by cells of `CELL` units, so a place is checked against its neighbourhood only.
+ * A `Taken` made with a `parent` also holds the parent's rectangles, which it never changes.
  */
-function placeLabel(flow: Placed, backward: boolean, taken: [string, Rect][]): void {
-  const width = blockWidth(flow.label, LABEL_SIZE);
-  const height = flow.label.length * LABEL_STEP;
-  const found = candidates(flow.points, width, height, backward);
-  // The first free place, found cheaply; only when there is none are the places counted against what they meet.
-  let chosen = found.find((c) => !taken.some(([, rect]) => meets(c[0], rect)));
-  if (chosen === undefined) {
-    chosen = candidates(flow.points, width, height, backward, true).find((c) => !taken.some(([, rect]) => meets(c[0], rect)));
+class Taken {
+  static readonly CELL = 32;
+  private readonly items: [string, Rect][] = [];
+  private readonly cells = new Map<string, number[]>();
+  private readonly named = new Map<string, Rect[]>();
+
+  constructor(items: readonly [string, Rect][] = [], private readonly parent: Taken | null = null) {
+    for (const [what, rect] of items) this.add(what, rect);
   }
-  if (chosen === undefined) {
-    let fewest = Infinity;
-    for (const candidate of found) {
-      const count = taken.filter(([, rect]) => meets(candidate[0], rect)).length;
-      if (count < fewest) { fewest = count; chosen = candidate; }
+
+  /** Adds a rectangle, named by what it is. */
+  add(what: string, rect: Rect): void {
+    const index = this.items.length;
+    this.items.push([what, rect]);
+    this.named.set(what, [...(this.named.get(what) ?? []), rect]);
+    const size = Taken.CELL;
+    for (let cx = Math.floor(rect[0] / size); cx <= Math.floor(rect[2] / size); cx += 1) {
+      for (let cy = Math.floor(rect[1] / size); cy <= Math.floor(rect[3] / size); cy += 1) {
+        const key = `${cx},${cy}`;
+        const list = this.cells.get(key);
+        if (list) list.push(index); else this.cells.set(key, [index]);
+      }
     }
   }
-  if (chosen === undefined) return;
-  const [[x0, y0, x1, y1], anchor, anchorX] = chosen;
-  flow.label_box = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
-  flow.label_anchor = anchor;
-  flow.label_x = anchorX;
-  flow.label_y = y0;
-  taken.push([`words of connection ${flow.id}`, [x0, y0, x1, y1]]);
+
+  /** Every rectangle that meets `rect` grown by `margin`, and possibly others beside it. */
+  near(rect: Rect, margin = 0): [string, Rect][] {
+    const size = Taken.CELL;
+    const found = new Set<number>();
+    for (let cx = Math.floor((rect[0] - margin) / size); cx <= Math.floor((rect[2] + margin) / size); cx += 1) {
+      for (let cy = Math.floor((rect[1] - margin) / size); cy <= Math.floor((rect[3] + margin) / size); cy += 1) {
+        for (const index of this.cells.get(`${cx},${cy}`) ?? []) found.add(index);
+      }
+    }
+    const items = [...found].map((index) => this.items[index]);
+    return this.parent ? [...items, ...this.parent.near(rect, margin)] : items;
+  }
+
+  /** Whether `rect` meets any rectangle held. */
+  meets(rect: Rect): boolean {
+    return this.near(rect).some(([, other]) => meets(rect, other));
+  }
+
+  /** The rectangles held under one name. */
+  rectsOf(what: string): Rect[] {
+    const own = this.named.get(what) ?? [];
+    return this.parent ? [...own, ...this.parent.rectsOf(what)] : own;
+  }
+}
+
+/** How many places beside a connection are free of everything already drawn. */
+function freePlaces(points: readonly [number, number][], lines: readonly string[], taken: Taken): number {
+  return candidates(points, blockWidth(lines, LABEL_SIZE), lines.length * LABEL_STEP).filter((c) => !taken.meets(c[0])).length;
+}
+
+/** The best of the free places and its quality, as `choose` ranks them, or `undefined` when there are none. */
+function best(free: Candidate[], taken: Taken, own: string): [number, Candidate] | undefined {
+  if (free.length === 0) return undefined;
+  const strokes = taken.rectsOf(own);
+  const keyOf = (candidate: Candidate, index: number): number[] => {
+    const around = taken.near(candidate[0], FREE_CAP).filter(([what]) => what !== own && what !== "rule");
+    const room = Math.min(FREE_CAP, ...around.map(([, rect]) => gap(candidate[0], rect)));
+    const belongs = strokes.length === 0 ? 0 : Math.min(...strokes.map((rect) => gap(candidate[0], rect)));
+    return [room >= NEAR ? 0 : room >= Math.min(belongs, FREE_CAP) ? 1 : 2, -room, candidate[3], Math.abs(candidate[4]), index];
+  };
+  const before = (a: number[], b: number[]) => {
+    const at = a.findIndex((value, index) => value !== b[index]);
+    return at >= 0 && a[at] < b[at];
+  };
+  let chosen = free[0];
+  let chosenKey = keyOf(chosen, 0);
+  free.forEach((candidate, index) => {
+    const key = keyOf(candidate, index);
+    if (before(key, chosenKey)) { chosen = candidate; chosenKey = key; }
+  });
+  return [chosenKey[0], chosen];
+}
+
+/**
+ * The place for the words of `flow` and how good it is: 0 a place `NEAR` clear of everything else, 1 a place at least as near
+ * its own connection as to anything else, 2 a free place nearer another thing than its own connection, 3 a place that meets
+ * something because none was free (the one that meets the fewest things).
+ *
+ * A free place is ranked by (1) that quality, (2) how much room it has beside it up to `FREE_CAP`, (3) its stretch of the
+ * connection, (4) its distance from the middle of that stretch, (5) its order of generation (the side that follows the
+ * direction of the stretch first).
+ */
+function choose(flow: Placed, taken: Taken): [number, Candidate] {
+  const width = blockWidth(flow.label, LABEL_SIZE);
+  const height = flow.label.length * LABEL_STEP;
+  const own = `connection ${flow.id}`;
+  const free = (list: Candidate[]) => list.filter((c) => !taken.meets(c[0]));
+  const found = candidates(flow.points, width, height);
+  let chosen = best(free(found), taken, own);
+  if (chosen === undefined || chosen[0] === 2) {
+    const beyond = best(free(candidates(flow.points, width, height, true)), taken, own);
+    if (beyond !== undefined && (chosen === undefined || beyond[0] < chosen[0])) chosen = beyond;
+  }
+  if (chosen !== undefined) return chosen;
+  let fewest = Infinity;
+  let last = found[0];
+  for (const candidate of found) {
+    const count = taken.near(candidate[0]).filter(([, rect]) => meets(candidate[0], rect)).length;
+    if (count < fewest) { fewest = count; last = candidate; }
+  }
+  return [3, last];
+}
+
+/**
+ * Places the words of each flow in `order`, each against what the ones before took. Returns how many places were of quality
+ * 3, 2 and 1 (the lower, the better, compared in that order) and the place of each flow by id.
+ */
+function placeAll(order: Placed[], base: Taken): { cost: number[]; places: Map<string, Candidate> } {
+  const taken = new Taken([], base);
+  const quality = [0, 0, 0, 0];
+  const places = new Map<string, Candidate>();
+  for (const flow of order) {
+    const [tier, place] = choose(flow, taken);
+    quality[tier] += 1;
+    places.set(flow.id, place);
+    taken.add(`words of connection ${flow.id}`, place[0]);
+  }
+  return { cost: [quality[3], quality[2], quality[1]], places };
 }
 
 /**
  * What a laid-out blueprint's texts (the words on connections and the names of lines) meet, one entry each: another text,
- * a step, a connection or its head, a rule of the grid or a dotted line; and each pair of connections that share a stretch
- * of line (those that share a step may, under `merge`). An empty list is a clean drawing.
+ * a step, a connection or its head, a rule of the grid or a dotted line; the words of a connection that are nearer another
+ * connection than their own (checked for words beside their own connection; words that a crowded corridor forced away from it
+ * have no better place); and each pair of connections that share a stretch of line (those that share a step may, under
+ * `merge`). An empty list is a clean drawing.
  */
 export function overlaps(drawn: Layout, routing: ConnectionRouting = "merge"): string[] {
   const texts: [string, TextBox][] = [
@@ -310,6 +426,21 @@ export function overlaps(drawn: Layout, routing: ConnectionRouting = "merge"): s
   for (const [what, box] of texts) {
     for (const [other, rect] of everything) {
       if (other !== what && meets(boxRect(box), rect)) found.push(`${what} meets ${other}`);
+    }
+  }
+  for (const flow of drawn.flows) {
+    if (!flow.label_box) continue;
+    const room = boxRect(flow.label_box);
+    const own = `connection ${flow.id}`;
+    const ownGap = Math.min(...everything.filter(([what]) => what === own).map(([, rect]) => gap(room, rect)), Infinity);
+    if (ownGap > CLEAR) continue;
+    const nearer = everything
+      .filter(([what]) => what.startsWith("connection ") && what !== own)
+      .map(([what, rect]): [number, string] => [gap(room, rect), what])
+      .filter(([distance]) => distance < ownGap);
+    if (nearer.length > 0) {
+      const [, what] = nearer.reduce((a, b) => (b[0] < a[0] || (b[0] === a[0] && b[1] < a[1]) ? b : a));
+      found.push(`words of connection ${flow.id} are nearer ${what} than their own`);
     }
   }
   return found;
@@ -417,12 +548,10 @@ export function layout(content: LayoutContent, markers: Readonly<Record<string, 
   const placed = new Map(boxes.map((box) => [box.id, box]));
   const flows: Layout["flows"] = [];
   const routed: Connection[] = [];
-  const backward = new Map<string, boolean>();
   for (const flow of content.flows) {
     const source = placed.get(flow.source_step_id);
     const target = placed.get(flow.target_step_id);
     if (!source || !target) continue;
-    backward.set(flow.id, source.stage > target.stage);
     const box = (b: Box): [number, number, number, number] => [b.x, b.y, b.width, b.height];
     routed.push({
       id: flow.id, source: source.id, target: target.id, origin: box(source), destination: box(target),
@@ -432,7 +561,7 @@ export function layout(content: LayoutContent, markers: Readonly<Record<string, 
     flows.push({
       id: flow.id, source: source.id, target: target.id, points: [],
       dash: DASH[flow.flow_kind] ?? null, arrow: flow.flow_kind !== "association", label: wordsOf.get(flow.id) ?? [],
-      label_box: null, label_anchor: "middle", label_x: 0, label_y: 0,
+      label_full: flow.label.split(/\s+/).filter(Boolean).join(" "), label_box: null, label_anchor: "middle", label_x: 0, label_y: 0,
     });
   }
   const separated = separate(routed, content.connection_routing ?? "merge");
@@ -444,9 +573,24 @@ export function layout(content: LayoutContent, markers: Readonly<Record<string, 
     })),
     flows, off_grid: offGrid,
   };
-  const taken = obstacles(drawn);
-  for (const flow of flows) {
-    if (flow.label.length > 0) placeLabel(flow, backward.get(flow.id) as boolean, taken);
+  const taken = new Taken(obstacles(drawn));
+  // The words with the fewest free places choose first, or the connections in their order; the order that leaves fewest
+  // words badly placed is kept (the first of equals).
+  const worded = flows.filter((flow) => flow.label.length > 0);
+  const constrained = worded.map((flow, index) => ({ flow, index, free: freePlaces(flow.points, flow.label, taken) }))
+    .sort((a, b) => a.free - b.free || a.index - b.index).map(({ flow }) => flow);
+  const runs = [placeAll(constrained, taken), placeAll(worded, taken)];
+  const lower = (a: number[], b: number[]) => {
+    const at = a.findIndex((value, index) => value !== b[index]);
+    return at >= 0 && a[at] < b[at];
+  };
+  const { places } = lower(runs[1].cost, runs[0].cost) ? runs[1] : runs[0];
+  for (const flow of worded) {
+    const [[x0, y0, x1, y1], anchor, anchorX] = places.get(flow.id) as Candidate;
+    flow.label_box = { x: x0, y: y0, width: x1 - x0, height: y1 - y0 };
+    flow.label_anchor = anchor;
+    flow.label_x = anchorX;
+    flow.label_y = y0;
   }
   return drawn;
 }

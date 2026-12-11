@@ -19,9 +19,16 @@ Design decisions:
 - A connection between neighbouring steps of one stage runs straight, unless it has words; one that would cross another
   step of that stage, or that has words, runs beside the column instead, in the free corridor between two columns of steps.
 - Words on a connection and the names of the lines are text the layout places, so no text meets another text, a step or a
-  line. A corridor grows to the width of the words of the connections that use it (`room`), the words take the nearest
-  free place beside the connection (`_place_label`), and `overlaps` reports any text that still meets something. Width
-  of a text is estimated (`text_width`), the same in the browser, so both agree to the pixel.
+  line. The words of a connection wrap to `LABEL_CHARS` characters and `LABEL_LINES` lines, the last ending with an
+  ellipsis (`label_full` keeps the whole text for a tooltip). A corridor grows to the width of those lines (`room`).
+  `_choose` takes the best place beside the connection, the words with the fewest free places first: every free place
+  along each side of each straight stretch is scored by its clearance to everything else drawn (a place nearer another
+  connection, step or text than `NEAR` loses to any place with more room, so words never read as belonging to a
+  neighbouring line), then by the stretch (the middle one first) and by closeness to the middle of it; equal places are
+  told apart by side (left of an upward line, right of a downward one), so the same diagram always draws the same.
+  `_Taken` indexes what is drawn by cell, so a place is checked against its neighbours only. `overlaps` reports any text
+  that still meets something or is nearer another connection than its own. Width of a text is estimated (`text_width`),
+  the same in the browser, so both agree to the pixel.
 - Each connection is then given its own place on a side of its steps and its own track by `connection_separation.separate`,
   as the workflow's `connection_routing` says (`merge` when omitted), before any words are placed.
 - The names of the three lines of a blueprint are written in the header column, at the right edge or not at all
@@ -59,11 +66,11 @@ STEP_CHARS = 23
 MARKER_CHARS = 27
 STAGE_CHARS = 27
 LANE_CHARS = 21
-#: The words on a connection: font size, distance between lines, characters to a line and most lines.
+#: The words on a connection: font size, distance between lines, characters to a line and most lines (the last ends with an ellipsis).
 LABEL_SIZE = 10
 LABEL_STEP = MARKER_LINE
-LABEL_CHARS = STEP_CHARS
-LABEL_LINES = 2
+LABEL_CHARS = 14
+LABEL_LINES = 3
 #: The name of a line: font size, distance between lines, characters to a line, most lines and distance from the edge.
 LINE_NAME_SIZE = 9
 LINE_NAME_STEP = 11
@@ -75,6 +82,10 @@ LINE_NAMES = ("header", "right", "hidden")
 #: Space kept between a text and what it is beside, and added to a corridor beyond the width of its widest words.
 CLEAR = 4
 ROOM_PAD = 8
+#: The room words need beside another connection, a step or a text before a place with more room is preferred, and the room
+#: beyond which more makes no difference.
+NEAR = 8
+FREE_CAP = 12
 
 _DASH = {"message": "6 4", "association": "2 3", "failure": "4 2"}
 
@@ -203,13 +214,58 @@ def _obstacles(drawn: Mapping[str, Any]) -> list[tuple[str, Rect]]:
     return found
 
 
+class _Taken:
+    """The rectangles a text may not meet, indexed by cells of `CELL` units, so a place is checked against its
+    neighbourhood only. A `_Taken` made with a `parent` also holds the parent's rectangles, which it never changes."""
+
+    CELL = 32
+
+    def __init__(self, items: Sequence[tuple[str, Rect]] = (), parent: _Taken | None = None) -> None:
+        self._parent = parent
+        self._items: list[tuple[str, Rect]] = []
+        self._cells: dict[tuple[int, int], list[int]] = {}
+        self._named: dict[str, list[Rect]] = {}
+        for what, rect in items:
+            self.add(what, rect)
+
+    def add(self, what: str, rect: Rect) -> None:
+        """Adds a rectangle, named by what it is."""
+        index = len(self._items)
+        self._items.append((what, rect))
+        self._named.setdefault(what, []).append(rect)
+        size = self.CELL
+        for cx in range(rect[0] // size, rect[2] // size + 1):
+            for cy in range(rect[1] // size, rect[3] // size + 1):
+                self._cells.setdefault((cx, cy), []).append(index)
+
+    def near(self, rect: Rect, margin: int = 0) -> list[tuple[str, Rect]]:
+        """Every rectangle that meets `rect` grown by `margin`, and possibly others beside it."""
+        size = self.CELL
+        found: set[int] = set()
+        for cx in range((rect[0] - margin) // size, (rect[2] + margin) // size + 1):
+            for cy in range((rect[1] - margin) // size, (rect[3] + margin) // size + 1):
+                found.update(self._cells.get((cx, cy), ()))
+        items = [self._items[index] for index in found]
+        return items + self._parent.near(rect, margin) if self._parent else items
+
+    def meets(self, rect: Rect) -> bool:
+        """Whether `rect` meets any rectangle held."""
+        return any(_meets(rect, other) for _, other in self.near(rect))
+
+    def named(self, what: str) -> list[Rect]:
+        """The rectangles held under one name."""
+        own = self._named.get(what, [])
+        return own + self._parent.named(what) if self._parent else own
+
+
 def _candidates(
-    points: Sequence[Point], width: int, height: int, backward: bool, wider: bool = False,
-) -> list[tuple[Rect, str, int]]:
-    """Where the words of a connection may go, best first: beside each segment (the preferred one first, then the longest),
-    on the preferred side, from the middle of the segment outwards. Returns `(room, anchor, anchor x)`, the anchor being
-    that of the text (`start` and `end` are against the connection, `middle` above or below it). `wider` also offers places
-    beyond the ends of the segment, where a neighbouring connection may have left room."""
+    points: Sequence[Point], width: int, height: int, wider: bool = False,
+) -> list[tuple[Rect, str, int, int, int]]:
+    """Where the words of a connection may go: beside each straight stretch (the preferred one first, then the longest), on
+    both sides, from the middle of the stretch outwards, the side that follows the direction of the stretch first (right of
+    a downward one, left of an upward one). Returns `(room, anchor, anchor x, stretch rank, offset from the middle)`, the
+    anchor being that of the text (`start` and `end` are against the connection, `middle` above or below it). `wider` also
+    offers places beyond the ends of the stretch, where a neighbouring connection may have left room."""
     extra = 2 if wider else 1
     pairs = list(zip(points, points[1:], strict=False))
     preferred = _label_segment(points)
@@ -222,18 +278,18 @@ def _candidates(
             ),
         )
     ]
-    found: list[tuple[Rect, str, int]] = []
-    for (ax, ay), (bx, by) in order:
+    found: list[tuple[Rect, str, int, int, int]] = []
+    for rank, ((ax, ay), (bx, by)) in enumerate(order):
         if ax == bx:
             low, high = min(ay, by), max(ay, by)
-            sides = ("end", "start") if backward else ("start", "end")
+            sides = ("start", "end") if by > ay else ("end", "start")
             middle = (low + high) // 2 - height // 2
             reach = (high - low) // 2 + extra * height
             for side in sides:
                 x0 = ax + CLEAR if side == "start" else ax - CLEAR - width
                 for offset in _offsets(reach):
                     y0 = middle + offset
-                    found.append(((x0, y0, x0 + width, y0 + height), side, x0 if side == "start" else x0 + width))
+                    found.append(((x0, y0, x0 + width, y0 + height), side, x0 if side == "start" else x0 + width, rank, offset))
         else:
             left, right = min(ax, bx), max(ax, bx)
             middle = (left + right) // 2 - width // 2
@@ -241,7 +297,7 @@ def _candidates(
             for y0 in (ay - CLEAR - height, ay + CLEAR):
                 for offset in _offsets(reach):
                     x0 = middle + offset
-                    found.append(((x0, y0, x0 + width, y0 + height), "middle", x0 + width // 2))
+                    found.append(((x0, y0, x0 + width, y0 + height), "middle", x0 + width // 2, rank, offset))
     return found
 
 
@@ -253,30 +309,85 @@ def _offsets(reach: int) -> list[int]:
     return found
 
 
-def _place_label(flow: dict[str, Any], lines: Sequence[str], backward: bool, obstacles: list[tuple[str, Rect]]) -> None:
-    """Gives `flow` the place for its words: the first free one, or, when nothing near it is free, the one that meets the
-    fewest things. Fills `label_box`, `label_anchor`, `label_x` and `label_y` (the top of the words) and adds the words to
-    `obstacles`."""
+def _gap(a: Rect, b: Rect) -> int:
+    """The room between two rectangles that do not meet: the larger of the horizontal and the vertical gap, 0 if they touch."""
+    return max(max(b[0] - a[2], a[0] - b[2], 0), max(b[1] - a[3], a[1] - b[3], 0))
+
+
+def _free_places(points: Sequence[Point], lines: Sequence[str], taken: _Taken) -> int:
+    """How many places beside a connection are free of everything already drawn."""
+    width, height = _block_width(lines, LABEL_SIZE), len(lines) * LABEL_STEP
+    return sum(1 for candidate in _candidates(points, width, height) if not taken.meets(candidate[0]))
+
+
+def _best(
+    free: list[tuple[Rect, str, int, int, int]], taken: _Taken, own: str,
+) -> tuple[int, tuple[Rect, str, int, int, int]] | None:
+    """The best of the free places and its quality, as `_choose` ranks them, or `None` when there are none."""
+    if not free:
+        return None
+    strokes = taken.named(own)
+    mine = [min((_gap(c[0], rect) for rect in strokes), default=0) for c in free]
+
+    def key(index: int) -> tuple[int, int, int, int, int]:
+        room, _, _, rank, offset = free[index]
+        gap = min(
+            (_gap(room, rect) for what, rect in taken.near(room, FREE_CAP) if what != own and what != "rule"),
+            default=FREE_CAP,
+        )
+        gap = min(gap, FREE_CAP)
+        return (0 if gap >= NEAR else 1 if gap >= min(mine[index], FREE_CAP) else 2, -gap, rank, abs(offset), index)
+
+    index = min(range(len(free)), key=key)
+    return key(index)[0], free[index]
+
+
+def _choose(flow: Mapping[str, Any], taken: _Taken) -> tuple[int, tuple[Rect, str, int, int, int]]:
+    """The place for the words of `flow` and how good it is: 0 a place `NEAR` clear of everything else, 1 a place at least as
+    near its own connection as to anything else, 2 a free place nearer another thing than its own connection, 3 a place
+    that meets something because none was free (the one that meets the fewest things).
+
+    A free place is ranked by (1) that quality, (2) how much room it has beside it up to `FREE_CAP`, (3) its stretch of the
+    connection, (4) its distance from the middle of that stretch, (5) its order of generation (the side that follows the
+    direction of the stretch first)."""
+    lines = flow["label"]
     width = _block_width(lines, LABEL_SIZE)
     height = len(lines) * LABEL_STEP
-    found = _candidates(flow["points"], width, height, backward)
-    # The first free place, found cheaply; only when there is none are the places counted against what they meet.
-    chosen = next((c for c in found if not any(_meets(c[0], rect) for _, rect in obstacles)), None)
+    own = f"connection {flow['id']}"
+    found = _candidates(flow["points"], width, height)
+    chosen = _best([c for c in found if not taken.meets(c[0])], taken, own)
+    if chosen is None or chosen[0] == 2:
+        wider = _candidates(flow["points"], width, height, wider=True)
+        beyond = _best([c for c in wider if not taken.meets(c[0])], taken, own)
+        if beyond is not None and (chosen is None or beyond[0] < chosen[0]):
+            chosen = beyond
     if chosen is None:
-        wider = _candidates(flow["points"], width, height, backward, wider=True)
-        chosen = next((c for c in wider if not any(_meets(c[0], rect) for _, rect in obstacles)), None)
-    if chosen is None:
-        chosen = min(found, key=lambda c: sum(1 for _, rect in obstacles if _meets(c[0], rect)))
-    (x0, y0, x1, y1), anchor, anchor_x = chosen
-    flow["label_box"] = {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
-    flow["label_anchor"], flow["label_x"], flow["label_y"] = anchor, anchor_x, y0
-    obstacles.append((f"words of connection {flow['id']}", (x0, y0, x1, y1)))
+        return 3, min(found, key=lambda c: sum(1 for _, rect in taken.near(c[0]) if _meets(c[0], rect)))
+    return chosen
+
+
+def _place_all(
+    order: Sequence[dict[str, Any]], base: _Taken,
+) -> tuple[tuple[int, int, int], dict[str, tuple[Rect, str, int, int, int]]]:
+    """Places the words of each flow in `order`, each against what the ones before took. Returns how many places were of
+    quality 3, 2 and 1 (the lower, the better, compared in that order) and the place of each flow by id."""
+    taken = _Taken(parent=base)
+    quality = [0, 0, 0, 0]
+    places: dict[str, tuple[Rect, str, int, int, int]] = {}
+    for flow in order:
+        tier, place = _choose(flow, taken)
+        quality[tier] += 1
+        places[flow["id"]] = place
+        taken.add(f"words of connection {flow['id']}", place[0])
+    return (quality[3], quality[2], quality[1]), places
 
 
 def overlaps(drawn: Mapping[str, Any], routing: str = "merge") -> list[str]:
     """What a laid-out blueprint's texts (the words on connections and the names of lines) meet, one entry each: another
-    text, a step, a connection or its head, a rule of the grid or a dotted line; and each pair of connections that share a
-    stretch of line (those that share a step may, under `merge`). An empty list is a clean drawing."""
+    text, a step, a connection or its head, a rule of the grid or a dotted line; the words of a connection that are nearer
+    another connection than their own (checked for words beside their own connection; words that a crowded corridor
+    forced away from it have no better place); and each pair of connections that share a stretch of line (those that share a step
+    may, under `merge`). An empty list is a clean drawing."""
     found: list[str] = line_overlaps([(f["id"], f["source"], f["target"], f["points"]) for f in drawn["flows"]], routing)
     texts = [
         (f"words of connection {flow['id']}", flow["label_box"]) for flow in drawn["flows"] if flow["label_box"]
@@ -287,6 +398,20 @@ def overlaps(drawn: Mapping[str, Any], routing: str = "merge") -> list[str]:
         for other, rect in everything:
             if other != what and _meets(room, rect):
                 found.append(f"{what} meets {other}")
+    for flow in drawn["flows"]:
+        if not flow["label_box"]:
+            continue
+        room = _box_rect(flow["label_box"])
+        own = f"connection {flow['id']}"
+        own_gap = min((_gap(room, rect) for what, rect in everything if what == own), default=0)
+        if own_gap > CLEAR:
+            continue
+        nearer = [
+            (_gap(room, rect), what) for what, rect in everything
+            if what.startswith("connection ") and what != own and _gap(room, rect) < own_gap
+        ]
+        if nearer:
+            found.append(f"words of connection {flow['id']} are nearer {min(nearer)[1]} than their own")
     return found
 
 
@@ -307,8 +432,9 @@ def layout(content: Mapping[str, Any], markers: Mapping[str, Sequence[str]]) -> 
     Returns:
         `width`, `height`, `stages` (`x` and `width` include the corridor a stage grows by for the words beside it),
         `lanes`, `lines` (`name`, `y`, the `lines` of the name written, its `anchor`, `x` and `box`), `steps` (those on the
-        grid), `flows` (those between two of them, each with its `source` and `target` steps, its words' `label`,
-        `label_box`, `label_anchor`, `label_x` and `label_y`) and `off_grid`, the number of steps without a place.
+        grid), `flows` (those between two of them, each with its `source` and `target` steps, its words' `label` (wrapped,
+        ending with an ellipsis when cut), `label_full` (the whole text), `label_box`, `label_anchor`, `label_x` and
+        `label_y`) and `off_grid`, the number of steps without a place.
     """
     mode = content.get("line_names", "header")
     area_number = {area["id"]: number for number, area in enumerate(content["areas"])}
@@ -406,12 +532,10 @@ def layout(content: Mapping[str, Any], markers: Mapping[str, Sequence[str]]) -> 
         columns.setdefault(box["stage"], []).append(box)
     flows: list[dict[str, Any]] = []
     routed: list[Connection] = []
-    backward: dict[str, bool] = {}
     for flow in content["flows"]:
         source, target = placed.get(flow["source_step_id"]), placed.get(flow["target_step_id"])
         if source is None or target is None:
             continue
-        backward[flow["id"]] = source["stage"] > target["stage"]
         points = _path(source, target, columns[source["stage"]], flow["id"] in words_of)
         routed.append(Connection(
             flow["id"], source["id"], target["id"], points, _box(source), _box(target), source["id"], target["id"],
@@ -419,7 +543,7 @@ def layout(content: Mapping[str, Any], markers: Mapping[str, Sequence[str]]) -> 
         flows.append({
             "id": flow["id"], "source": source["id"], "target": target["id"], "points": [], "dash": _DASH.get(flow["flow_kind"]),
             "arrow": flow["flow_kind"] != "association", "label": words_of.get(flow["id"], []),
-            "label_box": None, "label_anchor": "middle", "label_x": 0, "label_y": 0,
+            "label_full": " ".join(flow["label"].split()), "label_box": None, "label_anchor": "middle", "label_x": 0, "label_y": 0,
         })
     separated = separate(routed, content.get("connection_routing", "merge"))
     for flow in flows:
@@ -429,8 +553,15 @@ def layout(content: Mapping[str, Any], markers: Mapping[str, Sequence[str]]) -> 
         "width": width, "height": y, "stages": stages, "lanes": lanes, "lines": lines, "steps": clean_steps,
         "flows": flows, "off_grid": off_grid,
     }
-    obstacles = _obstacles(drawn)
-    for flow in flows:
-        if flow["label"]:
-            _place_label(flow, flow["label"], backward[flow["id"]], obstacles)
+    obstacles = _Taken(_obstacles(drawn))
+    with_words = [entry for entry in flows if entry["label"]]
+    # The words with the fewest free places choose first, or the connections in their order; the order that leaves fewest
+    # words badly placed is kept (the first of equals).
+    constrained = sorted(with_words, key=lambda entry: _free_places(entry["points"], entry["label"], obstacles))
+    runs = [_place_all(order, obstacles) for order in (constrained, with_words)]
+    places = min(runs, key=lambda run: run[0])[1]
+    for entry in with_words:
+        (x0, y0, x1, y1), anchor, anchor_x = places[entry["id"]][:3]
+        entry["label_box"] = {"x": x0, "y": y0, "width": x1 - x0, "height": y1 - y0}
+        entry["label_anchor"], entry["label_x"], entry["label_y"] = anchor, anchor_x, y0
     return drawn

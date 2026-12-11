@@ -168,7 +168,9 @@ _EVERY_EDGE = [
 
 @pytest.mark.parametrize("position", ["on_edge", "outside"])
 @pytest.mark.parametrize("host_type", sorted(t for t in SIZES if t in ("task", "user_task", "sub_process", "call_activity")))
-@pytest.mark.parametrize("name", ["Pay", "Review the pictures after landing", "Raise the purchase order with the preferred supplier and record the date"])
+@pytest.mark.parametrize(
+    "name", ["Pay", "Review the pictures after landing", "Raise the purchase order with the preferred supplier and record the date"],
+)
 def test_no_text_of_an_activity_meets_an_event_on_any_edge(host_type, name, position):
     laid = layout(_content(host_type, _EVERY_EDGE, position, name))
     host = next(s for s in laid["steps"] if s["id"] == "a")

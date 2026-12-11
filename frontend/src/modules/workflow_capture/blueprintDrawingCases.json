@@ -380,6 +380,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -412,15 +413,16 @@
       "label": [
        "asks"
       ],
+      "label_full": "asks",
       "label_box": {
        "x": 509,
-       "y": 197,
+       "y": 181,
        "width": 23,
        "height": 12
       },
       "label_anchor": "start",
       "label_x": 509,
-      "label_y": 197
+      "label_y": 181
      },
      {
       "id": "3",
@@ -439,6 +441,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -473,6 +476,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -649,6 +653,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -929,6 +934,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -961,15 +967,16 @@
       "label": [
        "skip"
       ],
+      "label_full": "skip",
       "label_box": {
-       "x": 329,
-       "y": 139,
+       "x": 335,
+       "y": 111,
        "width": 23,
        "height": 12
       },
-      "label_anchor": "start",
-      "label_x": 329,
-      "label_y": 139
+      "label_anchor": "middle",
+      "label_x": 346,
+      "label_y": 111
      },
      {
       "id": "3",
@@ -996,6 +1003,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -1018,6 +1026,7 @@
       "dash": "2 3",
       "arrow": false,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -1186,7 +1195,7 @@
     "5": []
    },
    "layout": {
-    "width": 792,
+    "width": 743,
     "height": 327,
     "stages": [
      {
@@ -1200,14 +1209,14 @@
      {
       "id": "s2",
       "x": 330,
-      "width": 282,
+      "width": 233,
       "lines": [
        "Inspect"
       ]
      },
      {
       "id": "s3",
-      "x": 612,
+      "x": 563,
       "width": 180,
       "lines": [
        "Report"
@@ -1338,7 +1347,7 @@
       "marker_lines": [
        "2 child steps"
       ],
-      "x": 622,
+      "x": 573,
       "y": 241
      },
      {
@@ -1349,7 +1358,7 @@
        "Report sent"
       ],
       "marker_lines": [],
-      "x": 622,
+      "x": 573,
       "y": 291
      }
     ],
@@ -1371,6 +1380,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -1401,6 +1411,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -1423,6 +1434,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -1446,13 +1458,14 @@
         268
        ],
        [
-        622,
+        573,
         268
        ]
       ],
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -1464,17 +1477,18 @@
       "target": "6",
       "points": [
        [
-        702,
+        653,
         283
        ],
        [
-        702,
+        653,
         291
        ]
       ],
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -1486,15 +1500,15 @@
       "target": "3",
       "points": [
        [
-        622,
+        573,
         256
        ],
        [
-        612,
+        563,
         256
        ],
        [
-        612,
+        563,
         90
        ],
        [
@@ -1505,17 +1519,19 @@
       "dash": "4 2",
       "arrow": true,
       "label": [
-       "Pictures unusable"
+       "Pictures",
+       "unusable"
       ],
+      "label_full": "Pictures unusable",
       "label_box": {
-       "x": 514,
-       "y": 163,
-       "width": 94,
-       "height": 12
+       "x": 567,
+       "y": 149,
+       "width": 45,
+       "height": 24
       },
-      "label_anchor": "end",
-      "label_x": 608,
-      "label_y": 163
+      "label_anchor": "start",
+      "label_x": 567,
+      "label_y": 149
      }
     ],
     "off_grid": 0
@@ -1680,7 +1696,7 @@
     "5": []
    },
    "layout": {
-    "width": 792,
+    "width": 743,
     "height": 327,
     "stages": [
      {
@@ -1694,14 +1710,14 @@
      {
       "id": "s2",
       "x": 330,
-      "width": 282,
+      "width": 233,
       "lines": [
        "Inspect"
       ]
      },
      {
       "id": "s3",
-      "x": 612,
+      "x": 563,
       "width": 180,
       "lines": [
        "Report"
@@ -1734,9 +1750,9 @@
        "Line of interaction"
       ],
       "anchor": "end",
-      "x": 788,
+      "x": 739,
       "box": {
-       "x": 693,
+       "x": 644,
        "y": 43,
        "width": 95,
        "height": 11
@@ -1749,9 +1765,9 @@
        "Line of visibility"
       ],
       "anchor": "end",
-      "x": 788,
+      "x": 739,
       "box": {
-       "x": 698,
+       "x": 649,
        "y": 180,
        "width": 90,
        "height": 11
@@ -1764,9 +1780,9 @@
        "Line of internal interaction"
       ],
       "anchor": "end",
-      "x": 788,
+      "x": 739,
       "box": {
-       "x": 649,
+       "x": 600,
        "y": 207,
        "width": 139,
        "height": 11
@@ -1832,7 +1848,7 @@
       "marker_lines": [
        "2 child steps"
       ],
-      "x": 622,
+      "x": 573,
       "y": 241
      },
      {
@@ -1843,7 +1859,7 @@
        "Report sent"
       ],
       "marker_lines": [],
-      "x": 622,
+      "x": 573,
       "y": 291
      }
     ],
@@ -1865,6 +1881,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -1895,6 +1912,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -1917,6 +1935,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -1940,13 +1959,14 @@
         268
        ],
        [
-        622,
+        573,
         268
        ]
       ],
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -1958,17 +1978,18 @@
       "target": "6",
       "points": [
        [
-        702,
+        653,
         283
        ],
        [
-        702,
+        653,
         291
        ]
       ],
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -1980,15 +2001,15 @@
       "target": "3",
       "points": [
        [
-        622,
+        573,
         256
        ],
        [
-        612,
+        563,
         256
        ],
        [
-        612,
+        563,
         90
        ],
        [
@@ -1999,17 +2020,19 @@
       "dash": "4 2",
       "arrow": true,
       "label": [
-       "Pictures unusable"
+       "Pictures",
+       "unusable"
       ],
+      "label_full": "Pictures unusable",
       "label_box": {
-       "x": 514,
-       "y": 163,
-       "width": 94,
-       "height": 12
+       "x": 567,
+       "y": 149,
+       "width": 45,
+       "height": 24
       },
-      "label_anchor": "end",
-      "label_x": 608,
-      "label_y": 163
+      "label_anchor": "start",
+      "label_x": 567,
+      "label_y": 149
      }
     ],
     "off_grid": 0
@@ -2174,7 +2197,7 @@
     "5": []
    },
    "layout": {
-    "width": 792,
+    "width": 743,
     "height": 318,
     "stages": [
      {
@@ -2188,14 +2211,14 @@
      {
       "id": "s2",
       "x": 330,
-      "width": 282,
+      "width": 233,
       "lines": [
        "Inspect"
       ]
      },
      {
       "id": "s3",
-      "x": 612,
+      "x": 563,
       "width": 180,
       "lines": [
        "Report"
@@ -2305,7 +2328,7 @@
       "marker_lines": [
        "2 child steps"
       ],
-      "x": 622,
+      "x": 573,
       "y": 232
      },
      {
@@ -2316,7 +2339,7 @@
        "Report sent"
       ],
       "marker_lines": [],
-      "x": 622,
+      "x": 573,
       "y": 282
      }
     ],
@@ -2338,6 +2361,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -2368,6 +2392,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -2390,6 +2415,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -2413,13 +2439,14 @@
         259
        ],
        [
-        622,
+        573,
         259
        ]
       ],
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -2431,17 +2458,18 @@
       "target": "6",
       "points": [
        [
-        702,
+        653,
         274
        ],
        [
-        702,
+        653,
         282
        ]
       ],
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -2453,15 +2481,15 @@
       "target": "3",
       "points": [
        [
-        622,
+        573,
         247
        ],
        [
-        612,
+        563,
         247
        ],
        [
-        612,
+        563,
         87
        ],
        [
@@ -2472,17 +2500,19 @@
       "dash": "4 2",
       "arrow": true,
       "label": [
-       "Pictures unusable"
+       "Pictures",
+       "unusable"
       ],
+      "label_full": "Pictures unusable",
       "label_box": {
-       "x": 514,
-       "y": 161,
-       "width": 94,
-       "height": 12
+       "x": 567,
+       "y": 147,
+       "width": 45,
+       "height": 24
       },
-      "label_anchor": "end",
-      "label_x": 608,
-      "label_y": 161
+      "label_anchor": "start",
+      "label_x": 567,
+      "label_y": 147
      }
     ],
     "off_grid": 0
@@ -2749,29 +2779,29 @@
     ]
    },
    "layout": {
-    "width": 1265,
+    "width": 1105,
     "height": 416,
     "stages": [
      {
       "id": "s1",
       "x": 150,
-      "width": 310,
+      "width": 249,
       "lines": [
        "Awareness"
       ]
      },
      {
       "id": "s2",
-      "x": 460,
-      "width": 315,
+      "x": 399,
+      "width": 266,
       "lines": [
        "Purchase"
       ]
      },
      {
       "id": "s3",
-      "x": 775,
-      "width": 310,
+      "x": 665,
+      "width": 260,
       "lines": [
        "Delivery and installation",
        "of the product"
@@ -2779,7 +2809,7 @@
      },
      {
       "id": "s4",
-      "x": 1085,
+      "x": 925,
       "width": 180,
       "lines": [
        "Support"
@@ -2884,7 +2914,7 @@
       "marker_lines": [
        "PP-001, Fail point"
       ],
-      "x": 470,
+      "x": 409,
       "y": 77
      },
      {
@@ -2895,7 +2925,7 @@
        "Pays"
       ],
       "marker_lines": [],
-      "x": 470,
+      "x": 409,
       "y": 155
      },
      {
@@ -2906,7 +2936,7 @@
        "Receives the goods"
       ],
       "marker_lines": [],
-      "x": 785,
+      "x": 675,
       "y": 77
      },
      {
@@ -2917,7 +2947,7 @@
        "Calls support"
       ],
       "marker_lines": [],
-      "x": 1095,
+      "x": 935,
       "y": 77
      },
      {
@@ -2928,7 +2958,7 @@
        "Greets"
       ],
       "marker_lines": [],
-      "x": 470,
+      "x": 409,
       "y": 228
      },
      {
@@ -2941,7 +2971,7 @@
       "marker_lines": [
        "Moment of truth"
       ],
-      "x": 470,
+      "x": 409,
       "y": 262
      },
      {
@@ -2952,7 +2982,7 @@
        "Arranges delivery"
       ],
       "marker_lines": [],
-      "x": 785,
+      "x": 675,
       "y": 228
      },
      {
@@ -2965,7 +2995,7 @@
       "marker_lines": [
        "2 child steps"
       ],
-      "x": 470,
+      "x": 409,
       "y": 362
      },
      {
@@ -2976,7 +3006,7 @@
        "Packs the order"
       ],
       "marker_lines": [],
-      "x": 785,
+      "x": 675,
       "y": 362
      },
      {
@@ -2987,7 +3017,7 @@
        "Closes the case"
       ],
       "marker_lines": [],
-      "x": 1095,
+      "x": 935,
       "y": 362
      }
     ],
@@ -3010,25 +3040,27 @@
         112
        ],
        [
-        470,
+        409,
         112
        ]
       ],
       "dash": null,
       "arrow": true,
       "label": [
-       "Yes, within the agreed",
+       "Yes, within",
+       "the agreed",
        "time"
       ],
+      "label_full": "Yes, within the agreed time",
       "label_box": {
        "x": 334,
-       "y": 85,
-       "width": 122,
-       "height": 24
+       "y": 75,
+       "width": 61,
+       "height": 36
       },
       "label_anchor": "start",
       "label_x": 334,
-      "label_y": 85
+      "label_y": 75
      },
      {
       "id": "2",
@@ -3036,19 +3068,19 @@
       "target": "c",
       "points": [
        [
-        630,
+        569,
         118
        ],
        [
-        635,
+        574,
         118
        ],
        [
-        635,
+        574,
         172
        ],
        [
-        630,
+        569,
         172
        ]
       ],
@@ -3057,14 +3089,15 @@
       "label": [
        "agreed"
       ],
+      "label_full": "agreed",
       "label_box": {
-       "x": 643,
+       "x": 590,
        "y": 122,
        "width": 34,
        "height": 12
       },
       "label_anchor": "middle",
-      "label_x": 660,
+      "label_x": 607,
       "label_y": 122
      },
      {
@@ -3073,25 +3106,26 @@
       "target": "d",
       "points": [
        [
-        630,
+        569,
         164
        ],
        [
-        640,
+        579,
         164
        ],
        [
-        640,
+        579,
         90
        ],
        [
-        785,
+        675,
         90
        ]
       ],
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -3103,19 +3137,19 @@
       "target": "e",
       "points": [
        [
-        945,
+        835,
         90
        ],
        [
-        1018,
+        883,
         90
        ],
        [
-        1022,
+        887,
         86
        ],
        [
-        1095,
+        935,
         86
        ]
       ],
@@ -3124,15 +3158,16 @@
       "label": [
        "Goods damaged"
       ],
+      "label_full": "Goods damaged",
       "label_box": {
-       "x": 945,
-       "y": 74,
+       "x": 851,
+       "y": 70,
        "width": 72,
        "height": 12
       },
       "label_anchor": "middle",
-      "label_x": 981,
-      "label_y": 74
+      "label_x": 887,
+      "label_y": 70
      },
      {
       "id": "5",
@@ -3140,36 +3175,38 @@
       "target": "b",
       "points": [
        [
-        1095,
+        935,
         94
        ],
        [
-        1091,
+        931,
         94
        ],
        [
-        1079,
+        919,
         106
        ],
        [
-        630,
+        569,
         106
        ]
       ],
       "dash": "4 2",
       "arrow": true,
       "label": [
-       "Needs another visit to",
-       "the shop"
+       "Needs another",
+       "visit to the",
+       "shop"
       ],
+      "label_full": "Needs another visit to the shop",
       "label_box": {
-       "x": 793,
+       "x": 848,
        "y": 110,
-       "width": 122,
-       "height": 24
+       "width": 72,
+       "height": 36
       },
       "label_anchor": "middle",
-      "label_x": 854,
+      "label_x": 884,
       "label_y": 110
      },
      {
@@ -3178,19 +3215,19 @@
       "target": "g",
       "points": [
        [
-        630,
+        569,
         245
        ],
        [
-        635,
+        574,
         245
        ],
        [
-        635,
+        574,
         277
        ],
        [
-        630,
+        569,
         277
        ]
       ],
@@ -3199,15 +3236,16 @@
       "label": [
        "asks"
       ],
+      "label_full": "asks",
       "label_box": {
-       "x": 639,
-       "y": 279,
+       "x": 578,
+       "y": 283,
        "width": 23,
        "height": 12
       },
       "label_anchor": "start",
-      "label_x": 639,
-      "label_y": 279
+      "label_x": 578,
+      "label_y": 283
      },
      {
       "id": "7",
@@ -3215,19 +3253,19 @@
       "target": "i",
       "points": [
        [
-        630,
+        569,
         289
        ],
        [
-        635,
+        574,
         289
        ],
        [
-        635,
+        574,
         377
        ],
        [
-        630,
+        569,
         377
        ]
       ],
@@ -3236,15 +3274,16 @@
       "label": [
        "order"
       ],
+      "label_full": "order",
       "label_box": {
-       "x": 639,
-       "y": 327,
+       "x": 578,
+       "y": 315,
        "width": 28,
        "height": 12
       },
       "label_anchor": "start",
-      "label_x": 639,
-      "label_y": 327
+      "label_x": 578,
+      "label_y": 315
      },
      {
       "id": "8",
@@ -3252,23 +3291,23 @@
       "target": "i",
       "points": [
        [
-        630,
+        569,
         383
        ],
        [
-        635,
+        574,
         383
        ],
        [
-        635,
+        574,
         358
        ],
        [
-        550,
+        489,
         358
        ],
        [
-        550,
+        489,
         362
        ]
       ],
@@ -3277,15 +3316,16 @@
       "label": [
        "retry"
       ],
+      "label_full": "retry",
       "label_box": {
-       "x": 639,
-       "y": 360,
+       "x": 578,
+       "y": 356,
        "width": 28,
        "height": 12
       },
       "label_anchor": "start",
-      "label_x": 639,
-      "label_y": 360
+      "label_x": 578,
+      "label_y": 356
      },
      {
       "id": "9",
@@ -3293,36 +3333,38 @@
       "target": "j",
       "points": [
        [
-        630,
+        569,
         389
        ],
        [
-        633,
+        572,
         389
        ],
        [
-        647,
+        586,
         375
        ],
        [
-        785,
+        675,
         375
        ]
       ],
       "dash": null,
       "arrow": true,
       "label": [
-       "packed and checked by a",
+       "packed and",
+       "checked by a",
        "second person"
       ],
+      "label_full": "packed and checked by a second person",
       "label_box": {
-       "x": 645,
+       "x": 590,
        "y": 379,
-       "width": 127,
-       "height": 24
+       "width": 72,
+       "height": 36
       },
       "label_anchor": "middle",
-      "label_x": 708,
+      "label_x": 626,
       "label_y": 379
      },
      {
@@ -3331,19 +3373,19 @@
       "target": "h",
       "points": [
        [
-        945,
+        835,
         375
        ],
        [
-        950,
+        840,
         375
        ],
        [
-        950,
+        840,
         237
        ],
        [
-        945,
+        835,
         237
        ]
       ],
@@ -3352,15 +3394,16 @@
       "label": [
        "ready"
       ],
+      "label_full": "ready",
       "label_box": {
-       "x": 954,
-       "y": 232,
+       "x": 844,
+       "y": 220,
        "width": 28,
        "height": 12
       },
       "label_anchor": "start",
-      "label_x": 954,
-      "label_y": 232
+      "label_x": 844,
+      "label_y": 220
      },
      {
       "id": "11",
@@ -3368,19 +3411,19 @@
       "target": "k",
       "points": [
        [
-        945,
+        835,
         245
        ],
        [
-        955,
+        845,
         245
        ],
        [
-        955,
+        845,
         375
        ],
        [
-        1095,
+        935,
         375
        ]
       ],
@@ -3389,15 +3432,16 @@
       "label": [
        "Skips a stage"
       ],
+      "label_full": "Skips a stage",
       "label_box": {
-       "x": 959,
-       "y": 300,
+       "x": 850,
+       "y": 359,
        "width": 72,
        "height": 12
       },
-      "label_anchor": "start",
-      "label_x": 959,
-      "label_y": 300
+      "label_anchor": "middle",
+      "label_x": 886,
+      "label_y": 359
      },
      {
       "id": "12",
@@ -3405,19 +3449,19 @@
       "target": "f",
       "points": [
        [
-        630,
+        569,
         118
        ],
        [
-        635,
+        574,
         118
        ],
        [
-        635,
+        574,
         237
        ],
        [
-        630,
+        569,
         237
        ]
       ],
@@ -3426,15 +3470,16 @@
       "label": [
        "asks"
       ],
+      "label_full": "asks",
       "label_box": {
-       "x": 608,
-       "y": 195,
+       "x": 547,
+       "y": 211,
        "width": 23,
        "height": 12
       },
       "label_anchor": "end",
-      "label_x": 631,
-      "label_y": 195
+      "label_x": 570,
+      "label_y": 211
      },
      {
       "id": "13",
@@ -3442,19 +3487,19 @@
       "target": "b",
       "points": [
        [
-        630,
+        569,
         245
        ],
        [
-        641,
+        580,
         245
        ],
        [
-        641,
+        580,
         106
        ],
        [
-        630,
+        569,
         106
        ]
       ],
@@ -3463,15 +3508,16 @@
       "label": [
        "answers"
       ],
+      "label_full": "answers",
       "label_box": {
-       "x": 645,
-       "y": 149,
+       "x": 599,
+       "y": 229,
        "width": 39,
        "height": 12
       },
-      "label_anchor": "start",
-      "label_x": 645,
-      "label_y": 149
+      "label_anchor": "middle",
+      "label_x": 618,
+      "label_y": 229
      },
      {
       "id": "14",
@@ -3479,19 +3525,19 @@
       "target": "g",
       "points": [
        [
-        630,
+        569,
         164
        ],
        [
-        647,
+        586,
         164
        ],
        [
-        647,
+        586,
         277
        ],
        [
-        630,
+        569,
         277
        ]
       ],
@@ -3500,15 +3546,16 @@
       "label": [
        "an association"
       ],
+      "label_full": "an association",
       "label_box": {
-       "x": 651,
-       "y": 214,
+       "x": 586,
+       "y": 148,
        "width": 78,
        "height": 12
       },
-      "label_anchor": "start",
-      "label_x": 651,
-      "label_y": 214
+      "label_anchor": "middle",
+      "label_x": 625,
+      "label_y": 148
      }
     ],
     "off_grid": 0
@@ -3775,29 +3822,29 @@
     ]
    },
    "layout": {
-    "width": 1265,
+    "width": 1105,
     "height": 416,
     "stages": [
      {
       "id": "s1",
       "x": 150,
-      "width": 310,
+      "width": 249,
       "lines": [
        "Awareness"
       ]
      },
      {
       "id": "s2",
-      "x": 460,
-      "width": 315,
+      "x": 399,
+      "width": 266,
       "lines": [
        "Purchase"
       ]
      },
      {
       "id": "s3",
-      "x": 775,
-      "width": 310,
+      "x": 665,
+      "width": 260,
       "lines": [
        "Delivery and installation",
        "of the product"
@@ -3805,7 +3852,7 @@
      },
      {
       "id": "s4",
-      "x": 1085,
+      "x": 925,
       "width": 180,
       "lines": [
        "Support"
@@ -3846,9 +3893,9 @@
        "Line of interaction"
       ],
       "anchor": "end",
-      "x": 1261,
+      "x": 1101,
       "box": {
-       "x": 1166,
+       "x": 1006,
        "y": 43,
        "width": 95,
        "height": 11
@@ -3861,9 +3908,9 @@
        "Line of visibility"
       ],
       "anchor": "end",
-      "x": 1261,
+      "x": 1101,
       "box": {
-       "x": 1171,
+       "x": 1011,
        "y": 194,
        "width": 90,
        "height": 11
@@ -3877,9 +3924,9 @@
        "the line of internal\u2026"
       ],
       "anchor": "end",
-      "x": 1261,
+      "x": 1101,
       "box": {
-       "x": 1127,
+       "x": 967,
        "y": 317,
        "width": 134,
        "height": 22
@@ -3910,7 +3957,7 @@
       "marker_lines": [
        "PP-001, Fail point"
       ],
-      "x": 470,
+      "x": 409,
       "y": 77
      },
      {
@@ -3921,7 +3968,7 @@
        "Pays"
       ],
       "marker_lines": [],
-      "x": 470,
+      "x": 409,
       "y": 155
      },
      {
@@ -3932,7 +3979,7 @@
        "Receives the goods"
       ],
       "marker_lines": [],
-      "x": 785,
+      "x": 675,
       "y": 77
      },
      {
@@ -3943,7 +3990,7 @@
        "Calls support"
       ],
       "marker_lines": [],
-      "x": 1095,
+      "x": 935,
       "y": 77
      },
      {
@@ -3954,7 +4001,7 @@
        "Greets"
       ],
       "marker_lines": [],
-      "x": 470,
+      "x": 409,
       "y": 228
      },
      {
@@ -3967,7 +4014,7 @@
       "marker_lines": [
        "Moment of truth"
       ],
-      "x": 470,
+      "x": 409,
       "y": 262
      },
      {
@@ -3978,7 +4025,7 @@
        "Arranges delivery"
       ],
       "marker_lines": [],
-      "x": 785,
+      "x": 675,
       "y": 228
      },
      {
@@ -3991,7 +4038,7 @@
       "marker_lines": [
        "2 child steps"
       ],
-      "x": 470,
+      "x": 409,
       "y": 362
      },
      {
@@ -4002,7 +4049,7 @@
        "Packs the order"
       ],
       "marker_lines": [],
-      "x": 785,
+      "x": 675,
       "y": 362
      },
      {
@@ -4013,7 +4060,7 @@
        "Closes the case"
       ],
       "marker_lines": [],
-      "x": 1095,
+      "x": 935,
       "y": 362
      }
     ],
@@ -4036,25 +4083,27 @@
         112
        ],
        [
-        470,
+        409,
         112
        ]
       ],
       "dash": null,
       "arrow": true,
       "label": [
-       "Yes, within the agreed",
+       "Yes, within",
+       "the agreed",
        "time"
       ],
+      "label_full": "Yes, within the agreed time",
       "label_box": {
        "x": 334,
-       "y": 85,
-       "width": 122,
-       "height": 24
+       "y": 75,
+       "width": 61,
+       "height": 36
       },
       "label_anchor": "start",
       "label_x": 334,
-      "label_y": 85
+      "label_y": 75
      },
      {
       "id": "2",
@@ -4062,19 +4111,19 @@
       "target": "c",
       "points": [
        [
-        630,
+        569,
         118
        ],
        [
-        635,
+        574,
         118
        ],
        [
-        635,
+        574,
         172
        ],
        [
-        630,
+        569,
         172
        ]
       ],
@@ -4083,14 +4132,15 @@
       "label": [
        "agreed"
       ],
+      "label_full": "agreed",
       "label_box": {
-       "x": 643,
+       "x": 590,
        "y": 122,
        "width": 34,
        "height": 12
       },
       "label_anchor": "middle",
-      "label_x": 660,
+      "label_x": 607,
       "label_y": 122
      },
      {
@@ -4099,25 +4149,26 @@
       "target": "d",
       "points": [
        [
-        630,
+        569,
         164
        ],
        [
-        640,
+        579,
         164
        ],
        [
-        640,
+        579,
         90
        ],
        [
-        785,
+        675,
         90
        ]
       ],
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -4129,19 +4180,19 @@
       "target": "e",
       "points": [
        [
-        945,
+        835,
         90
        ],
        [
-        1018,
+        883,
         90
        ],
        [
-        1022,
+        887,
         86
        ],
        [
-        1095,
+        935,
         86
        ]
       ],
@@ -4150,15 +4201,16 @@
       "label": [
        "Goods damaged"
       ],
+      "label_full": "Goods damaged",
       "label_box": {
-       "x": 945,
-       "y": 74,
+       "x": 851,
+       "y": 70,
        "width": 72,
        "height": 12
       },
       "label_anchor": "middle",
-      "label_x": 981,
-      "label_y": 74
+      "label_x": 887,
+      "label_y": 70
      },
      {
       "id": "5",
@@ -4166,36 +4218,38 @@
       "target": "b",
       "points": [
        [
-        1095,
+        935,
         94
        ],
        [
-        1091,
+        931,
         94
        ],
        [
-        1079,
+        919,
         106
        ],
        [
-        630,
+        569,
         106
        ]
       ],
       "dash": "4 2",
       "arrow": true,
       "label": [
-       "Needs another visit to",
-       "the shop"
+       "Needs another",
+       "visit to the",
+       "shop"
       ],
+      "label_full": "Needs another visit to the shop",
       "label_box": {
-       "x": 793,
+       "x": 848,
        "y": 110,
-       "width": 122,
-       "height": 24
+       "width": 72,
+       "height": 36
       },
       "label_anchor": "middle",
-      "label_x": 854,
+      "label_x": 884,
       "label_y": 110
      },
      {
@@ -4204,19 +4258,19 @@
       "target": "g",
       "points": [
        [
-        630,
+        569,
         245
        ],
        [
-        635,
+        574,
         245
        ],
        [
-        635,
+        574,
         277
        ],
        [
-        630,
+        569,
         277
        ]
       ],
@@ -4225,15 +4279,16 @@
       "label": [
        "asks"
       ],
+      "label_full": "asks",
       "label_box": {
-       "x": 639,
-       "y": 279,
+       "x": 578,
+       "y": 283,
        "width": 23,
        "height": 12
       },
       "label_anchor": "start",
-      "label_x": 639,
-      "label_y": 279
+      "label_x": 578,
+      "label_y": 283
      },
      {
       "id": "7",
@@ -4241,19 +4296,19 @@
       "target": "i",
       "points": [
        [
-        630,
+        569,
         289
        ],
        [
-        635,
+        574,
         289
        ],
        [
-        635,
+        574,
         377
        ],
        [
-        630,
+        569,
         377
        ]
       ],
@@ -4262,15 +4317,16 @@
       "label": [
        "order"
       ],
+      "label_full": "order",
       "label_box": {
-       "x": 639,
-       "y": 327,
+       "x": 578,
+       "y": 315,
        "width": 28,
        "height": 12
       },
       "label_anchor": "start",
-      "label_x": 639,
-      "label_y": 327
+      "label_x": 578,
+      "label_y": 315
      },
      {
       "id": "8",
@@ -4278,23 +4334,23 @@
       "target": "i",
       "points": [
        [
-        630,
+        569,
         383
        ],
        [
-        635,
+        574,
         383
        ],
        [
-        635,
+        574,
         358
        ],
        [
-        550,
+        489,
         358
        ],
        [
-        550,
+        489,
         362
        ]
       ],
@@ -4303,15 +4359,16 @@
       "label": [
        "retry"
       ],
+      "label_full": "retry",
       "label_box": {
-       "x": 639,
-       "y": 360,
+       "x": 578,
+       "y": 356,
        "width": 28,
        "height": 12
       },
       "label_anchor": "start",
-      "label_x": 639,
-      "label_y": 360
+      "label_x": 578,
+      "label_y": 356
      },
      {
       "id": "9",
@@ -4319,36 +4376,38 @@
       "target": "j",
       "points": [
        [
-        630,
+        569,
         389
        ],
        [
-        633,
+        572,
         389
        ],
        [
-        647,
+        586,
         375
        ],
        [
-        785,
+        675,
         375
        ]
       ],
       "dash": null,
       "arrow": true,
       "label": [
-       "packed and checked by a",
+       "packed and",
+       "checked by a",
        "second person"
       ],
+      "label_full": "packed and checked by a second person",
       "label_box": {
-       "x": 645,
+       "x": 590,
        "y": 379,
-       "width": 127,
-       "height": 24
+       "width": 72,
+       "height": 36
       },
       "label_anchor": "middle",
-      "label_x": 708,
+      "label_x": 626,
       "label_y": 379
      },
      {
@@ -4357,19 +4416,19 @@
       "target": "h",
       "points": [
        [
-        945,
+        835,
         375
        ],
        [
-        950,
+        840,
         375
        ],
        [
-        950,
+        840,
         237
        ],
        [
-        945,
+        835,
         237
        ]
       ],
@@ -4378,15 +4437,16 @@
       "label": [
        "ready"
       ],
+      "label_full": "ready",
       "label_box": {
-       "x": 954,
-       "y": 232,
+       "x": 844,
+       "y": 220,
        "width": 28,
        "height": 12
       },
       "label_anchor": "start",
-      "label_x": 954,
-      "label_y": 232
+      "label_x": 844,
+      "label_y": 220
      },
      {
       "id": "11",
@@ -4394,19 +4454,19 @@
       "target": "k",
       "points": [
        [
-        945,
+        835,
         245
        ],
        [
-        955,
+        845,
         245
        ],
        [
-        955,
+        845,
         375
        ],
        [
-        1095,
+        935,
         375
        ]
       ],
@@ -4415,15 +4475,16 @@
       "label": [
        "Skips a stage"
       ],
+      "label_full": "Skips a stage",
       "label_box": {
-       "x": 959,
-       "y": 300,
+       "x": 850,
+       "y": 359,
        "width": 72,
        "height": 12
       },
-      "label_anchor": "start",
-      "label_x": 959,
-      "label_y": 300
+      "label_anchor": "middle",
+      "label_x": 886,
+      "label_y": 359
      },
      {
       "id": "12",
@@ -4431,19 +4492,19 @@
       "target": "f",
       "points": [
        [
-        630,
+        569,
         118
        ],
        [
-        635,
+        574,
         118
        ],
        [
-        635,
+        574,
         237
        ],
        [
-        630,
+        569,
         237
        ]
       ],
@@ -4452,15 +4513,16 @@
       "label": [
        "asks"
       ],
+      "label_full": "asks",
       "label_box": {
-       "x": 608,
-       "y": 195,
+       "x": 547,
+       "y": 211,
        "width": 23,
        "height": 12
       },
       "label_anchor": "end",
-      "label_x": 631,
-      "label_y": 195
+      "label_x": 570,
+      "label_y": 211
      },
      {
       "id": "13",
@@ -4468,19 +4530,19 @@
       "target": "b",
       "points": [
        [
-        630,
+        569,
         245
        ],
        [
-        641,
+        580,
         245
        ],
        [
-        641,
+        580,
         106
        ],
        [
-        630,
+        569,
         106
        ]
       ],
@@ -4489,15 +4551,16 @@
       "label": [
        "answers"
       ],
+      "label_full": "answers",
       "label_box": {
-       "x": 645,
-       "y": 149,
+       "x": 599,
+       "y": 229,
        "width": 39,
        "height": 12
       },
-      "label_anchor": "start",
-      "label_x": 645,
-      "label_y": 149
+      "label_anchor": "middle",
+      "label_x": 618,
+      "label_y": 229
      },
      {
       "id": "14",
@@ -4505,19 +4568,19 @@
       "target": "g",
       "points": [
        [
-        630,
+        569,
         164
        ],
        [
-        647,
+        586,
         164
        ],
        [
-        647,
+        586,
         277
        ],
        [
-        630,
+        569,
         277
        ]
       ],
@@ -4526,15 +4589,16 @@
       "label": [
        "an association"
       ],
+      "label_full": "an association",
       "label_box": {
-       "x": 651,
-       "y": 214,
+       "x": 586,
+       "y": 148,
        "width": 78,
        "height": 12
       },
-      "label_anchor": "start",
-      "label_x": 651,
-      "label_y": 214
+      "label_anchor": "middle",
+      "label_x": 625,
+      "label_y": 148
      }
     ],
     "off_grid": 0
@@ -4683,6 +4747,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -4705,6 +4770,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -4857,6 +4923,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -4879,6 +4946,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -5031,6 +5099,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -5053,6 +5122,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -5205,6 +5275,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -5227,6 +5298,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -5387,6 +5459,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -5417,6 +5490,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -5577,6 +5651,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -5607,6 +5682,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -5885,6 +5961,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -5907,6 +5984,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -5937,6 +6015,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -5959,6 +6038,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -5989,6 +6069,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -6019,6 +6100,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -6297,6 +6379,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -6327,6 +6410,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -6357,6 +6441,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -6379,6 +6464,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -6409,6 +6495,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -6439,6 +6526,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -6624,6 +6712,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -6646,6 +6735,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -6678,15 +6768,16 @@
       "label": [
        "back"
       ],
+      "label_full": "back",
       "label_box": {
        "x": 335,
-       "y": 91,
+       "y": 43,
        "width": 23,
        "height": 12
       },
       "label_anchor": "start",
       "label_x": 335,
-      "label_y": 91
+      "label_y": 43
      }
     ],
     "off_grid": 0
@@ -6868,6 +6959,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -6890,6 +6982,7 @@
       "dash": null,
       "arrow": true,
       "label": [],
+      "label_full": "",
       "label_box": null,
       "label_anchor": "middle",
       "label_x": 0,
@@ -6922,15 +7015,796 @@
       "label": [
        "back"
       ],
+      "label_full": "back",
       "label_box": {
        "x": 335,
-       "y": 91,
+       "y": 43,
        "width": 23,
        "height": 12
       },
       "label_anchor": "start",
       "label_x": 335,
-      "label_y": 91
+      "label_y": 43
+     }
+    ],
+    "off_grid": 0
+   }
+  },
+  {
+   "name": "a very long connection text wraps to three lines and ends with an ellipsis, merge",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": "Declined because the card issuer could not confirm the balance within the agreed time"
+     }
+    ],
+    "connection_routing": "merge"
+   },
+   "markers": {},
+   "layout": {
+    "width": 585,
+    "height": 168,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 255,
+      "lines": [
+       "One"
+      ]
+     },
+     {
+      "id": "s2",
+      "x": 405,
+      "width": 180,
+      "lines": [
+       "Two"
+      ]
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ]
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ]
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 415,
+      "y": 114
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        330,
+        63
+       ],
+       [
+        330,
+        127
+       ],
+       [
+        415,
+        127
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "Declined",
+       "because the",
+       "card issuer\u2026"
+      ],
+      "label_full": "Declined because the card issuer could not confirm the balance within the agreed time",
+      "label_box": {
+       "x": 334,
+       "y": 65,
+       "width": 67,
+       "height": 36
+      },
+      "label_anchor": "start",
+      "label_x": 334,
+      "label_y": 65
+     }
+    ],
+    "off_grid": 0
+   }
+  },
+  {
+   "name": "a very long connection text wraps to three lines and ends with an ellipsis, separate",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": "Declined because the card issuer could not confirm the balance within the agreed time"
+     }
+    ],
+    "connection_routing": "separate"
+   },
+   "markers": {},
+   "layout": {
+    "width": 585,
+    "height": 168,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 255,
+      "lines": [
+       "One"
+      ]
+     },
+     {
+      "id": "s2",
+      "x": 405,
+      "width": 180,
+      "lines": [
+       "Two"
+      ]
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ]
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ]
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 415,
+      "y": 114
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        330,
+        63
+       ],
+       [
+        330,
+        127
+       ],
+       [
+        415,
+        127
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "Declined",
+       "because the",
+       "card issuer\u2026"
+      ],
+      "label_full": "Declined because the card issuer could not confirm the balance within the agreed time",
+      "label_box": {
+       "x": 334,
+       "y": 65,
+       "width": 67,
+       "height": 36
+      },
+      "label_anchor": "start",
+      "label_x": 334,
+      "label_y": 65
+     }
+    ],
+    "off_grid": 0
+   }
+  },
+  {
+   "name": "two parallel connections with words, merge",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": "l1",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "d",
+      "name": "D",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "approved"
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "d",
+      "flow_kind": "sequence",
+      "label": "declined by the reviewer"
+     }
+    ],
+    "connection_routing": "merge"
+   },
+   "markers": {},
+   "layout": {
+    "width": 585,
+    "height": 168,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 255,
+      "lines": [
+       "One"
+      ]
+     },
+     {
+      "id": "s2",
+      "x": 405,
+      "width": 180,
+      "lines": [
+       "Two"
+      ]
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ]
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ]
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 415,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 114
+     },
+     {
+      "id": "d",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "D"
+      ],
+      "marker_lines": [],
+      "x": 415,
+      "y": 114
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "c",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        415,
+        63
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "approved"
+      ],
+      "label_full": "approved",
+      "label_box": {
+       "x": 345,
+       "y": 47,
+       "width": 45,
+       "height": 12
+      },
+      "label_anchor": "middle",
+      "label_x": 367,
+      "label_y": 47
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "d",
+      "points": [
+       [
+        320,
+        127
+       ],
+       [
+        415,
+        127
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "declined by",
+       "the reviewer"
+      ],
+      "label_full": "declined by the reviewer",
+      "label_box": {
+       "x": 334,
+       "y": 131,
+       "width": 67,
+       "height": 24
+      },
+      "label_anchor": "middle",
+      "label_x": 367,
+      "label_y": 131
+     }
+    ],
+    "off_grid": 0
+   }
+  },
+  {
+   "name": "two parallel connections with words, separate",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": "l1",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "d",
+      "name": "D",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "approved"
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "d",
+      "flow_kind": "sequence",
+      "label": "declined by the reviewer"
+     }
+    ],
+    "connection_routing": "separate"
+   },
+   "markers": {},
+   "layout": {
+    "width": 585,
+    "height": 168,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 255,
+      "lines": [
+       "One"
+      ]
+     },
+     {
+      "id": "s2",
+      "x": 405,
+      "width": 180,
+      "lines": [
+       "Two"
+      ]
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ]
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ]
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 415,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 114
+     },
+     {
+      "id": "d",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "D"
+      ],
+      "marker_lines": [],
+      "x": 415,
+      "y": 114
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "c",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        415,
+        63
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "approved"
+      ],
+      "label_full": "approved",
+      "label_box": {
+       "x": 345,
+       "y": 47,
+       "width": 45,
+       "height": 12
+      },
+      "label_anchor": "middle",
+      "label_x": 367,
+      "label_y": 47
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "d",
+      "points": [
+       [
+        320,
+        127
+       ],
+       [
+        415,
+        127
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "declined by",
+       "the reviewer"
+      ],
+      "label_full": "declined by the reviewer",
+      "label_box": {
+       "x": 334,
+       "y": 131,
+       "width": 67,
+       "height": 24
+      },
+      "label_anchor": "middle",
+      "label_x": 367,
+      "label_y": 131
      }
     ],
     "off_grid": 0
