@@ -3351,10 +3351,10 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
     steps = outline(
         base, current["id"], ("Pilot", "Analyst"),
         (
-            ("Request the inspection", "start_event", 0, 0), ("Plan the flight", "user_task", None),
+            ("Request the inspection", "event", 0, 0), ("Plan the flight", "user_task", None),
             ("Fly the pattern", "manual_task", None, 1),
             ("Transfer the pictures from the memory card", "manual_task", None),
-            ("Review the pictures", "user_task", 1, 2), ("Report sent", "end_event", None),
+            ("Review the pictures", "user_task", 1, 2), ("Report sent", "event", None),
         ),
         pool="Inspection team", stages=("Book", "Inspect", "Report"),
     )
@@ -3382,9 +3382,9 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
     proposed_steps = outline(
         base, proposed["id"], ("Pilot", "Analyst"),
         (
-            ("Request the inspection", "start_event", 0), ("Fly the pattern", "manual_task", None),
+            ("Request the inspection", "event", 0), ("Fly the pattern", "manual_task", None),
             ("Upload the pictures during the flight", "service_task", None), ("Review the pictures", "user_task", 1),
-            ("Report sent", "end_event", None),
+            ("Report sent", "event", None),
         ),
     )
     shared = post(f"{org_base}/workflows", {
@@ -3394,7 +3394,7 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
     })
     outline(
         org_base, shared["id"], ("Reporter",),
-        (("Occurrence noticed", "start_event", 0), ("Record the occurrence", "user_task", None), ("Notified", "end_event", None)),
+        (("Occurrence noticed", "event", 0), ("Record the occurrence", "user_task", None), ("Notified", "event", None)),
     )
 
     link_types = {

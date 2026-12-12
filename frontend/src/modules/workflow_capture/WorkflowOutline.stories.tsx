@@ -739,7 +739,7 @@ const endsAfterTwo = () => buildContent({
   steps: [
     buildStep({ lane_id: null }),
     buildStep({ id: "step-2", unique_code: "STP-002", name: "Fly the pattern", step_type: "manual_task", position: 1, lane_id: null }),
-    buildStep({ id: "step-3", unique_code: "STP-003", name: "Report sent", step_type: "end_event", position: 2, lane_id: null }),
+    buildStep({ id: "step-3", unique_code: "STP-003", name: "Report sent", step_type: "event", flow_role: "end", position: 2, lane_id: null }),
   ],
 });
 

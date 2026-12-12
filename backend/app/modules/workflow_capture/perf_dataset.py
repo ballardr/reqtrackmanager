@@ -143,7 +143,7 @@ def generate_steps(ctx: PerfProjectContext) -> dict[str, int]:
             {
                 "organization_id": None, "workflow_id": workflow_id, "name": name,
                 "description": textgen.paragraphs(rng, empty_chance=0.4, short_max=2),
-                "step_type": rng.choice(_ACTIVITIES).value, "position": position, "lane_id": rng.choice(lanes),
+                "step_type": rng.choice(_ACTIVITIES).value, "flow_role": "automatic", "position": position, "lane_id": rng.choice(lanes),
                 "removed_at": None, "row_version": 1,
             },
             creator=creator, at=created, title=name,

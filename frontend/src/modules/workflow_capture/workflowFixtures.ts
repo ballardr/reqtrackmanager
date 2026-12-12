@@ -101,7 +101,7 @@ export function buildStep(overrides: Partial<Step> = {}): Step {
   const lane = overrides.lane_id === undefined ? "lane-1" : overrides.lane_id;
   return {
     id: "step-1", project_id: PROJECT_ID, organization_id: null, unique_code: "STP-001", name: "Plan the flight",
-    description: "", step_type: "user_task", parent_step_id: null, position: 0, depth: 0, has_children: false, number: "1",
+    description: "", step_type: "user_task", flow_role: "automatic", event_look: null, parent_step_id: null, position: 0, depth: 0, has_children: false, number: "1",
     lane_id: lane, stage_id: null, effective_pool_id: null, effective_lane_id: lane, effective_area_id: null,
     effective_stage_id: null, pool_name: null, lane_name: lane ? "Pilot" : null, area_name: null, stage_name: null,
     bpmn_x: null, bpmn_y: null, call: null, workflow_id: WORKFLOW_ID, workflow_code: "WFL-001",
@@ -144,7 +144,7 @@ export function buildBpmnContent(overrides: Partial<WorkflowContent> = {}): Work
     id: `step-${n}`, unique_code: `STP-00${n}`, name, position: n - 1, lane_id: null, ...extra,
   });
   const steps = [
-    step(1, "Patient arrives", { step_type: "start_event", lane_id: "lane-1" }),
+    step(1, "Patient arrives", { step_type: "event", lane_id: "lane-1" }),
     step(2, "Check the record", { step_type: "user_task", position: 1 }),
     step(3, "Examine the patient", { step_type: "manual_task", position: 2, lane_id: "lane-2" }),
     step(4, "Take a sample", { step_type: "manual_task", parent_step_id: "step-3", position: 0 }),
@@ -223,7 +223,7 @@ export function buildFlowContent(overrides: Partial<WorkflowContent> = {}): Work
   return buildContent({
     lanes: [],
     steps: [
-      step(1, "Receive request", "start_event", { position: 0 }),
+      step(1, "Receive request", "event", { position: 0 }),
       step(2, "Check request", "user_task", { position: 1 }),
       step(3, "Decide", "exclusive_gateway", { position: 2 }),
       step(4, "Approve", "user_task", { position: 3 }),
@@ -232,7 +232,7 @@ export function buildFlowContent(overrides: Partial<WorkflowContent> = {}): Work
       step(7, "Review", "user_task", { position: 6 }),
       step(8, "Collect evidence", "manual_task", { parent_step_id: "step-7", position: 0 }),
       step(9, "Assess", "manual_task", { parent_step_id: "step-7", position: 1 }),
-      step(10, "Done", "end_event", { position: 7 }),
+      step(10, "Done", "event", { position: 7 }),
     ],
     flows: [
       flow("flow-1", 3, 4, "sequence", "Approved"),

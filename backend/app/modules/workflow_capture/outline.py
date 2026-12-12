@@ -19,12 +19,17 @@ Design decisions:
   parent's number. It is derived on every read and never stored, so it follows a step that moves; the step's code stays
   its stable name. Every step counts, including one outside the flow.
 - A step stores one place that may name a pool or a lane. A lane sets its pool; a pool alone leaves no lane.
-- An implied connection joins two consecutive siblings unless the first is an end event or has an explicit outgoing
-  sequence connection, or the second is the target of an explicit sequence connection. It is a sequence connection inside
+- An implied connection joins two consecutive siblings unless the first is an event whose role ends the flow or has an
+  explicit outgoing sequence connection, or the second is an event whose role starts the flow or the target of an explicit
+  sequence connection. It is a sequence connection inside
   one pool and a message connection across pools. An annotation or a data object takes no part in the flow, so the siblings
   on either side of it are consecutive.
 - A process is the steps of one parent in one effective pool. Its first step is entered from an automatic start and its
-  last step leaves to an automatic end, unless an explicit start or end event stands there.
+  last step leaves to an automatic end, unless an event drawn as a start or an end stands there.
+- An event is one step type; `event_looks` derives how it is drawn. An event nothing enters (a sequence or failure
+  connection, stored or implied) is a start when its role starts the flow or it is automatic and the first step of its
+  process; an event that leads nowhere is an end when its role ends the flow or it is automatic and the last step of its
+  process; any other event is intermediate. A connection always wins over a role, so none is refused because of one.
 
 Dependencies: this module's enums.
 """
@@ -35,7 +40,7 @@ from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
-from app.modules.workflow_capture.enums import FlowKind, LaneKind, StepType
+from app.modules.workflow_capture.enums import DrawnEvent, FlowKind, FlowRole, LaneKind, StepType
 
 #: Step types that take no part in the flow.
 OUTSIDE_THE_FLOW = frozenset({StepType.ANNOTATION.value, StepType.DATA_OBJECT.value})
@@ -67,6 +72,7 @@ class StepIn:
         place_id: The pool or lane the step sets itself in, or `None` to continue.
         stage_id: The stage the step sets itself in, or `None` to continue.
         calls: Whether the step calls a workflow.
+        flow_role: A `FlowRole` value; read for an event only.
     """
 
     id: str
@@ -76,6 +82,7 @@ class StepIn:
     place_id: str | None = None
     stage_id: str | None = None
     calls: bool = False
+    flow_role: str = FlowRole.AUTOMATIC.value
 
 
 @dataclass(frozen=True)
@@ -151,6 +158,7 @@ class Resolved:
         implied: The connections the outline implies, in outline order.
         processes: Each process.
         containers: The ids of steps that have children.
+        event_looks: Each event's `DrawnEvent` value; a step that is not an event has none.
     """
 
     order: list[str] = field(default_factory=list)
@@ -159,6 +167,7 @@ class Resolved:
     implied: list[Implied] = field(default_factory=list)
     processes: list[Process] = field(default_factory=list)
     containers: frozenset[str] = frozenset()
+    event_looks: dict[str, str] = field(default_factory=dict)
 
 
 def activity(step_type: str, *, calls: bool = False, has_children: bool = False) -> bool:
@@ -167,9 +176,14 @@ def activity(step_type: str, *, calls: bool = False, has_children: bool = False)
     return step_type in TASKS or step_type in CONTAINERS or calls or has_children
 
 
-def derived_type(step_type: str, *, calls: bool = False, has_children: bool = False) -> str:
+def derived_type(
+    step_type: str, *, calls: bool = False, has_children: bool = False, event_look: str | None = None,
+) -> str:
     """The BPMN type a step is drawn and exported as: `call_activity` for a step that calls a workflow, `sub_process` for a
-    task with children, and otherwise its own type (a transaction or ad-hoc sub-process keeps its variant)."""
+    task with children, `start_event`, `intermediate_event` or `end_event` for an event (from `event_look`, intermediate
+    when it is not given) and otherwise its own type (a transaction or ad-hoc sub-process keeps its variant)."""
+    if step_type == StepType.EVENT.value:
+        return f"{event_look or DrawnEvent.INTERMEDIATE.value}_event"
     if calls:
         return "call_activity"
     if has_children and step_type in TASKS:
@@ -209,9 +223,11 @@ def resolve(steps: Iterable[StepIn], lanes: Iterable[LaneIn], flows: Iterable[Fl
         group.sort(key=lambda s: (s.position, s.id))
 
     result = Resolved(containers=frozenset(i for i in children if i is not None))
+    flows = list(flows)
     explicit = [f for f in flows if f.kind == FlowKind.SEQUENCE.value]
     leaves = {f.source_id for f in explicit}
     entered = {f.target_id for f in explicit}
+    events = {s.id for s in by_id.values() if s.step_type == StepType.EVENT.value}
 
     def walk(parent: str | None, inherited: tuple[str | None, str | None, str | None], depth: int, prefix: str) -> None:
         previous = inherited
@@ -230,7 +246,11 @@ def resolve(steps: Iterable[StepIn], lanes: Iterable[LaneIn], flows: Iterable[Fl
             if step.id in children:
                 walk(step.id, previous, depth + 1, f"{number}.")
         for first, second in zip(taking_part, taking_part[1:], strict=False):
-            if first.step_type == StepType.END_EVENT.value or first.id in leaves or second.id in entered:
+            if (
+                (first.id in events and first.flow_role == FlowRole.END.value)
+                or (second.id in events and second.flow_role == FlowRole.START.value)
+                or first.id in leaves or second.id in entered
+            ):
                 continue
             same = result.effective[first.id].pool_id == result.effective[second.id].pool_id
             kind = FlowKind.SEQUENCE.value if same else FlowKind.MESSAGE.value
@@ -242,7 +262,38 @@ def resolve(steps: Iterable[StepIn], lanes: Iterable[LaneIn], flows: Iterable[Fl
             result.processes.append(Process(parent, pool, tuple(ids)))
 
     walk(None, (None, None, None), 0, "")
+    result.event_looks = _event_looks(by_id, events, flows, result)
     return result
+
+
+def _event_looks(
+    by_id: Mapping[str, StepIn], events: set[str], flows: list[FlowIn], resolved: Resolved,
+) -> dict[str, str]:
+    """How each event is drawn: see the design decisions. Message connections take no part."""
+    if not events:
+        return {}
+    following = (FlowKind.SEQUENCE.value, FlowKind.FAILURE.value)
+    entered = {f.target_id for f in flows if f.kind in following} | {
+        i.target_id for i in resolved.implied if i.kind == FlowKind.SEQUENCE.value
+    }
+    left = {f.source_id for f in flows if f.kind in following} | {
+        i.source_id for i in resolved.implied if i.kind == FlowKind.SEQUENCE.value
+    }
+    first = {process.step_ids[0] for process in resolved.processes}
+    last = {process.step_ids[-1] for process in resolved.processes}
+    looks: dict[str, str] = {}
+    for step_id in resolved.order:
+        if step_id not in events:
+            continue
+        role = by_id[step_id].flow_role
+        automatic = role not in (FlowRole.START.value, FlowRole.END.value)
+        if step_id not in entered and (role == FlowRole.START.value or (automatic and step_id in first)):
+            looks[step_id] = DrawnEvent.START.value
+        elif step_id not in left and (role == FlowRole.END.value or (automatic and step_id in last)):
+            looks[step_id] = DrawnEvent.END.value
+        else:
+            looks[step_id] = DrawnEvent.INTERMEDIATE.value
+    return looks
 
 
 def _parents(by_id: dict[str, StepIn]) -> dict[str, str | None]:
@@ -283,6 +334,7 @@ def inputs_of_content(content: Mapping[str, Any]) -> tuple[list[StepIn], list[La
         StepIn(
             id=s["id"], parent_id=s.get("parent_id"), position=s["position"], step_type=s["step_type"],
             place_id=s["lane_id"], stage_id=s["stage_id"], calls=bool(s.get("called_workflow_id")),
+            flow_role=s.get("flow_role") or FlowRole.AUTOMATIC.value,
         )
         for s in content["steps"]
     ]

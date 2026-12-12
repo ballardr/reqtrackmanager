@@ -825,13 +825,17 @@ test.describe("Workflow Capture", () => {
     await expect(nodes.filter({ hasText: "Fly the pattern" })).toBeVisible();
     const add = async (group: string, type: string) => {
       await page.getByRole("button", { name: "Add step" }).click();
+      // A group of one type (Events) is a heading over its single row; a group of several is a parent row that opens.
+      const item = page.getByRole("menuitem", { name: type, exact: true });
       const parent = page.getByRole("menuitem", { name: group, exact: true });
-      await expect(parent).toBeVisible();
-      if ((await parent.getAttribute("aria-expanded")) !== "true") await parent.click();
-      await page.getByRole("menuitem", { name: type, exact: true }).click();
+      await expect(parent.or(item)).toBeVisible();
+      if (await parent.count()) {
+        if ((await parent.getAttribute("aria-expanded")) !== "true") await parent.click();
+      }
+      await item.click();
     };
-    await add("Events", "End event");
-    // The form starts from the last step that is not an end event, and says what the order makes of it.
+    await add("Events", "Event");
+    // The form starts from the last step that does not end the flow, and says what the order makes of it.
     const form = page.getByRole("dialog", { name: "New step" });
     await expect(form.getByRole("list", { name: /^Comes from/ }).getByRole("combobox", { name: /^Step/ }).locator("option:checked")).toContainText("Fly the pattern");
     await form.getByRole("textbox", { name: /^Name/ }).fill("Land safely");
@@ -864,12 +868,70 @@ test.describe("Workflow Capture", () => {
     await expect(outline.getByText("End event")).toBeVisible();
   });
 
+  test("draws an event as a start, an intermediate or an end event from its place and connections, and a flow role ends the flow in the middle of the outline", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const base = `/projects/${world.projectId}/modules/workflow_capture/workflows/${world.workflowId}`;
+    const signal = await post<{ id: string }>(request, headers, `${base}/steps`, { name: "Signal received", step_type: "event" });
+    await loginAs(page, world.email);
+    await openTab(page, world, "outline");
+    const outline = page.getByRole("table", { name: "Steps" });
+    await showOutlineColumns(page, "Type");
+    const kind = (name: string) => outline.getByRole("row").filter({ hasText: name }).locator('td[data-label="Type"]');
+
+    // The last event ends the flow; moved to the front, the same step starts it.
+    await expect(kind("Signal received")).toHaveText("End event");
+    const moved = await request.put(`${API}/projects/${world.projectId}/modules/workflow_capture/steps/${signal.id}/move`, {
+      headers, data: { parent_step_id: null, position: 0 },
+    });
+    expect(moved.ok()).toBeTruthy();
+    await page.reload();
+    await showOutlineColumns(page, "Type");
+    await expect(kind("Signal received")).toHaveText("Start event");
+
+    // A flow role ends the flow where the event stands, and a connection from it makes it an intermediate event again.
+    const open = async () => {
+      await outline.getByRole("row").filter({ hasText: "Signal received" }).getByRole("button", { name: /^Actions for / }).click();
+      await page.getByRole("menuitem", { name: "Edit step" }).click();
+      return page.getByRole("dialog", { name: /^Step/ });
+    };
+    const editor = await open();
+    await expect(editor.getByRole("combobox", { name: "Flow role" })).toHaveValue("automatic");
+    await editor.getByRole("combobox", { name: "Flow role" }).selectOption("end");
+    await page.keyboard.press("Escape");
+    await expect(kind("Signal received")).toHaveText("End event");
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+
+    const connecting = await open();
+    await connecting.getByRole("button", { name: "Add a step this one goes to" }).click();
+    const target = connecting.getByRole("list", { name: /^Goes to/ }).getByRole("combobox", { name: /^Step/ });
+    const option = target.locator("option", { hasText: "Plan the flight" });
+    await target.selectOption((await option.getAttribute("value")) as string);
+    await page.keyboard.press("Escape");
+    await expect(kind("Signal received")).toHaveText("Intermediate event");
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+    await page.reload();
+    await showOutlineColumns(page, "Type");
+    await expect(kind("Signal received")).toHaveText("Intermediate event");
+
+  });
+
+  test("offers one Event in the BPMN view, drawn as a start, intermediate or end event", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await openTab(page, world, "bpmn");
+    await page.getByRole("button", { name: "Add step" }).click();
+    await expect(page.getByRole("menuitem", { name: "Event", exact: true })).toBeVisible();
+    await expect(page.getByRole("menuitem", { name: "Events", exact: true })).toHaveCount(0);
+    await expect(page.getByRole("menuitem", { name: /^(Start|End|Intermediate) event$/ })).toHaveCount(0);
+  });
+
   test("adds a step in the BPMN view from a chosen step with its connections, marks a step nothing connects and lists it in the flow check", async ({ page, request }) => {
     const world = await buildWorld(request);
     await saveManually(request, world.email);
     const headers = await apiHeaders(request, world.email);
     const base = `/projects/${world.projectId}/modules/workflow_capture/workflows/${world.workflowId}`;
-    await post(request, headers, `${base}/steps`, { name: "Report sent", step_type: "end_event" });
+    await post(request, headers, `${base}/steps`, { name: "Report sent", step_type: "event", flow_role: "end" });
     await loginAs(page, world.email);
     await openTab(page, world, "bpmn");
 
@@ -1057,7 +1119,7 @@ test.describe("Workflow Capture", () => {
     const plan = steps.find((s) => s.name === "Plan the flight")!;
     const fly = steps.find((s) => s.name === "Fly the pattern")!;
     const review = await post<{ id: string }>(request, headers, `${base}/steps`, { name: "Review the pictures", step_type: "user_task" });
-    const close = await post<{ id: string }>(request, headers, `${base}/steps`, { name: "Close the inspection", step_type: "end_event" });
+    const close = await post<{ id: string }>(request, headers, `${base}/steps`, { name: "Close the inspection", step_type: "event", flow_role: "end" });
     await post(request, headers, `${base}/flows`, { source_step_id: review.id, target_step_id: plan.id, flow_kind: "failure", label: "Pictures unusable" });
     await post(request, headers, `${base}/flows`, { source_step_id: fly.id, target_step_id: close.id, flow_kind: "sequence", label: "Skip review" });
 
@@ -1190,7 +1252,7 @@ test.describe("Workflow Capture", () => {
     };
     await inLane(world.stepId, pilot.id);
     const review = await post<{ id: string }>(request, headers, `${base}/steps`, { name: "Review the pictures", step_type: "user_task", lane_id: analyst.id });
-    await post(request, headers, `${base}/steps`, { name: "Report sent", step_type: "end_event" });
+    await post(request, headers, `${base}/steps`, { name: "Report sent", step_type: "event", flow_role: "end" });
     await post(request, headers, `${base}/flows`, {
       source_step_id: review.id, target_step_id: world.stepId, flow_kind: "failure", label: "Pictures unusable",
     });
@@ -2332,7 +2394,38 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("link", { name: /WFL-002 Inspect a turbine/ })).toHaveCount(1);
   });
 
-  test("names a lane's actor, which links the two records and is written on the drawing", async ({ page, request }) => {
+  test("names a lane's actor in the configuration, which links the two records", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const enabled = await request.put(`${API}/orgs/${world.organizationId}/modules/stakeholders`, {
+      headers, data: { enabled: true },
+    });
+    expect(enabled.ok()).toBeTruthy();
+    const persona = await post<{ id: string }>(
+      request, headers, `/projects/${world.projectId}/modules/stakeholders/personas`, { name: "Field pilot" },
+    );
+    await loginAs(page, world.email);
+    await openTab(page, world, "outline");
+
+    await page.getByRole("tab", { name: "Configuration" }).click();
+    const structure = page.getByRole("region", { name: /^Pools and lanes/ });
+    await structure.getByRole("button", { name: "Add", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Lane" }).click();
+    const laneName = structure.getByRole("textbox", { name: "Lane name" }).last();
+    await laneName.fill("Technician");
+    await laneName.press("Tab");
+    await structure.getByRole("button", { name: "Settings of lane Technician" }).click();
+    await structure.getByRole("combobox", { name: "Actor" }).selectOption(`persona:${persona.id}`);
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+    await expect(structure.getByRole("link", { name: /Persona: .*PER-001 Field pilot/ })).toBeVisible();
+    await structure.getByRole("link", { name: /Persona: .*PER-001 Field pilot/ }).click();
+
+    await expect(page.getByRole("heading", { level: 1, name: /Field pilot/ })).toBeVisible();
+    await expect(page.getByRole("link", { name: /WFL-001 Inspect a turbine/ })).toBeVisible();
+    await expect(page.getByText("Lane: Technician")).toBeVisible();
+  });
+
+  test("names a blueprint lane's actor, which is written on the drawing and in the download", async ({ page, request }) => {
     const world = await buildWorld(request);
     const headers = await apiHeaders(request, world.email);
     const enabled = await request.put(`${API}/orgs/${world.organizationId}/modules/stakeholders`, {
@@ -2355,23 +2448,6 @@ test.describe("Workflow Capture", () => {
     await form.getByRole("combobox", { name: "Lane labels" }).selectOption("name_and_actor");
     await form.getByRole("button", { name: "Save" }).click();
     await expect(form).toBeHidden();
-
-    await page.getByRole("tab", { name: "Configuration" }).click();
-    const structure = page.getByRole("region", { name: /^Pools and lanes/ });
-    await structure.getByRole("button", { name: "Add", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Lane" }).click();
-    const laneName = structure.getByRole("textbox", { name: "Lane name" }).last();
-    await laneName.fill("Technician");
-    await laneName.press("Tab");
-    await structure.getByRole("button", { name: "Settings of lane Technician" }).click();
-    await structure.getByRole("combobox", { name: "Actor" }).selectOption(`persona:${persona.id}`);
-    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
-    await expect(structure.getByRole("link", { name: /Persona: .*PER-001 Field pilot/ })).toBeVisible();
-    await structure.getByRole("link", { name: /Persona: .*PER-001 Field pilot/ }).click();
-
-    await expect(page.getByRole("heading", { level: 1, name: /Field pilot/ })).toBeVisible();
-    await expect(page.getByRole("link", { name: /WFL-001 Inspect a turbine/ })).toBeVisible();
-    await expect(page.getByText("Lane: Technician")).toBeVisible();
 
     // The blueprint's own lane: written on the screen and in the download, and removed again.
     await openTab(page, world, "blueprint");

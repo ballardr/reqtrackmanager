@@ -429,7 +429,7 @@ class _Importer:
                 workflow_id=workflow.id, **self.owner.columns,
                 unique_code=generate_unique_code(self.db, self.owner.code_owner, STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX),
                 id=_uid(found["id"]), name=found["name"], description=found["description"],
-                step_type=found["step_type"], position=found["position"], lane_id=_uid(found["lane_id"]),
+                step_type=found["step_type"], flow_role=found["flow_role"], position=found["position"], lane_id=_uid(found["lane_id"]),
                 stage_id=_uid(found["stage_id"]), creator_id=_uid(found["creator_id"]),
                 bpmn_x=found["bpmn_x"], bpmn_y=found["bpmn_y"], publish_key=_uid(found["publish_key"]),
             )

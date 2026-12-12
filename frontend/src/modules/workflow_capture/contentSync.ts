@@ -154,7 +154,7 @@ async function pass(
     for (const [index, step] of sorted(children.get(parent) ?? []).entries()) {
       const id = real(step.id) as string;
       const values = {
-        name: step.name, description: step.description, step_type: step.step_type,
+        name: step.name, description: step.description, step_type: step.step_type, flow_role: step.flow_role,
         lane_id: real(step.lane_id), stage_id: real(step.stage_id), called_workflow_id: step.call?.workflow_id ?? null,
       };
       const list = order.get(serverParent) ?? [];
@@ -170,7 +170,7 @@ async function pass(
         const had = baseSteps.get(id) as Step;
         if (
           had.name !== step.name || had.description !== step.description || had.step_type !== step.step_type
-          || had.lane_id !== values.lane_id || had.stage_id !== values.stage_id
+          || had.flow_role !== step.flow_role || had.lane_id !== values.lane_id || had.stage_id !== values.stage_id
           || (had.call?.workflow_id ?? null) !== values.called_workflow_id || had.bpmn_x !== step.bpmn_x || had.bpmn_y !== step.bpmn_y
         ) {
           await send(() => client.updateStep(scope, id, had.row_version, { ...values, bpmn_x: step.bpmn_x, bpmn_y: step.bpmn_y }));
@@ -265,7 +265,7 @@ function adoptOthersEdits(loaded: WorkflowContent, stored: WorkflowContent, edit
   };
   return {
     ...edited,
-    steps: adopt(edited.steps, loaded.steps, stored.steps, ["name", "description", "step_type", "lane_id", "stage_id", "call", "bpmn_x", "bpmn_y"]),
+    steps: adopt(edited.steps, loaded.steps, stored.steps, ["name", "description", "step_type", "flow_role", "lane_id", "stage_id", "call", "bpmn_x", "bpmn_y"]),
     areas: adopt(edited.areas, loaded.areas, stored.areas, ["name", "line_above", "line_label"]),
     lanes: adopt(edited.lanes, loaded.lanes, stored.lanes, ["name", "pool_id", "area_id"]),
     stages: adopt(edited.stages, loaded.stages, stored.stages, ["name"]),

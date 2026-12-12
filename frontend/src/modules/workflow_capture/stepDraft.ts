@@ -10,13 +10,15 @@
  * External dependencies: `contentModel`, `useWorkflowEditor` (type only).
  */
 import { addLane, addStage } from "./contentModel";
-import type { CallRef, Step, StepType } from "./types";
+import type { CallRef, FlowRole, Step, StepType } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
 
 /** The values a step form holds. */
 export interface StepDraft {
   name: string;
   step_type: StepType;
+  /** For an event only; any other type holds `automatic`. */
+  flow_role: FlowRole;
   description: string;
   /** A pool or lane; null continues the step above's. */
   lane_id: string | null;
@@ -24,12 +26,12 @@ export interface StepDraft {
   call: CallRef | null;
 }
 
-export const BLANK_STEP: StepDraft = { name: "", step_type: "task", description: "", lane_id: null, stage_id: null, call: null };
+export const BLANK_STEP: StepDraft = { name: "", step_type: "task", flow_role: "automatic", description: "", lane_id: null, stage_id: null, call: null };
 
 /** The draft a step of the content is edited through. */
 export const draftOf = (step: Step): StepDraft => ({
-  name: step.name, step_type: step.step_type, description: step.description, lane_id: step.lane_id, stage_id: step.stage_id,
-  call: step.call,
+  name: step.name, step_type: step.step_type, flow_role: step.flow_role, description: step.description, lane_id: step.lane_id,
+  stage_id: step.stage_id, call: step.call,
 });
 
 /** Makes pools, lanes and stages in the edited content for a name typed in a field; each returns the new record's id. */

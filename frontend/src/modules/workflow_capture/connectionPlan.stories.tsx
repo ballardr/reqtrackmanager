@@ -31,7 +31,7 @@ const to = (stepId: string, extra: Partial<WantedConnection> = {}): WantedConnec
 /** Raise, Approve, then the end event. */
 const linear = () => buildContent({
   lanes: [], flows: [],
-  steps: [step(1, "Raise", "user_task"), step(2, "Approve", "user_task"), step(3, "Done", "end_event")],
+  steps: [step(1, "Raise", "user_task"), step(2, "Approve", "user_task"), step(3, "Done", "event", { flow_role: "end" })],
 });
 
 const pairs = (content: ReturnType<typeof linear>) => content.implied_flows.map((f) => `${f.source_step_id}>${f.target_step_id}`);
@@ -43,7 +43,7 @@ export const AStepComesFromTheSelectionElseTheLastStepThatIsNotAnEnd: Story = {
     await expect(defaultComesFrom(content, "step-1", null)).toBe("step-1");
     await expect(defaultComesFrom(content, null, null)).toBe("step-2");
     await expect(defaultComesFrom(content, "step-3", null)).toBe("step-2");
-    await expect(defaultComesFrom(buildContent({ lanes: [], flows: [], steps: [step(1, "Done", "end_event")] }), null, null)).toBeNull();
+    await expect(defaultComesFrom(buildContent({ lanes: [], flows: [], steps: [step(1, "Done", "event", { flow_role: "end" })] }), null, null)).toBeNull();
   },
 };
 
@@ -77,7 +77,7 @@ export const AStepThatAlreadyHasAnExitKeepsItAndGainsABranch: Story = {
   render: () => <p>A branch from a step with an exit.</p>,
   play: async () => {
     const content = buildContent({
-      lanes: [], steps: [step(1, "Decide", "exclusive_gateway"), step(2, "Ship", "task"), step(3, "Done", "end_event")],
+      lanes: [], steps: [step(1, "Decide", "exclusive_gateway"), step(2, "Ship", "task"), step(3, "Done", "event")],
       flows: [{ id: "flow-1", source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence", label: "Yes" }],
     });
     const plan = addStepWithConnections(content, { name: "Backorder", step_type: "task" }, [from("step-1", { label: "No" })]);
@@ -102,7 +102,7 @@ export const AStepWithNoWayInIsMarkedAndAProcessOfOneIsNot: Story = {
   play: async () => {
     const content = buildContent({
       lanes: [], flows: [],
-      steps: [step(1, "Raise", "user_task"), step(2, "Done", "end_event"), step(3, "Orphan", "user_task")],
+      steps: [step(1, "Raise", "user_task"), step(2, "Done", "event", { flow_role: "end" }), step(3, "Orphan", "user_task")],
     });
     await expect(content.steps.map((s) => isNotConnected(content, s))).toEqual([false, false, true]);
     const alone = buildContent({ lanes: [], flows: [], steps: [step(1, "Only", "user_task")] });

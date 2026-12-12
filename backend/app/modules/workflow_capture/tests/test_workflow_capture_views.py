@@ -50,7 +50,7 @@ def _bpmn_workflow(client, token, base: str, title: str = "Order to cash") -> di
         ids[name] = add_step(client, token, base, wid, name, **fields)["id"]
 
     step("Place order", step_type="user_task", lane_id=customer["id"])
-    step("Order placed", step_type="end_event")
+    step("Order placed", step_type="event", flow_role="end")
     step("Check stock", step_type="exclusive_gateway", lane_id=sales["id"])
     step("Ship", step_type="task")
     step("Backorder", step_type="task")

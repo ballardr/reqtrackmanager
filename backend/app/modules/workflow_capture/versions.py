@@ -31,7 +31,15 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.modules.workflow_capture import outline
-from app.modules.workflow_capture.enums import BoundaryPosition, BoundarySymbol, ConnectionRouting, LaneLabel, LineNames, VersionEvent
+from app.modules.workflow_capture.enums import (
+    BoundaryPosition,
+    BoundarySymbol,
+    ConnectionRouting,
+    FlowRole,
+    LaneLabel,
+    LineNames,
+    VersionEvent,
+)
 from app.modules.workflow_capture.models import (
     Workflow,
     WorkflowArea,
@@ -48,7 +56,7 @@ def step_entry(s: WorkflowStep) -> dict[str, Any]:
     """A step as a copy holds it."""
     return {
         "id": str(s.id), "code": s.unique_code, "name": s.name, "description": s.description,
-        "step_type": s.step_type, "position": s.position,
+        "step_type": s.step_type, "flow_role": s.flow_role, "position": s.position,
         "parent_id": str(s.parent_step_id) if s.parent_step_id else None,
         "lane_id": str(s.lane_id) if s.lane_id else None, "stage_id": str(s.stage_id) if s.stage_id else None,
         "creator_id": str(s.creator_id), "created_at": s.created_at.isoformat(),
@@ -238,6 +246,7 @@ def shape(workflow: Workflow, version: WorkflowVersion) -> ContentOut:
         steps.append(StepOut(
             id=uuid.UUID(step_id), project_id=workflow.project_id, organization_id=workflow.organization_id,
             unique_code=s["code"] or "", name=s["name"], description=s["description"], step_type=s["step_type"],
+            flow_role=s.get("flow_role", FlowRole.AUTOMATIC.value), event_look=resolved.event_looks.get(step_id),
             parent_step_id=uuid.UUID(s["parent_id"]) if s.get("parent_id") else None, position=s["position"],
             depth=eff.depth, has_children=step_id in resolved.containers, number=resolved.numbers[step_id],
             lane_id=uuid.UUID(s["lane_id"]) if s["lane_id"] else None,

@@ -129,6 +129,7 @@ def upgrade() -> None:
             name VARCHAR(200) NOT NULL,
             description TEXT NOT NULL DEFAULT '',
             step_type VARCHAR(32) NOT NULL DEFAULT 'task',
+            flow_role VARCHAR(16) NOT NULL DEFAULT 'automatic',
             parent_step_id UUID REFERENCES workflow_steps(id) ON DELETE SET NULL,
             position INTEGER NOT NULL DEFAULT 0,
             lane_id UUID REFERENCES workflow_lanes(id) ON DELETE SET NULL,

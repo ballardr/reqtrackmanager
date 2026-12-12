@@ -278,7 +278,7 @@
       "start_event",
       "task",
       "",
-      false,
+      true,
       false
     ],
     [
@@ -286,7 +286,7 @@
       "task",
       "end_event",
       "",
-      false,
+      true,
       false
     ],
     [
@@ -355,7 +355,7 @@
       "task",
       "start_event",
       "",
-      false
+      true
     ],
     [
       "failure",

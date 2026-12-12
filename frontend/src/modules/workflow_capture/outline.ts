@@ -8,7 +8,7 @@
  * - `resolve`: from steps, lanes and explicit connections, the order of the outline, each step's number, effective pool,
  *   lane, area and stage, and the connections the outline implies.
  * - `resolveContent`: the same, written into a `WorkflowContent` so a screen shows an unsaved edit as the server would.
- * - `derivedType`: the BPMN type a step is drawn as.
+ * - `derivedType`: the BPMN type a step is drawn as (an event as a start, intermediate or end event).
  *
  * Design decisions:
  * - A pure function of plain values with string ids: it is the browser's copy of
@@ -19,13 +19,17 @@
  * - Effective values are never stored. A step's own place and stage win; otherwise the previous sibling's, otherwise
  *   the parent's. A child starts from its parent's value and the step after a group continues from the one before the
  *   group, so a child's lane never leaks out.
- * - An implied connection joins two consecutive siblings that take part in the flow unless the first is an end event or
- *   has an explicit outgoing sequence connection, or the second is the target of one. It is a sequence inside one pool
- *   and a message across pools.
+ * - An implied connection joins two consecutive siblings that take part in the flow unless the first is an event whose
+ *   role ends the flow or has an explicit outgoing sequence connection, or the second is an event whose role starts the flow
+ *   or the target of one. It is a sequence inside one pool and a message across pools.
+ * - An event is one step type and `eventLooks` derives how it is drawn: nothing enters it (a sequence or failure
+ *   connection, stored or implied) and its role starts the flow, or it is automatic and first in its process: a start;
+ *   nothing leaves it and its role ends the flow, or it is automatic and last in its process: an end; otherwise
+ *   intermediate. A connection always wins over a role, so none is refused because of one.
  *
  * Dependencies: this module's types.
  */
-import type { Flow, FlowKind, ImpliedFlow, Step, StepType, WorkflowContent } from "./types";
+import type { EventLook, Flow, FlowKind, FlowRole, ImpliedFlow, Step, StepType, WorkflowContent } from "./types";
 
 /** Step types that take no part in the flow. */
 export const OUTSIDE_THE_FLOW: readonly StepType[] = ["annotation", "data_object"];
@@ -34,8 +38,9 @@ export const TASK_TYPES: readonly StepType[] = [
 ];
 const CONTAINER_VARIANTS: readonly StepType[] = ["transaction", "adhoc_sub_process"];
 
-/** What a drawing shows beyond a step's own type. */
-export type DrawnType = StepType | "call_activity" | "sub_process";
+/** What a drawing shows beyond a step's own type: an event is drawn as one of three, and a call or children change a task. */
+export type DrawnType =
+  | Exclude<StepType, "event"> | "call_activity" | "sub_process" | "start_event" | "intermediate_event" | "end_event";
 
 export interface StepIn {
   id: string;
@@ -45,6 +50,8 @@ export interface StepIn {
   place_id: string | null;
   stage_id: string | null;
   calls: boolean;
+  /** Read for an event only. */
+  flow_role: FlowRole;
 }
 
 export interface LaneIn {
@@ -74,6 +81,8 @@ export interface Resolved {
   effective: Map<string, Effective>;
   implied: { source_id: string; target_id: string; kind: "sequence" | "message" }[];
   containers: Set<string>;
+  /** How each event is drawn; a step that is not an event has none. */
+  event_looks: Map<string, EventLook>;
 }
 
 /** Whether a step may have a failure path: a task, a transaction or ad-hoc sub-process, a call or a step with children. */
@@ -81,8 +90,12 @@ export function isActivity(stepType: StepType, calls = false, hasChildren = fals
   return TASK_TYPES.includes(stepType) || CONTAINER_VARIANTS.includes(stepType) || calls || hasChildren;
 }
 
-/** The BPMN type a step is drawn as: a call activity for a step that calls, a sub-process for a task with children. */
-export function derivedType(stepType: StepType, calls = false, hasChildren = false): DrawnType {
+/**
+ * The BPMN type a step is drawn as: a start, intermediate or end event for an event (intermediate when `eventLook` is not
+ * given), a call activity for a step that calls, a sub-process for a task with children.
+ */
+export function derivedType(stepType: StepType, calls = false, hasChildren = false, eventLook: EventLook | null = null): DrawnType {
+  if (stepType === "event") return `${eventLook ?? "intermediate"}_event`;
   if (calls) return "call_activity";
   if (hasChildren && TASK_TYPES.includes(stepType)) return "sub_process";
   return stepType;
@@ -128,10 +141,12 @@ export function resolve(steps: readonly StepIn[], lanes: readonly LaneIn[], flow
   const result: Resolved = {
     order: [], numbers: new Map(), effective: new Map(), implied: [],
     containers: new Set([...children.keys()].filter((key): key is string => key !== null)),
+    event_looks: new Map(),
   };
   const explicit = flows.filter((flow) => flow.kind === "sequence");
   const leaves = new Set(explicit.map((flow) => flow.source_id));
   const entered = new Set(explicit.map((flow) => flow.target_id));
+  const isEvent = (step: StepIn): boolean => step.step_type === "event";
 
   const place = (placeId: string | null): [string | null, string | null] => {
     const lane = placeId ? laneById.get(placeId) : undefined;
@@ -139,6 +154,7 @@ export function resolve(steps: readonly StepIn[], lanes: readonly LaneIn[], flow
     return lane.kind === "pool" ? [lane.id, null] : [lane.pool_id, lane.id];
   };
 
+  const processes: StepIn[][] = [];
   const walk = (parent: string | null, inherited: Inherited, depth: number, prefix: string) => {
     let previous = inherited;
     const taking: StepIn[] = [];
@@ -154,16 +170,60 @@ export function resolve(steps: readonly StepIn[], lanes: readonly LaneIn[], flow
       if (!OUTSIDE_THE_FLOW.includes(step.step_type)) taking.push(step);
       if (children.has(step.id)) walk(step.id, previous, depth + 1, `${number}.`);
     }
+    processes.push(...groupByPool(taking, result.effective));
     for (let i = 0; i + 1 < taking.length; i += 1) {
       const first = taking[i];
       const second = taking[i + 1];
-      if (first.step_type === "end_event" || leaves.has(first.id) || entered.has(second.id)) continue;
+      if (
+        (isEvent(first) && first.flow_role === "end") || (isEvent(second) && second.flow_role === "start")
+        || leaves.has(first.id) || entered.has(second.id)
+      ) continue;
       const same = result.effective.get(first.id)?.pool_id === result.effective.get(second.id)?.pool_id;
       result.implied.push({ source_id: first.id, target_id: second.id, kind: same ? "sequence" : "message" });
     }
   };
   walk(null, [null, null, null], 0, "");
+  result.event_looks = eventLooks(steps, flows, result, processes);
   return result;
+}
+
+/** The steps of one parent that take part in the flow, grouped by effective pool, each group in outline order. */
+function groupByPool(taking: readonly StepIn[], effective: Map<string, Effective>): StepIn[][] {
+  const groups = new Map<string | null, StepIn[]>();
+  for (const step of taking) {
+    const pool = effective.get(step.id)?.pool_id ?? null;
+    groups.set(pool, [...(groups.get(pool) ?? []), step]);
+  }
+  return [...groups.values()];
+}
+
+/** How each event is drawn (see the design decisions). Message connections take no part. */
+function eventLooks(
+  steps: readonly StepIn[], flows: readonly FlowIn[], read: Resolved, processes: readonly (readonly StepIn[])[],
+): Map<string, EventLook> {
+  const looks = new Map<string, EventLook>();
+  const events = new Map(steps.filter((s) => s.step_type === "event").map((s) => [s.id, s]));
+  if (events.size === 0) return looks;
+  const following = (kind: string) => kind === "sequence" || kind === "failure";
+  const entering = new Set([
+    ...flows.filter((f) => following(f.kind)).map((f) => f.target_id),
+    ...read.implied.filter((i) => i.kind === "sequence").map((i) => i.target_id),
+  ]);
+  const leaving = new Set([
+    ...flows.filter((f) => following(f.kind)).map((f) => f.source_id),
+    ...read.implied.filter((i) => i.kind === "sequence").map((i) => i.source_id),
+  ]);
+  const first = new Set(processes.map((p) => p[0].id));
+  const last = new Set(processes.map((p) => p[p.length - 1].id));
+  for (const id of read.order) {
+    const event = events.get(id);
+    if (!event) continue;
+    const automatic = event.flow_role === "automatic";
+    if (!entering.has(id) && (event.flow_role === "start" || (automatic && first.has(id)))) looks.set(id, "start");
+    else if (!leaving.has(id) && (event.flow_role === "end" || (automatic && last.has(id)))) looks.set(id, "end");
+    else looks.set(id, "intermediate");
+  }
+  return looks;
 }
 
 /**
@@ -173,7 +233,7 @@ export function resolve(steps: readonly StepIn[], lanes: readonly LaneIn[], flow
 export function resolveContent(content: WorkflowContent): WorkflowContent {
   const stepIn: StepIn[] = content.steps.map((s) => ({
     id: s.id, parent_id: s.parent_step_id, position: s.position, step_type: s.step_type, place_id: s.lane_id,
-    stage_id: s.stage_id, calls: s.call !== null,
+    stage_id: s.stage_id, calls: s.call !== null, flow_role: s.flow_role,
   }));
   const laneIn: LaneIn[] = content.lanes.map((l) => ({ id: l.id, kind: l.kind, pool_id: l.pool_id, area_id: l.area_id }));
   const flowIn: FlowIn[] = content.flows.map((f) => ({ source_id: f.source_step_id, target_id: f.target_step_id, kind: f.flow_kind }));
@@ -188,6 +248,7 @@ export function resolveContent(content: WorkflowContent): WorkflowContent {
     return {
       ...step,
       depth: e.depth, has_children: read.containers.has(id), number: read.numbers.get(id) ?? "",
+      event_look: read.event_looks.get(id) ?? null,
       effective_pool_id: e.pool_id, effective_lane_id: e.lane_id, effective_area_id: e.area_id, effective_stage_id: e.stage_id,
       pool_name: e.pool_id ? lanes.get(e.pool_id)?.name ?? null : null,
       lane_name: e.lane_id ? lanes.get(e.lane_id)?.name ?? null : null,

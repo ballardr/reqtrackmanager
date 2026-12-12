@@ -16,9 +16,28 @@ export const VIEW_KINDS: readonly ViewKind[] = ["outline", "bpmn", "blueprint"];
 export const VIEW_KIND_LABEL: Record<ViewKind, string> = { outline: "Outline", bpmn: "BPMN", blueprint: "Service blueprint" };
 export type StepType =
   | "task" | "user_task" | "service_task" | "manual_task" | "send_task" | "receive_task" | "script_task"
-  | "business_rule_task" | "start_event" | "intermediate_event" | "end_event"
+  | "business_rule_task" | "event"
   | "exclusive_gateway" | "parallel_gateway" | "inclusive_gateway" | "event_based_gateway" | "complex_gateway"
   | "transaction" | "adhoc_sub_process" | "data_object" | "annotation";
+/**
+ * What an event does to the flow where the outline cannot say: `automatic` follows the order, `start` begins the flow here
+ * (a further entry of its process) and `end` ends it here wherever the event stands. It applies to an event only.
+ */
+export type FlowRole = "automatic" | "start" | "end";
+
+export const FLOW_ROLES: readonly FlowRole[] = ["automatic", "start", "end"];
+
+export const FLOW_ROLE_LABEL: Record<FlowRole, string> = {
+  automatic: "Automatic", start: "Starts the flow here", end: "Ends the flow here",
+};
+
+/** How an event is drawn, derived from its connections on every read and never stored. */
+export type EventLook = "start" | "intermediate" | "end";
+
+export const EVENT_LOOK_LABEL: Record<EventLook, string> = {
+  start: "Start event", intermediate: "Intermediate event", end: "End event",
+};
+
 export type LaneKind = "pool" | "lane";
 /** What a drawing writes on a lane that has an actor. */
 export type LaneLabel = "name" | "name_and_actor" | "actor";
@@ -106,12 +125,16 @@ export const PERSPECTIVE_LABEL: Record<Perspective, string> = { current: "Curren
 export const STEP_TYPE_LABEL: Record<StepType, string> = {
   task: "Task", user_task: "User task", service_task: "Service task", manual_task: "Manual task", send_task: "Send task",
   receive_task: "Receive task", script_task: "Script task", business_rule_task: "Business rule task",
-  start_event: "Start event", intermediate_event: "Intermediate event", end_event: "End event",
+  event: "Event",
   exclusive_gateway: "Exclusive gateway", parallel_gateway: "Parallel gateway", inclusive_gateway: "Inclusive gateway",
   event_based_gateway: "Event-based gateway", complex_gateway: "Complex gateway",
   transaction: "Transaction", adhoc_sub_process: "Ad-hoc sub-process",
   data_object: "Data object", annotation: "Annotation",
 };
+
+/** What a step is called where a reader looks for its kind: an event by how it is drawn (`Start event`), any other step by its type. */
+export const stepKindLabel = (step: { step_type: StepType; event_look: EventLook | null }): string =>
+  step.step_type === "event" && step.event_look ? EVENT_LOOK_LABEL[step.event_look] : STEP_TYPE_LABEL[step.step_type];
 
 export const LANE_KIND_LABEL: Record<LaneKind, string> = { pool: "Pool", lane: "Lane" };
 
@@ -368,6 +391,10 @@ export interface Step extends ProjectScopedRow {
   name: string;
   description: string;
   step_type: StepType;
+  /** What an event does to the flow where the order cannot say; `automatic` for a step that is not an event. */
+  flow_role: FlowRole;
+  /** How an event is drawn, derived on every read; null for a step that is not an event. */
+  event_look: EventLook | null;
   parent_step_id: string | null;
   position: number;
   depth: number;
@@ -612,6 +639,8 @@ export interface StepValues {
   name: string;
   description: string;
   step_type: StepType;
+  /** For an event only; absent leaves it as it is. */
+  flow_role?: FlowRole;
   /** A pool or lane; null continues the previous step's. */
   lane_id: string | null;
   /** A stage; null continues the previous step's. */

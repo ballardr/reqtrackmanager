@@ -8,24 +8,31 @@
  * Design decisions:
  * - Pure tables and one pure function. The server holds the same tables (`bpmn_notation.py`); `bpmnCases.json` holds the
  *   cases both are tested against.
- * - A step that calls a workflow is drawn as a call activity and a step with children as a sub-process, so the drawn
- *   types (`DrawnType`) have two more members than the types a person chooses (`StepType`).
+ * - A step that calls a workflow is drawn as a call activity, a step with children as a sub-process and an event as a
+ *   start, intermediate or end event, so the drawn types (`DrawnType`) differ from the types a person chooses
+ *   (`StepType`): shapes and sizes are keyed by drawn types.
+ * - A connection's rules never read an event's look: the look follows the connections, so a rule on it would change the
+ *   validity of a stored connection when another one is edited. The server's export keeps the file valid instead.
  */
 import type { DrawnType } from "./outline";
-import { STEP_TYPE_LABEL, type FlowKind, type StepType } from "./types";
+import { EVENT_LOOK_LABEL, STEP_TYPE_LABEL, type FlowKind, type StepType } from "./types";
 
 /** What a connection's end is: a drawn type, a pool, or an element that is not a step. */
 export type BpmnEndType = DrawnType | "pool" | "other";
 
-export const ACTIVITY_TYPES: readonly StepType[] = [
+/** The step types that are drawn as themselves: every type but the event, which is drawn as one of three. */
+export type PlainType = Exclude<StepType, "event">;
+
+export const ACTIVITY_TYPES: readonly PlainType[] = [
   "task", "user_task", "service_task", "manual_task", "script_task", "business_rule_task", "send_task", "receive_task",
   "transaction", "adhoc_sub_process",
 ];
-export const EVENT_TYPES: readonly StepType[] = ["start_event", "intermediate_event", "end_event"];
-export const GATEWAY_TYPES: readonly StepType[] = [
+/** The three ways an event is drawn; none is a stored type. */
+export const DRAWN_EVENT_TYPES: readonly DrawnType[] = ["start_event", "intermediate_event", "end_event"];
+export const GATEWAY_TYPES: readonly PlainType[] = [
   "exclusive_gateway", "parallel_gateway", "inclusive_gateway", "event_based_gateway", "complex_gateway",
 ];
-export const ARTEFACT_TYPES: readonly StepType[] = ["data_object", "annotation"];
+export const ARTEFACT_TYPES: readonly PlainType[] = ["data_object", "annotation"];
 
 /** The activities as drawn, with the two a step becomes by calling or having children. */
 const DRAWN_ACTIVITIES: readonly DrawnType[] = [...ACTIVITY_TYPES, "call_activity", "sub_process"];
@@ -34,7 +41,7 @@ export const isDrawnActivity = (type: DrawnType): boolean => DRAWN_ACTIVITIES.in
 /** The types in the order menus offer them, by group. */
 export const BPMN_TYPE_GROUPS: readonly { group: string; types: readonly StepType[] }[] = [
   { group: "Activities", types: ACTIVITY_TYPES },
-  { group: "Events", types: EVENT_TYPES },
+  { group: "Events", types: ["event"] },
   { group: "Gateways", types: GATEWAY_TYPES },
   { group: "Data and notes", types: ARTEFACT_TYPES },
 ];
@@ -61,7 +68,7 @@ export const BOTTOM_MARKED: readonly DrawnType[] = ["sub_process", "call_activit
 /** The size an element of a type is drawn at. */
 export const BPMN_SIZES: Record<DrawnType, Size> = {
   ...sizes(DRAWN_ACTIVITIES, 120, 80),
-  ...sizes(EVENT_TYPES, 36, 36),
+  ...sizes(DRAWN_EVENT_TYPES, 36, 36),
   ...sizes(GATEWAY_TYPES, 50, 50),
   data_object: { width: 36, height: 50 },
   annotation: { width: 140, height: 50 },
@@ -84,18 +91,15 @@ export function linkProblem(
   }
   if (kind === "message") {
     if (samePool) return "A message connection joins two different pools.";
-    if (artefact || ends.some((end) => GATEWAY_TYPES.includes(end as StepType))) {
+    if (artefact || ends.some((end) => GATEWAY_TYPES.includes(end as PlainType))) {
       return "A message connection joins activities, events and pools.";
-    }
-    if (source === "start_event" || target === "end_event") {
-      return "A start event sends no message and an end event receives none.";
     }
     return null;
   }
   if (kind === "failure") {
     if (!isDrawnActivity(source as DrawnType)) return "A failure path starts at a task or sub-process.";
-    if (["annotation", "data_object", "start_event"].includes(target)) {
-      return "A failure path cannot lead to a start event, an annotation or a data object.";
+    if (["annotation", "data_object"].includes(target)) {
+      return "A failure path cannot lead to an annotation or a data object.";
     }
     if (ends.includes("pool") || !samePool) return "A failure path cannot leave its pool.";
     return null;
@@ -108,6 +112,14 @@ export function linkProblem(
 
 /** What an element is called in lists and messages: its name, else its type's. */
 export const stepTitle = (name: string, type: StepType): string => name || STEP_TYPE_LABEL[type];
+
+/** What each drawn event type is called. */
+export const DRAWN_EVENT_LABEL: Record<string, string> = {
+  start_event: EVENT_LOOK_LABEL.start, intermediate_event: EVENT_LOOK_LABEL.intermediate, end_event: EVENT_LOOK_LABEL.end,
+};
+
+/** Whether a drawn type is one of the three an event is drawn as. */
+export const isDrawnEvent = (type: DrawnType): boolean => DRAWN_EVENT_TYPES.includes(type);
 
 /** What an element that is not a step is called: its name, else its element's kind in words. */
 export function otherTitle(tag: string, name: string): string {

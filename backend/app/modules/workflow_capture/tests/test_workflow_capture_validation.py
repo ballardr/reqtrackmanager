@@ -35,10 +35,11 @@ from tests.conftest import auth_headers
 
 def _step(
     key: str, step_type: str = "task", lane: str | None = None, parent: str | None = None, call: str | None = None,
+    role: str = "automatic",
 ) -> dict[str, Any]:
     return {
-        "id": key, "code": key.upper(), "name": key, "step_type": step_type, "lane_id": lane, "stage_id": None,
-        "parent_id": parent, "called_workflow_id": call, "position": 0,
+        "id": key, "code": key.upper(), "name": key, "step_type": step_type, "flow_role": role, "lane_id": lane,
+        "stage_id": None, "parent_id": parent, "called_workflow_id": call, "position": 0,
     }
 
 
@@ -70,7 +71,7 @@ def _found(content: dict, rule: str = "optional", severity: str = "error") -> li
 def _complete(*extra_flows: dict) -> dict[str, Any]:
     """Start, an activity with a failure path to a second end, and an end; the outline connects the rest."""
     return _content(
-        [_step("start", "start_event"), _step("work"), _step("done", "end_event"), _step("failed", "end_event")],
+        [_step("start", "event"), _step("work"), _step("done", "event", role="end"), _step("failed", "event")],
         [_flow("work", "failed", "failure"), *extra_flows],
     )
 
@@ -81,7 +82,7 @@ def test_a_complete_workflow_has_no_problem():
 
 @pytest.mark.parametrize("step_type", ["task", "user_task", "script_task", "transaction", "adhoc_sub_process"])
 def test_every_activity_needs_a_failure_path_or_a_default_failure_mode(step_type):
-    steps = [_step("start", "start_event"), _step("work", step_type), _step("done", "end_event")]
+    steps = [_step("start", "event"), _step("work", step_type), _step("done", "event")]
     assert _found(_content(steps)) == [("no_failure_path", "work")]
     assert _found(_content(steps, default="Tell the owner.")) == []
     assert _found(_content(steps, default="   ")) == [("no_failure_path", "work")]
@@ -89,28 +90,26 @@ def test_every_activity_needs_a_failure_path_or_a_default_failure_mode(step_type
 
 def test_a_step_that_has_children_or_calls_a_workflow_is_an_activity():
     steps = [
-        _step("start", "start_event"), _step("outer"), _step("inner", "intermediate_event", parent="outer"),
-        _step("caller", call="00000000-0000-0000-0000-000000000001"), _step("done", "end_event"),
+        _step("start", "event"), _step("outer"), _step("inner", "event", parent="outer"),
+        _step("caller", call="00000000-0000-0000-0000-000000000001"), _step("done", "event"),
     ]
     assert _found(_content(steps)) == [("no_failure_path", "outer"), ("no_failure_path", "caller")]
     assert _found(_content(steps, default="Stop.")) == []
 
 
-def test_a_process_has_at_most_one_start_and_the_outline_supplies_the_rest():
-    bare = _content([_step("a", "intermediate_event"), _step("b", "intermediate_event")])
+def test_a_process_may_have_several_entries_and_the_outline_supplies_the_rest():
+    bare = _content([_step("a", "event"), _step("b", "event")])
     assert _found(bare) == []
     two_starts = _content(
-        [_step("s1", "start_event"), _step("s2", "start_event"), _step("done", "end_event")],
+        [_step("s1", "event"), _step("s2", "event", role="start"), _step("done", "event")],
         [_flow("s1", "done"), _flow("s2", "done")],
     )
-    assert _found(two_starts) == [("multiple_starts", None)]
-    (problem,) = check(two_starts, content_rule="optional")
-    assert problem.message == "The workflow has 2 start events; a process has exactly one."
+    assert check(two_starts, content_rule="optional") == []
 
 
 def test_every_step_but_an_end_leads_on_and_is_reached_from_the_start():
     steps = [
-        _step("start", "start_event"), _step("gate", "parallel_gateway"), _step("done", "end_event"),
+        _step("start", "event"), _step("gate", "parallel_gateway"), _step("done", "event"),
         _step("note", "annotation"), _step("data", "data_object"),
     ]
     found = _found(_content(steps, [_flow("start", "done")]))
@@ -119,8 +118,8 @@ def test_every_step_but_an_end_leads_on_and_is_reached_from_the_start():
 
 def test_the_handler_of_the_default_failure_mode_counts_as_reached():
     steps = [
-        _step("start", "start_event"), _step("work"), _step("done", "end_event"), _step("recover"),
-        _step("end2", "end_event"),
+        _step("start", "event"), _step("work"), _step("done", "event", role="end"), _step("recover"),
+        _step("end2", "event"),
     ]
     assert _found(_content(steps, default="Recover.")) == [("unreachable", "recover"), ("unreachable", "end2")]
     assert _found(_content(steps, default="Recover.", handler="recover")) == []
@@ -129,7 +128,10 @@ def test_the_handler_of_the_default_failure_mode_counts_as_reached():
 def test_unlabelled_branches_are_a_warning_only():
     for gateway, warned in (("exclusive_gateway", True), ("inclusive_gateway", True), ("parallel_gateway", False)):
         content = _content(
-            [_step("start", "start_event"), _step("which", gateway), _step("yes", "end_event"), _step("no", "end_event")],
+            [
+                _step("start", "event"), _step("which", gateway), _step("yes", "event", role="end"),
+                _step("no", "event", role="end"),
+            ],
             [_flow("start", "which"), _flow("which", "yes", label="Yes"), _flow("which", "no")],
         )
         assert _found(content) == []
@@ -143,7 +145,7 @@ def test_steps_with_no_connection_are_read_in_order():
 
 
 def test_an_explicit_connection_replaces_the_one_the_outline_implies():
-    steps = [_step("a", "start_event"), _step("b"), _step("c"), _step("d", "end_event")]
+    steps = [_step("a", "event"), _step("b"), _step("c"), _step("d", "event")]
     jump = _content(steps, [_flow("a", "c")], default="Stop.")
     assert _found(jump) == [("no_outgoing", "b"), ("unreachable", "b")]
     joined = _content(steps, [_flow("a", "c"), _flow("b", "c")], default="Stop.")
@@ -153,22 +155,21 @@ def test_an_explicit_connection_replaces_the_one_the_outline_implies():
 def test_each_pool_with_steps_is_a_process_of_its_own():
     lanes = [{"id": "p1", "kind": "pool", "name": "Shop"}, {"id": "p2", "kind": "pool", "name": "Supplier"}]
     steps = [
-        _step("a", "start_event", "p1"), _step("b", "end_event", "p1"),
-        _step("c", "start_event", "p2"), _step("d", "start_event", "p2"), _step("e", "end_event", "p2"),
+        _step("a", "event", "p1"), _step("b", "event", "p1"),
+        _step("c", "event", "p2"), _step("d", "task", "p2"), _step("e", "event", "p2"),
     ]
-    problems = check(_content(steps, [_flow("c", "e"), _flow("d", "e")], lanes), content_rule="optional")
-    assert [(p.code, p.message) for p in problems] == [
-        ("multiple_starts", 'Pool "Supplier" has 2 start events; a process has exactly one.'),
-    ]
+    assert _found(_content(steps, [], lanes), severity="error") == [("no_failure_path", "d")]
+    assert _found(_content(steps, [_flow("c", "e")], lanes)) == [("no_failure_path", "d"), ("no_outgoing", "d"), ("unreachable", "d")]
 
 
 def test_the_children_of_a_step_are_a_process_of_their_own():
     steps = [
-        _step("start", "start_event"), _step("outer"), _step("done", "end_event"),
-        _step("c1", "start_event", parent="outer"), _step("c2", "start_event", parent="outer"),
+        _step("start", "event"), _step("outer"), _step("done", "event"),
+        _step("c1", "event", parent="outer"), _step("c2", "task", parent="outer"), _step("c3", "task", parent="outer"),
     ]
-    (problem, *_) = check(_content(steps, default="Stop."), content_rule="optional")
-    assert (problem.code, problem.message) == ("multiple_starts", 'Step "outer" has 2 start events; a process has exactly one.')
+    assert _found(_content(steps, default="Stop.")) == []
+    jump = _content(steps, [_flow("c1", "c3")], default="Stop.")
+    assert _found(jump) == [("no_outgoing", "c2"), ("unreachable", "c2")]
 
 
 def test_a_workflow_with_no_steps_follows_the_content_rule():
@@ -179,7 +180,7 @@ def test_a_workflow_with_no_steps_follows_the_content_rule():
 
 
 def test_a_call_that_cannot_be_followed_is_an_error_on_its_step():
-    steps = [_step("start", "start_event"), _step("work", call="00000000-0000-0000-0000-000000000001"), _step("done", "end_event")]
+    steps = [_step("start", "event"), _step("work", call="00000000-0000-0000-0000-000000000001"), _step("done", "event")]
     problems = check(_content(steps, default="Stop."), content_rule="optional", call_states={"work": "cycle"})
     assert [(p.code, p.step_id, p.severity) for p in problems] == [("call_cycle", "work", "error")]
     assert problems[0].message == '"work" calls a workflow that leads back to this one.'
@@ -305,12 +306,14 @@ def test_the_handler_is_a_step_of_the_workflow_and_goes_with_it(client, admin_to
     headers = auth_headers(token)
     workflow, step = _unfinished(client, token, base)
     other, foreign = _unfinished(client, token, base, "Other")
-    start = add_step(client, token, base, workflow["id"], "Begin", step_type="start_event")
+    start = add_step(client, token, base, workflow["id"], "Begin", step_type="event")
+    note = add_step(client, token, base, workflow["id"], "Remark", step_type="annotation")
 
     assert _update(client, token, base, workflow["id"], default_failure_step_id=step["id"]).status_code == 400
     text = {"default_failure_description": "Stop."}
     assert _update(client, token, base, workflow["id"], **text, default_failure_step_id=foreign["id"]).status_code == 400
-    assert _update(client, token, base, workflow["id"], **text, default_failure_step_id=start["id"]).status_code == 400
+    assert _update(client, token, base, workflow["id"], **text, default_failure_step_id=note["id"]).status_code == 400
+    assert _update(client, token, base, workflow["id"], **text, default_failure_step_id=start["id"]).status_code == 200
     chosen = _update(client, token, base, workflow["id"], **text, default_failure_step_id=step["id"])
     assert chosen.status_code == 200, chosen.text
     assert detail(client, token, base, workflow["id"])["default_failure_step_id"] == step["id"]
@@ -329,8 +332,8 @@ def test_a_failure_path_starts_at_an_activity_and_leads_elsewhere(client, admin_
     base = project_base(project["id"])
     headers = auth_headers(token)
     workflow, step = _unfinished(client, token, base)
-    start = add_step(client, token, base, workflow["id"], "Begin", step_type="start_event")
-    end = add_step(client, token, base, workflow["id"], "Done", step_type="end_event")
+    start = add_step(client, token, base, workflow["id"], "Begin", step_type="event")
+    end = add_step(client, token, base, workflow["id"], "Done", step_type="event")
     url = f"{base}/workflows/{workflow['id']}/flows"
 
     def add(source: dict, target: dict):
@@ -339,10 +342,11 @@ def test_a_failure_path_starts_at_an_activity_and_leads_elsewhere(client, admin_
             headers=headers,
         )
 
-    for source, target in ((start, end), (step, step), (step, start)):
+    for source, target in ((start, end), (step, step)):
         assert add(source, target).status_code == 400
+    assert add(step, start).status_code == 201
     assert add(step, end).status_code == 201
-    changed = client.put(f"{base}/steps/{step['id']}", json={"row_version": 1, "step_type": "end_event"}, headers=headers)
+    changed = client.put(f"{base}/steps/{step['id']}", json={"row_version": 1, "step_type": "event"}, headers=headers)
     assert changed.status_code == 400, changed.text
 
 
@@ -463,12 +467,13 @@ def test_a_bundle_cannot_bring_a_failure_path_or_handler_that_is_not_allowed(cli
     org, project, token = setup(client, admin_token, "WF Import Hostile Co")
     base = project_base(project["id"])
     workflow, first, second = built_workflow(client, token, base)
-    add_step(client, token, base, workflow["id"], "Begin", step_type="start_event")
+    add_step(client, token, base, workflow["id"], "Begin", step_type="event")
+    add_step(client, token, base, workflow["id"], "Remark", step_type="annotation")
 
     def damage(data: dict) -> None:
         entry = data["workflows"][0]
         steps = {s["name"]: s["ref"] for s in entry["steps"]}
-        entry["default_failure_step"] = steps["Begin"]
+        entry["default_failure_step"] = steps["Remark"]
         entry["flows"].append(
             {"source": steps["Begin"], "target": steps[first["name"]], "flow_kind": "failure"}
         )

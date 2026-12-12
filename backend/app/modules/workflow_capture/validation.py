@@ -15,9 +15,10 @@ Design decisions:
 - An error blocks submitting and activating; a warning never blocks. Editing is never blocked.
 - An activity (a task, a transaction, any step that calls a workflow and any step with children) needs a failure path,
   unless the workflow has a default failure mode.
-- Each process (the steps of one parent in one pool) is entered from an automatic start before its first step, or from its
-  one explicit start event, and its last step leaves to an automatic end. Any other step with no way out is a dead end, so
-  a branch that finishes the process needs an explicit end event.
+- Each process (the steps of one parent in one pool) is entered from an automatic start before its first step, and its
+  last step leaves to an automatic end. An event drawn as a start (`outline.Resolved.event_looks`) is a further entry of
+  its process, so a process may have more than one. Any other step with no way out is a dead end, so a branch that
+  finishes the process needs an event drawn as an end.
 - Annotations and data objects take no part in the flow.
 - A call that cannot be followed is an error. A message names records by their name only and never repeats a description.
 
@@ -35,7 +36,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.workflow_capture import calls, outline, settings
 from app.modules.workflow_capture._shared import RecordOwner
-from app.modules.workflow_capture.enums import ContentRule, FlowKind, StepType
+from app.modules.workflow_capture.enums import ContentRule, DrawnEvent, FlowKind
 from app.modules.workflow_capture.errors import WorkflowInvalid
 
 Severity = Literal["error", "warning"]
@@ -119,20 +120,12 @@ def check(
     sequence = [f for f in flows if f["flow_kind"] == FlowKind.SEQUENCE.value]
     failing = {f["source_step_id"] for f in flows if f["flow_kind"] == FlowKind.FAILURE.value}
     leaving = {f["source_step_id"] for f in sequence} | {i.source_id for i in resolved.implied}
-
-    roots: set[str] = set()
+    roots: set[str] = {
+        step_id for step_id, look in resolved.event_looks.items() if look == DrawnEvent.START.value
+    }
     for process in resolved.processes:
-        group = [by_id[i] for i in process.step_ids]
-        starts = [s["id"] for s in group if s["step_type"] == StepType.START_EVENT.value]
-        if len(starts) > 1:
-            found.append(Problem(
-                "error", "multiple_starts", f"{_name_of(process, by_id, content)} has {len(starts)} start events; a "
-                "process has exactly one.",
-            ))
-        roots.update(starts or [group[0]["id"]])
-        last = group[-1]
-        if last["step_type"] != StepType.END_EVENT.value:
-            leaving.add(last["id"])
+        roots.add(process.step_ids[0])
+        leaving.add(process.step_ids[-1])
     pairs = [
         *((f["source_step_id"], f["target_step_id"]) for f in flows if f["flow_kind"] in _REACHING),
         *((i.source_id, i.target_id) for i in resolved.implied),
@@ -148,7 +141,7 @@ def check(
             found.append(_about(
                 step, "no_failure_path", "has no failure path, and the workflow has no default failure mode.",
             ))
-        if step_type != StepType.END_EVENT.value and step_id not in leaving:
+        if resolved.event_looks.get(step_id) != DrawnEvent.END.value and step_id not in leaving:
             found.append(_about(step, "no_outgoing", "has no outgoing sequence connection."))
         if step_id not in reached:
             found.append(_about(step, "unreachable", "cannot be reached from the start."))
@@ -160,16 +153,6 @@ def check(
         if state is not None:
             found.append(_about(step, f"call_{state}", _CALL_PROBLEMS[state]))
     return found
-
-
-def _name_of(process: outline.Process, by_id: Mapping[str, Mapping[str, Any]], content: Mapping[str, Any]) -> str:
-    """What to call a process in a message: its pool, its container or the workflow."""
-    if process.parent_id is not None:
-        return f'Step "{by_id[process.parent_id]["name"]}"'
-    if process.pool_id is not None:
-        name = next((lane["name"] for lane in content["lanes"] if lane["id"] == process.pool_id), "")
-        return f'Pool "{name}"'
-    return "The workflow"
 
 
 def content_rule_for(db: Session, owner: RecordOwner) -> str:

@@ -38,6 +38,7 @@ from app.models.user import User
 from app.modules.workflow_capture import outline, restore, versions
 from app.modules.workflow_capture._shared import RecordOwner, require_author
 from app.modules.workflow_capture.bpmn_export import AUTOMATIC_ID_PREFIXES
+from app.modules.workflow_capture.bpmn_notation import ROLE_OF_DRAWN
 from app.modules.workflow_capture.bpmn_xml import BpmnDocument, BpmnError, Container, Link, Node
 from app.modules.workflow_capture.constants import (
     NAME_MAX,
@@ -51,6 +52,7 @@ from app.modules.workflow_capture.enums import (
     BoundarySymbol,
     ConnectionRouting,
     FlowKind,
+    FlowRole,
     LaneKind,
     LaneLabel,
     LineNames,
@@ -69,7 +71,10 @@ from app.services.sequences import generate_unique_code
 
 _DEFAULT_TITLE = "Imported BPMN workflow"
 #: Step types that a workflow has no type for, and what they are read as.
-_READ_AS = {"call_activity": StepType.TASK.value, "sub_process": StepType.TASK.value}
+_READ_AS = {
+    "call_activity": StepType.TASK.value, "sub_process": StepType.TASK.value, "start_event": StepType.EVENT.value,
+    "intermediate_event": StepType.EVENT.value, "end_event": StepType.EVENT.value,
+}
 _NOT_IN_THE_FLOW = frozenset({StepType.ANNOTATION.value, StepType.DATA_OBJECT.value})
 _FOLLOWING = frozenset({FlowKind.SEQUENCE.value, FlowKind.FAILURE.value})
 
@@ -125,9 +130,7 @@ def _walk(group: list[Node], links: list[Link]) -> list[Node]:
             following[link.source].append(link.target)
     by_id = {n.id: n for n in group}
     flowing = [n for n in group if n.step_type not in _NOT_IN_THE_FLOW]
-    roots = [n for n in flowing if n.step_type == StepType.START_EVENT.value] + [
-        n for n in flowing if n.step_type != StepType.START_EVENT.value
-    ]
+    roots = [n for n in flowing if n.step_type == "start_event"] + [n for n in flowing if n.step_type != "start_event"]
     flowing_ids = {n.id for n in flowing}
     for source in following:
         following[source] = [t for t in following[source] if t in flowing_ids and source in flowing_ids]
@@ -141,7 +144,7 @@ def _walk(group: list[Node], links: list[Link]) -> list[Node]:
     walked: list[Node] = []
     for root in roots:
         # A step waits for every step before it; one whose steps are never reached is taken when its turn comes.
-        stack = [(root.id, root.step_type == StepType.START_EVENT.value or not before[root.id])]
+        stack = [(root.id, root.step_type == "start_event" or not before[root.id])]
         while stack:
             current, forced = stack.pop()
             if current in seen or (not forced and not before[current] <= seen):
@@ -192,7 +195,7 @@ def _bundle(doc: BpmnDocument, title: str) -> dict[str, Any]:
     by_container = {c.id: c for c in containers}
     nodes = [
         n for n in doc.nodes()
-        if not (n.id.startswith(AUTOMATIC_ID_PREFIXES) and n.step_type in (StepType.START_EVENT.value, StepType.END_EVENT.value))
+        if not (n.id.startswith(AUTOMATIC_ID_PREFIXES) and n.step_type in ("start_event", "end_event"))
     ]
     kept = {n.id for n in nodes}
     links = [link for link in doc.links() if link.source in kept and link.target in kept]
@@ -202,7 +205,9 @@ def _bundle(doc: BpmnDocument, title: str) -> dict[str, Any]:
         for position, node in enumerate(group):
             steps.append({
                 "ref": node.id, "name": node.name, "description": node.description,
-                "step_type": _READ_AS.get(node.step_type, node.step_type), "position": position, "parent": parent,
+                "step_type": _READ_AS.get(node.step_type, node.step_type),
+                "flow_role": ROLE_OF_DRAWN.get(node.step_type, FlowRole.AUTOMATIC.value), "position": position,
+                "parent": parent,
                 "lane_ref": node.lane if parent is None else None,
             })
 
@@ -258,7 +263,9 @@ def _without_implied(content: dict[str, Any]) -> dict[str, int]:
     for group in _siblings(content["steps"]):
         for first, second in zip(group, group[1:], strict=False):
             a, b = first["id"], second["id"]
-            if first["step_type"] == StepType.END_EVENT.value:
+            if (first["step_type"] == StepType.EVENT.value and first["flow_role"] == FlowRole.END.value) or (
+                second["step_type"] == StepType.EVENT.value and second["flow_role"] == FlowRole.START.value
+            ):
                 continue
             same = effective[a].pool_id == effective[b].pool_id
             if same and out_sequence.get(a, 0) == 1 and in_sequence.get(b, 0) == 1:

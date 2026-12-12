@@ -64,6 +64,9 @@ export interface ConnectionPlan {
 
 const flowing = (step: Step): boolean => !OUTSIDE_THE_FLOW.includes(step.step_type);
 
+/** Whether the order gives a step no exit: an event whose role ends the flow. */
+const endsTheFlow = (step: Step): boolean => step.step_type === "event" && step.flow_role === "end";
+
 /** The number and name that stand for a step in a sentence. */
 const named = (step: Step | undefined): string => (step ? `${step.number} ${step.name}` : "");
 
@@ -77,12 +80,12 @@ function has(content: WorkflowContent, source: string, target: string, kind: Flo
  * @param content The edited content.
  * @param selectedId The step the person has selected, if any.
  * @param parent The step whose children the new step joins (`null` for the top level).
- * @returns The selected step, else the last step of the level that is not an end event, else `null`.
+ * @returns The selected step, else the last step of the level that is not an event whose role ends the flow, else `null`.
  */
 export function defaultComesFrom(content: WorkflowContent, selectedId: string | null, parent: string | null): string | null {
   const selected = selectedId ? content.steps.find((s) => s.id === selectedId) : undefined;
-  if (selected && flowing(selected) && selected.step_type !== "end_event") return selected.id;
-  const last = siblingsOf(content, parent).filter((s) => flowing(s) && s.step_type !== "end_event").pop();
+  if (selected && flowing(selected) && !endsTheFlow(selected)) return selected.id;
+  const last = siblingsOf(content, parent).filter((s) => flowing(s) && !endsTheFlow(s)).pop();
   return last?.id ?? null;
 }
 
@@ -102,7 +105,7 @@ export function stepsWithoutWayIn(content: WorkflowContent): Set<string> {
       first.add(step.id);
     }
   }
-  return new Set(content.steps.filter((s) => flowing(s) && s.step_type !== "start_event" && !first.has(s.id) && !reached.has(s.id)).map((s) => s.id));
+  return new Set(content.steps.filter((s) => flowing(s) && s.event_look !== "start" && !first.has(s.id) && !reached.has(s.id)).map((s) => s.id));
 }
 
 /**

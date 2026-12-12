@@ -27,7 +27,7 @@ import { linkProblem, type BpmnEndType } from "./bpmnNotation";
 import { clearLevel } from "./drawingPlaces";
 import { derivedType, resolveContent } from "./outline";
 import type {
-  Area, AreaValues, Flow, FlowKind, Lane, LaneActor, LaneKind, Stage, Step, StepType, WorkflowContent,
+  Area, AreaValues, Flow, FlowKind, FlowRole, Lane, LaneActor, LaneKind, Stage, Step, StepType, WorkflowContent,
 } from "./types";
 
 /** The names *Use the standard areas* gives, with the line above each (empty for none), top to bottom. */
@@ -57,7 +57,7 @@ export function contentSignature(content: WorkflowContent): string {
     content.areas.map((a) => [a.id, a.name, a.position, a.line_above, a.line_label]),
     content.stages.map((s) => [s.id, s.name, s.position]),
     content.steps.map((s) => [
-      s.id, s.name, s.description, s.step_type, s.parent_step_id, s.position, s.lane_id, s.stage_id, s.bpmn_x, s.bpmn_y,
+      s.id, s.name, s.description, s.step_type, s.flow_role, s.parent_step_id, s.position, s.lane_id, s.stage_id, s.bpmn_x, s.bpmn_y,
       s.call?.workflow_id ?? null,
     ]),
     content.flows.map((f) => [f.id, f.source_step_id, f.target_step_id, f.flow_kind, f.label]),
@@ -99,7 +99,7 @@ export function outlineOrder(content: WorkflowContent): Step[] {
 function blankStep(content: WorkflowContent, id: string, base: Partial<Step>): Step {
   return {
     id, project_id: null, organization_id: null, unique_code: "", name: "", description: "", step_type: "task",
-    parent_step_id: null, position: 0, depth: 0, has_children: false, number: "", lane_id: null, stage_id: null,
+    flow_role: "automatic", event_look: null, parent_step_id: null, position: 0, depth: 0, has_children: false, number: "", lane_id: null, stage_id: null,
     effective_pool_id: null, effective_lane_id: null, effective_area_id: null, effective_stage_id: null,
     pool_name: null, lane_name: null, area_name: null, stage_name: null, bpmn_x: null, bpmn_y: null, call: null,
     workflow_id: content.workflow_id, workflow_code: "", workflow_title: "", row_version: 0, created_at: "", updated_at: "",
@@ -128,6 +128,7 @@ export interface Added {
 export interface NewStep {
   name: string;
   step_type: StepType;
+  flow_role?: FlowRole;
   description?: string;
   lane_id?: string | null;
   stage_id?: string | null;
@@ -148,6 +149,7 @@ export function addStep(content: WorkflowContent, values: NewStep): Added {
   const id = newId();
   const added = blankStep(content, id, {
     name: values.name, description: values.description ?? "", step_type: values.step_type,
+    flow_role: values.step_type === "event" ? values.flow_role ?? "automatic" : "automatic",
     lane_id: values.lane_id ?? null, stage_id: values.stage_id ?? null, parent_step_id: parent, position: at,
     bpmn_x: values.x ?? null, bpmn_y: values.y ?? null,
   });
@@ -164,10 +166,14 @@ export function arrangeLevel(content: WorkflowContent, level: string | null): Wo
 }
 
 /** The fields of a step a person changes in place. */
-export type StepChanges = Partial<Pick<Step, "name" | "description" | "step_type" | "lane_id" | "stage_id" | "bpmn_x" | "bpmn_y" | "call">>;
+export type StepChanges = Partial<Pick<Step, "name" | "description" | "step_type" | "flow_role" | "lane_id" | "stage_id" | "bpmn_x" | "bpmn_y" | "call">>;
 
 export function updateStep(content: WorkflowContent, id: string, changes: StepChanges): WorkflowContent {
-  return settle(content, { ...content, steps: content.steps.map((s) => (s.id === id ? { ...s, ...changes } : s)) });
+  const changed = (s: Step): Step => {
+    const next = { ...s, ...changes };
+    return next.step_type === "event" ? next : { ...next, flow_role: "automatic" };
+  };
+  return settle(content, { ...content, steps: content.steps.map((s) => (s.id === id ? changed(s) : s)) });
 }
 
 /** Whether `ancestor` is `id` or one of its parents. */

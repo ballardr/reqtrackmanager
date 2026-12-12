@@ -107,7 +107,7 @@ def detail(client, token, base: str, workflow_id: str) -> dict:
 
 
 def make_valid(client, token, base: str, workflow_id: str) -> None:
-    """Gives a workflow what the flow check asks of it: a default failure mode and a start and an end event, which the
+    """Gives a workflow what the flow check asks of it: a default failure mode and an event at each end, which the
     outline connects to the steps between them."""
     headers = auth_headers(token)
     current = detail(client, token, base, workflow_id)
@@ -118,11 +118,10 @@ def make_valid(client, token, base: str, workflow_id: str) -> None:
     )
     assert resp.status_code == 200, resp.text
     steps = [s for s in current["content"]["steps"] if s["parent_step_id"] is None]
-    types = {s["step_type"] for s in steps}
-    if "start_event" not in types:
-        add_step(client, token, base, workflow_id, "Begin", step_type="start_event", position=0)
-    if "end_event" not in types:
-        add_step(client, token, base, workflow_id, "Done", step_type="end_event")
+    if not steps or steps[0]["step_type"] != "event":
+        add_step(client, token, base, workflow_id, "Begin", step_type="event", position=0)
+    if not steps or steps[-1]["step_type"] != "event":
+        add_step(client, token, base, workflow_id, "Done", step_type="event")
 
 
 def audit_events(entity_id: str) -> list[AuditEvent]:

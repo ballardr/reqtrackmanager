@@ -62,6 +62,7 @@ from app.modules.workflow_capture.enums import (
     BoundarySymbol,
     ConnectionRouting,
     FlowKind,
+    FlowRole,
     LaneKind,
     LaneLabel,
     LineNames,
@@ -195,6 +196,7 @@ def bundle_sections(
         "steps": [
             {
                 "ref": step_ref[s["id"]], "name": s["name"], "description": s["description"], "step_type": s["step_type"],
+                "flow_role": s.get("flow_role", FlowRole.AUTOMATIC.value),
                 "position": s["position"], "parent": step_ref.get(s["parent_id"]) if s.get("parent_id") else None,
                 "lane_ref": lane_ref.get(s["lane_id"]) if s["lane_id"] else None,
                 "stage_ref": stage_ref.get(s["stage_id"]) if s["stage_id"] else None,
@@ -469,11 +471,15 @@ def rebuild(
         step_ids[ref] = str(step_id)
         step_entries[ref] = entry
         step_type = bundle_value(StepType, entry.get("step_type"), StepType.TASK.value)
+        flow_role = (
+            bundle_value(FlowRole, entry.get("flow_role"), FlowRole.AUTOMATIC.value)
+            if step_type == StepType.EVENT.value else FlowRole.AUTOMATIC.value
+        )
         x, y = entry.get("bpmn_x"), entry.get("bpmn_y")
         placed = isinstance(x, int) and isinstance(y, int) and not isinstance(x, bool) and not isinstance(y, bool)
         steps.append({
             "id": str(step_id), "code": code, "name": bundle_name(entry.get("name"), "Step"),
-            "description": _text(entry.get("description")), "step_type": step_type,
+            "description": _text(entry.get("description")), "step_type": step_type, "flow_role": flow_role,
             "position": bundle_position(entry.get("position")),
             "parent_id": None,
             "lane_id": lane_ids.get(str(entry.get("lane_ref"))), "stage_id": stage_ids.get(str(entry.get("stage_ref"))),
@@ -503,11 +509,15 @@ def rebuild(
         "drawing_places": drawing_places.from_entries(bundle.get("places"), step_ids, lane_ids),
     }
     inputs = outline.inputs_of_content(content)
-    effective = outline.resolve(*inputs).effective
+    resolved = outline.resolve(*inputs)
+    effective = resolved.effective
     calling = {step_id for step_id, _ in calls}
     parents = {s["parent_id"] for s in steps}
     kinds = {
-        s["id"]: outline.derived_type(s["step_type"], calls=s["id"] in calling, has_children=s["id"] in parents)
+        s["id"]: outline.derived_type(
+            s["step_type"], calls=s["id"] in calling, has_children=s["id"] in parents,
+            event_look=resolved.event_looks.get(s["id"]),
+        )
         for s in steps
     }
     seen: set[tuple[str, str, str]] = set()

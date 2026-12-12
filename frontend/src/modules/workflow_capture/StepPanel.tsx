@@ -25,7 +25,7 @@ import type { WorkflowScope } from "./api";
 import { CallLink } from "./CallParts";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { WORKFLOW_HELP } from "./help";
-import { STEP_TYPE_LABEL, type Step } from "./types";
+import { FLOW_ROLE_LABEL, stepKindLabel, type Step } from "./types";
 
 /** The comments of a step, as rows inside the panel. */
 function StepComments({ projectId, stepId }: { projectId: string; stepId: string }) {
@@ -77,7 +77,10 @@ export function StepPanel({
           <h3 style={{ margin: 0, overflowWrap: "anywhere" }}>{step.name}</h3>
           {projectId && <RecordTags projectId={projectId} artefactType="workflow_step" artefactId={step.id} />}
           <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
-            <RecordFieldGroup label="Type" help={WORKFLOW_HELP.stepType}>{STEP_TYPE_LABEL[step.step_type]}</RecordFieldGroup>
+            <RecordFieldGroup label="Type" help={WORKFLOW_HELP.stepType}>{stepKindLabel(step)}</RecordFieldGroup>
+            {step.step_type === "event" && (
+              <RecordFieldGroup label="Flow role" help={WORKFLOW_HELP.stepFlowRole}>{FLOW_ROLE_LABEL[step.flow_role]}</RecordFieldGroup>
+            )}
             <RecordFieldGroup label="Pool" help={WORKFLOW_HELP.stepPool}>
               <span style={{ overflowWrap: "anywhere" }}>{step.pool_name ?? "No pool"}</span>
             </RecordFieldGroup>

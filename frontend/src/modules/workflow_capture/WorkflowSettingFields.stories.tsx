@@ -14,7 +14,7 @@ const CHOICES: SettingChoices = {
 };
 
 const STEPS = [
-  buildStep({ id: "start", name: "Begin", step_type: "start_event", unique_code: "STP-001" }),
+  buildStep({ id: "start", name: "Begin", step_type: "event", unique_code: "STP-001" }),
   buildStep({ id: "stop", name: "Stop the work", step_type: "user_task", unique_code: "STP-002" }),
 ];
 
@@ -54,7 +54,7 @@ export const EverySetting: Story = {
   },
 };
 
-/** The handling step is offered once the failure mode is described, and never lists a start event. */
+/** The handling step is offered once the failure mode is described, and lists every step but a note or data object. */
 export const TheStepFollowsTheDescription: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -62,7 +62,7 @@ export const TheStepFollowsTheDescription: Story = {
     await userEvent.type(canvas.getByRole("textbox", { name: "Default failure mode" }), "Stop.");
     const step = canvas.getByRole("combobox", { name: "Failure handled by" });
     await expect(step).toBeEnabled();
-    await expect(within(step).queryByRole("option", { name: /Begin/ })).not.toBeInTheDocument();
+    await expect(within(step).getByRole("option", { name: /Begin/ })).toBeInTheDocument();
     await expect(within(step).getByRole("option", { name: "STP-002 Stop the work" })).toBeInTheDocument();
   },
 };

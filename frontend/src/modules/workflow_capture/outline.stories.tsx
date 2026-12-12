@@ -27,6 +27,7 @@ export const ResolvesAsTheServerDoes: StoryObj = {
       await expect(read.implied.map((i) => [i.source_id, i.target_id, i.kind]), found.name).toEqual(found.implied);
       await expect(read.order, found.name).toEqual(found.order);
       await expect(Object.fromEntries(read.numbers), found.name).toEqual(found.numbers);
+      await expect(Object.fromEntries(read.event_looks), found.name).toEqual(found.event_looks);
     }
   },
 };

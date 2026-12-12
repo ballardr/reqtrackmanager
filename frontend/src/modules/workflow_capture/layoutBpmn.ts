@@ -29,13 +29,13 @@
  * Dependencies: `bpmnNotation`, `bpmnRouting`, `connectionSeparation`, `outline`.
  */
 import {
-  BOTTOM_MARKED, BOUNDARY_CLEARANCE, BOUNDARY_SIZE, BPMN_SIZES, EVENT_TYPES, GATEWAY_TYPES, isDrawnActivity, SIGN_CLEARANCE,
+  BOTTOM_MARKED, BOUNDARY_CLEARANCE, BOUNDARY_SIZE, BPMN_SIZES, DRAWN_EVENT_TYPES, GATEWAY_TYPES, isDrawnActivity, SIGN_CLEARANCE, type PlainType,
 } from "./bpmnNotation";
 import { route, type BoundarySide } from "./bpmnRouting";
 import { autoKey, boundaryKey, type BoundaryPlace } from "./drawingPlaces";
 import { separate, type Connection, type Outline } from "./connectionSeparation";
 import { OUTSIDE_THE_FLOW, derivedType, type DrawnType } from "./outline";
-import type { BoundaryPosition, BoundarySymbol, ConnectionRouting, StepType, WorkflowContent } from "./types";
+import type { BoundaryPosition, BoundarySymbol, ConnectionRouting, WorkflowContent } from "./types";
 
 const COLUMN = 120;
 const LAYER_GAP = 60;
@@ -371,7 +371,7 @@ export function layout(content: LayoutContentIn): LayoutOut {
 
   const toBox = ([x, y, width, height]: Box) => ({ x, y, width, height });
   const outlineOf = (type: DrawnType | undefined): Outline =>
-    GATEWAY_TYPES.includes(type as StepType) ? "diamond" : EVENT_TYPES.includes(type as StepType) ? "circle" : "rect";
+    GATEWAY_TYPES.includes(type as PlainType) ? "diamond" : DRAWN_EVENT_TYPES.includes(type as DrawnType) ? "circle" : "rect";
   const routed: Connection[] = [];
   for (const flow of flows) {
     const { source, target } = flow;
@@ -380,8 +380,8 @@ export function layout(content: LayoutContentIn): LayoutOut {
     const origin = boundary ?? (boxes.get(source) as Box);
     const destination = boxes.get(target) as Box;
     const points = route(toBox(origin), toBox(destination), flow.kind === "failure" ? "sequence" : flow.kind, {
-      sourceGateway: GATEWAY_TYPES.includes(types.get(source) as StepType),
-      targetGateway: GATEWAY_TYPES.includes(types.get(target) as StepType),
+      sourceGateway: GATEWAY_TYPES.includes(types.get(source) as PlainType),
+      targetGateway: GATEWAY_TYPES.includes(types.get(target) as PlainType),
       sourceBoundary: boundary !== undefined,
       boundarySide: boundarySides.get(flow.id) ?? "bottom",
     });
@@ -436,19 +436,18 @@ export function bpmnContent(content: WorkflowContent, words: ReadonlyMap<string,
     const taking = group.filter((s) => !NOT_IN_THE_FLOW.includes(s.step_type));
     const first = taking[0];
     const last = taking[taking.length - 1];
-    const hasStart = taking.some((s) => s.step_type === "start_event");
     for (const step of group) {
-      if (step === first && !hasStart) {
+      if (step === first && step.event_look !== "start") {
         const begin = automaticEntry("start", pool, "start_event", laneOf(first));
         stepsOut.push(begin);
         flows.push({ id: `${begin.id}-flow`, source: begin.id, target: step.id, kind: "sequence", label: "" });
       }
       stepsOut.push({
-        id: step.id, name: step.name, type: derivedType(step.step_type, step.call !== null, step.has_children),
+        id: step.id, name: step.name, type: derivedType(step.step_type, step.call !== null, step.has_children, step.event_look),
         pool_id: nested || !step.effective_pool_id ? null : step.effective_pool_id, lane_id: laneOf(step),
         x: step.bpmn_x, y: step.bpmn_y,
       });
-      if (step === last && step.step_type !== "end_event") {
+      if (step === last && step.event_look !== "end") {
         const finish = automaticEntry("end", pool, "end_event", laneOf(step));
         stepsOut.push(finish);
         flows.push({ id: `${finish.id}-flow`, source: step.id, target: finish.id, kind: "sequence", label: "" });

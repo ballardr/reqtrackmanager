@@ -38,7 +38,9 @@ import type { WorkflowEditor } from "./useWorkflowEditor";
 import { WORKFLOW_HELP } from "./help";
 import { StepConnectionsEditor } from "./StepConnectionFields";
 import { StepRecordParts } from "./StepPanel";
-import { STEP_TYPE_LABEL, type Lane, type Step, type StepType, type WorkflowContent } from "./types";
+import {
+  FLOW_ROLE_LABEL, FLOW_ROLES, STEP_TYPE_LABEL, type FlowRole, type Lane, type Step, type StepType, type WorkflowContent,
+} from "./types";
 
 const laneById = (content: WorkflowContent, id: string | null): Lane | undefined => content.lanes.find((l) => l.id === id);
 
@@ -82,9 +84,16 @@ export function StepFields({
       </FormGridFull>
       <LabeledSelect
         label="Type" help={WORKFLOW_HELP.stepType} placeholder={null} value={draft.step_type} disabled={readOnly}
-        onChange={(value) => onChange({ step_type: value as StepType })}
+        onChange={(value) => onChange(value === "event" ? { step_type: "event" } : { step_type: value as StepType, flow_role: "automatic" })}
         options={BPMN_TYPES.map((value) => ({ value, label: STEP_TYPE_LABEL[value] }))}
       />
+      {draft.step_type === "event" && (
+        <LabeledSelect
+          label="Flow role" help={WORKFLOW_HELP.stepFlowRole} placeholder={null} value={draft.flow_role} disabled={readOnly}
+          onChange={(value) => onChange({ flow_role: value as FlowRole })}
+          options={FLOW_ROLES.map((value) => ({ value, label: FLOW_ROLE_LABEL[value] }))}
+        />
+      )}
       <CreatableSelect
         label="Pool" help={WORKFLOW_HELP.stepPool} disabled={readOnly} value={poolId ?? ""} clearLabel={same(inherited?.pool)}
         options={pools.map((p) => ({ value: p.id, label: p.name }))}

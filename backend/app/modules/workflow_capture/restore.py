@@ -43,7 +43,16 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_ARTEFACT_TYPE,
     WORKFLOW_MANAGE_PERMISSION,
 )
-from app.modules.workflow_capture.enums import BoundaryPosition, BoundarySymbol, ConnectionRouting, LaneLabel, LineNames, VersionEvent, WorkflowStatus
+from app.modules.workflow_capture.enums import (
+    BoundaryPosition,
+    BoundarySymbol,
+    ConnectionRouting,
+    FlowRole,
+    LaneLabel,
+    LineNames,
+    VersionEvent,
+    WorkflowStatus,
+)
 from app.modules.workflow_capture.errors import RuleError, StepsInUse, VersionConflict
 from app.modules.workflow_capture.long_text import PICTURES
 from app.modules.workflow_capture.models import (
@@ -283,6 +292,7 @@ def apply_content(
         held_steps.add(step_id)
         step_values = {
             "name": entry["name"], "description": entry["description"], "step_type": entry["step_type"],
+            "flow_role": entry.get("flow_role", FlowRole.AUTOMATIC.value),
             "position": entry["position"], "parent_step_id": None,
             "lane_id": uuid.UUID(entry["lane_id"]) if entry["lane_id"] else None,
             "stage_id": uuid.UUID(entry["stage_id"]) if entry["stage_id"] else None,

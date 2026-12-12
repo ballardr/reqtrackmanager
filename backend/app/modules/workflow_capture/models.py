@@ -246,6 +246,8 @@ class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
         unique_code: Identifier unique within the owner (`STP-001`).
         name / description: Display name and free text.
         step_type: A `StepType` value.
+        flow_role: A `FlowRole` value: what an event does to the flow where the order cannot say. `automatic` for every
+            step that is not an event.
         parent_step_id: The step this one is a child of, or `None` at the top of the outline.
         position: Order among the steps with the same parent, from 0.
         lane_id: The pool or lane the step is set in, or `None` to continue the previous step's (`outline`).
@@ -280,6 +282,7 @@ class WorkflowStep(UUIDPKMixin, TimestampMixin, Base):
     name: Mapped[str] = mapped_column(String(NAME_MAX))
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
     step_type: Mapped[str] = mapped_column(String(32), default="task", server_default="task")
+    flow_role: Mapped[str] = mapped_column(String(16), default="automatic", server_default="automatic")
     parent_step_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("workflow_steps.id", ondelete="SET NULL"), nullable=True, index=True
     )

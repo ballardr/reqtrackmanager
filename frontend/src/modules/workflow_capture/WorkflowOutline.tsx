@@ -79,7 +79,7 @@ import { isNotConnected } from "./connectionPlan";
 import { connectionsOf } from "./connectionsOf";
 import { flowEdges, layoutFlowGraph, visibleAnchors, type PlacedEdge } from "./flowGraph";
 import { FlowGraphCell } from "./FlowGraphCell";
-import { STEP_TYPE_LABEL, codeRecord, type Step, type WorkflowContent } from "./types";
+import { codeRecord, stepKindLabel, type Step, type WorkflowContent } from "./types";
 import { useWorkflowCode } from "./useWorkflowCode";
 import type { WorkflowEditor } from "./useWorkflowEditor";
 
@@ -101,7 +101,7 @@ const stepSortValues = {
   number: numberSortValue,
   code: (s: Step) => s.unique_code,
   name: (s: Step) => s.name,
-  type: (s: Step) => STEP_TYPE_LABEL[s.step_type],
+  type: (s: Step) => stepKindLabel(s),
   pool: (s: Step) => s.pool_name,
   lane: (s: Step) => s.lane_name,
   stage: (s: Step) => s.stage_name,
@@ -320,7 +320,7 @@ export function WorkflowOutline({
       render: (s) => (isNew(s.id) ? <span className="text-muted">New</span> : <ScopedRecordCode record={codeRecord(s)} />),
     },
     { key: "name", label: "Name", sortable: true, render: nameCell },
-    { key: "type", label: "Type", sortable: true, optional: true, defaultHidden: true, render: (s) => STEP_TYPE_LABEL[s.step_type] },
+    { key: "type", label: "Type", sortable: true, optional: true, defaultHidden: true, render: (s) => stepKindLabel(s) },
     {
       key: "pool", label: "Pool", sortable: true, optional: true, defaultHidden: poolUniform, minWidth: "6rem",
       render: (s) => <CellText lines={2}><span className={s.lane_id === null ? "text-muted" : undefined}>{s.pool_name ?? "—"}</span></CellText>,

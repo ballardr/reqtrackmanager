@@ -13,6 +13,8 @@ Design decisions:
   own layout.
 - The file holds names, descriptions and structure only: no actor, link, comment, tag, code or call target. A call
   activity is written without a called element.
+- An event is written as the element it is drawn as. BPMN forbids a start event that sends a message and an end event that
+  receives one, so those are written as an intermediate throw event and an intermediate catch event; the file stays valid.
 - The automatic start and end events of a process are written as events whose ids begin `auto-`, so an import of this file
   leaves them automatic.
 - Every id is derived from record ids and is a valid XML name; every text goes in as XML text.
@@ -98,10 +100,15 @@ class _Writer:
                 self.inner[str(step.id)] = (given, laid)
                 self.sizes[str(step.id)] = (laid["width"] + _EXTRA_W, laid["height"] + _EXTRA_H)
 
-    def _node(self, scope: Any, step: Mapping[str, Any]) -> Any:
-        """Writes one step as an element of `scope`."""
+    def _node(self, scope: Any, step: Mapping[str, Any], sending: set[str], receiving: set[str]) -> Any:
+        """Writes one step as an element of `scope`; `sending` and `receiving` are the steps at the ends of a message."""
         real = self.real.get(step["id"])
-        element = etree.SubElement(scope, _q(TAG_BY_TYPE[step["type"]]), id=_xml_id("Step", step["id"]))
+        tag = TAG_BY_TYPE[step["type"]]
+        if step["type"] == "start_event" and step["id"] in sending:
+            tag = TAG_BY_TYPE["intermediate_event"]
+        elif step["type"] == "end_event" and step["id"] in receiving:
+            tag = "intermediateCatchEvent"
+        element = etree.SubElement(scope, _q(tag), id=_xml_id("Step", step["id"]))
         if real is None:
             return element
         if step["type"] == "annotation":
@@ -134,8 +141,10 @@ class _Writer:
         go in; `dx`, `dy` move the level's layout into the page."""
         boxes = {s["id"]: s for s in laid["steps"]}
         pool_of = {s["id"]: s["pool_id"] for s in given["steps"]}
+        messages = [f for f in given["flows"] if f["kind"] == "message"]
+        sending, receiving = {f["source"] for f in messages}, {f["target"] for f in messages}
         for step in given["steps"]:
-            element = self._node(holder(step["pool_id"]), step)
+            element = self._node(holder(step["pool_id"]), step, sending, receiving)
             box = boxes[step["id"]]
             absolute = _shift((box["x"], box["y"], box["width"], box["height"]), dx, dy)
             real = self.real.get(step["id"])

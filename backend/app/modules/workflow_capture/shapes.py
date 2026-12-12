@@ -87,6 +87,7 @@ def resolve_rows(
                 id=str(s.id), parent_id=str(s.parent_step_id) if s.parent_step_id else None, position=s.position,
                 step_type=s.step_type, place_id=str(s.lane_id) if s.lane_id else None,
                 stage_id=str(s.stage_id) if s.stage_id else None, calls=s.called_workflow_id is not None,
+                flow_role=s.flow_role,
             )
             for s in steps
         ],
@@ -168,7 +169,8 @@ def _step_out(step: WorkflowStep, held: Loaded, names: Mapping[str, str]) -> Ste
     workflow = held.workflow
     return StepOut(
         id=step.id, project_id=step.project_id, organization_id=step.organization_id, unique_code=step.unique_code,
-        name=step.name, description=step.description, step_type=step.step_type, parent_step_id=step.parent_step_id,
+        name=step.name, description=step.description, step_type=step.step_type, flow_role=step.flow_role,
+        event_look=held.resolved.event_looks.get(str(step.id)), parent_step_id=step.parent_step_id,
         position=step.position, depth=eff.depth, has_children=str(step.id) in held.resolved.containers,
         number=held.resolved.numbers[str(step.id)],
         lane_id=step.lane_id, stage_id=step.stage_id, effective_pool_id=_uuid(eff.pool_id),

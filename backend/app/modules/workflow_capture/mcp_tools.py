@@ -108,7 +108,16 @@ _WORKFLOW_FIELDS = [
 
 _STEP_FIELDS = [
     _body("description", "string", "What happens in this step, in Markdown."),
-    _body("step_type", "string", "The step's type, for example `task`, `user_task`, `start_event`, `end_event`, `exclusive_gateway`."),
+    _body(
+        "step_type", "string",
+        "The step's type, for example `task`, `user_task`, `event`, `exclusive_gateway`. An event is one type: it is drawn "
+        "as a start, intermediate or end event from its connections (read `event_look` on the step).",
+    ),
+    _body(
+        "flow_role", "string",
+        "For an event only: `automatic` (default; the order decides), `start` (the flow begins here, a further entry of the "
+        "process) or `end` (the flow ends here, wherever the event is in the outline).",
+    ),
     _body(
         "lane_id", "uuid",
         "The lane the step is in; left out, the step continues the previous step's lane (a new step's first one has none).",
@@ -165,7 +174,7 @@ def _reads() -> list[McpToolDefinition]:
         _tool("get_step", "One step with where it sits and what it calls.", "GET", "/steps/{step_id}", [_STEP]),
         _tool(
             "check_workflow",
-            "The flow check of a workflow: the errors that would stop it being submitted or activated (no start or end event, "
+            "The flow check of a workflow: the errors that would stop it being submitted or activated (a step with no way out, "
             "an activity with no failure path and no default failure mode, an unreachable step) and the warnings. Changes nothing.",
             "GET", "/workflows/{workflow_id}/check", [_WORKFLOW, _VIEW],
         ),
@@ -307,12 +316,13 @@ def _writes() -> list[McpToolDefinition]:
             "add_step",
             "Adds a step to the workflow: last at the top level, or under `parent_step_id`, or at `position`. A step that "
             "sets no lane or stage continues the previous step's. Consecutive steps are connected in order unless a flow "
-            "says otherwise. A process needs one start event and an end event; an activity needs a failure path or the "
-            "workflow a default failure mode. To add a step to the flow, put it right after the step it follows "
+            "says otherwise. A process is entered at its first step and left at its last, or at an event whose `flow_role` is "
+            "`start` or `end`; an activity needs a failure path or the workflow a default failure mode. To add a step to "
+            "the flow, put it right after the step it follows "
             "(`after_step_id`): the order then connects it to that step and to the one after it. Name a connection "
             "in `connections` where the order cannot make it (a branch from a gateway, a failure path, a message); the "
-            "step and its connections are stored together or not at all. A step placed after an end event is refused "
-            "unless a connection reaches it.",
+            "step and its connections are stored together or not at all. A step placed after an event whose `flow_role` is "
+            "`end` is refused unless a connection reaches it.",
             "POST", "/workflows/{workflow_id}/steps",
             [_WORKFLOW, _body("name", "string", "The step's name.", required=True), *_STEP_PLACE,
              _body("after_step_id", "uuid", "Put the step right after this one."),
@@ -323,7 +333,7 @@ def _writes() -> list[McpToolDefinition]:
              *_STEP_FIELDS],
         ),
         _tool(
-            "update_step", "Edits a step's text, type, lane, stage or call. Move it with `workflow_capture_move_step`.", "PUT",
+            "update_step", "Edits a step's text, type, flow role, lane, stage or call. Move it with `workflow_capture_move_step`.", "PUT",
             "/steps/{step_id}", [_STEP, _ROW_VERSION, _body("name", "string", "The new name."), *_STEP_FIELDS],
         ),
         _tool(

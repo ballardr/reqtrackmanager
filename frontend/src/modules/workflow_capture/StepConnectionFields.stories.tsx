@@ -23,7 +23,7 @@ type Story = StoryObj<typeof ConnectionFields>;
 const stepsOf = (name: string) => [
   buildStep({ id: "step-1", unique_code: "STP-001", name: "Raise", lane_id: null }),
   buildStep({ id: "step-2", unique_code: "STP-002", name, step_type: "exclusive_gateway", position: 1, lane_id: null }),
-  buildStep({ id: "step-3", unique_code: "STP-003", name: "Done", step_type: "end_event", position: 2, lane_id: null }),
+  buildStep({ id: "step-3", unique_code: "STP-003", name: "Done", step_type: "event", position: 2, lane_id: null }),
 ];
 
 function Host({ name = "Decide", label = "Approved" }: { name?: string; label?: string }) {
@@ -55,12 +55,12 @@ export const ARowHasAReasonAStepAndItsWords: Story = {
   },
 };
 
-/** An end event has no exit and is not offered under Comes from. */
-export const AnEndEventIsNotOfferedAsASource: Story = {
+/** An event is offered under Comes from whatever its place: a connection always wins over its flow role. */
+export const AnEventIsOfferedAsASource: Story = {
   render: () => <Host />,
   play: async ({ canvasElement }) => {
     const from = within(within(canvasElement).getByRole("list", { name: /^Comes from/ }));
-    await expect(within(from.getByRole("combobox", { name: /^Step/ })).queryByRole("option", { name: /Done/ })).not.toBeInTheDocument();
+    await expect(within(from.getByRole("combobox", { name: /^Step/ })).getByRole("option", { name: /Done/ })).toBeInTheDocument();
   },
 };
 

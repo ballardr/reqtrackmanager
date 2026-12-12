@@ -187,7 +187,7 @@ def test_steps_with_no_requirement_names_the_requirement_and_lists_the_gap(clien
 
 def test_steps_with_no_requirement_skips_events_and_other_workflows_when_asked(client, admin_token):
     _, _, token, base, current, _, _, _, _ = _fixture(client, admin_token, "Wf Report Events")
-    add_step(client, token, base, current["id"], "Begin", step_type="start_event")
+    add_step(client, token, base, current["id"], "Begin", step_type="event")
     other = create_workflow(client, token, base, "Other work")
     only = _report(client, token, base, "steps-without-requirement", workflow=other["unique_code"])
     assert only["data"] == {"steps": 0, "without_requirement": 0}

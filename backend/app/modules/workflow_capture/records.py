@@ -74,6 +74,7 @@ from app.modules.workflow_capture.constants import (
 from app.modules.workflow_capture.enums import (
     STANDARD_AREAS,
     FlowKind,
+    FlowRole,
     LaneKind,
     StepType,
     ViewKind,
@@ -126,7 +127,7 @@ SOURCE_REFUSED = "The source workflow does not exist or cannot be used here."
 _MAX_DERIVATION_DEPTH = 100
 
 #: The step types a failure cannot be handled by.
-_NOT_HANDLERS = frozenset({StepType.START_EVENT.value, StepType.ANNOTATION.value, StepType.DATA_OBJECT.value})
+_NOT_HANDLERS = frozenset({StepType.ANNOTATION.value, StepType.DATA_OBJECT.value})
 #: The step types that may have child steps.
 _PARENTS = outline.TASKS | outline.CONTAINERS
 #: The fields of a workflow that say who answers for it, not what it says.
@@ -374,8 +375,18 @@ def _derived_type(step: WorkflowStep, held: shapes.Loaded, new_type: str | None 
     """The BPMN type `step` is drawn as, with its own type replaced by `new_type` when given."""
     return outline.derived_type(
         new_type or step.step_type, calls=step.called_workflow_id is not None,
-        has_children=str(step.id) in held.resolved.containers,
+        has_children=str(step.id) in held.resolved.containers, event_look=held.resolved.event_looks.get(str(step.id)),
     )
+
+
+def _check_flow_role(step_type: str, role: str) -> None:
+    """Rejects a flow role other than automatic on a step that is not an event.
+
+    Raises:
+        RuleError: 400.
+    """
+    if role != FlowRole.AUTOMATIC.value and step_type != StepType.EVENT.value:
+        raise RuleError("A flow role applies to an event only.", 400)
 
 
 def can_handle_failure(step_type: str) -> bool:
@@ -395,7 +406,7 @@ def _check_handler(db: Session, workflow: Workflow, step_id: uuid.UUID) -> None:
     if step_type is None:
         raise RuleError("The step that handles failures must be a step of this workflow.", 400)
     if not can_handle_failure(step_type):
-        raise RuleError("A start event, an annotation or a data object cannot handle a failure.", 400)
+        raise RuleError("An annotation or a data object cannot handle a failure.", 400)
 
 
 def forget_handler(workflow: Workflow, step_ids: Iterable[uuid.UUID]) -> None:
@@ -1181,6 +1192,7 @@ def add_step(
     held = shapes.load(db, workflow, with_flows=False)
     if len(held.steps) >= MAX_STEPS:
         raise RuleError(f"A workflow holds at most {MAX_STEPS} steps.", 400)
+    _check_flow_role(payload.step_type.value, payload.flow_role.value)
     _check_place(held, payload.lane_id, payload.stage_id)
     _check_not_after_end(held, payload)
     parent_id, index = _index_for(held, payload.parent_step_id, payload.position, payload.after_step_id)
@@ -1193,8 +1205,9 @@ def add_step(
     step = WorkflowStep(
         workflow_id=workflow.id, **owner.columns,
         unique_code=generate_unique_code(db, owner.code_owner, STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX),
-        name=name, description=payload.description, step_type=payload.step_type.value, parent_step_id=parent_id,
-        position=len(siblings), lane_id=payload.lane_id, stage_id=payload.stage_id, creator_id=actor.id,
+        name=name, description=payload.description, step_type=payload.step_type.value,
+        flow_role=payload.flow_role.value, parent_step_id=parent_id, position=len(siblings), lane_id=payload.lane_id,
+        stage_id=payload.stage_id, creator_id=actor.id,
         called_workflow_id=payload.called_workflow_id,
     )
     db.add(step)
@@ -1213,20 +1226,20 @@ def add_step(
 
 
 def _check_not_after_end(held: shapes.Loaded, payload: StepCreate) -> None:
-    """Refuses `after_step_id` naming an end event when nothing connects into the new step: an end event has no exit, so
-    the order would leave the step with no way in.
+    """Refuses `after_step_id` naming an event whose role ends the flow when nothing connects into the new step: such an
+    event has no exit, so the order would leave the step with no way in.
 
     Raises:
         RuleError: 400.
     """
     anchor = next((s for s in held.steps if s.id == payload.after_step_id), None)
-    if anchor is None or anchor.step_type != StepType.END_EVENT.value:
+    if anchor is None or anchor.step_type != StepType.EVENT.value or anchor.flow_role != FlowRole.END.value:
         return
     if any(c.direction == "from" for c in payload.connections):
         return
     raise RuleError(
-        f'"{anchor.name}" is an end event, which has no exit, so a step placed after it would not be connected. Give '
-        "the step a connection from another step, or place it by position.",
+        f'"{anchor.name}" ends the flow, so a step placed after it would not be connected. Give the step a connection '
+        "from another step, or place it by position.",
         400,
     )
 
@@ -1299,6 +1312,8 @@ def update_step(
         changes["description"] = payload.description
     if payload.step_type is not None:
         changes["step_type"] = payload.step_type.value
+    if payload.flow_role is not None:
+        changes["flow_role"] = payload.flow_role.value
     wants: set[str] = {name for name in ("lane_id", "stage_id", "called_workflow_id") if name in given}
     if payload.step_type is not None:
         wants.add("step_type")
@@ -1312,6 +1327,10 @@ def update_step(
     if "stage_id" in given:
         changes["stage_id"] = payload.stage_id
     step_type = changes.get("step_type", step.step_type)
+    if "flow_role" in changes:
+        _check_flow_role(step_type, changes["flow_role"])
+    elif step_type != StepType.EVENT.value and step.flow_role != FlowRole.AUTOMATIC.value:
+        changes["flow_role"] = FlowRole.AUTOMATIC.value
     has_children = held is not None and str(step.id) in held.resolved.containers
     if payload.step_type is not None and has_children and step_type not in _PARENTS:
         raise RuleError("A step with child steps must stay a task, a transaction or an ad-hoc sub-process.", 400)

@@ -74,9 +74,8 @@ export function ConnectionFields({
   context?: string;
 }) {
   const code = useWorkflowCode(content.steps.find((s) => s.organization_id)?.organization_id);
-  const optionsFor = (direction: WantedConnection["direction"], chosen: string) => content.steps
+  const stepOptions = content.steps
     .filter((s) => s.id !== selfId)
-    .filter((s) => s.id === chosen || (direction === "from" ? s.step_type !== "end_event" : s.step_type !== "start_event"))
     .map((s: Step) => ({ value: s.id, label: `${s.number} ${s.name}${s.unique_code ? ` (${code(s.unique_code)})` : ""}` }));
   return (
     <div className="stack">
@@ -109,7 +108,7 @@ export function ConnectionFields({
                         />
                         <LabeledSelect
                           label="Step" helpNotNeeded required disabled={readOnly} value={row.stepId}
-                          options={optionsFor(group.direction, row.stepId)} onChange={(value) => onChange(row.key, { stepId: value })}
+                          options={stepOptions} onChange={(value) => onChange(row.key, { stepId: value })}
                         />
                         <CommitField
                           label="Condition" help={WORKFLOW_HELP.flowLabel} value={row.label} disabled={readOnly || row.kind === "association"}

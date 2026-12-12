@@ -5,11 +5,16 @@ What BPMN 2.0 notation says that the rest of the module relies on: element names
 at, and which connections the notation allows between two kinds of element.
 
 Responsibilities:
-- `TAG_BY_TYPE` and `TYPE_BY_TAG`: the element a step type is written as and read from.
+- `TAG_BY_TYPE` and `TYPE_BY_TAG`: the element a drawn type is written as and read from.
 - `ACTIVITIES`, `EVENTS`, `GATEWAYS`, `SIZES`, `BOUNDARY_SIZE` and its clearances: groups of types and their drawn sizes.
+- `ROLE_OF_DRAWN` and `DRAWN_OF_LOOK`: how a drawn event type relates to a stored event's flow role and look.
 - `link_problem`: why notation does not allow a connection between two kinds of element.
 
 Design decisions:
+- The keys here are drawn types, not stored ones: a stored event is one step type and `start_event`, `intermediate_event`
+  and `end_event` are what it is drawn as (`outline.derived_type`), so shapes, sizes and element names are keyed by them.
+- A connection's rules never read an event's look: the look follows the connections, so a rule on it would change the
+  validity of a stored connection when another one is edited. The export keeps the file valid instead (`bpmn_export`).
 - Pure tables and one pure function, shared by the layout, the drawing, the export and the import, so the four agree.
 - The same tables exist in the browser (`frontend/src/modules/workflow_capture/bpmnModel.ts`); `bpmnCases.json` holds the
   cases both are tested against.
@@ -19,7 +24,7 @@ Dependencies: this module's enums.
 
 from __future__ import annotations
 
-from app.modules.workflow_capture.enums import FLOW_KIND_LABEL, STEP_TYPE_LABEL, FlowKind
+from app.modules.workflow_capture.enums import EVENT_LOOK_LABEL, FLOW_KIND_LABEL, STEP_TYPE_LABEL, FlowKind
 
 BPMN = "http://www.omg.org/spec/BPMN/20100524/MODEL"
 BPMNDI = "http://www.omg.org/spec/BPMN/20100524/DI"
@@ -41,6 +46,8 @@ TAG_BY_TYPE: dict[str, str] = {
 TYPE_BY_TAG: dict[str, str] = {tag: step_type for step_type, tag in TAG_BY_TYPE.items()} | {
     "intermediateCatchEvent": "intermediate_event",
 }
+#: The flow role a stored event takes from the element it is read from: an entry or exit stays where the file put it.
+ROLE_OF_DRAWN: dict[str, str] = {"start_event": "start", "intermediate_event": "automatic", "end_event": "end"}
 
 ACTIVITIES = frozenset({
     "task", "user_task", "service_task", "manual_task", "send_task", "receive_task", "script_task",
@@ -84,14 +91,12 @@ def link_problem(kind: str, source_type: str, target_type: str, label: str = "",
             return "A message connection joins two different pools."
         if ends & {"annotation", "data_object"} or ends & GATEWAYS:
             return "A message connection joins activities, events and pools."
-        if source_type == "start_event" or target_type == "end_event":
-            return "A start event sends no message and an end event receives none."
         return None
     if kind == FlowKind.FAILURE.value:
         if source_type not in ACTIVITIES:
             return "A failure path starts at a task or sub-process."
-        if target_type in ("annotation", "data_object", "start_event"):
-            return "A failure path cannot lead to a start event, an annotation or a data object."
+        if target_type in ("annotation", "data_object"):
+            return "A failure path cannot lead to an annotation or a data object."
         if POOL_END in ends or not same_pool:
             return "A failure path cannot leave its pool."
         return None
@@ -107,5 +112,5 @@ def link_problem(kind: str, source_type: str, target_type: str, label: str = "",
 
 
 def default_name(step_type: str) -> str:
-    """The name a step takes when its element has none."""
-    return STEP_TYPE_LABEL[step_type]
+    """The name a step takes when its element has none: the label of its type, or of the drawn event it is."""
+    return STEP_TYPE_LABEL.get(step_type) or EVENT_LOOK_LABEL[step_type.removesuffix("_event")]

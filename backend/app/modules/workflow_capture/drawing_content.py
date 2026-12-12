@@ -14,7 +14,9 @@ Design decisions:
   pools are passed in (`actors.drawing_labels`) because they depend on who is reading.
 - Automatic start and end events get ids that begin `auto-` and are never stored as records; an id is built from the
   process it belongs to (`drawing_places.auto_key`), so the place a person gave an event (`ContentOut.drawing_places`) is
-  found again after a re-layout. An explicit start or end event step replaces them (`validation` reads the same rule).
+  found again after a re-layout. An event drawn as a start in the first place of its process replaces the automatic
+  start, and one drawn as an end in the last place replaces the automatic end (`outline.Resolved.event_looks`; `validation`
+  reads the same rule). An event drawn as a start elsewhere is a further entry and the automatic start stays.
 - A failure connection carries the place of its error boundary event (`boundary`) when a person moved it.
 - An implied connection has no id of its own; it is named by its two ends.
 
@@ -28,7 +30,7 @@ from collections.abc import Mapping
 from typing import Any
 
 from app.modules.workflow_capture import drawing_places, outline
-from app.modules.workflow_capture.enums import LaneKind, StepType
+from app.modules.workflow_capture.enums import DrawnEvent, LaneKind
 from app.modules.workflow_capture.schemas import ContentOut, StepOut
 
 #: What an automatic start or end event's id begins with.
@@ -41,7 +43,9 @@ def _is_pool(kind: str) -> bool:
 
 def _type_of(step: StepOut) -> str:
     """The BPMN type a step is drawn as."""
-    return outline.derived_type(step.step_type, calls=step.call_target_id is not None, has_children=step.has_children)
+    return outline.derived_type(
+        step.step_type, calls=step.call_target_id is not None, has_children=step.has_children, event_look=step.event_look,
+    )
 
 
 def bpmn_content(
@@ -56,7 +60,8 @@ def bpmn_content(
 
     Returns:
         `pools`, `lanes`, `steps` and `flows`. A process (the steps of this parent in one pool) is led by an automatic start
-        event unless it has a start event step, and closed by an automatic end event unless its last step is an end event.
+        event unless its first step is an event drawn as a start, and closed by an automatic end event unless its last step
+        is an event drawn as an end.
     """
     words = labels or {}
     nested = parent is not None
@@ -99,16 +104,15 @@ def bpmn_content(
     for pool, group in by_pool.items():
         taking_part = [s for s in group if s.step_type not in outline.OUTSIDE_THE_FLOW]
         first, last = (taking_part[0], taking_part[-1]) if taking_part else (None, None)
-        has_start = any(s.step_type == StepType.START_EVENT.value for s in taking_part)
         for step in group:
-            if step is first and not has_start:
-                begin = automatic_entry("start", pool, StepType.START_EVENT.value, lane_of(first))
+            if step is first and step.event_look != DrawnEvent.START.value:
+                begin = automatic_entry("start", pool, "start_event", lane_of(first))
                 start = begin["id"]
                 steps.append(begin)
                 flows.append({"id": f"{start}-flow", "source": start, "target": str(step.id), "kind": "sequence", "label": ""})
             steps.append(entry(step))
-            if step is last and step.step_type != StepType.END_EVENT.value:
-                finish = automatic_entry("end", pool, StepType.END_EVENT.value, lane_of(step))
+            if step is last and step.event_look != DrawnEvent.END.value:
+                finish = automatic_entry("end", pool, "end_event", lane_of(step))
                 end = finish["id"]
                 steps.append(finish)
                 flows.append({"id": f"{end}-flow", "source": str(step.id), "target": end, "kind": "sequence", "label": ""})

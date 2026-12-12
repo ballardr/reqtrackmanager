@@ -61,6 +61,7 @@ from app.modules.workflow_capture.enums import (
     BOUNDARY_POSITION_LABEL,
     BOUNDARY_SYMBOL_LABEL,
     CONNECTION_ROUTING_LABEL,
+    FLOW_ROLE_LABEL,
     LANE_LABEL_LABEL,
     LINE_NAMES_LABEL,
     PERSPECTIVE_LABEL,
@@ -69,6 +70,7 @@ from app.modules.workflow_capture.enums import (
     BoundaryPosition,
     BoundarySymbol,
     ConnectionRouting,
+    FlowRole,
     LaneLabel,
     LineNames,
     Perspective,
@@ -589,6 +591,25 @@ def _list_org_steps(db: Session, user: User, organization: Organization, filters
     return _filtered_steps(db, RecordOwner.of_organization(organization), filters)
 
 
+_FLOW_ROLE_BY_TEXT = {
+    text.casefold(): FlowRole(value) for value, label in FLOW_ROLE_LABEL.items() for text in (label, value)
+}
+
+
+def _flow_role_parser(ctx: RecordImportContext, text: str) -> FlowRole | None:
+    """A flow role cell written by its label (`Ends the flow here`); the raw value is accepted too.
+
+    Raises:
+        RecordCellError: The text names no flow role.
+    """
+    if not text:
+        return None
+    found = _FLOW_ROLE_BY_TEXT.get(text.casefold())
+    if found is None:
+        raise RecordCellError(f"Flow role '{text}' is not one of: {', '.join(FLOW_ROLE_LABEL.values())}.")
+    return found
+
+
 def _step_columns(db: Session, scope: Scope) -> list[RecordColumn]:
     return [
         RecordColumn("step_number", "Step number", lambda t, r: t.numbers.get(str(r.id), "")),
@@ -597,6 +618,10 @@ def _step_columns(db: Session, scope: Scope) -> list[RecordColumn]:
         RecordColumn(
             "step_type", "Type", lambda t, r: STEP_TYPE_LABEL[r.step_type], enum_parser(StepType, "Type"), kind="enum",
             editable=True, choices=tuple(STEP_TYPE_LABEL.values()),
+        ),
+        RecordColumn(
+            "flow_role", "Flow role", lambda t, r: FLOW_ROLE_LABEL[r.flow_role], _flow_role_parser, kind="enum",
+            editable=True, choices=tuple(FLOW_ROLE_LABEL.values()),
         ),
         RecordColumn("workflow", "Workflow", lambda t, r: t.workflows[r.workflow_id], text_parser, required=True),
         RecordColumn(
@@ -678,6 +703,7 @@ def _create_step(ctx: RecordImportContext, values: Mapping[str, Any]) -> Workflo
     payload = _payload(StepCreate, {
         "name": values.get("name", ""), "description": values.get("description", ""),
         "step_type": values.get("step_type") or StepType.TASK,
+        "flow_role": values.get("flow_role") or FlowRole.AUTOMATIC,
         "parent_step_id": _parent_id(ctx, workflow.id, values.get("parent", "")),
         "lane_id": _lane_id(ctx, workflow.id, values.get("lane", "")),
         "stage_id": _stage_id(ctx, workflow.id, values.get("stage", "")),
@@ -691,7 +717,7 @@ def _update_step(ctx: RecordImportContext, step: WorkflowStep, values: Mapping[s
     code = _prepare_steps(ctx.db, ctx.project or ctx.organization, [step]).workflows[step.workflow_id]
     if values.get("workflow") and _workflow_by_code(ctx, values["workflow"]).unique_code != code:
         raise RecordCellError("A step cannot be moved to another workflow.")
-    fields: dict[str, Any] = {key: values[key] for key in ("name", "description", "step_type") if key in values}
+    fields: dict[str, Any] = {key: values[key] for key in ("name", "description", "step_type", "flow_role") if key in values}
     if "lane" in values:
         fields["lane_id"] = _lane_id(ctx, step.workflow_id, values["lane"])
     if "stage" in values:

@@ -18,7 +18,7 @@
  */
 import type { GraphCanvasEdge, GraphCanvasNode, GraphMarkerText } from "../../components/GraphCanvas";
 import { SIDE_POINTS } from "../../components/graphAttachPoints";
-import { isDrawnActivity } from "./bpmnNotation";
+import { DRAWN_EVENT_LABEL, isDrawnActivity } from "./bpmnNotation";
 import { errorBoundarySvg, labelPlace, shapeSvg } from "./bpmnShapes";
 import { AUTO_PREFIX } from "./drawingPlaces";
 import type { LayoutContentIn, LayoutOut } from "./layoutBpmn";
@@ -38,7 +38,8 @@ export const boundaryFlowOf = (id: string): string | null => (id.startsWith(BOUN
 
 /** The accessible name of a shape: what it is called and what it is. */
 export function shapeName(name: string, type: DrawnType): string {
-  const kind = type === "call_activity" ? "Call activity" : type === "sub_process" ? "Sub-process" : STEP_TYPE_LABEL[type as StepType];
+  const kind = type === "call_activity" ? "Call activity" : type === "sub_process" ? "Sub-process"
+    : DRAWN_EVENT_LABEL[type] ?? STEP_TYPE_LABEL[type as StepType];
   return name && name !== kind ? `${name} (${kind})` : kind;
 }
 

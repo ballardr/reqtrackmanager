@@ -7,7 +7,9 @@ caused a version and what content a workflow needs.
 
 Design decisions:
 - Stored as plain strings, so adding a value needs no database type change; the API validates against these enums.
-- The step types are the BPMN 2.0 elements used to document a workflow. A step that calls a workflow is drawn as a call
+- The step types are the BPMN 2.0 elements used to document a workflow. An event is one stored type; whether it is drawn
+  as a start, intermediate or end event is derived from its connections (`DrawnEvent`, never stored) and its `FlowRole`
+  covers what the order cannot say. A step that calls a workflow is drawn as a call
   activity and a step with children as a sub-process, so neither is a type of its own; a transaction and an ad-hoc
   sub-process are container variants.
 - A service blueprint's areas belong to the workflow (`workflow_areas`); `STANDARD_AREAS` is only what *Use the standard
@@ -54,9 +56,7 @@ class StepType(str, enum.Enum):
     RECEIVE_TASK = "receive_task"
     SCRIPT_TASK = "script_task"
     BUSINESS_RULE_TASK = "business_rule_task"
-    START_EVENT = "start_event"
-    INTERMEDIATE_EVENT = "intermediate_event"
-    END_EVENT = "end_event"
+    EVENT = "event"
     EXCLUSIVE_GATEWAY = "exclusive_gateway"
     PARALLEL_GATEWAY = "parallel_gateway"
     INCLUSIVE_GATEWAY = "inclusive_gateway"
@@ -66,6 +66,22 @@ class StepType(str, enum.Enum):
     ADHOC_SUB_PROCESS = "adhoc_sub_process"
     DATA_OBJECT = "data_object"
     ANNOTATION = "annotation"
+
+
+class FlowRole(str, enum.Enum):
+    """What an event does to the flow where the outline cannot say: it begins a process, ends one, or follows the order."""
+
+    AUTOMATIC = "automatic"
+    START = "start"
+    END = "end"
+
+
+class DrawnEvent(str, enum.Enum):
+    """How an event is drawn, derived from its connections and never stored (`outline.Resolved.event_looks`)."""
+
+    START = "start"
+    INTERMEDIATE = "intermediate"
+    END = "end"
 
 
 class LaneKind(str, enum.Enum):
@@ -177,12 +193,16 @@ VIEW_KIND_LABEL: dict[str, str] = {"outline": "Outline", "bpmn": "BPMN", "bluepr
 STEP_TYPE_LABEL: dict[str, str] = {
     "task": "Task", "user_task": "User task", "service_task": "Service task", "manual_task": "Manual task",
     "send_task": "Send task", "receive_task": "Receive task", "script_task": "Script task",
-    "business_rule_task": "Business rule task", "start_event": "Start event",
-    "intermediate_event": "Intermediate event", "end_event": "End event", "exclusive_gateway": "Exclusive gateway",
+    "business_rule_task": "Business rule task", "event": "Event", "exclusive_gateway": "Exclusive gateway",
     "parallel_gateway": "Parallel gateway", "inclusive_gateway": "Inclusive gateway",
     "event_based_gateway": "Event-based gateway", "complex_gateway": "Complex gateway", "transaction": "Transaction",
     "adhoc_sub_process": "Ad-hoc sub-process", "data_object": "Data object", "annotation": "Annotation",
 }
+FLOW_ROLE_LABEL: dict[str, str] = {
+    "automatic": "Automatic", "start": "Starts the flow here", "end": "Ends the flow here",
+}
+#: What an event is called once its look is known, the label shown beside it.
+EVENT_LOOK_LABEL: dict[str, str] = {"start": "Start event", "intermediate": "Intermediate event", "end": "End event"}
 LANE_KIND_LABEL: dict[str, str] = {"pool": "Pool", "lane": "Lane"}
 #: What *Use the standard areas* creates, top to bottom: the name and the line drawn above the area (empty for none).
 STANDARD_AREAS: tuple[tuple[str, str], ...] = (

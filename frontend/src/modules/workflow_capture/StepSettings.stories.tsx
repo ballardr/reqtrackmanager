@@ -120,6 +120,33 @@ export const ChoosingALaneSetsItsPool: Story = {
   },
 };
 
+/** Only an event has a flow role; its choices say where the flow starts or ends. */
+export const AnEventHasAFlowRole: Story = {
+  args: { stepId: "step-1" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("combobox", { name: "Flow role" })).toHaveValue("automatic");
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Flow role" }), "end");
+    await waitFor(() => expect(canvas.getByRole("combobox", { name: "Flow role" })).toHaveValue("end"));
+    await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+  },
+};
+
+export const AStepThatIsNotAnEventHasNoFlowRole: Story = {
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("combobox", { name: "Flow role" })).not.toBeInTheDocument();
+  },
+};
+
+export const ChoosingAnotherTypeRemovesTheFlowRole: Story = {
+  args: { stepId: "step-1" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Type" }), "manual_task");
+    await waitFor(() => expect(canvas.queryByRole("combobox", { name: "Flow role" })).not.toBeInTheDocument());
+  },
+};
+
 export const AStepWithChildrenCannotCall: Story = {
   args: { stepId: "step-3" },
   play: async ({ canvasElement }) => {

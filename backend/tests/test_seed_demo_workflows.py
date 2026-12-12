@@ -97,7 +97,8 @@ def test_the_current_workflow_has_one_step_set_with_a_pool_stages_and_child_step
     by_name = {step["name"]: step for step in content["steps"]}
     assert [step["name"] for step in content["steps"] if step["description"]] == ["Transfer the pictures from the memory card"]
     # A step with no lane of its own continues the previous step's.
-    assert (by_name["Plan the flight and check the weather"]["lane_id"], by_name["Plan the flight and check the weather"]["lane_name"]) == (None, "Pilot")
+    planning = by_name["Plan the flight and check the weather"]
+    assert (planning["lane_id"], planning["lane_name"]) == (None, "Pilot")
     assert by_name["Report sent"]["lane_name"] == "Analyst"
     review = by_name["Review the pictures"]
     assert review["has_children"] is True

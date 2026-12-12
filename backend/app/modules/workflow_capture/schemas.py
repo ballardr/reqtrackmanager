@@ -38,6 +38,7 @@ from app.modules.workflow_capture.enums import (
     ConnectionRouting,
     ContentRule,
     FlowKind,
+    FlowRole,
     LaneKind,
     LaneLabel,
     LineNames,
@@ -153,11 +154,13 @@ class StepCreate(BaseModel):
     """A new step: the last child of `parent_step_id` (the top level when omitted), or at `position` among its siblings,
     or right after `after_step_id`. A step that sets no `lane_id` or `stage_id` continues the previous step's.
     `connections` are made in the same request, so a refused connection stores neither the step nor the others. A step
-    placed after an end event is not entered from the order, so that placement needs a connection into the step."""
+    placed after an event whose role ends the flow is not entered from the order, so that placement needs a connection into
+    the step. `flow_role` is for an event only."""
 
     name: str = _NAME
     description: str = Field(default="", max_length=TEXT_MAX)
     step_type: StepType = StepType.TASK
+    flow_role: FlowRole = FlowRole.AUTOMATIC
     lane_id: uuid.UUID | None = None
     stage_id: uuid.UUID | None = None
     parent_step_id: uuid.UUID | None = None
@@ -175,6 +178,7 @@ class StepUpdate(BaseModel):
     name: str | None = _OPTIONAL_NAME
     description: str | None = Field(default=None, max_length=TEXT_MAX)
     step_type: StepType | None = None
+    flow_role: FlowRole | None = None
     lane_id: uuid.UUID | None = None
     stage_id: uuid.UUID | None = None
     called_workflow_id: uuid.UUID | None = None
@@ -417,6 +421,10 @@ class StepOut(ProjectScopedRow):
     name: str
     description: str
     step_type: str
+    #: What an event does to the flow where the order cannot say (`FlowRole`); `automatic` for a step that is not an event.
+    flow_role: str = FlowRole.AUTOMATIC.value
+    #: How an event is drawn (`DrawnEvent`), derived from its connections on every read; `None` for a step that is not an event.
+    event_look: str | None = None
     parent_step_id: uuid.UUID | None = None
     position: int
     depth: int = 0

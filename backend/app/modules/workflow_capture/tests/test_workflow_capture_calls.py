@@ -86,7 +86,7 @@ def test_only_a_task_without_children_calls_and_a_call_goes_with_the_type(client
     called = _callee(client, token, base)
     caller = _caller(client, token, base)
     for refused in (
-        _call(client, token, base, caller, called, step_type="start_event"),
+        _call(client, token, base, caller, called, step_type="event"),
         _call(client, token, base, caller, called, step_type="exclusive_gateway"),
     ):
         assert refused.status_code == 400, refused.text
@@ -103,7 +103,7 @@ def test_only_a_task_without_children_calls_and_a_call_goes_with_the_type(client
     assert refused.status_code == 400, refused.text
 
     changed = client.put(
-        f"{base}/steps/{step['id']}", json={"row_version": step["row_version"], "step_type": "end_event"}, headers=headers,
+        f"{base}/steps/{step['id']}", json={"row_version": step["row_version"], "step_type": "event"}, headers=headers,
     )
     assert changed.status_code == 200, changed.text
     assert changed.json()["call"] is None

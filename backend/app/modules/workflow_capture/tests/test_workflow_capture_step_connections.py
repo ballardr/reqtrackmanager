@@ -73,7 +73,7 @@ def test_a_refused_connection_stores_neither_the_step_nor_the_other_connections(
     base = project_base(project["id"])
     workflow = create_workflow(client, token, base, "Refused")
     first = add_step(client, token, base, workflow["id"], "Raise")
-    end = add_step(client, token, base, workflow["id"], "Done", step_type="end_event")
+    end = add_step(client, token, base, workflow["id"], "Done", step_type="event")
     for connections in (
         [{"step_id": first["id"], "direction": "to"}, {"step_id": first["id"], "direction": "to"}],
         [{"step_id": end["id"], "direction": "to"}, {"step_id": first["id"], "direction": "to", "flow_kind": "message"}],
@@ -108,14 +108,14 @@ def test_a_branch_leaves_a_gateway_with_a_labelled_connection(client, admin_toke
     assert sorted((f["label"], f["flow_kind"]) for f in content["flows"]) == [("No", "sequence"), ("Yes", "sequence")]
 
 
-def test_a_placement_after_an_end_event_needs_a_connection_into_the_step(client, admin_token):
+def test_a_placement_after_an_event_that_ends_the_flow_needs_a_connection_into_the_step(client, admin_token):
     _, project, token = setup(client, admin_token, "WF After End Co")
     base = project_base(project["id"])
     workflow = create_workflow(client, token, base, "After end")
     gateway = add_step(client, token, base, workflow["id"], "In stock?", step_type="exclusive_gateway")
-    end = add_step(client, token, base, workflow["id"], "Done", step_type="end_event")
+    end = add_step(client, token, base, workflow["id"], "Done", step_type="event", flow_role="end")
     refused = _post(client, token, base, workflow["id"], name="Orphan", after_step_id=end["id"])
-    assert refused.status_code == 400 and "end event" in refused.json()["detail"]
+    assert refused.status_code == 400 and "ends the flow" in refused.json()["detail"]
     assert _steps(client, token, base, workflow["id"]) == ["In stock?", "Done"]
     allowed = _post(
         client, token, base, workflow["id"], name="Backorder", after_step_id=end["id"],
@@ -125,3 +125,17 @@ def test_a_placement_after_an_end_event_needs_a_connection_into_the_step(client,
     assert _steps(client, token, base, workflow["id"]) == ["In stock?", "Done", "Backorder"]
     by_position = _post(client, token, base, workflow["id"], name="Later", position=2)
     assert by_position.status_code == 201, by_position.text
+
+
+def test_a_placement_after_the_last_event_is_allowed_because_the_order_gives_it_an_exit(client, admin_token):
+    _, project, token = setup(client, admin_token, "WF After Last Co")
+    base = project_base(project["id"])
+    workflow = create_workflow(client, token, base, "After last")
+    add_step(client, token, base, workflow["id"], "Raise")
+    last = add_step(client, token, base, workflow["id"], "Done", step_type="event")
+    content = detail(client, token, base, workflow["id"])["content"]
+    assert {s["name"]: s["event_look"] for s in content["steps"]} == {"Raise": None, "Done": "end"}
+    added = _post(client, token, base, workflow["id"], name="Later", after_step_id=last["id"])
+    assert added.status_code == 201, added.text
+    content = detail(client, token, base, workflow["id"])["content"]
+    assert {s["name"]: s["event_look"] for s in content["steps"]}["Done"] == "intermediate"

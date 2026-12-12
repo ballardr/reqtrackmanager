@@ -138,13 +138,34 @@ export const AddsAStepFromTheMenu: Story = {
   },
 };
 
+/** One Event is offered; the drawing shows it as a start, an intermediate or an end event from its place and connections. */
+export const AnEventIsOfferedOnceAndDrawnByItsLook: Story = {
+  args: {
+    content: buildBpmnContent({
+      steps: [
+        ...buildBpmnContent().steps,
+        buildStep({ id: "step-7", unique_code: "STP-007", name: "Signal heard", position: 4, lane_id: "pool-2", step_type: "event", flow_role: "automatic" }),
+      ],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    await expect(await canvas.findByLabelText(/^Patient arrives \(Start event\).*, node$/)).toBeInTheDocument();
+    await expect(canvas.getByLabelText(/^Signal heard \(End event\).*, node$/)).toBeInTheDocument();
+    await userEvent.click(await canvas.findByRole("button", { name: "Add step" }));
+    await expect(await body.findByRole("menuitem", { name: "Event" })).toBeInTheDocument();
+    await expect(body.queryByRole("menuitem", { name: /^(Start|Intermediate|End) event$/ })).not.toBeInTheDocument();
+  },
+};
+
 /** A step with no connection is flagged on the drawing and named so for a screen reader. */
 export const AStepNothingConnectsIsFlagged: Story = {
   args: {
     content: buildBpmnContent({
       steps: [
         ...buildBpmnContent().steps,
-        buildStep({ id: "step-7", unique_code: "STP-007", name: "Loose end", position: 4, lane_id: "pool-2", step_type: "end_event" }),
+        buildStep({ id: "step-7", unique_code: "STP-007", name: "Loose end", position: 4, lane_id: "pool-2", step_type: "event", flow_role: "end" }),
         buildStep({ id: "step-8", unique_code: "STP-008", name: "Orphan task", position: 5, lane_id: "pool-2", step_type: "user_task" }),
       ],
     }),
