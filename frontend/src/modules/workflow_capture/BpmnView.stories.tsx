@@ -187,18 +187,16 @@ export const ArrangeClearsSavedPositions: Story = {
   },
 };
 
-/** A click opens the editor of the shape just below it, left edges level, and the shape stays selected. */
-export const ClickingAShapeOpensItsEditorOnIt: Story = {
+/** A click opens the editor of the shape in a dialog centred on the screen, titled by the step, and the shape stays selected. */
+export const ClickingAShapeOpensItsEditor: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const node = await canvas.findByLabelText(NODE("Analyse the sample"));
     await userEvent.click(node);
-    const dialog = await within(document.body).findByRole("dialog", { name: "Edit step" });
-    await expect(within(dialog).getByRole("heading", { name: /Step STP-006/ })).toBeInTheDocument();
-    const shape = node.getBoundingClientRect();
-    const editor = dialog.getBoundingClientRect();
-    await waitFor(() => expect(Math.abs(dialog.getBoundingClientRect().left - shape.left)).toBeLessThan(40));
-    await expect(editor.top >= shape.bottom - 1 || editor.bottom <= shape.top + 1).toBe(true);
+    const dialog = await within(document.body).findByRole("dialog", { name: /^Edit step: Analyse the sample/ });
+    await expect(within(dialog).getByRole("heading", { name: /STP-006.*Analyse the sample/ })).toBeInTheDocument();
+    const box = dialog.getBoundingClientRect();
+    await expect(Math.abs(box.left + box.width / 2 - window.innerWidth / 2)).toBeLessThan(2);
   },
 };
 
@@ -210,10 +208,10 @@ export const EnterOpensAndEscapeClosesTheEditor: Story = {
     const node = await canvas.findByLabelText(NODE("Analyse the sample"));
     node.focus();
     await userEvent.keyboard("{Enter}");
-    await body.findByRole("dialog", { name: "Edit step" });
+    await body.findByRole("dialog", { name: /^Edit step/ });
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(body.queryByRole("dialog", { name: "Edit step" })).not.toBeInTheDocument());
-    await expect(node).toHaveFocus();
+    await waitFor(() => expect(body.queryByRole("dialog", { name: /^Edit step/ })).not.toBeInTheDocument());
+    await waitFor(() => expect(node).toHaveFocus());
     await userEvent.keyboard("{Delete}");
     const dialog = within(await body.findByRole("dialog"));
     await userEvent.click(dialog.getByRole("button", { name: "Delete step" }));
@@ -221,15 +219,19 @@ export const EnterOpensAndEscapeClosesTheEditor: Story = {
   },
 };
 
-/** A press on empty canvas closes the editor. */
-export const AnOutsideClickClosesTheEditor: Story = {
+/** The dialog holds the page: a press on the backdrop leaves it open, and Close with nothing changed closes it and returns the focus. */
+export const TheBackdropDoesNotCloseTheEditor: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(document.body);
-    await userEvent.click(await canvas.findByLabelText(NODE("Analyse the sample")));
-    await body.findByRole("dialog", { name: "Edit step" });
-    await userEvent.click(canvasElement.querySelector(".react-flow__pane") as HTMLElement);
-    await waitFor(() => expect(body.queryByRole("dialog", { name: "Edit step" })).not.toBeInTheDocument());
+    const node = await canvas.findByLabelText(NODE("Analyse the sample"));
+    await userEvent.click(node);
+    const dialog = within(await body.findByRole("dialog", { name: /^Edit step/ }));
+    await userEvent.click(document.querySelector("[role=presentation]") as HTMLElement);
+    await expect(body.getByRole("dialog", { name: /^Edit step/ })).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Close" }));
+    await waitFor(() => expect(body.queryByRole("dialog", { name: /^Edit step/ })).not.toBeInTheDocument());
+    await waitFor(() => expect(node).toHaveFocus());
   },
 };
 
@@ -248,7 +250,7 @@ export const ADragDoesNotOpenTheEditor: Story = {
       { keys: "[/MouseLeft]", target: node, coords: { clientX: x + 60, clientY: y + 60 } },
     ]);
     await waitFor(() => expect(canvas.getByText("Unsaved changes")).toBeInTheDocument());
-    await expect(within(document.body).queryByRole("dialog", { name: "Edit step" })).not.toBeInTheDocument();
+    await expect(within(document.body).queryByRole("dialog", { name: /^Edit step/ })).not.toBeInTheDocument();
   },
 };
 
@@ -339,20 +341,6 @@ export const ADragPastThePoolEdgeGrowsThePool: Story = {
   },
 };
 
-/** The first pan or zoom gesture closes the editor, so it never points at the wrong place. */
-export const AWheelGestureClosesTheEditor: Story = {
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    const body = within(document.body);
-    await userEvent.click(await canvas.findByLabelText(NODE("Analyse the sample")));
-    await body.findByRole("dialog", { name: "Edit step" });
-    (canvasElement.querySelector(".react-flow__pane") as HTMLElement).dispatchEvent(
-      new WheelEvent("wheel", { bubbles: true, cancelable: true, deltaX: 80, deltaY: 2 }),
-    );
-    await waitFor(() => expect(body.queryByRole("dialog", { name: "Edit step" })).not.toBeInTheDocument());
-  },
-};
-
 /** A connection's editor opens on a click on its line; an implied connection can be made explicit there. */
 export const AConnectionOpensItsEditor: Story = {
   play: async ({ canvasElement }) => {
@@ -361,12 +349,12 @@ export const AConnectionOpensItsEditor: Story = {
     const line = canvasElement.querySelector(".react-flow__edge[data-id^='implied-']") as SVGElement | null;
     const target = line ?? (canvasElement.querySelector(".react-flow__edge") as SVGElement);
     await userEvent.click(target.querySelector("path") ?? target);
-    const editor = within(await body.findByRole("dialog", { name: "Edit connection" }));
+    const editor = within(await body.findByRole("dialog", { name: /^Edit connection/ }));
     await expect(editor.getByRole("heading", { name: /Connection/ })).toBeInTheDocument();
   },
 };
 
-/** Pools and lanes are edited in the same popover. */
+/** Pools and lanes are edited in the same dialog. */
 export const APoolOrLaneOpensItsEditor: Story = {
   play: async ({ canvasElement }) => {
     const body = within(document.body);
@@ -374,7 +362,7 @@ export const APoolOrLaneOpensItsEditor: Story = {
     const lane = canvasElement.querySelector(".react-flow__node[data-id='lane-1']") as HTMLElement | null;
     if (!lane) throw new Error("The fixture has no lane-1.");
     await userEvent.click(lane);
-    const editor = within(await body.findByRole("dialog", { name: "Edit pool or lane" }));
+    const editor = within(await body.findByRole("dialog", { name: /^Edit (pool|lane)/ }));
     await expect(editor.getByRole("textbox", { name: /^Name/ })).toBeInTheDocument();
   },
 };
@@ -385,8 +373,8 @@ export const ARequestedStepOpensItsEditor: Story = {
   play: async ({ args, canvasElement }) => {
     const body = within(document.body);
     await within(canvasElement).findByLabelText(NODE("Analyse the sample"));
-    const editor = within(await body.findByRole("dialog", { name: "Edit step" }));
-    await expect(editor.getByRole("heading", { name: /Step STP-006/ })).toBeInTheDocument();
+    const editor = within(await body.findByRole("dialog", { name: /^Edit step/ }));
+    await expect(editor.getByRole("heading", { name: /STP-006.*Analyse the sample/ })).toBeInTheDocument();
     await userEvent.click(editor.getByRole("button", { name: "Close" }));
     await expect(args.onRequestClosed).toHaveBeenCalled();
   },
@@ -435,11 +423,11 @@ export const LongTextKeepsTheEditorWithinItsWidth: Story = {
     await within(canvasElement).findByRole("group", { name: "BPMN view" });
     await waitFor(() => expect(canvasElement.querySelector(".react-flow__node[data-id='step-1']")).not.toBeNull());
     await userEvent.click(canvasElement.querySelector(".react-flow__node[data-id='step-1']") as HTMLElement);
-    await expectEditorFits(await body.findByRole("dialog", { name: "Edit step" }));
+    await expectEditorFits(await body.findByRole("dialog", { name: /^Edit step/ }));
     await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(body.queryByRole("dialog", { name: "Edit step" })).not.toBeInTheDocument());
+    await waitFor(() => expect(body.queryByRole("dialog", { name: /^Edit step/ })).not.toBeInTheDocument());
     await userEvent.click(canvasElement.querySelector(".react-flow__edge[data-id='flow-1'] path") as Element);
-    await expectEditorFits(await body.findByRole("dialog", { name: "Edit connection" }));
+    await expectEditorFits(await body.findByRole("dialog", { name: /^Edit connection/ }));
   },
 };
 

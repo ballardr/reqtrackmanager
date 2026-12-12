@@ -3,15 +3,14 @@
  *
  * The Service blueprint tab of a workflow: stages across the top, lanes down the side grouped by area, each top-level step
  * in its cell, with the Pain Point and tag markers the viewer may see, and the toolbar that adds steps, lanes and stages.
- * The grid takes the full width; the editor of a step, lane or stage opens in a popover on its button (`SelectionEditor` in
- * `CanvasEditorPopover`).
+ * The grid takes the full width; the editor of a step, lane or stage opens in a dialog (`ElementEditorDialog`).
  *
  * Responsibilities:
  * - Draw the edited content with `blueprintLayout` (the layout the server uses for downloads).
  * - Add a step to a cell, a lane to an area and a stage; move a step with the arrow keys or by dragging it to a cell; delete.
  * - Read the markers of stored steps from the server and write them on the steps.
  * - List the steps that are not on the grid (no lane or no stage in effect) and place them in the first cell.
- * - Open the editor of a clicked or Enter-pressed step, lane or stage, and close it at the first scroll or zoom of the grid.
+ * - Open the editor of a clicked or Enter-pressed step, lane or stage; closing it puts the focus back on the element.
  * - Offer the picture downloads of the stored workflow, and put the zoom controls on the same toolbar row as Add and Export.
  *
  * Design decisions:
@@ -21,7 +20,7 @@
  * - A step moved to an adjacent row or stage takes that lane or stage explicitly; every change is an undo step of the
  *   editor and the page's Save stores it.
  *
- * External dependencies: `BlueprintGrid`, `blueprintLayout`, `contentModel`, `SelectionEditor`, `CanvasEditorPopover`.
+ * External dependencies: `BlueprintGrid`, `blueprintLayout`, `contentModel`, `ElementEditorDialog`.
  */
 import { useEffect, useMemo, useState } from "react";
 
@@ -33,7 +32,7 @@ import { MenuButton } from "../../components/MenuButton";
 import { useRecordCode } from "../../hooks/useRecordCode";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { BlueprintGrid, type BlueprintSelection, type Direction } from "./BlueprintGrid";
-import { CanvasEditorPopover } from "./CanvasEditorPopover";
+import { ElementEditorDialog } from "./ElementEditorDialog";
 import { blueprintContent, layout } from "./blueprintLayout";
 import { exportItems, formatsOf, type ExportFormat } from "./bpmnExport";
 import { useBlueprintZoom } from "./useBlueprintZoom";
@@ -42,7 +41,6 @@ import {
 } from "./contentModel";
 import { WORKFLOW_HELP } from "./help";
 import { laneWordsOf } from "./laneLabels";
-import { SelectionEditor } from "./SelectionEditor";
 import { selectionExists, type ViewSelection } from "./viewSelection";
 import type { Marker, RevisionView, WorkflowContent, WorkflowDetail } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
@@ -96,7 +94,14 @@ export function BlueprintView({
   const [markerList, setMarkerList] = useState<Marker[]>([]);
   const [editing, setEditing] = useState(false);
   const [gridBox, setGridBox] = useState<HTMLDivElement | null>(null);
-  const closeEditor = () => { setEditing(false); onRequestClosed?.(); };
+  const closeEditor = () => {
+    const element = selection && (selection.kind === "step" || selection.kind === "lane" || selection.kind === "stage")
+      ? `[data-element="${selection.kind}:${CSS.escape(selection.id)}"]` : null;
+    setEditing(false);
+    onRequestClosed?.();
+    // The element takes the focus back once the dialog has returned it, so the arrow keys, Delete and Enter work again.
+    if (element) requestAnimationFrame(() => gridBox?.querySelector<HTMLElement>(element)?.focus({ preventScroll: true }));
+  };
   const zoom = useBlueprintZoom();
 
   useEffect(() => {
@@ -202,20 +207,13 @@ export function BlueprintView({
           onMove={move}
           onPlace={place}
           onRemove={(stepId) => { onSelect(null); editor.edit((c) => removeStep(c, stepId, "move_up")); }}
-          onViewChange={closeEditor}
         />
       </div>
       {(editing || requested !== null) && selection && selectionExists(content, selection) && (selection.kind === "step" || selection.kind === "lane" || selection.kind === "stage") && (
-        <CanvasEditorPopover
-          root={gridBox} selectors={[`[data-element="${selection.kind}:${CSS.escape(selection.id)}"]`]}
-          title={`Edit ${selection.kind}`} onClose={closeEditor}
-        >
-          <SelectionEditor
-            content={content} editor={editor} editable={editable} client={client} scope={scope} workflow={workflow}
-            projectId={projectId} codeOf={codeOf} selection={selection} onSelect={onSelect} showAreas
-            onClose={closeEditor} context={context}
-          />
-        </CanvasEditorPopover>
+        <ElementEditorDialog
+          content={content} editor={editor} editable={editable} client={client} scope={scope} workflow={workflow}
+          projectId={projectId} codeOf={codeOf} selection={selection} onSelect={onSelect} showAreas onClose={closeEditor}
+        />
       )}
       {off.length > 0 && (
         <DetailCard heading="Not on the grid" context={context} help={WORKFLOW_HELP.blueprintUnplaced}>

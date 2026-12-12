@@ -2145,13 +2145,25 @@ A drawing that writes text of its own (the words on a connection, the names of l
 
 ## Pattern: editor of a diagram element
 
-A diagram (a `GraphCanvas` or a drawing made of markup) takes the full width of its page; what a person changes on one element opens in a popover on that element, never in a column beside the diagram (`CanvasEditorPopover`, the shared `Popover` anchored to the element).
+A diagram (a `GraphCanvas` or a drawing made of markup) takes the full width of its page; what a person changes on one element opens in a dialog, never in a column beside the diagram (`ElementEditorDialog`, the shared `Modal` with `movable`).
 
-- **Opens on a click or Enter, not on selection.** A drag, a selection made from another view and a connection just drawn open nothing. A shape is pointed at by its box (the popover opens below it, left edges level); a line or a container too large to point at (a pool, a connection) by the point of the click, or for a key the middle of its visible part.
-- **Closes on Escape, Close, a press outside, and at the first pan or zoom** of the diagram (the popover does not follow, so it never points at the wrong place). The element stays selected and takes the focus back, so the arrow keys, Delete and Enter work again.
-- **The popover scrolls inside itself** and stays within the window; a picker or dialog opened from it does not close it. Its width is that of a form (28rem at most), whatever text it holds.
+- **Opens on a click or Enter, not on selection.** A drag, a selection made from another view and a connection just drawn open nothing.
+- **A form dialog like every other.** It is centred, wide enough for two columns of fields (the step) or a single form width (a connection, pool, lane or stage), and its header holds the element's name with its code (or the kind) muted at the start, the actions menu, **Save** and **Close**. The fields change a staged copy of the content and Save stores it in the page as one undo step; Close or Escape with a change asks before discarding (`useDialogGuard`). A viewer sees the fields unavailable with Close only.
+- **Structure changes are stored at once.** Delete (every kind, behind the Tier 1 confirmation), Add lane (a pool) and Make explicit (an implied connection) are rows of the actions menu or buttons that store the staged changes together with the structural one; the dialog then closes, or stays on the element when it still exists. Moving a lane or stage is the Configuration tab's grip, never a menu row here.
+- **Movable by its header** (`movable="workflow-element"`, see "Pattern: movable dialog") so the diagram can be seen beside it; the place is kept for the session. The backdrop is the same as every dialog's, so the diagram is visible but not usable until the dialog is closed.
+- **Closing returns the focus to the element**, so the arrow keys, Delete and Enter work again; the element stays selected.
 - **Settings of the diagram as a whole stay out of it.** They are on the page's Configuration tab, so a diagram with nothing open has no panel at all.
-- **Where an address names an element** (`?step=`), the popover opens on it when the diagram's tab is the one shown; closing it removes the element from the address.
+- **Where an address names an element** (`?step=`), the dialog opens on it when the diagram's tab is the one shown; closing it removes the element from the address. The outline's step panel is a side panel (a record opened from a list) and stays one.
+
+## Pattern: movable dialog
+
+A dialog that is large and sits over the thing it edits can be moved by its header, so a person can uncover what is behind it. It is an option of the shared dialog, never a per-screen copy.
+
+- **Opt in with `movable="<name>"`** on `Modal` (`ModalBase`). The name keeps the dialog's place for the browser session, so the same dialog opens where it was left. A dialog without it is unchanged: centred, its header does nothing when dragged.
+- **Three ways to move it:** a pointer drag that starts on the header (not on a button, link or field in it), the arrow keys on the header's **Move dialog** button (Shift for a larger step, Home to centre), and the button's tooltip states both. The keys are the non-drag alternative WCAG 2.5.7 asks for; the button is skipped for the dialog's first focus.
+- **It cannot be lost.** The card is kept inside the window horizontally and its header stays inside it vertically, also after the window is resized.
+- **Phone width** (under 720px) the dialog is full width and not movable: the button is absent and the position is ignored.
+- **Nothing else changes:** the backdrop, focus trap, Escape, scroll lock and the unsaved-changes guard are the dialog's own.
 
 ## Pattern: issues button
 

@@ -378,3 +378,71 @@ export const PopoverFormActionsStayInThePopover: Story = {
 
 export const LightTheme: Story = { globals: { theme: "light" } };
 export const DarkTheme: Story = { globals: { theme: "dark" } };
+
+/** A dialog that names itself `movable` has a move button in its header and can be moved with the arrow keys; Home centres it. */
+export const MovableByTheKeyboard: Story = {
+  args: { title: "Movable dialog", movable: "story-movable" },
+  beforeEach: () => { window.sessionStorage.clear(); },
+  play: async () => {
+    const dialog = await within(document.body).findByRole("dialog", { name: "Movable dialog" });
+    const start = dialog.getBoundingClientRect();
+    within(dialog).getByRole("button", { name: /^Move dialog/ }).focus();
+    await userEvent.keyboard("{ArrowRight}{ArrowDown}");
+    await expect(Math.round(dialog.getBoundingClientRect().left - start.left)).toBe(24);
+    await expect(Math.round(dialog.getBoundingClientRect().top - start.top)).toBe(24);
+    await userEvent.keyboard("{Home}");
+    await expect(Math.round(dialog.getBoundingClientRect().left - start.left)).toBe(0);
+  },
+};
+
+/** Dragging the header moves a movable dialog; the move is kept inside the window and the close button still closes. */
+export const MovableByDraggingTheHeader: Story = {
+  args: { title: "Draggable dialog", movable: "story-draggable" },
+  beforeEach: () => { window.sessionStorage.clear(); },
+  play: async ({ args }) => {
+    const dialog = await within(document.body).findByRole("dialog", { name: "Draggable dialog" });
+    const start = dialog.getBoundingClientRect();
+    const title = within(dialog).getByRole("heading", { name: "Draggable dialog" });
+    const at = title.getBoundingClientRect();
+    const x = at.left + 4;
+    const y = at.top + at.height / 2;
+    await userEvent.pointer([
+      { keys: "[MouseLeft>]", target: title, coords: { clientX: x, clientY: y } },
+      { target: title, coords: { clientX: x - 5000, clientY: y - 5000 } },
+      { keys: "[/MouseLeft]", target: title, coords: { clientX: x - 5000, clientY: y - 5000 } },
+    ]);
+    const moved = dialog.getBoundingClientRect();
+    await expect(moved.left).toBeGreaterThanOrEqual(0);
+    await expect(moved.top).toBeGreaterThanOrEqual(0);
+    await expect(moved.left).toBeLessThan(start.left);
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await expect(args.onClose).toHaveBeenCalledOnce();
+  },
+};
+
+/** A dialog that does not opt in has no move button and a header that does nothing when dragged. */
+export const NotMovableUnlessItOptsIn: Story = {
+  play: async () => {
+    const dialog = await within(document.body).findByRole("dialog", { name: "Delete requirement" });
+    const start = dialog.getBoundingClientRect();
+    await expect(within(dialog).queryByRole("button", { name: /^Move dialog/ })).not.toBeInTheDocument();
+    const title = within(dialog).getByRole("heading", { name: "Delete requirement" });
+    const at = title.getBoundingClientRect();
+    await userEvent.pointer([
+      { keys: "[MouseLeft>]", target: title, coords: { clientX: at.left + 4, clientY: at.top + 4 } },
+      { target: title, coords: { clientX: at.left + 100, clientY: at.top + 100 } },
+      { keys: "[/MouseLeft]", target: title, coords: { clientX: at.left + 100, clientY: at.top + 100 } },
+    ]);
+    await expect(dialog.getBoundingClientRect().left).toBe(start.left);
+    await expect(dialog.getBoundingClientRect().top).toBe(start.top);
+  },
+};
+
+/** A heading given as drawn content replaces the title text in the header; the title stays the dialog's accessible name. */
+export const HeadingIsDrawnContent: Story = {
+  args: { title: "Edit step: Check", heading: <><span className="text-muted">STP-001</span> Check</> },
+  play: async () => {
+    const dialog = await within(document.body).findByRole("dialog", { name: "Edit step: Check" });
+    await expect(within(dialog).getByRole("heading", { name: /STP-001.*Check/ })).toBeInTheDocument();
+  },
+};

@@ -3655,6 +3655,17 @@ th.directory-table-floor {
   border-bottom: 1px solid var(--color-border);
 }
 
+/* A movable dialog's header is its drag handle; a press on a control in it still acts as that control. */
+.dialog-header--movable {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.dialog-card.is-moving .dialog-header--movable {
+  cursor: grabbing;
+}
+
 .dialog-header-row {
   display: flex;
   align-items: flex-start;

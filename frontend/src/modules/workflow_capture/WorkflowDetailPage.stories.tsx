@@ -884,11 +884,11 @@ export const TheBpmnTabHasNoSettingsAndOpensARequestedStep: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("tab", { name: "BPMN", selected: true })).toBeInTheDocument();
     await expect(canvas.queryByRole("heading", { name: /Workflow settings/ })).not.toBeInTheDocument();
-    const editor = within(await within(document.body).findByRole("dialog", { name: "Edit step" }));
-    await expect(editor.getByRole("heading", { name: /Step STP-002/ })).toBeInTheDocument();
+    const editor = within(await within(document.body).findByRole("dialog", { name: /^Edit step/ }));
+    await expect(editor.getByRole("heading", { name: /STP-002/ })).toBeInTheDocument();
     // Closing the editor drops the step from the address and leaves the page on the BPMN tab.
     await userEvent.click(editor.getByRole("button", { name: "Close" }));
-    await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "Edit step" })).not.toBeInTheDocument());
+    await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: /^Edit step/ })).not.toBeInTheDocument());
     await expect(canvas.getByRole("tab", { name: "BPMN", selected: true })).toBeInTheDocument();
   },
 };

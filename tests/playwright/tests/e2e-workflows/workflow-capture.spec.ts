@@ -32,8 +32,9 @@ import {
  * at the right edge or nowhere, on the screen and in the picture; the words of a connection never meet a step or a line.
  * Both canvases are tall; the blueprint zooms with its controls, the keys and a pinch, and the BPMN canvas pans on a sideways swipe and zooms on
  * a pinch, without scrolling or zooming the page. Neither canvas has a panel beside it: a click or Enter opens the editor of
- * the step, connection, pool, lane or stage in a popover on it, Escape or a press outside closes it and returns the focus, a
- * drag opens nothing and a pan or zoom closes it; the Configuration tab holds the pools, lanes, areas, stages and views: the
+ * the step, connection, pool, lane or stage in a dialog centred on the screen, with Save, Close and an actions menu, whose
+ * edits are stored by Save and which a person can move by its header or the arrow keys to see the diagram; Escape or Close
+ * returns the focus to the element and a drag opens nothing; the Configuration tab holds the pools, lanes, areas, stages and views: the
  * short settings share a row, the failure mode is formatted text, each list is a table that stops at a bounded width, with the
  * kind, actor, area and line as columns and a row's settings opened in place by its settings button (with the keyboard too),
  * each group has one Add control whose new row's name is selected for typing, and the standard areas are a row of the Areas menu. A view the
@@ -797,7 +798,7 @@ test.describe("Workflow Capture", () => {
     // The keyboard moves a chosen step on the canvas, once its editor is closed and the focus is back on the step.
     const task = nodes.filter({ hasText: "Fly the pattern" });
     await task.click();
-    await expect(page.getByRole("dialog", { name: "Edit step" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: /^Edit step/ })).toBeVisible();
     await page.keyboard.press("Escape");
     await expect(task).toBeFocused();
     const before = await task.getAttribute("style");
@@ -869,11 +870,15 @@ test.describe("Workflow Capture", () => {
     await expect(problems).toContainText("Loose task");
     await page.keyboard.press("Escape");
     await loose.click();
-    const editor = page.getByRole("dialog", { name: "Edit step" });
+    const editor = page.getByRole("dialog", { name: /^Edit step/ });
     await editor.getByRole("button", { name: "Add a step this one comes from" }).click();
     const incoming = editor.getByRole("list", { name: /^Comes from/ }).getByRole("combobox", { name: /^Step/ });
     const option = incoming.locator("option", { hasText: "Check the weather" });
     await incoming.selectOption((await option.getAttribute("value")) as string);
+    // The edit is staged until the dialog's Save stores it, so the marker stays until then.
+    await expect(nodes.locator(".graph-node-flag")).toHaveCount(1);
+    await editor.getByRole("button", { name: "Save" }).click();
+    await expect(editor).toBeHidden();
     await expect(nodes.locator(".graph-node-flag")).toHaveCount(0);
   });
 
@@ -892,7 +897,7 @@ test.describe("Workflow Capture", () => {
 
     await openTab(page, world, "bpmn");
     await page.locator(".react-flow__node").filter({ hasText: "Check the stock" }).click();
-    await page.getByRole("button", { name: "Actions for Check the stock" }).click();
+    await page.getByRole("button", { name: "Actions for step Check the stock" }).click();
     await page.getByRole("menuitem", { name: "Delete step" }).click();
     await page.getByRole("dialog", { name: "Delete this step?" }).getByRole("button", { name: "Delete step" }).click();
     await page.getByRole("button", { name: "Save", exact: true }).click();
@@ -911,7 +916,8 @@ test.describe("Workflow Capture", () => {
     await page.locator(".react-flow__node").filter({ hasText: "Check the stock" }).click();
     await page.getByRole("textbox", { name: "Name" }).fill("Count again");
     await page.getByRole("textbox", { name: "Name" }).press("Tab");
-    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("dialog", { name: /^Edit step/ }).getByRole("button", { name: "Save", exact: true }).click();
+    await page.getByRole("toolbar", { name: "Workflow content tools" }).getByRole("button", { name: "Save", exact: true }).click();
     await page.getByRole("button", { name: "Reload workflow" }).click();
     await expect(page.locator(".react-flow__node").filter({ hasText: "Count the stock" })).toBeVisible();
     await expect(page.getByText("Unsaved changes", { exact: true })).toBeHidden();
@@ -1431,15 +1437,15 @@ test.describe("Workflow Capture", () => {
 
     // The step is put in the lane from its editor, and the pool and lane are drawn around it.
     await nodes.filter({ hasText: "Plan the flight" }).click();
-    const editor = page.getByRole("dialog", { name: "Edit step" });
+    const editor = page.getByRole("dialog", { name: /^Edit step/ });
     await editor.getByRole("combobox", { name: "Lane" }).click();
     await page.getByRole("option", { name: /Lane 1/ }).click();
+    await editor.getByRole("button", { name: "Save" }).click();
+    await expect(editor).toBeHidden();
     await expect(nodes.filter({ hasText: "Warehouse" })).toBeVisible();
 
     // A step moved to a new place keeps it.
     const task = nodes.filter({ hasText: "Plan the flight" });
-    await page.keyboard.press("Escape");
-    await expect(editor).toBeHidden();
     await expect(task).toBeFocused();
     const before = await task.getAttribute("style");
     for (let press = 0; press < 3; press += 1) await page.keyboard.press("ArrowRight");
@@ -1627,6 +1633,9 @@ test.describe("Workflow Capture", () => {
     const step = (place: string) => page.getByRole("button", { name: new RegExp(`Plan the flight, ${place}$`) });
     await step("Lane 1 lane, Arrive stage").focus();
     await page.keyboard.press("Enter");
+    await expect(page.getByRole("dialog")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog")).toBeHidden();
     await step("Lane 1 lane, Arrive stage").focus();
     await page.keyboard.press("ArrowRight");
     await expect(step("Lane 1 lane, Order stage")).toBeFocused();
@@ -1853,7 +1862,7 @@ test.describe("Workflow Capture", () => {
     for (const other of others) expect(gap(text, other), "the words are nearer their own line than another").toBeGreaterThanOrEqual(own);
   });
 
-  test("opens the editor of a diagram element in a popover on it, with no panel beside either diagram", async ({ page, request }) => {
+  test("opens the editor of a diagram element in a movable dialog, with no panel beside either diagram", async ({ page, request }) => {
     const world = await buildWorld(request);
     await saveManually(request, world.email);
     const { headers, api } = await addBlueprintGrid(request, world);
@@ -1872,24 +1881,29 @@ test.describe("Workflow Capture", () => {
     const tabs = (await page.getByRole("tablist").first().boundingBox())!;
     expect((await canvas.boundingBox())!.width).toBeGreaterThanOrEqual(tabs.width - 2);
 
-    // A click opens the editor beside the shape (below it, or above when the window has no room), left edges level and
-    // never over it; Escape closes it and the shape has the focus again.
-    const editor = page.getByRole("dialog", { name: "Edit step" });
+    // A click opens the editor in a dialog centred on the screen and wider than a popover, with the step's name and
+    // Close at the top; Escape closes it and the shape has the focus again.
+    const editor = page.getByRole("dialog", { name: /^Edit step/ });
     await task.click();
     await expect(editor).toBeVisible();
-    const shape = (await task.boundingBox())!;
+    await expect(editor.getByRole("heading", { name: /Fly the pattern/ })).toBeVisible();
+    await expect(editor.getByRole("button", { name: "Close" })).toBeVisible();
+    const view = page.viewportSize()!;
     const opened = (await editor.boundingBox())!;
-    expect(Math.abs(opened.x - shape.x)).toBeLessThan(40);
-    expect(opened.y >= shape.y + shape.height - 1 || opened.y + opened.height <= shape.y + 1).toBe(true);
+    expect(Math.abs(opened.x + opened.width / 2 - view.width / 2)).toBeLessThan(3);
+    expect(opened.width).toBeGreaterThan(28 * 16 + 40);
     await page.keyboard.press("Escape");
     await expect(editor).toBeHidden();
     await expect(task).toBeFocused();
 
-    // Enter opens it again, and a press on empty canvas closes it.
+    // Enter opens it again; a press beside the dialog does not close it, and Close does.
     await page.keyboard.press("Enter");
     await expect(editor).toBeVisible();
-    await canvas.locator(".react-flow__pane").click({ position: { x: 4, y: 4 } });
+    await page.mouse.click(4, view.height - 4);
+    await expect(editor).toBeVisible();
+    await editor.getByRole("button", { name: "Close" }).click();
     await expect(editor).toBeHidden();
+    await expect(task).toBeFocused();
 
     // A drag moves the shape and opens nothing.
     const box = (await task.boundingBox())!;
@@ -1900,8 +1914,53 @@ test.describe("Workflow Capture", () => {
     await expect(status).toHaveText(/^Unsaved changes/);
     await expect(editor).toBeHidden();
 
-    // A connection has its editor too, and a pan of the canvas closes the editor it has open.
-    // The automatic start and end connections have no editor; the one between the steps has.
+    // A real pointer drags the dialog by its header, so the diagram can be seen; it is kept inside the window; the arrow keys
+    // on its move button do the same; Home centres it again.
+    await task.click();
+    await expect(editor).toBeVisible();
+    const start = (await editor.boundingBox())!;
+    const title = (await editor.getByRole("heading", { name: /Fly the pattern/ }).boundingBox())!;
+    await page.mouse.move(title.x + 4, title.y + title.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(title.x + 4 - 100, title.y + title.height / 2 + 120, { steps: 8 });
+    await page.mouse.up();
+    const dragged = (await editor.boundingBox())!;
+    expect(Math.round(dragged.x - start.x)).toBe(-100);
+    expect(Math.round(dragged.y - start.y)).toBe(120);
+    await page.mouse.move(title.x - 96, title.y + 124);
+    await page.mouse.down();
+    await page.mouse.move(view.width * 3, view.height * 3, { steps: 8 });
+    await page.mouse.up();
+    const pushed = (await editor.boundingBox())!;
+    expect(pushed.x + pushed.width).toBeLessThanOrEqual(view.width + 1);
+    expect(pushed.y).toBeLessThan(view.height - 40);
+    const handle = editor.getByRole("button", { name: /^Move dialog/ });
+    await handle.focus();
+    await page.keyboard.press("Home");
+    expect(Math.abs(((await editor.boundingBox())!.x) - start.x)).toBeLessThan(2);
+    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowLeft");
+    expect(Math.round(start.x - (await editor.boundingBox())!.x)).toBe(48);
+
+    // The place is kept: the next dialog opens where this one was left.
+    await editor.getByRole("button", { name: "Close" }).click();
+    await task.click();
+    expect(Math.round(start.x - (await editor.boundingBox())!.x)).toBe(48);
+    await editor.getByRole("button", { name: /^Move dialog/ }).focus();
+    await page.keyboard.press("Home");
+
+    // A pick list opened inside it keeps it open, and an edit is shown on the diagram only once it is saved.
+    await editor.getByRole("textbox", { name: /^Name/ }).fill("Fly the new pattern");
+    await expect(nodes.filter({ hasText: "Fly the new pattern" })).toHaveCount(0);
+    await editor.getByRole("combobox", { name: "Stage" }).click();
+    await page.keyboard.press("Escape");
+    await expect(editor).toBeVisible();
+    await editor.getByRole("button", { name: "Save" }).click();
+    await expect(editor).toBeHidden();
+    await expect(nodes.filter({ hasText: "Fly the new pattern" })).toBeVisible();
+    await expect(task).toBeHidden();
+
+    // A connection has its editor too, titled by its two ends. The automatic start and end connections have none.
     const edge = canvas.locator(".react-flow__edge:not([data-id^=\"auto-\"])").first();
     await edge.scrollIntoViewIfNeeded();
     const onEdge = await edge.locator("path").first().evaluate((el) => {
@@ -1911,27 +1970,22 @@ test.describe("Workflow Capture", () => {
       return { x: at.x * m.a + at.y * m.c + m.e, y: at.x * m.b + at.y * m.d + m.f };
     });
     await page.mouse.click(onEdge.x, onEdge.y);
-    await expect(page.getByRole("dialog", { name: "Edit connection" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: /^Edit connection/ })).toBeVisible();
     await page.keyboard.press("Escape");
-    await task.click();
-    await expect(editor).toBeVisible();
-    await canvas.hover();
-    await page.mouse.wheel(120, 0);
-    await expect(editor).toBeHidden();
 
-    // The Service blueprint opens the editor of a stage and a lane on its button, and a scroll or zoom closes it.
+    // The Service blueprint opens the editor of a stage and a lane on its button.
     await openTab(page, world, "blueprint");
     await expect(page.getByRole("heading", { name: /^Workflow settings/ })).toHaveCount(0);
     await page.getByRole("button", { name: "Stage Arrive", exact: true }).click();
-    const stage = page.getByRole("dialog", { name: "Edit stage" });
+    const stage = page.getByRole("dialog", { name: /^Edit stage/ });
     await expect(stage).toBeVisible();
-    await expect(stage.getByRole("textbox", { name: "Name" })).toHaveValue("Arrive");
+    await expect(stage.getByRole("textbox", { name: /^Name/ })).toHaveValue("Arrive");
     await page.keyboard.press("Escape");
     await expect(page.getByRole("button", { name: "Stage Arrive", exact: true })).toBeFocused();
     await page.getByRole("button", { name: /^Lane / }).first().click();
-    await expect(page.getByRole("dialog", { name: "Edit lane" })).toBeVisible();
-    await page.getByRole("button", { name: "Zoom in" }).click();
-    await expect(page.getByRole("dialog", { name: "Edit lane" })).toBeHidden();
+    await expect(page.getByRole("dialog", { name: /^Edit lane/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("dialog", { name: /^Edit lane/ })).toBeHidden();
 
     // The workflow's settings, pools, lanes and stages are on the Configuration tab.
     await page.getByRole("tab", { name: "Configuration" }).click();
@@ -1939,6 +1993,40 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("group", { name: "Visible views" })).toBeVisible();
     await expect(page.getByRole("region", { name: /^Pools and lanes/ })).toBeVisible();
     await expect(page.getByRole("region", { name: /^Stages/ })).toBeVisible();
+  });
+
+  test("keeps the element dialog full width and unmoved on a phone, and asks before discarding a change", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await saveManually(request, world.email);
+    await page.setViewportSize({ width: 390, height: 800 });
+    await loginAs(page, world.email);
+    await openTab(page, world, "bpmn");
+    const task = page.locator(".react-flow__node").filter({ hasText: "Fly the pattern" });
+    await task.click();
+    const editor = page.getByRole("dialog", { name: /^Edit step/ });
+    await expect(editor).toBeVisible();
+    // Full width, not movable: no move button, and a drag on the header does nothing.
+    const box = (await editor.boundingBox())!;
+    expect(box.width).toBeGreaterThan(390 - 60);
+    await expect(editor.getByRole("button", { name: /^Move dialog/ })).toHaveCount(0);
+    const title = (await editor.getByRole("heading", { name: /Fly the pattern/ }).boundingBox())!;
+    await page.mouse.move(title.x + 4, title.y + title.height / 2);
+    await page.mouse.down();
+    await page.mouse.move(title.x + 4, title.y + 160, { steps: 6 });
+    await page.mouse.up();
+    expect(Math.round((await editor.boundingBox())!.y)).toBe(Math.round(box.y));
+
+    // Close with a change asks first; Keep editing returns to it and Discard drops it.
+    await editor.getByRole("textbox", { name: /^Name/ }).fill("Fly the changed pattern");
+    await editor.getByRole("button", { name: "Close" }).click();
+    const ask = page.getByRole("dialog", { name: "Discard unsaved changes?" });
+    await ask.getByRole("button", { name: "Keep editing" }).click();
+    await expect(editor).toBeVisible();
+    await editor.getByRole("button", { name: "Close" }).click();
+    await page.getByRole("dialog", { name: "Discard unsaved changes?" }).getByRole("button", { name: "Discard changes" }).click();
+    await expect(editor).toBeHidden();
+    await expect(page.locator(".react-flow__node").filter({ hasText: "Fly the pattern" })).toBeVisible();
+    await expect(page.getByRole("status", { name: "Save status" })).not.toHaveText(/^Unsaved changes/);
   });
 
   test("keeps changes in the browser with Auto-save off, until Save or sign out", async ({ page, request }) => {
@@ -2226,17 +2314,19 @@ test.describe("Workflow Capture", () => {
     // The blueprint's own lane: written on the screen and in the download, and removed again.
     await openTab(page, world, "blueprint");
     await page.getByRole("button", { name: "Lane Customer actions", exact: true }).click();
-    await page.getByRole("dialog", { name: "Edit lane" }).getByRole("combobox", { name: "Actor" }).selectOption(`persona:${persona.id}`);
+    const laneEditor = page.getByRole("dialog", { name: /^Edit lane/ });
+    await laneEditor.getByRole("combobox", { name: "Actor" }).selectOption(`persona:${persona.id}`);
+    await laneEditor.getByRole("button", { name: "Save" }).click();
+    await expect(laneEditor).toBeHidden();
     await expect(page.getByRole("button", { name: "Lane Customer actions (Field pilot)" })).toBeVisible();
     await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog", { name: "Edit lane" })).toBeHidden();
     const svg = await exportFile(page, "SVG picture");
     expect(svg.content.toString()).toContain("pilot)");
 
     // The lane's button opens the editor again.
     await page.getByRole("button", { name: "Lane Customer actions (Field pilot)" }).click();
-    await page.getByRole("dialog", { name: "Edit lane" }).getByRole("combobox", { name: "Actor" }).selectOption("");
+    await laneEditor.getByRole("combobox", { name: "Actor" }).selectOption("");
+    await laneEditor.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("button", { name: "Lane Customer actions", exact: true })).toBeVisible();
   });
 

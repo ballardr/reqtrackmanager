@@ -24391,3 +24391,45 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 
 **For Phase 39 (docs).** Screenshots of the Configuration tab after Phase 33 (the three tables, a lane's settings open, a narrow screen); describe the columns, the settings button and that the menu holds Add lane and Delete.
 **Local database.** No reset needed.
+
+## Module 16 (Workflow Capture) Phase 34: the element editor as a movable dialog with Save (2026-12-12)
+
+**What was found (audit, before any change).** The editor of a step, connection, pool, lane or stage opened as a 28rem popover anchored to the clicked element (`CanvasEditorPopover`, a point-anchored `Popover` with a close on pan or zoom). It was narrow for the step's connections, actor, calls and failure fields, applied every change to the page's content as the person typed (so it had no Save, unlike every other form of the product), and its header was a `HeadedSection` with a hand-drawn Close button and an actions menu with *Move up* and *Move down* rows, which the row-reorder rule forbids. Control inventory before: heading, actions menu (step: Delete step; lane: Add lane, Move up, Move down, Delete; stage: Move earlier, Move later, Delete), Close, the fields, a Delete connection button; no confirmation on a connection, lane, pool or stage delete. After: the shared `Modal` header (name with its code muted, actions menu, Save, a Move dialog button, Close), the same fields, Delete behind a Tier 1 confirmation for every kind, no Move rows.
+
+**What the user chose (Decided by: User).**
+- The editor is a dialog, kept as the review asked, and movable by its header so the diagram can be seen beside it.
+- It follows the rest of the application: a **Save** in the header, with the staged edits stored by it (asked as "do we have save buttons elsewhere in the app? if so go for consistency").
+- The backdrop is **the same dark backdrop as every dialog**; the diagram is visible while the dialog is moved aside but not usable.
+- The place the dialog was left in is **kept for the session**.
+- Only the canvas editors change; the outline's step panel stays a side panel.
+
+**What was built.**
+- `Modal` and `ModalBase` gain `movable` (a name) and `heading` (drawn content; `title` stays the accessible name). `useMovableDialog` owns the card ref and applies the offset as a CSS transform: a pointer drag from the header (not from a control in it), arrow keys on a **Move dialog** button (Shift for a larger step, Home to centre), clamped to the window with the header reachable, re-clamped on resize, kept in `sessionStorage` under the name, inert at phone width. `DialogMoveHandle` is the button (skipped for first focus through `data-skip-initial-focus` in `dialogA11y`).
+- `ElementEditorDialog` (a staged copy of the content through `useStagedContent`; Save stores it as one undo step after trimming the typed names; Close or Escape with a change asks first), `SelectionEditor` and `LaneStageEditors` reduced to the fields (every text field `live`), the header actions menu with Delete (Tier 1 confirmation for a step, connection, pool, lane and stage), Add lane (a pool) and Make explicit stored at once.
+- Removed because nothing uses them now: `CanvasEditorPopover` and its stories, `Popover`'s `PopoverAnchor` and `observe` (the Phase 18 generalisation, reverted to the element anchor), `BlueprintGrid`'s `onViewChange`, `BpmnView`'s wheel handler and its `context` prop, and `moveLane` and `moveStage` from `contentModel` (the Configuration tab's grip moves lanes and stages).
+- Style guide: "Pattern: editor of a diagram element" rewritten and "Pattern: movable dialog" added.
+- Tests: `ElementEditorDialog` stories (every element kind saved, closed with a change, deleted, made explicit, the viewer, centred and wide, moved by keyboard and pointer, kept inside the window, the place kept, `LongText`), `Modal` stories for `movable`, and the BPMN, Blueprint and page stories updated; Playwright: the dialog's open, centre, width, header, Escape and Close focus return, backdrop, a real pointer drag, the arrow keys, Home, the kept place, a pick list opened inside it, an edit shown only after Save, `?step=`, and a phone-width case (full width, no move button, discard prompt).
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D279 | The dialog stages its edits and a Save stores them, like every other form, instead of applying each change at once. | User |
+| D280 | The backdrop is the same as every dialog's; the diagram is not usable while the dialog is open. | User |
+| D281 | The dialog's place is kept for the browser session under one name (`workflow-element`) for every element kind, and Home on the move button returns it to the centre. | User |
+| D282 | Only the canvas editors become the dialog; the outline's step side panel is unchanged. | User |
+| D283 | Movability is an option of the shared dialog (`movable`), implemented as an imperative transform owned by a hook, so a drag does not render the dialog's body and no other dialog changes. At phone width it is off. | Agent |
+| D284 | A structural change (Delete, Add lane, Make explicit) stores the staged changes and the structural one together at once, then closes the dialog (Add lane and Make explicit stay on the element), because the element or the result cannot be seen in the dialog. | Agent |
+| D285 | Deleting a connection, pool, lane or stage now asks first (Tier 1, as a step already did), since Save and Close make the dialog the place where a deliberate action is expected; Add lane says so with a toast. | Agent |
+| D286 | The *Move up*, *Move down*, *Move earlier* and *Move later* rows are removed outright (the Configuration tab's grip is the order control) with their functions in `contentModel`. | Agent |
+| D287 | The dialog's accessible name is `Edit <kind>: <name>` with pool and lane told apart; an empty required name blocks Save silently and a repeated pool or lane name blocks it with the reason; typed names are trimmed on Save. | Agent |
+| D288 | A step's dialog uses the large size (two columns of fields); a connection, pool, lane or stage the standard size. | Agent |
+| D289 | `Popover`'s non-element anchor (added in the previous canvas editor phase, never released) is removed, not kept for a use nothing has. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* presentation and client state only: no endpoint, permission, stored field, migration or dependency changed. The one new stored value is the dialog's offset in `sessionStorage` (two numbers under a fixed key; no record content).
+- *Verify:* the viewer's dialog has no Save, no menu and unavailable fields (story); the author gate, version lock and the page's own Save are unchanged; the stored offset is read through a numeric check and cannot place the card out of view (clamped).
+- *Remediate:* none outstanding.
+
+**Review table.** Modular boundary: the generic `movable` and `heading` options are in the shared dialog; the module registers nothing new. Tenancy, codes, search, placements, bundles, migration, MCP (no tool or schema changed), seeds, perf, save and activate (a dialog inside a workflow, not a create form), Markdown (the step description stays Markdown), users and groups: not applicable. Time and dates: not applicable.
+
+**For Phase 39 (docs).** Describe the element dialog (opens on a click or Enter, Save and Close, the actions menu, the Move dialog button and the header drag, that the place is kept for the session, that a viewer sees fields unavailable, that the outline's step panel is a side panel); screenshots of the dialog on the BPMN and Service blueprint tabs, one moved aside, and one on a phone.
+**Local database.** No reset needed.

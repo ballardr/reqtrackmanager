@@ -141,11 +141,10 @@ function FlowWords({ drawn }: { drawn: Layout }) {
  * @param lineNames Where the names of the lines are written; the header column when omitted.
  * @param controls Receives the handle the toolbar zooms with.
  * @param onZoomChange Called with the zoom, 1 for the grid's own size, whenever it changes.
- * @param onViewChange Called when the person scrolls or zooms the grid.
  */
 export function BlueprintGrid({
   content, markers, codes, selection, editable, label, words, lineNames = "header", controls, onZoomChange, onSelect, onMove,
-  onPlace, onRemove, onViewChange,
+  onPlace, onRemove,
 }: {
   content: WorkflowContent;
   markers: Readonly<Record<string, readonly string[]>>;
@@ -161,7 +160,6 @@ export function BlueprintGrid({
   onMove: (stepId: string, direction: Direction) => void;
   onPlace: (stepId: string, laneId: string, stageId: string) => void;
   onRemove: (stepId: string) => void;
-  onViewChange?: () => void;
 }) {
   const input = useMemo(() => blueprintContent(content, words, lineNames), [content, words, lineNames]);
   const drawn = useMemo(() => layout(input, markers), [input, markers]);
@@ -174,7 +172,6 @@ export function BlueprintGrid({
   const boxRef = useCallback((element: HTMLDivElement | null) => { scroller.current = element; setBoxElement(element); }, []);
   const [zoom, setZoom] = useState(1);
   const zoomNow = useRef(1);
-  const viewChanged = useLatest(onViewChange);
   const zoomReported = useLatest(onZoomChange);
   // The grid point that stays under the pointer through a zoom change, applied once the new size is drawn.
   const keep = useRef<{ x: number; y: number; px: number; py: number } | null>(null);
@@ -194,7 +191,6 @@ export function BlueprintGrid({
     const grid = surface.current;
     const clamped = clampZoom(next);
     if (!box || !grid || clamped === zoomNow.current) return;
-    viewChanged.current?.();
     const view = box.getBoundingClientRect();
     const x = at?.x ?? view.left + view.width / 2;
     const y = at?.y ?? view.top + view.height / 2;
@@ -202,7 +198,7 @@ export function BlueprintGrid({
     keep.current = { x, y, px: (x - rect.left) / zoomNow.current, py: (y - rect.top) / zoomNow.current };
     zoomNow.current = clamped;
     setZoom(clamped);
-  }, [viewChanged]);
+  }, []);
 
   useLayoutEffect(() => {
     const box = scroller.current;
@@ -313,7 +309,7 @@ export function BlueprintGrid({
   return (
     <div className="blueprint-frame">
       <div
-        ref={boxRef} className="blueprint-scroll" role="group" aria-label={label} onKeyDown={zoomKeys} onScroll={onViewChange}
+        ref={boxRef} className="blueprint-scroll" role="group" aria-label={label} onKeyDown={zoomKeys}
         style={{ height: boxHeight, padding: BOX_PAD }}
       >
         <div className="blueprint-sizer" style={{ width: drawn.width * zoom, height: drawn.height * zoom }}>

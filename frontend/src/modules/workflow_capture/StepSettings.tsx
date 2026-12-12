@@ -169,9 +169,10 @@ export function StepDeleteDialog({
  * @param client The module's API.
  * @param scope The project or organisation the page is in.
  * @param projectId The project the page is in; omit on the organisation's pages.
+ * @param live Reports each keystroke of the text fields instead of the value when the field is left (a dialog holding a staged copy).
  */
 export function StepSettings({
-  step, content, editor, editable, client, scope, workflowId, projectId,
+  step, content, editor, editable, client, scope, workflowId, projectId, live = false,
 }: {
   step: Step;
   content: WorkflowContent;
@@ -181,6 +182,7 @@ export function StepSettings({
   scope: WorkflowScope;
   workflowId: string;
   projectId?: string;
+  live?: boolean;
 }) {
   const places = placeMaker(editor);
   const previous = content.steps.find((s) => s.parent_step_id === step.parent_step_id && s.position === step.position - 1);
@@ -204,6 +206,7 @@ export function StepSettings({
         inherited={inherited}
         places={places}
         calls={{ client, scope, workflowId }}
+        live={live}
         onChange={(patch) => editor.edit((c) => updateStep(c, step.id, patch))}
       />
       <div ref={connections}>

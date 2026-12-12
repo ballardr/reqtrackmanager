@@ -3,7 +3,7 @@
  *
  * The BPMN tab of a workflow: the steps drawn in BPMN 2.0 notation on the shared graph canvas, laid out automatically,
  * with the toolbar that adds and arranges them. The canvas takes the full width; the editor of a step, connection, pool or
- * lane opens in a popover on the element (`SelectionEditor` in `CanvasEditorPopover`).
+ * lane opens in a dialog (`ElementEditorDialog`).
  *
  * Responsibilities:
  * - Draw the edited content with `layoutBpmn` (the layout the server uses for downloads), so a change made in any view is
@@ -11,8 +11,8 @@
  * - Add steps from a menu or by dragging a type onto the canvas, each through the New step form, which says where the step
  *   comes from and goes to; move a shape, which keeps its position as an override
  *   and puts it in the pool and lane it is dropped in; draw a connection between two shapes; delete a step or connection.
- * - Open the editor of an element on a click or Enter, and close it at the first pan or zoom, so it never points at the wrong
- *   place; a click that ends a drag does not open it.
+ * - Open the editor of an element on a click or Enter; a click that ends a drag does not open it. Closing the editor puts the
+ *   focus back on the element.
  * - Open a sub-process in place and return to the level above.
  * - Offer the BPMN and picture downloads of the stored workflow.
  *
@@ -27,7 +27,7 @@
  * - The canvas is as tall as the window allows below the toolbar and at least seven tenths of the window's height; the
  *   canvas's own gestures (pinch, sideways swipe) work as on every graph canvas.
  *
- * External dependencies: `GraphCanvas`, `bpmnCanvas`, `layoutBpmn`, `contentModel`, `SelectionEditor`, `CanvasEditorPopover`.
+ * External dependencies: `GraphCanvas`, `bpmnCanvas`, `layoutBpmn`, `contentModel`, `ElementEditorDialog`.
  */
 import { useMemo, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 
@@ -42,7 +42,7 @@ import { useSnapToGrid } from "../../hooks/useSnapToGrid";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { boundaryFlowOf, canvasEdges, canvasNodes, isAutomatic } from "./bpmnCanvas";
 import { isNotConnected } from "./connectionPlan";
-import { CanvasEditorPopover, type AnchorPoint } from "./CanvasEditorPopover";
+import { ElementEditorDialog } from "./ElementEditorDialog";
 import { exportItems, formatsOf, type ExportFormat } from "./bpmnExport";
 import { BPMN_TYPE_GROUPS, BPMN_TYPES } from "./bpmnNotation";
 import {
@@ -52,7 +52,6 @@ import { boundaryKey, hasPlaces, setPlace, type BoundaryPlace } from "./drawingP
 import { WORKFLOW_HELP } from "./help";
 import { bpmnContent, layout } from "./layoutBpmn";
 import { laneWordsOf } from "./laneLabels";
-import { SelectionEditor } from "./SelectionEditor";
 import { selectionExists, type ViewSelection } from "./viewSelection";
 import { NewStepDialog } from "./StepDialogs";
 import { StepDeleteDialog } from "./StepSettings";
@@ -64,10 +63,6 @@ const CANVAS_MIN_HEIGHT = 420;
 const CANVAS_MIN_SHARE = 0.7;
 /** What a menu entry dragged onto the canvas carries, ahead of the type. */
 const DRAG_PREFIX = "bpmn:";
-/** The words naming what an open editor changes, for the popover's accessible name. */
-const EDITED_WORD: Record<ViewSelection["kind"], string> = {
-  step: "step", flow: "connection", implied: "connection", lane: "pool or lane", stage: "stage",
-};
 /** The selectors of a shape and of a connection on the canvas, by the id the canvas draws them with. */
 const nodeSelector = (id: string) => `.react-flow__node[data-id="${CSS.escape(id)}"]`;
 const edgeSelector = (id: string) => `.react-flow__edge[data-id="${CSS.escape(id)}"]`;
@@ -90,10 +85,9 @@ const selectorOf = (selection: ViewSelection) => (selection.kind === "flow" || s
  * @param dirty Whether there are unsaved changes, which the downloads do not include.
  * @param downloading Whether a file is being made.
  * @param onExport Downloads a file of the stored workflow.
- * @param context Words only a screen reader hears, telling this view's groups from those of another workflow ("of WFL-001").
  */
 export function BpmnView({
-  content, editor, editable, client, scope, workflow, projectId, codeOf, selection: chosen, onSelect, requestedStepId = null, onRequestClosed, dirty, downloading, onExport, context,
+  content, editor, editable, client, scope, workflow, projectId, codeOf, selection: chosen, onSelect, requestedStepId = null, onRequestClosed, dirty, downloading, onExport,
 }: {
   content: WorkflowContent;
   editor: WorkflowEditor;
@@ -110,7 +104,6 @@ export function BpmnView({
   dirty: boolean;
   downloading: boolean;
   onExport: (format: ExportFormat) => void;
-  context?: string;
 }) {
   const { showToast } = useToast();
   const snap = useSnapToGrid();
@@ -119,11 +112,16 @@ export function BpmnView({
   const [drill, setDrill] = useState<string | null>(null);
   const [adding, setAdding] = useState<{ type: StepType; lane: string | null; at: { x: number; y: number } | null } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
-  const [opened, setOpened] = useState<{ anchor: string; point?: AnchorPoint } | null>(null);
+  const [editing, setEditing] = useState(false);
   const requested = requestedStepId !== null && content.steps.some((s) => s.id === requestedStepId) ? requestedStepId : null;
   const selection: ViewSelection | null = requested ? { kind: "step", id: requested } : chosen;
-  const editorAt = requested ? { anchor: nodeSelector(requested), point: undefined } : opened;
-  const closeEditor = () => { setOpened(null); onRequestClosed?.(); };
+  const closeEditor = () => {
+    const element = selection ? selectorOf(selection) : null;
+    setEditing(false);
+    onRequestClosed?.();
+    // The element takes the focus back once the dialog has returned it, so the arrow keys, Delete and Enter work again.
+    if (element) requestAnimationFrame(() => canvasBox?.querySelector<HTMLElement>(element)?.focus({ preventScroll: true }));
+  };
   const level = drill !== null && content.steps.some((s) => s.id === drill) ? drill : null;
 
   const words = useMemo(() => laneWordsOf(workflow.lane_label, content.lanes), [workflow.lane_label, content.lanes]);
@@ -240,27 +238,23 @@ export function BpmnView({
     onSelect(next ? selectionOf(next) : null);
   }
 
-  /** Opens the editor of the element a click or Enter landed on, pointing at the click or, for a key, the element. */
-  function openEditor(element: Element, point?: { x: number; y: number }) {
+  /** Opens the editor of the element a click or Enter landed on. */
+  function openEditor(element: Element) {
     const id = element.getAttribute("data-id");
     if (!id) return;
     const kind = element.classList.contains("react-flow__edge") ? "edge" : "node";
     const target = selectionOf({ kind, id });
     if (!target) return;
     if (selection?.kind !== target.kind || selection.id !== target.id) onSelect(target);
-    const box = element.getBoundingClientRect();
-    // A step is pointed at by its box; a connection or a pool or lane, which can be far larger, by the point of the click.
-    const pointed: AnchorPoint | undefined = target.kind === "step" ? undefined
-      : point ? { dx: point.x - box.left, dy: point.y - box.top } : "centre";
     onRequestClosed?.();
-    setOpened({ anchor: kind === "edge" ? edgeSelector(id) : nodeSelector(id), point: pointed });
+    setEditing(true);
   }
 
   function clicked(event: MouseEvent<HTMLDivElement>) {
     const target = event.target as Element;
     const element = target.closest(".react-flow__node, .react-flow__edge");
     if (!element || target.closest(".react-flow__handle, .react-flow__resize-control")) return;
-    openEditor(element, { x: event.clientX, y: event.clientY });
+    openEditor(element);
   }
 
   function pressed(event: KeyboardEvent<HTMLDivElement>) {
@@ -331,8 +325,7 @@ export function BpmnView({
           items={exportItems(onExport, dirty ? "Save first" : undefined, undefined, formatsOf("bpmn"))}
         />
       </div>
-      {/* A wheel gesture on the canvas pans or zooms it, which moves the element the editor points at, so the editor closes. */}
-      <div ref={setCanvasBox} onClick={clicked} onKeyDown={pressed} onWheelCapture={closeEditor}>
+      <div ref={setCanvasBox} onClick={clicked} onKeyDown={pressed}>
         <GraphCanvas
           ariaLabel={levelStep ? `BPMN view of ${levelStep.name}` : "BPMN view"}
           nodes={nodes}
@@ -354,17 +347,12 @@ export function BpmnView({
           showViewToggle={false}
         />
       </div>
-      {editorAt && selection && selectionExists(content, selection) && (
-        <CanvasEditorPopover
-          root={canvasBox} selectors={[selectorOf(selection), editorAt.anchor]} point={editorAt.point}
-          title={`Edit ${EDITED_WORD[selection.kind]}`} onClose={closeEditor}
-        >
-          <SelectionEditor
-            content={content} editor={editor} editable={editable} client={client} scope={scope} workflow={workflow}
-            projectId={projectId} codeOf={codeOf} selection={selection} onSelect={onSelect} showAreas={false}
-            onClose={closeEditor} context={context}
-          />
-        </CanvasEditorPopover>
+      {(editing || requested !== null) && selection && selectionExists(content, selection) && (
+        <ElementEditorDialog
+          content={content} editor={editor} editable={editable} client={client} scope={scope} workflow={workflow}
+          projectId={projectId} codeOf={codeOf} selection={selection} onSelect={onSelect} showAreas={false}
+          onClose={closeEditor}
+        />
       )}
       {adding && (
         <NewStepDialog

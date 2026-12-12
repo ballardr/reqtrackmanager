@@ -307,20 +307,6 @@ export function updateLane(
   return settle(content, { ...content, lanes: content.lanes.map((l) => (l.id === id ? { ...l, ...changes } : l)) });
 }
 
-/** Moves a lane or pool one place earlier (`-1`) or later (`1`) among its own kind and pool. */
-export function moveLane(content: WorkflowContent, id: string, delta: -1 | 1): WorkflowContent {
-  const lane = content.lanes.find((l) => l.id === id);
-  if (!lane) return content;
-  const scope = byPosition(content.lanes.filter((l) => sameScope(l, lane.kind, lane.pool_id)));
-  const at = scope.findIndex((l) => l.id === id);
-  const to = at + delta;
-  if (to < 0 || to >= scope.length) return content;
-  const next = [...scope];
-  [next[at], next[to]] = [next[to], next[at]];
-  const positions = new Map(renumbered(next).map((l) => [l.id, l.position]));
-  return settle(content, { ...content, lanes: content.lanes.map((l) => (positions.has(l.id) ? { ...l, position: positions.get(l.id) as number } : l)) });
-}
-
 /** Puts the pool or lane at `position` among those of its own group (the pools, the lanes of one pool, or the lanes of no pool). */
 export function moveLaneTo(content: WorkflowContent, id: string, position: number): WorkflowContent {
   const lane = content.lanes.find((l) => l.id === id);
@@ -392,15 +378,6 @@ export function removeStage(content: WorkflowContent, id: string): WorkflowConte
   const stages = renumbered(byPosition(content.stages.filter((s) => s.id !== id)));
   const steps = content.steps.map((s) => (s.stage_id === id ? { ...s, stage_id: null } : s));
   return settle(content, { ...content, stages, steps });
-}
-
-export function moveStage(content: WorkflowContent, id: string, delta: -1 | 1): WorkflowContent {
-  const items = byPosition(content.stages);
-  const at = items.findIndex((s) => s.id === id);
-  const to = at + delta;
-  if (at < 0 || to < 0 || to >= items.length) return content;
-  [items[at], items[to]] = [items[to], items[at]];
-  return settle(content, { ...content, stages: renumbered(items) });
 }
 
 /** Puts the stage at `position` among the stages, the others keeping their order. */
