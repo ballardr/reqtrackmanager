@@ -2,8 +2,7 @@
  * Module: modules/workflow_capture/StepSettings
  *
  * The fields of one step of a workflow, and the panel that edits a selected step in place: name, type, description, pool,
- * lane, stage and the workflow it calls, with the actions that add a child or following step and delete it, and for a stored
- * step its tags, links and comments.
+ * lane, stage and the workflow it calls, its connections, and for a stored step its tags, links and comments.
  *
  * Responsibilities:
  * - `StepFields`: the fields over a `StepDraft`, shared by the panel (each change applies to the content at once) and the
@@ -20,7 +19,7 @@
  *
  * External dependencies: `CreatableSelect`, `contentModel`, `CallParts`, `StepPanel` (the record extras).
  */
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { FormGrid, FormGridFull } from "../../components/FormGrid";
@@ -32,10 +31,12 @@ import { BPMN_TYPES } from "./bpmnNotation";
 import { callAfter, callChoiceOf } from "./callChoice";
 import { CallSelect } from "./CallParts";
 import { CommitField, CommitMarkdownField } from "./CommitFields";
+import { isNotConnected } from "./connectionPlan";
 import { isNew, poolOfLane, updateStep } from "./contentModel";
 import { draftOf, placeMaker, type PlaceMaker, type StepDraft } from "./stepDraft";
 import type { WorkflowEditor } from "./useWorkflowEditor";
 import { WORKFLOW_HELP } from "./help";
+import { StepConnectionsEditor } from "./StepConnectionFields";
 import { StepRecordParts } from "./StepPanel";
 import { STEP_TYPE_LABEL, type Lane, type Step, type StepType, type WorkflowContent } from "./types";
 
@@ -50,9 +51,10 @@ const laneById = (content: WorkflowContent, id: string | null): Lane | undefined
  * @param calls Where the workflows that can be called are read from; omit to offer no call.
  * @param canCall Whether the step may call a workflow (false for a step that has children).
  * @param readOnly Shows the fields unavailable.
+ * @param live Reports each keystroke of the text fields instead of the value when the field is left (a form holding its own draft).
  */
 export function StepFields({
-  content, draft, onChange, places, inherited, calls, canCall = true, readOnly = false,
+  content, draft, onChange, places, inherited, calls, canCall = true, readOnly = false, live = false,
 }: {
   content: WorkflowContent;
   draft: StepDraft;
@@ -62,6 +64,7 @@ export function StepFields({
   calls?: { client: WorkflowApi; scope: WorkflowScope; workflowId: string };
   canCall?: boolean;
   readOnly?: boolean;
+  live?: boolean;
 }) {
   const place = laneById(content, draft.lane_id);
   const poolId = place ? poolOfLane(place) : null;
@@ -75,7 +78,7 @@ export function StepFields({
   return (
     <FormGrid minColumn="14rem">
       <FormGridFull>
-        <CommitField label="Name" value={draft.name} required help={WORKFLOW_HELP.stepName} onCommit={(name) => onChange({ name })} />
+        <CommitField label="Name" value={draft.name} required live={live} help={WORKFLOW_HELP.stepName} onCommit={(name) => onChange({ name })} />
       </FormGridFull>
       <LabeledSelect
         label="Type" help={WORKFLOW_HELP.stepType} placeholder={null} value={draft.step_type} disabled={readOnly}
@@ -114,7 +117,7 @@ export function StepFields({
       )}
       <FormGridFull>
         <MarkdownImageSourceContext.Provider value={null}>
-          <CommitMarkdownField label="Description" value={draft.description} help={WORKFLOW_HELP.stepDescription} onCommit={(description) => onChange({ description })} />
+          <CommitMarkdownField live={live} label="Description" value={draft.description} help={WORKFLOW_HELP.stepDescription} onCommit={(description) => onChange({ description })} />
         </MarkdownImageSourceContext.Provider>
       </FormGridFull>
     </FormGrid>
@@ -184,6 +187,12 @@ export function StepSettings({
   const parent = content.steps.find((s) => s.id === step.parent_step_id);
   const source = previous ?? parent;
   const inherited = source ? { pool: source.pool_name, lane: source.lane_name, stage: source.stage_name } : undefined;
+  const unconnected = isNotConnected(content, step);
+  const connections = useRef<HTMLDivElement>(null);
+  // A step nothing connects opens on its connections, the part that is missing.
+  useEffect(() => {
+    if (unconnected) connections.current?.scrollIntoView({ block: "nearest" });
+  }, [step.id, unconnected]);
   return (
     <div className="stack">
       <StepFields
@@ -197,6 +206,9 @@ export function StepSettings({
         calls={{ client, scope, workflowId }}
         onChange={(patch) => editor.edit((c) => updateStep(c, step.id, patch))}
       />
+      <div ref={connections}>
+        <StepConnectionsEditor content={content} editor={editor} step={step} editable={editable} />
+      </div>
       {projectId && !isNew(step.id) && <StepRecordParts step={step} projectId={projectId} />}
       {projectId && isNew(step.id) && (
         <p className="text-muted" style={{ margin: 0 }}>Tags, links and comments can be added once the step is saved.</p>

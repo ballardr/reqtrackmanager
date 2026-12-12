@@ -258,20 +258,19 @@ export const FoldsChildSteps: Story = {
   },
 };
 
-/** A connection the order implies is listed with an Implied badge in the step's connections and can be made explicit. */
+/** A connection the order implies is listed with an Implied badge in the step's editor and can be made explicit. */
 export const ImpliedConnectionsCanBeMadeExplicit: Story = {
   render: () => (
     <Editable content={buildContent({ flows: [], implied_flows: [{ source_step_id: "step-1", target_step_id: "step-2", flow_kind: "sequence" }] })} />
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await choose(canvasElement, "Actions for STP-001", "Edit connections");
-    const dialog = within(await within(document.body).findByRole("dialog", { name: "Connections of STP-001 Plan the flight" }));
-    await expect(dialog.getByText("Implied")).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole("button", { name: "Actions for the connection to 2 Fly the pattern" }));
-    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Make explicit" }));
+    await choose(canvasElement, "Actions for STP-001", "Edit step");
+    const panel = within(await within(document.body).findByRole("dialog", { name: "Step STP-001" }));
+    await expect(panel.getByText("Implied")).toBeInTheDocument();
+    await userEvent.click(panel.getByRole("button", { name: "Make explicit" }));
     await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
-    await waitFor(() => expect(dialog.queryByText("Implied")).not.toBeInTheDocument());
+    await waitFor(() => expect(panel.queryByText("Implied")).not.toBeInTheDocument());
   },
 };
 
@@ -420,58 +419,56 @@ export const DeletingAParentWithItsChildren: Story = {
   },
 };
 
-/** The dialog of a step's connections removes one, which the order of the steps then implies, and adds another. */
+/** The step's editor removes a connection, which the order of the steps then implies, and adds another with its words. */
 export const AddsAndRemovesAConnection: Story = {
   render: () => <Editable />,
   play: async ({ canvasElement }) => {
     const body = within(document.body);
-    await choose(canvasElement, "Actions for STP-001", "Edit connections");
-    const dialog = within(await body.findByRole("dialog", { name: "Connections of STP-001 Plan the flight" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Actions for the connection to 2 Fly the pattern" }));
-    await userEvent.click(body.getByRole("menuitem", { name: "Delete connection" }));
+    await choose(canvasElement, "Actions for STP-001", "Edit step");
+    const panel = within(await body.findByRole("dialog", { name: "Step STP-001" }));
+    await userEvent.click(panel.getByRole("button", { name: "Remove the connection to Fly the pattern" }));
     // With the explicit connection gone, the order of the steps still implies one.
-    await expect(await dialog.findByText("Implied")).toBeInTheDocument();
-    await userEvent.click(dialog.getByRole("button", { name: "New connection" }));
-    const form = within(await body.findByRole("dialog", { name: "New connection" }));
-    await expect(form.getByRole("combobox", { name: /^From step/ })).toHaveValue("step-1");
-    await userEvent.selectOptions(form.getByRole("combobox", { name: /^To step/ }), "step-2");
-    await userEvent.type(form.getByRole("textbox", { name: "Label" }), "Agreed");
-    await userEvent.click(form.getByRole("button", { name: "Save" }));
-    // Saving returns to the step's connections.
-    const back = within(await body.findByRole("dialog", { name: "Connections of STP-001 Plan the flight" }));
-    await expect(await back.findByText("Agreed – to – 2 Fly the pattern")).toBeInTheDocument();
+    await expect(await panel.findByText("Implied")).toBeInTheDocument();
+    await userEvent.click(panel.getByRole("button", { name: "Add a step this one goes to" }));
+    const goesTo = within(panel.getByRole("list", { name: /^Goes to/ }));
+    await userEvent.selectOptions(goesTo.getByRole("combobox", { name: /^Step/ }), "step-2");
+    const words = await goesTo.findByRole("textbox", { name: "Condition" });
+    await userEvent.type(words, "Agreed");
+    await userEvent.tab();
+    await waitFor(() => expect(goesTo.getByRole("textbox", { name: "Condition" })).toHaveValue("Agreed"));
+    await expect(panel.queryByText("Implied")).not.toBeInTheDocument();
   },
 };
 
-/** A stored connection is edited from the same dialog. */
+/** A stored connection is changed in the same place: its reason and its words. */
 export const EditsAConnection: Story = {
   render: () => <Editable />,
   play: async ({ canvasElement }) => {
     const body = within(document.body);
-    await choose(canvasElement, "Actions for STP-001", "Edit connections");
-    const dialog = within(await body.findByRole("dialog", { name: "Connections of STP-001 Plan the flight" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Actions for the connection to 2 Fly the pattern" }));
-    await userEvent.click(body.getByRole("menuitem", { name: "Edit connection" }));
-    const form = within(await body.findByRole("dialog", { name: "Edit connection" }));
-    const label = form.getByRole("textbox", { name: "Label" });
-    await userEvent.clear(label);
-    await userEvent.type(label, "Cleared");
-    await userEvent.click(form.getByRole("button", { name: "Save" }));
-    const back = within(await body.findByRole("dialog", { name: "Connections of STP-001 Plan the flight" }));
-    await expect(await back.findByText("Cleared – to – 2 Fly the pattern")).toBeInTheDocument();
+    await choose(canvasElement, "Actions for STP-001", "Edit step");
+    const panel = within(await body.findByRole("dialog", { name: "Step STP-001" }));
+    const goesTo = within(panel.getByRole("list", { name: /^Goes to/ }));
+    const words = goesTo.getByRole("textbox", { name: "Condition" });
+    await userEvent.clear(words);
+    await userEvent.type(words, "Cleared");
+    await userEvent.tab();
+    await userEvent.selectOptions(goesTo.getByRole("combobox", { name: /^Reason/ }), "failure");
+    await waitFor(() => expect(goesTo.getByRole("combobox", { name: /^Reason/ })).toHaveValue("failure"));
+    await expect(goesTo.getByRole("textbox", { name: "Condition" })).toHaveValue("Cleared");
   },
 };
 
-/** A connection that already exists is refused in the dialog, with the reason. */
+/** A connection that already exists is refused in the row, with the reason, and is not stored. */
 export const ARefusedConnectionIsExplained: Story = {
   render: () => <Editable />,
   play: async ({ canvasElement }) => {
     const body = within(document.body);
-    await choose(canvasElement, "Actions for STP-001", "Connect from this step");
-    const form = within(await body.findByRole("dialog", { name: "New connection" }));
-    await userEvent.selectOptions(form.getByRole("combobox", { name: /^To step/ }), "step-2");
-    await expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
-    await expect(form.getByText("These steps are already connected that way.")).toBeInTheDocument();
+    await choose(canvasElement, "Actions for STP-001", "Edit step");
+    const panel = within(await body.findByRole("dialog", { name: "Step STP-001" }));
+    await userEvent.click(panel.getByRole("button", { name: "Add a step this one goes to" }));
+    const rows = within(panel.getByRole("list", { name: /^Goes to/ })).getAllByRole("listitem");
+    await userEvent.selectOptions(within(rows[rows.length - 1]).getByRole("combobox", { name: /^Step/ }), "step-2");
+    await expect(await panel.findByText("These steps are already connected that way.")).toBeInTheDocument();
   },
 };
 
@@ -659,19 +656,14 @@ export const FlowColumnHighlightsAConnectionAndItsRows: Story = {
   },
 };
 
-/** A line opens its connection's editor where the viewer may change it; read-only, a line is only a picture. */
+/** A line opens the editor of the step it leaves, where its connections are listed; read-only, a line is only a picture. */
 export const AFlowLineOpensItsConnectionsEditor: Story = {
   decorators: [withFlowColumn],
   render: () => <Editable content={buildFlowContent()} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(canvasElement.querySelector('.flow-vertical[data-flow-edge="flow-2"]') as HTMLElement);
-    const dialog = await within(document.body).findByRole("dialog", { name: "Edit connection" });
+    const dialog = await within(document.body).findByRole("dialog", { name: /^Step STP-/ });
     await expect(within(dialog).getByDisplayValue("Rejected")).toBeInTheDocument();
-    await userEvent.keyboard("{Escape}");
-    await waitFor(() => expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument());
-    // An implied connection has no dialog of its own: it opens its step's connections.
-    await userEvent.click(canvasElement.querySelector(".flow-line--down") as HTMLElement);
-    await expect(await within(document.body).findByRole("dialog")).toBeInTheDocument();
   },
 };
 
@@ -682,6 +674,70 @@ export const FlowColumnIsOnlyAPictureWhenReadOnly: Story = {
     await expect(canvasElement.querySelector(".flow-cell--clickable")).toBeNull();
     await userEvent.click(canvasElement.querySelector('.flow-vertical[data-flow-edge="flow-2"]') as HTMLElement);
     await expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument();
+  },
+};
+
+/** Two steps and an end event, with nothing after it. */
+const endsAfterTwo = () => buildContent({
+  flows: [],
+  steps: [
+    buildStep({ lane_id: null }),
+    buildStep({ id: "step-2", unique_code: "STP-002", name: "Fly the pattern", step_type: "manual_task", position: 1, lane_id: null }),
+    buildStep({ id: "step-3", unique_code: "STP-003", name: "Report sent", step_type: "end_event", position: 2, lane_id: null }),
+  ],
+});
+
+/** A new step comes from the last step that is not an end event, and the form says what the order makes of it before Save. */
+export const ANewStepFollowsTheLastStepAndSaysWhatItCreates: Story = {
+  render: () => <Editable content={endsAfterTwo()} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: /New step/ }));
+    const form = within(await within(document.body).findByRole("dialog", { name: "New step" }));
+    const from = within(form.getByRole("list", { name: /^Comes from/ }));
+    await expect(from.getByRole("combobox", { name: /^Step/ })).toHaveValue("step-2");
+    await userEvent.type(form.getByRole("textbox", { name: /^Name/ }), "Check the log");
+    const plan = within(form.getByRole("list", { name: "What will be created" }));
+    await expect(plan.getByText("On completion – from – 2 Fly the pattern")).toBeInTheDocument();
+    await expect(plan.getByText("On completion – to – 4 Report sent")).toBeInTheDocument();
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(canvas.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[1].textContent)).toEqual(["1", "2", "3", "4"]));
+    await expect(canvas.queryByText("Not connected")).not.toBeInTheDocument();
+  },
+};
+
+/** A step with no connection is said to have none in the form, and is marked Not connected in the outline once it is added. */
+export const AStepWithNoConnectionIsMarked: Story = {
+  render: () => <Editable content={endsAfterTwo()} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: /New step/ }));
+    const form = within(await within(document.body).findByRole("dialog", { name: "New step" }));
+    await userEvent.click(form.getByRole("button", { name: "Remove the connection from Fly the pattern" }));
+    await userEvent.type(form.getByRole("textbox", { name: /^Name/ }), "Loose");
+    await expect(await form.findByText("The step is not connected: nothing leads to it and it leads to nothing.")).toBeInTheDocument();
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    const row = (await canvas.findByText("Loose", { selector: ".cell-text" })).closest("tr") as HTMLElement;
+    await expect(within(row).getByText("Not connected")).toBeInTheDocument();
+  },
+};
+
+/** A step placed after an end event has no connection from the order, so the outline marks it. */
+export const AStepAfterAnEndEventIsMarked: Story = {
+  args: {
+    content: buildContent({
+      flows: [],
+      steps: [
+        ...endsAfterTwo().steps,
+        buildStep({ id: "step-4", unique_code: "STP-004", name: "Orphan", position: 3, lane_id: null }),
+      ],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const row = within(canvasElement).getByText("Orphan", { selector: ".cell-text" }).closest("tr") as HTMLElement;
+    await expect(within(row).getByText("Not connected")).toBeInTheDocument();
+    const other = within(canvasElement).getByText("Fly the pattern", { selector: ".cell-text" }).closest("tr") as HTMLElement;
+    await expect(within(other).queryByText("Not connected")).not.toBeInTheDocument();
   },
 };
 

@@ -5,7 +5,7 @@
  * a pool or lane, or a stage. It is drawn inside the popover that opens on the element (`CanvasEditorPopover`).
  *
  * Responsibilities:
- * - Show the selected step (`StepSettings`) with the actions that connect from it and delete it.
+ * - Show the selected step (`StepSettings`, which holds its connections) with the action that deletes it.
  * - Show the selected connection (`FlowSettings`): its ends, kind and label; make an implied one explicit; delete one.
  * - Show the selected pool, lane (`LaneEditor`) or stage (`StageEditor`).
  *
@@ -48,12 +48,11 @@ import { impliedEnds, type ViewSelection } from "./viewSelection";
  * @param selection What is open for editing.
  * @param onSelect Selects something, or clears the selection with `null`.
  * @param showAreas Whether a lane's area is offered (the Service blueprint view groups lanes by area).
- * @param onConnectFrom Opens the connection dialog from a step.
  * @param onClose Closes the editor and leaves the element selected.
  * @param context Words only a screen reader hears, telling these groups from those of another workflow ("of WFL-001").
  */
 export function SelectionEditor({
-  content, editor, editable, client, scope, workflow, projectId, codeOf, selection, onSelect, showAreas, onConnectFrom, onClose,
+  content, editor, editable, client, scope, workflow, projectId, codeOf, selection, onSelect, showAreas, onClose,
   context,
 }: {
   content: WorkflowContent;
@@ -67,7 +66,6 @@ export function SelectionEditor({
   selection: ViewSelection;
   onSelect: (selection: ViewSelection | null) => void;
   showAreas: boolean;
-  onConnectFrom: (stepId: string) => void;
   onClose: () => void;
   context?: string;
 }) {
@@ -92,7 +90,6 @@ export function SelectionEditor({
                 <ActionMenu
                   size="sm" triggerLabel={`Actions for ${step.name}`}
                   items={[
-                    { label: "Connect from this step", onSelect: () => onConnectFrom(step.id) },
                     { label: "Delete step", danger: true, onSelect: () => setDeleting(step.id) },
                   ]}
                 />

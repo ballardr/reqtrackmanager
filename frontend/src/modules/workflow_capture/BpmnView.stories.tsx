@@ -114,17 +114,46 @@ export const SwipeAndPinchMoveTheCanvas: Story = {
   },
 };
 
-/** A step is added from the menu, named for its type, and its editor opens on it. */
+/** A step is added through the New step form, which starts from the last step that is not an end event; Cancel adds nothing. */
 export const AddsAStepFromTheMenu: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(document.body);
     await userEvent.click(await canvas.findByRole("button", { name: "Add step" }));
     await userEvent.click(await body.findByRole("menuitem", { name: "Manual task" }));
-    const editor = within(await body.findByRole("dialog", { name: "Edit step" }));
-    await waitFor(() => expect(editor.getByRole("heading", { name: /New step/ })).toBeInTheDocument());
+    const form = within(await body.findByRole("dialog", { name: "New step" }));
+    await expect(form.getByRole("combobox", { name: /^Type/ })).toHaveValue("manual_task");
+    await expect(form.getByRole("combobox", { name: /^Step/ })).toHaveValue("step-6");
+    await expect(form.getByRole("combobox", { name: /^Type/ })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(body.queryByRole("dialog", { name: "New step" })).not.toBeInTheDocument());
+    await expect(canvas.queryByText("Unsaved changes")).not.toBeInTheDocument();
+    await userEvent.click(await canvas.findByRole("button", { name: "Add step" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Manual task" }));
+    const again = within(await body.findByRole("dialog", { name: "New step" }));
+    await userEvent.type(again.getByRole("textbox", { name: /^Name/ }), "Log the result");
+    await userEvent.click(again.getByRole("button", { name: "Save" }));
+    await expect(await canvas.findByLabelText(NODE("Log the result"))).toBeInTheDocument();
     await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
-    await expect(editor.getByRole("textbox", { name: /^Name/ })).toHaveValue("Manual task");
+  },
+};
+
+/** A step with no connection is flagged on the drawing and named so for a screen reader. */
+export const AStepNothingConnectsIsFlagged: Story = {
+  args: {
+    content: buildBpmnContent({
+      steps: [
+        ...buildBpmnContent().steps,
+        buildStep({ id: "step-7", unique_code: "STP-007", name: "Loose end", position: 4, lane_id: "pool-2", step_type: "end_event" }),
+        buildStep({ id: "step-8", unique_code: "STP-008", name: "Orphan task", position: 5, lane_id: "pool-2", step_type: "user_task" }),
+      ],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByLabelText(/Orphan task.*Not connected.*, node$/)).toBeInTheDocument();
+    await expect(canvasElement.querySelectorAll(".graph-node-flag")).toHaveLength(1);
+    await expect(canvas.queryByLabelText(/Analyse the sample.*Not connected/)).not.toBeInTheDocument();
   },
 };
 

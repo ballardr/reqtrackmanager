@@ -24293,3 +24293,38 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 **Review table.** Modular boundary, tenancy, codes, search, placements, save and activate, bundles, migration, MCP, seeds, perf: not applicable (presentation only). Style guide: the tree pattern states the last child's branch rule and the text-beside-controls pattern states `actionsFollowContent`.
 
 **For Phase 32 (docs).** Screenshots of the Configuration tab's pools, lanes, areas and stages (menus beside the fields, lines ending at the last lane) after Phases 30 and 31; no description changes.
+
+## Module 16 (Workflow Capture) Phase 31: choose connections when adding and editing a step (2026-12-12)
+
+**What was found.** Reproduced from the review: in the BPMN view, Add step created a step named for its type at the end of the outline (after "Report sent", an end event) with no connection. An end event has no implied exit (D57), so the step had no way in; nothing said so, and connecting it needed a separate dialog opened from a menu. The outline's `New step`, `Connect from this step`, `Edit connections` and the line click each opened a different surface (`NewStepDialog`, `ConnectionDialog`, `StepConnectionsDialog`).
+
+**What was built.**
+- `connectionPlan.ts` (pure): `defaultComesFrom` (the selected step, else the last step of the level that is not an end event), `addStepWithConnections` (places the step directly after the first step it comes from, then makes each requested connection that the order does not already make, until every one exists, and reports each as made by the order, stored, or refused with BPMN's reason; also what else the order added and which steps would lose their only way in), `isNotConnected` and `stepsWithoutWayIn`.
+- `StepConnectionFields.tsx`: one field group, **Comes from** and **Goes to**, each row a reason (`FLOW_REASON_LABEL`), a step and a condition. `NewStepDialog` (BPMN toolbar, a type dropped on the canvas, the outline's New step, Add step below and Add child step) holds the rows until Save and shows "What will be created" before it; `StepSettings` (the BPMN and Service blueprint popovers and the outline's step panel) edits the stored connections with one undo step each and lists the implied ones with Make explicit.
+- `ConnectionDialog` and `StepConnectionsDialog`, the menu rows `Connect from this step` and `Edit connections` and the blueprint's Connect button are removed; a click on a Flow column line opens the editor of the step the line leaves.
+- A step in a process of two or more steps with no connection at all, stored or implied, is `Not connected`: a badge in the outline, a flag above the shape (`GraphCanvasNode.flag`, in the shape's spoken name) and a warning in the form. The flow check already lists the step (`unreachable`).
+- Backend: `StepCreate.connections` (at most 20 `{step_id, direction, flow_kind, label}`) makes the step and its connections in one request with one `created` audit event carrying the connection ids and none of the connections' own events; any refusal (an end that is not a step of the workflow, a connection BPMN does not allow, a repeat) stores nothing. `after_step_id` naming an end event is refused unless a connection reaches the new step. The MCP tool `workflow_capture_add_step`, its guidance and the generated reference carry `connections`. A step created without connections runs the same statements as before, so the write ceilings are unchanged.
+
+**What the user chose (Decided by: User).** The BPMN add opens the form first, so nothing is added until Save. Inserting after a step that already has an explicit exit keeps that exit and adds a branch; nothing is replaced (the user changed the recommended answer, because the step that already leaves may be there on purpose).
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D259 | Adding a step in the BPMN view opens the New step form (the same dialog as the outline), starting from the selected step or, with none, the last step that is not an end event. A canvas drop keeps its position and lane. | User |
+| D260 | A new connection from a step that already has an explicit exit is a branch; the existing exit stays. | User |
+| D261 | The order carries the sequence: the step is placed directly after the first step it comes from, and a stored connection is made only where the order cannot (a branch, a failure path, a message, a step that is not next to the one it joins). The form says which of the two each row becomes. | Agent |
+| D262 | The editor and the form share one field group; the stored connections of a step are edited in the step's editor, so the three earlier surfaces are removed rather than kept beside it. | Agent |
+| D263 | "Not connected" means no connection at all (stored or implied, association excluded) in a process of two or more steps. A step with a way out but no way in is not marked; the flow check lists it as unreachable. | Agent |
+| D264 | The browser's save still stores a new step and its connections with the existing requests (a draft held in the browser, resumed by the save's `created` map). The one-request create is the API and MCP path, where a client has no draft. | Agent |
+| D265 | The step lists in the fields leave out end events as a source and start events as a target, but keep a step a row already names. The notation check is not tightened: BPMN's rule that an end event has no exit is not in `link_problem`, and adding it would change import and the shared drawing cases. Recorded as an observation. | Agent |
+| D266 | `after_step_id` naming an end event is refused only when no connection reaches the new step: placing a branch's step after the end event of the branch before it is ordinary, but placing a step there with no way in is the defect. | Agent |
+| D267 | A form that holds its own draft (the New step form) takes every keystroke of the name and description (`live` on `CommitField`, `CommitMarkdownField` and `StepFields`); the selection panels keep reporting on leaving the field so one edit stays one undo step. A name reported only on leaving the field left Save unavailable while the name was typed. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* one request now creates several records (step, connections). The same author gate (`step_author`) covers it; the connections are read only after the workflow is locked.
+- *Verify:* each end is checked to be a step of the same workflow before a connection is stored (`_flow_problem`), the count is capped (20 per request, 1,000 per workflow), the audit event carries identifiers only, and a failure stores nothing (tested).
+- *Remediate:* none outstanding.
+
+**Review table.** Modular boundary: the flag is a generic `GraphCanvasNode` field and the connection fields are in the module. Tenancy, codes, search, placements, bundles, migration: not applicable (no stored field). Save and activate: not applicable. Seeds: unchanged (the demo workflow's steps are all connected). MCP: `add_step` gained `connections`; skill reference regenerated; the fresh-session check is Phase 33. Perf: no new statement on a create without connections.
+
+**For Phase 32 (docs).** Describe the New step form (Comes from, Goes to, What will be created), connections in the step's editor, and the Not connected marker; screenshots of the form, the editor's connection groups and a flagged shape.
+**For Phase 33 (MCP).** Exercise `add_step` with `after_step_id` and with `connections` (a branch from a gateway, a failure path), and the refusal after an end event.

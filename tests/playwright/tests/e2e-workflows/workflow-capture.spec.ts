@@ -389,14 +389,17 @@ test.describe("Workflow Capture", () => {
     await expect(names.first()).toContainText("Inspect the damage");
 
     await outline.getByRole("row").filter({ hasText: "Inspect the damage" }).getByRole("button", { name: /^Actions for / }).click();
-    await page.getByRole("menuitem", { name: "Connect from this step" }).click();
-    const connection = page.getByRole("dialog", { name: "New connection" });
-    const target = connection.getByRole("combobox", { name: /^To step/ });
+    await page.getByRole("menuitem", { name: "Edit step" }).click();
+    const editor = page.getByRole("dialog", { name: /^Step/ });
+    await editor.getByRole("button", { name: "Add a step this one goes to" }).click();
+    const target = editor.getByRole("list", { name: /^Goes to/ }).getByRole("combobox", { name: /^Step/ });
     const option = target.locator("option", { hasText: "Sand the surface" });
     await target.selectOption((await option.getAttribute("value")) as string);
-    await connection.getByRole("textbox", { name: "Label" }).fill("Repairable");
-    await connection.getByRole("button", { name: "Save" }).click();
-    // A step's connections are in its card, opened by focusing the step, and changed in the dialog of its actions menu.
+    const condition = editor.getByRole("list", { name: /^Goes to/ }).getByRole("textbox", { name: "Condition" });
+    await condition.fill("Repairable");
+    await condition.press("Enter");
+    await page.keyboard.press("Escape");
+    // A step's connections are in its card, opened by focusing the step, and changed in the step's editor.
     await outline.getByRole("button", { name: "Inspect the damage", exact: true }).focus();
     await expect(page.locator(".hover-card")).toContainText("Repairable – to – 2 Sand the surface");
     await page.keyboard.press("Escape");
@@ -422,12 +425,11 @@ test.describe("Workflow Capture", () => {
     await expect(names.first()).toContainText("Inspect the damage");
     await expect(outline.getByText("Check the edge")).toBeVisible();
     await outline.getByRole("row").filter({ hasText: "Inspect the damage" }).getByRole("button", { name: /^Actions for / }).click();
-    await page.getByRole("menuitem", { name: "Edit connections" }).click();
-    const connections = page.getByRole("dialog", { name: /^Connections of .*Inspect the damage$/ });
-    await expect(connections).toContainText("Repairable");
-    await connections.getByRole("button", { name: /^Actions for the connection to 2 Sand the surface$/ }).click();
-    await page.getByRole("menuitem", { name: "Delete connection" }).click();
-    await expect(connections.getByText("Repairable")).toBeHidden();
+    await page.getByRole("menuitem", { name: "Edit step" }).click();
+    const reopened = page.getByRole("dialog", { name: /^Step/ });
+    await expect(reopened.getByRole("textbox", { name: "Condition" })).toHaveValue("Repairable");
+    await reopened.getByRole("button", { name: /^Remove the connection to .*Sand the surface$/ }).click();
+    await expect(reopened.getByRole("textbox", { name: "Condition" })).toHaveCount(0);
   });
 
   test("moves a step by dragging its grip: up, into a parent, out of it, with the keyboard, kept after a reload", async ({ page, request }) => {
@@ -781,24 +783,14 @@ test.describe("Workflow Capture", () => {
       await page.getByRole("menuitem", { name: type, exact: true }).click();
     };
     await add("Events", "End event");
-    await expect(nodes.filter({ hasText: "End event" })).toBeVisible();
-    const name = page.getByRole("textbox", { name: "Name" });
-    await name.fill("Land safely");
-    await name.press("Tab");
+    // The form starts from the last step that is not an end event, and says what the order makes of it.
+    const form = page.getByRole("dialog", { name: "New step" });
+    await expect(form.getByRole("list", { name: /^Comes from/ }).getByRole("combobox", { name: /^Step/ }).locator("option:checked")).toContainText("Fly the pattern");
+    await form.getByRole("textbox", { name: /^Name/ }).fill("Land safely");
+    await expect(form.getByRole("list", { name: "What will be created" })).toContainText(/From the order\s*On completion – from – \d+ Fly the pattern/);
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(form).toBeHidden();
     await expect(nodes.filter({ hasText: "Land safely" })).toBeVisible();
-    await name.focus();
-    await page.keyboard.press("Escape");
-    await expect(page.getByRole("dialog", { name: "Edit step" })).toBeHidden();
-
-    // A connection is made from the chosen step's menu.
-    await nodes.filter({ hasText: "Fly the pattern" }).click();
-    await page.getByRole("button", { name: "Actions for Fly the pattern" }).click();
-    await page.getByRole("menuitem", { name: "Connect from this step" }).click();
-    const connection = page.getByRole("dialog", { name: "New connection" });
-    const target = connection.getByRole("combobox", { name: /^To step/ });
-    const option = target.locator("option", { hasText: "Land safely" });
-    await target.selectOption((await option.getAttribute("value")) as string);
-    await connection.getByRole("button", { name: "Save" }).click();
     await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Unsaved changes/);
 
     // The keyboard moves a chosen step on the canvas, once its editor is closed and the focus is back on the step.
@@ -822,6 +814,66 @@ test.describe("Workflow Capture", () => {
     await expect(outline.getByText("Land safely")).toBeVisible();
     await showOutlineColumns(page, "Type");
     await expect(outline.getByText("End event")).toBeVisible();
+  });
+
+  test("adds a step in the BPMN view from a chosen step with its connections, marks a step nothing connects and lists it in the flow check", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await saveManually(request, world.email);
+    const headers = await apiHeaders(request, world.email);
+    const base = `/projects/${world.projectId}/modules/workflow_capture/workflows/${world.workflowId}`;
+    await post(request, headers, `${base}/steps`, { name: "Report sent", step_type: "end_event" });
+    await loginAs(page, world.email);
+    await openTab(page, world, "bpmn");
+
+    const nodes = page.locator(".react-flow__node");
+    await expect(nodes.filter({ hasText: "Report sent" })).toBeVisible();
+    const addTask = async () => {
+      await page.getByRole("button", { name: "Add step" }).click();
+      const parent = page.getByRole("menuitem", { name: "Activities", exact: true });
+      await expect(parent).toBeVisible();
+      if ((await parent.getAttribute("aria-expanded")) !== "true") await parent.click();
+      await page.getByRole("menuitem", { name: "Task", exact: true }).click();
+    };
+
+    // With the first step selected the new step comes from it and sits directly after it, ahead of the step that followed.
+    await nodes.filter({ hasText: "Plan the flight" }).click();
+    await page.keyboard.press("Escape");
+    await addTask();
+    const form = page.getByRole("dialog", { name: "New step" });
+    const comesFrom = form.getByRole("list", { name: /^Comes from/ });
+    await expect(comesFrom.getByRole("combobox", { name: /^Step/ }).locator("option:checked")).toContainText("Plan the flight");
+    await form.getByRole("textbox", { name: /^Name/ }).fill("Check the weather");
+    const plan = form.getByRole("list", { name: "What will be created" });
+    await expect(plan).toContainText(/From the order\s*On completion – from – 1 Plan the flight/);
+    await expect(plan).toContainText(/On completion – to – 3 Fly the pattern/);
+    await form.getByRole("button", { name: "Save" }).click();
+    await expect(nodes.filter({ hasText: "Check the weather" })).toBeVisible();
+
+    // A step with no way in is said to be unconnected before it is added, drawn flagged and opened on its connections.
+    await addTask();
+    await comesFrom.getByRole("button", { name: /^Remove the connection from / }).click();
+    await form.getByRole("textbox", { name: /^Name/ }).fill("Loose task");
+    await expect(form).toContainText("The step is not connected: nothing leads to it and it leads to nothing.");
+    await form.getByRole("button", { name: "Save" }).click();
+    const loose = nodes.filter({ hasText: "Loose task" });
+    await expect(loose.locator(".graph-node-flag")).toHaveText("Not connected");
+    await expect(nodes.locator(".graph-node-flag")).toHaveCount(1);
+
+    // The flow check lists the stored step as unreachable; connecting it clears the marker.
+    await page.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /);
+    await page.getByRole("button", { name: /^Flow check/ }).click();
+    const problems = page.getByRole("group", { name: "Problems found" });
+    await problems.getByRole("button", { name: "Check workflow" }).click();
+    await expect(problems).toContainText("Loose task");
+    await page.keyboard.press("Escape");
+    await loose.click();
+    const editor = page.getByRole("dialog", { name: "Edit step" });
+    await editor.getByRole("button", { name: "Add a step this one comes from" }).click();
+    const incoming = editor.getByRole("list", { name: /^Comes from/ }).getByRole("combobox", { name: /^Step/ });
+    const option = incoming.locator("option", { hasText: "Check the weather" });
+    await incoming.selectOption((await option.getAttribute("value")) as string);
+    await expect(nodes.locator(".graph-node-flag")).toHaveCount(0);
   });
 
   test("asks about a linked step removed from the BPMN view, and offers a reload over a newer save", async ({ page, request }) => {
@@ -990,10 +1042,10 @@ test.describe("Workflow Capture", () => {
     await outline.getByRole("button", { name: "Review the pictures", exact: true }).hover();
     await expect(page.locator(".flow-scope")).toHaveAttribute("data-flow-active", "true");
     await expect(page.locator("tr.flow-row--linked")).toHaveCount(2);
-    // A line opens its connection's editor.
+    // A line opens the editor of the step it leaves, which lists the connection.
     await page.mouse.move(0, 0);
     await page.locator(".flow-vertical[data-flow-edge]").first().click({ force: true });
-    await expect(page.getByRole("dialog", { name: "Edit connection" }).or(page.getByRole("dialog", { name: /^Connections of / }))).toBeVisible();
+    await expect(page.getByRole("dialog", { name: /^Step/ }).getByRole("group", { name: /^Goes to/ })).toBeVisible();
     await page.keyboard.press("Escape");
 
     // Sorted by another column the graph is unavailable; sorted by Step number again it is back.

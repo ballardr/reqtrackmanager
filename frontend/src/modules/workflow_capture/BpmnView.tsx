@@ -8,7 +8,8 @@
  * Responsibilities:
  * - Draw the edited content with `layoutBpmn` (the layout the server uses for downloads), so a change made in any view is
  *   drawn at once and a download shows what the screen shows.
- * - Add steps from a menu or by dragging a type onto the canvas; move a shape, which keeps its position as an override
+ * - Add steps from a menu or by dragging a type onto the canvas, each through the New step form, which says where the step
+ *   comes from and goes to; move a shape, which keeps its position as an override
  *   and puts it in the pool and lane it is dropped in; draw a connection between two shapes; delete a step or connection.
  * - Open the editor of an element on a click or Enter, and close it at the first pan or zoom, so it never points at the wrong
  *   place; a click that ends a drag does not open it.
@@ -40,11 +41,12 @@ import { useFillViewportHeight } from "../../hooks/useFillViewportHeight";
 import { useSnapToGrid } from "../../hooks/useSnapToGrid";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { boundaryFlowOf, canvasEdges, canvasNodes, isAutomatic } from "./bpmnCanvas";
+import { isNotConnected } from "./connectionPlan";
 import { CanvasEditorPopover, type AnchorPoint } from "./CanvasEditorPopover";
 import { exportItems, formatsOf, type ExportFormat } from "./bpmnExport";
 import { BPMN_TYPE_GROUPS, BPMN_TYPES } from "./bpmnNotation";
 import {
-  addFlow, addStep, arrangeLevel, connectionProblem, kindBetween, removeFlow, removeStep, updateStep,
+  addFlow, arrangeLevel, connectionProblem, kindBetween, removeFlow, removeStep, updateStep,
 } from "./contentModel";
 import { boundaryKey, hasPlaces, setPlace, type BoundaryPlace } from "./drawingPlaces";
 import { WORKFLOW_HELP } from "./help";
@@ -52,7 +54,7 @@ import { bpmnContent, layout } from "./layoutBpmn";
 import { laneWordsOf } from "./laneLabels";
 import { SelectionEditor } from "./SelectionEditor";
 import { selectionExists, type ViewSelection } from "./viewSelection";
-import { ConnectionDialog } from "./StepDialogs";
+import { NewStepDialog } from "./StepDialogs";
 import { StepDeleteDialog } from "./StepSettings";
 import { STEP_TYPE_LABEL, type StepType, type WorkflowContent, type WorkflowDetail } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
@@ -115,7 +117,7 @@ export function BpmnView({
   const [canvasBox, setCanvasBox] = useState<HTMLDivElement | null>(null);
   const canvasHeight = useFillViewportHeight(canvasBox, CANVAS_MIN_HEIGHT, 16, CANVAS_MIN_SHARE);
   const [drill, setDrill] = useState<string | null>(null);
-  const [dialog, setDialog] = useState<{ from: string } | null>(null);
+  const [adding, setAdding] = useState<{ type: StepType; lane: string | null; at: { x: number; y: number } | null } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [opened, setOpened] = useState<{ anchor: string; point?: AnchorPoint } | null>(null);
   const requested = requestedStepId !== null && content.steps.some((s) => s.id === requestedStepId) ? requestedStepId : null;
@@ -127,7 +129,8 @@ export function BpmnView({
   const words = useMemo(() => laneWordsOf(workflow.lane_label, content.lanes), [workflow.lane_label, content.lanes]);
   const input = useMemo(() => bpmnContent(content, words, level), [content, words, level]);
   const laid = useMemo(() => layout(input), [input]);
-  const nodes = useMemo(() => canvasNodes(laid, input), [laid, input]);
+  const unconnected = useMemo(() => new Set(content.steps.filter((s) => isNotConnected(content, s)).map((s) => s.id)), [content]);
+  const nodes = useMemo(() => canvasNodes(laid, input, unconnected), [laid, input, unconnected]);
   const edges = useMemo(() => canvasEdges(laid, input), [laid, input]);
 
   /**
@@ -140,6 +143,7 @@ export function BpmnView({
     return { pool, lane, top: pool?.y ?? 0 };
   };
 
+  /** Opens the form for a new step of `type`; a drop on the canvas also gives the lane it landed in and its place there. */
   function add(type: StepType, at?: { x: number; y: number }) {
     if (!editable) return;
     if (content.steps.length >= 500) {
@@ -147,19 +151,10 @@ export function BpmnView({
       return;
     }
     const where = at && level === null ? whereIs(at.y) : null;
-    const after = selection?.kind === "step" ? content.steps.find((s) => s.id === selection.id) : undefined;
-    let id = "";
-    editor.edit((c) => {
-      const made = addStep(c, {
-        name: STEP_TYPE_LABEL[type], step_type: type, parent_step_id: level, after_step_id: after && after.parent_step_id === level ? after.id : null,
-        lane_id: where ? where.lane?.id ?? where.pool?.id ?? null : null,
-        x: at ? Math.round(at.x) : null, y: at ? Math.round(at.y - (where?.top ?? 0)) : null,
-      });
-      id = made.id;
-      return made.content;
+    setAdding({
+      type, lane: where ? where.lane?.id ?? where.pool?.id ?? null : null,
+      at: at ? { x: Math.round(at.x), y: Math.round(at.y - (where?.top ?? 0)) } : null,
     });
-    onSelect({ kind: "step", id });
-    setOpened({ anchor: nodeSelector(id) });
   }
 
   /** The edge of its activity a dropped boundary event is nearest to, and its centre's distance along that edge. */
@@ -367,14 +362,16 @@ export function BpmnView({
           <SelectionEditor
             content={content} editor={editor} editable={editable} client={client} scope={scope} workflow={workflow}
             projectId={projectId} codeOf={codeOf} selection={selection} onSelect={onSelect} showAreas={false}
-            onConnectFrom={(from) => { closeEditor(); setDialog({ from }); }} onClose={closeEditor} context={context}
+            onClose={closeEditor} context={context}
           />
         </CanvasEditorPopover>
       )}
-      {dialog && (
-        <ConnectionDialog
-          content={content} editor={editor} from={dialog.from}
-          onDone={(id) => { setDialog(null); onSelect({ kind: "flow", id }); }} onCancel={() => setDialog(null)}
+      {adding && (
+        <NewStepDialog
+          content={content} editor={editor} under={level} after={selection?.kind === "step" ? selection.id : null}
+          initial={{ step_type: adding.type, lane_id: adding.lane }} position={adding.at}
+          calls={{ client, scope, workflowId: workflow.id }}
+          onCreated={(id) => { setAdding(null); onSelect({ kind: "step", id }); }} onCancel={() => setAdding(null)}
         />
       )}
       {removing && (

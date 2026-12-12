@@ -27,6 +27,8 @@ import { STEP_TYPE_LABEL, type StepType } from "./types";
 
 const INK = "#64748b";
 export const BOUNDARY_PREFIX = "boundary:";
+/** What a step that nothing connects is marked with, in the drawing and the outline. */
+export const NOT_CONNECTED = "Not connected";
 
 /** Whether a canvas id is an automatic start or end event. */
 export const isAutomatic = (id: string): boolean => id.startsWith(AUTO_PREFIX);
@@ -49,8 +51,9 @@ const markerText = (type: DrawnType, name: string, width: number, height: number
 /**
  * @param laid The layout of one level.
  * @param content The layout's input, which names each pool and lane and says what each step is drawn as.
+ * @param notConnected The ids of the steps no connection reaches or leaves; each is flagged.
  */
-export function canvasNodes(laid: LayoutOut, content: LayoutContentIn): GraphCanvasNode[] {
+export function canvasNodes(laid: LayoutOut, content: LayoutContentIn, notConnected: ReadonlySet<string> = new Set()): GraphCanvasNode[] {
   const nodes: GraphCanvasNode[] = [];
   const poolIds = new Set(laid.pools.map((p) => p.id));
   for (const pool of laid.pools) {
@@ -75,7 +78,9 @@ export function canvasNodes(laid: LayoutOut, content: LayoutContentIn): GraphCan
     const below = !isDrawnActivity(step.type) && step.type !== "annotation" && step.name !== "";
     nodes.push({
       id: step.id,
-      label: automatic ? (step.type === "start_event" ? "Start (automatic)" : "End (automatic)") : shapeName(step.name, step.type),
+      label: automatic ? (step.type === "start_event" ? "Start (automatic)" : "End (automatic)")
+        : notConnected.has(step.id) ? `${shapeName(step.name, step.type)} – ${NOT_CONNECTED}` : shapeName(step.name, step.type),
+      flag: notConnected.has(step.id) ? NOT_CONNECTED : undefined,
       x: step.x, y: step.y, width: step.width, height: step.height, marker: true,
       symbolSvg: shapeSvg(step.type, step.width, step.height),
       markerText: markerText(step.type, step.name, step.width, step.height),

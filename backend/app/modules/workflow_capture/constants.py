@@ -39,6 +39,8 @@ SETTING_ENTITY_TYPE = "workflow_setting"
 #: deep steps nest.
 MAX_STEPS = 500
 MAX_FLOWS = 1000
+#: The most connections one request makes together with a new step.
+MAX_STEP_CONNECTIONS = 20
 MAX_LANES = 100
 MAX_STAGES = 100
 MAX_AREAS = 20

@@ -161,15 +161,16 @@ export const MovesAStepWithTheArrowKeys: Story = {
   },
 };
 
+/** A step's editor holds its connections, so a connection from the step is made there. */
 export const ConnectsFromTheSelectedStep: Story = {
   args: { selection: { kind: "step", id: "step-1" } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Connect from this step" }));
-    const form = within(await within(document.body).findByRole("dialog", { name: "New connection" }));
-    await userEvent.selectOptions(form.getByRole("combobox", { name: /^To step/ }), "step-3");
-    await userEvent.click(form.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(within(document.body).queryByRole("dialog", { name: "New connection" })).not.toBeInTheDocument());
+    await userEvent.click(await canvas.findByRole("button", { name: /Walk in/ }));
+    const editor = within(await within(document.body).findByRole("dialog", { name: "Edit step" }));
+    await userEvent.click(editor.getByRole("button", { name: "Add a step this one goes to" }));
+    const goesTo = within(editor.getByRole("list", { name: /^Goes to/ }));
+    await userEvent.selectOptions(goesTo.getAllByRole("combobox", { name: /^Step/ }).slice(-1)[0], "step-3");
     await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
   },
 };

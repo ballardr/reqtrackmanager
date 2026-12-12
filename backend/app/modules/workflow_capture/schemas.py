@@ -24,7 +24,14 @@ from typing import Any, Literal
 
 from pydantic import BaseModel, Field
 
-from app.modules.workflow_capture.constants import COMMENT_MAX, MAX_BPMN_BYTES, MAX_STEPS, NAME_MAX, TEXT_MAX
+from app.modules.workflow_capture.constants import (
+    COMMENT_MAX,
+    MAX_BPMN_BYTES,
+    MAX_STEP_CONNECTIONS,
+    MAX_STEPS,
+    NAME_MAX,
+    TEXT_MAX,
+)
 from app.modules.workflow_capture.enums import (
     BoundaryPosition,
     BoundarySymbol,
@@ -132,9 +139,21 @@ class StageUpdate(BaseModel):
     position: int | None = Field(default=None, ge=0)
 
 
+class StepConnectionCreate(BaseModel):
+    """One explicit connection made together with a new step: from `step_id` to the new step (`from`), or from the new
+    step to `step_id` (`to`)."""
+
+    step_id: uuid.UUID
+    direction: Literal["from", "to"]
+    flow_kind: FlowKind = FlowKind.SEQUENCE
+    label: str = Field(default="", max_length=NAME_MAX)
+
+
 class StepCreate(BaseModel):
     """A new step: the last child of `parent_step_id` (the top level when omitted), or at `position` among its siblings,
-    or right after `after_step_id`. A step that sets no `lane_id` or `stage_id` continues the previous step's."""
+    or right after `after_step_id`. A step that sets no `lane_id` or `stage_id` continues the previous step's.
+    `connections` are made in the same request, so a refused connection stores neither the step nor the others. A step
+    placed after an end event is not entered from the order, so that placement needs a connection into the step."""
 
     name: str = _NAME
     description: str = Field(default="", max_length=TEXT_MAX)
@@ -145,6 +164,7 @@ class StepCreate(BaseModel):
     position: int | None = Field(default=None, ge=0)
     after_step_id: uuid.UUID | None = None
     called_workflow_id: uuid.UUID | None = None
+    connections: list[StepConnectionCreate] = Field(default_factory=list, max_length=MAX_STEP_CONNECTIONS)
 
 
 class StepUpdate(BaseModel):

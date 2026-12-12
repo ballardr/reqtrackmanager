@@ -308,10 +308,19 @@ def _writes() -> list[McpToolDefinition]:
             "Adds a step to the workflow: last at the top level, or under `parent_step_id`, or at `position`. A step that "
             "sets no lane or stage continues the previous step's. Consecutive steps are connected in order unless a flow "
             "says otherwise. A process needs one start event and an end event; an activity needs a failure path or the "
-            "workflow a default failure mode.",
+            "workflow a default failure mode. To add a step to the flow, put it right after the step it follows "
+            "(`after_step_id`): the order then connects it to that step and to the one after it. Name a connection "
+            "in `connections` where the order cannot make it (a branch from a gateway, a failure path, a message); the "
+            "step and its connections are stored together or not at all. A step placed after an end event is refused "
+            "unless a connection reaches it.",
             "POST", "/workflows/{workflow_id}/steps",
             [_WORKFLOW, _body("name", "string", "The step's name.", required=True), *_STEP_PLACE,
-             _body("after_step_id", "uuid", "Put the step right after this one."), *_STEP_FIELDS],
+             _body("after_step_id", "uuid", "Put the step right after this one."),
+             _body("connections", "array",
+                   "Connections to make with the step, each {step_id, direction (`from`: step_id leads to the new step; "
+                   "`to`: the new step leads to step_id), flow_kind (`sequence`, `failure`, `message`, `association`; "
+                   "default `sequence`), label (a gateway's condition)}."),
+             *_STEP_FIELDS],
         ),
         _tool(
             "update_step", "Edits a step's text, type, lane, stage or call. Move it with `workflow_capture_move_step`.", "PUT",

@@ -96,8 +96,12 @@ export const WORKFLOW_HELP = {
   flowKind:
     "Sequence: the next step.\nMessage: information passed between participants.\nAssociation: a note or data object belongs to a step.\nFailure: the route taken when the first step fails.",
   flowLabel: "Words on the connection, such as the condition under which this path is taken.",
+  connectionReason:
+    "On completion: the next step, when this one finishes.\nOn failure: the route taken when the first step fails.\nOn message: information passed to another participant.\nAssociated with: a note or data object that belongs to a step.",
+  newStepConnections:
+    "Comes from: the steps that lead to this one. The step is placed directly after the first of them, and the order of the steps connects it to its neighbours.\nGoes to: the steps this one leads to. A connection is stored only where the order cannot make it, such as a branch, a failure path or a message.",
   bpmnAdd:
-    "Adds a step of the type chosen, after the selected step. A type can also be dragged onto the drawing.",
+    "Opens the form for a step of the type chosen, which comes from the selected step. A type can also be dragged onto the drawing.",
   bpmnConnect:
     "Draws a connection from here to the step chosen.\nSequence: between steps of one pool.\nMessage: between two pools.\nAssociation: with an annotation or data object.",
   bpmnFailurePath:

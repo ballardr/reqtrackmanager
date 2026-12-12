@@ -18,13 +18,12 @@ interface HostArgs {
   editable: boolean;
   selection: ViewSelection;
   client?: ReturnType<typeof fakeWorkflowApi>;
-  onConnectFrom: (stepId: string) => void;
   onClose: () => void;
   context?: string;
 }
 
 /** The editor over a real editor; a selection made inside it is kept, as the canvases keep one. */
-function Host({ content, editable, selection: first, client = fakeWorkflowApi(), onConnectFrom, onClose, context }: HostArgs) {
+function Host({ content, editable, selection: first, client = fakeWorkflowApi(), onClose, context }: HostArgs) {
   const [selection, setSelection] = useState<ViewSelection | null>(first);
   const workflow = buildDetail({ content });
   return (
@@ -36,7 +35,7 @@ function Host({ content, editable, selection: first, client = fakeWorkflowApi(),
             <SelectionEditor
               content={edited} editor={editor} editable={editable} client={client} scope={SCOPE} workflow={workflow}
               codeOf={(code) => code} selection={selection} onSelect={setSelection} showAreas
-              onConnectFrom={onConnectFrom} onClose={onClose} context={context}
+              onClose={onClose} context={context}
             />
           ) : <p>Nothing selected</p>}
         </>
@@ -50,7 +49,7 @@ const meta: Meta<typeof Host> = {
   title: "Modules/WorkflowCapture/SelectionEditor",
   component: Host,
   decorators: [withStatefulAuth(buildUser()), withRouter("/"), withToast()],
-  args: { content: buildBpmnContent(), editable: true, selection: { kind: "step", id: "step-2" }, onConnectFrom: fn(), onClose: fn() },
+  args: { content: buildBpmnContent(), editable: true, selection: { kind: "step", id: "step-2" }, onClose: fn() },
   parameters: { a11y: { test: "error" } },
 };
 export default meta;
@@ -70,11 +69,16 @@ export const ASelectedStepIsEdited: Story = {
   },
 };
 
-export const AStepConnectsFromItsMenu: Story = {
-  play: async ({ args, canvasElement }) => {
-    await userEvent.click(within(canvasElement).getByRole("button", { name: "Actions for Check the record" }));
-    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Connect from this step" }));
-    await expect(args.onConnectFrom).toHaveBeenCalledWith("step-2");
+/** The step's editor holds its connections: each as a reason, a step and its words, in the group it belongs to. */
+export const AStepShowsAndChangesItsConnections: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("group", { name: /^Comes from/ })).toBeInTheDocument();
+    await expect(canvas.getByRole("group", { name: /^Goes to/ })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Add a step this one goes to" }));
+    const goesTo = within(canvas.getByRole("list", { name: /^Goes to/ }));
+    await userEvent.selectOptions(goesTo.getAllByRole("combobox", { name: /^Step/ }).slice(-1)[0], "step-3");
+    await waitFor(() => expect(canvas.getByText("Unsaved changes")).toBeInTheDocument());
   },
 };
 

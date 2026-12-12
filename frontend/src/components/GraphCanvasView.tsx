@@ -122,6 +122,7 @@ type NodeData = {
   resizable: boolean;
   connectable?: boolean;
   marker: boolean;
+  flag?: string;
   markerText?: GraphMarkerText;
   container: boolean;
   titleSide?: "top" | "left";
@@ -219,6 +220,7 @@ function GraphNodeBox({ data, selected }: NodeProps<GraphFlowNode>) {
             {data.markerText.lines.join("\n")}
           </span>
         )}
+        {data.flag && <span className="graph-node-flag">{data.flag}</span>}
         {SIDE_POINTS.map((point) => (
           <Handle key={point} id={point} type="source" position={HANDLE_POSITION[point]} />
         ))}
@@ -932,7 +934,7 @@ export function GraphCanvasView({
           label: n.label, title: n.title, textAlign: n.textAlign, caption: n.caption, badges: n.marker ? NO_BADGES : n.badges ?? NO_BADGES, body: n.body, symbol: n.symbolSvg ? safeSvgImage(n.symbolSvg) : null, symbolHeight: n.symbolHeight,
           minWidth: n.minWidth ?? MIN_WIDTH, minHeight: n.minHeight ?? MIN_HEIGHT, fitted: n.minHeight !== undefined,
           accent: n.accent, dashed: n.dashed, inset: n.inset, outline: n.outline ?? "rectangle", tone: n.tone, placeholder: n.placeholder,
-          resizable: (n.resizable ?? resizable) && !readOnly && !n.marker, marker: n.marker === true, markerText: n.marker ? n.markerText : undefined, container: n.container === true,
+          resizable: (n.resizable ?? resizable) && !readOnly && !n.marker, marker: n.marker === true, flag: n.marker ? n.flag : undefined, markerText: n.marker ? n.markerText : undefined, container: n.container === true,
           titleSide: n.titleSide, titleRule: n.titleRule, connectable: n.connectable,
         },
       };

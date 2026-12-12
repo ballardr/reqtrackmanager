@@ -5,10 +5,10 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { connectionsOf } from "./connectionsOf";
-import { ConnectionGroups, StepConnectionsDialog } from "./StepConnections";
+import { ConnectionGroups } from "./StepConnections";
 import { buildContent, buildStep } from "./workflowFixtures";
 
-/** One step's connections: the lists the hover card, the step's panel and the dialog share. */
+/** One step's connections: the lists the hover card and the step's panel share. */
 const meta: Meta<typeof ConnectionGroups> = {
   title: "Modules/WorkflowCapture/StepConnections",
   component: ConnectionGroups,
@@ -30,10 +30,6 @@ const content = buildContent({
     { id: "flow-2", source_step_id: "step-2", target_step_id: "step-3", flow_kind: "failure", label: "" },
   ],
 });
-const nameOf = (id: string) => {
-  const step = content.steps.find((s) => s.id === id);
-  return step ? `${step.unique_code} ${step.name}` : "";
-};
 const rowsOf = (canvas: ReturnType<typeof within>, name: string) =>
   within(canvas.getByRole("list", { name })).getAllByRole("listitem").map((row) => row.textContent);
 
@@ -119,21 +115,6 @@ export const RowsHaveAMenuWhenGiven: Story = {
   },
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getAllByRole("button", { name: /^Actions for the connection (to|from) / })).toHaveLength(3);
-  },
-};
-
-/** The dialog opens at once with the step's connections and a New connection button. */
-export const TheDialogListsAStepsConnections: Story = {
-  render: () => (
-    <StepConnectionsDialog
-      content={content} editor={{ edit: fn() }} stepId="step-2" nameOf={nameOf} onNew={fn()} onEdit={fn()} onClose={fn()}
-    />
-  ),
-  play: async () => {
-    const dialog = within(await within(document.body).findByRole("dialog", { name: "Connections of STP-002 Fly the pattern" }));
-    await expect(dialog.getByRole("button", { name: "New connection" })).toBeInTheDocument();
-    await userEvent.click(dialog.getAllByRole("button", { name: "Actions for the connection to 3 Land" })[0]);
-    await expect(within(document.body).getByRole("menuitem", { name: "Delete connection" })).toBeInTheDocument();
   },
 };
 

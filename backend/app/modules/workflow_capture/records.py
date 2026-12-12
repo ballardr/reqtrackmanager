@@ -100,6 +100,7 @@ from app.modules.workflow_capture.schemas import (
     LaneUpdate,
     StageCreate,
     StageUpdate,
+    StepConnectionCreate,
     StepCreate,
     StepMove,
     StepUpdate,
@@ -1181,6 +1182,7 @@ def add_step(
     if len(held.steps) >= MAX_STEPS:
         raise RuleError(f"A workflow holds at most {MAX_STEPS} steps.", 400)
     _check_place(held, payload.lane_id, payload.stage_id)
+    _check_not_after_end(held, payload)
     parent_id, index = _index_for(held, payload.parent_step_id, payload.position, payload.after_step_id)
     _check_parent(held, parent_id)
     if payload.called_workflow_id is not None:
@@ -1200,10 +1202,66 @@ def add_step(
     if index < len(siblings):
         _place([*siblings, step], step, index)
     _clear_moved_positions(db, workflow, before)
+    made = _connect_new_step(db, workflow, step, payload.connections) if payload.connections else []
     touch(workflow)
-    audit_step(db, step, "created", actor, owner, workflow_id=str(workflow.id))
+    detail: dict[str, Any] = {"workflow_id": str(workflow.id)}
+    if made:
+        detail["flow_ids"] = [str(f.id) for f in made]
+    audit_step(db, step, "created", actor, owner, **detail)
     db.flush()
     return step
+
+
+def _check_not_after_end(held: shapes.Loaded, payload: StepCreate) -> None:
+    """Refuses `after_step_id` naming an end event when nothing connects into the new step: an end event has no exit, so
+    the order would leave the step with no way in.
+
+    Raises:
+        RuleError: 400.
+    """
+    anchor = next((s for s in held.steps if s.id == payload.after_step_id), None)
+    if anchor is None or anchor.step_type != StepType.END_EVENT.value:
+        return
+    if any(c.direction == "from" for c in payload.connections):
+        return
+    raise RuleError(
+        f'"{anchor.name}" is an end event, which has no exit, so a step placed after it would not be connected. Give '
+        "the step a connection from another step, or place it by position.",
+        400,
+    )
+
+
+def _connect_new_step(
+    db: Session, workflow: Workflow, step: WorkflowStep, connections: Sequence[StepConnectionCreate],
+) -> list[WorkflowFlow]:
+    """Makes the connections of a step added in this request, each checked against the notation as the content will stand.
+
+    Returns:
+        The connections made, in the order given.
+
+    Raises:
+        RuleError: 400 for an end that is not a step of the workflow, a connection BPMN does not allow, a repeated
+            connection or too many connections.
+    """
+    held = shapes.load(db, workflow)
+    if len(held.flows) + len(connections) > MAX_FLOWS:
+        raise RuleError(f"A workflow holds at most {MAX_FLOWS} explicit connections.", 400)
+    made: list[WorkflowFlow] = []
+    for item in connections:
+        source, target = (item.step_id, step.id) if item.direction == "from" else (step.id, item.step_id)
+        label = item.label.strip()
+        problem = _flow_problem(held, item.flow_kind.value, source, target, label, None)
+        if problem is not None:
+            raise RuleError(problem, 400)
+        flow = WorkflowFlow(
+            workflow_id=workflow.id, source_step_id=source, target_step_id=target, flow_kind=item.flow_kind.value,
+            label=label,
+        )
+        db.add(flow)
+        db.flush()
+        held.flows.append(flow)
+        made.append(flow)
+    return made
 
 
 def _locked_step(db: Session, owner: RecordOwner, step_id: uuid.UUID) -> tuple[Workflow, WorkflowStep]:

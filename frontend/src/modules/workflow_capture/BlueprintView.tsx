@@ -44,7 +44,6 @@ import { WORKFLOW_HELP } from "./help";
 import { laneWordsOf } from "./laneLabels";
 import { SelectionEditor } from "./SelectionEditor";
 import { selectionExists, type ViewSelection } from "./viewSelection";
-import { ConnectionDialog } from "./StepDialogs";
 import type { Marker, RevisionView, WorkflowContent, WorkflowDetail } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
 
@@ -95,7 +94,6 @@ export function BlueprintView({
   const requested = requestedStepId !== null && content.steps.some((s) => s.id === requestedStepId) ? requestedStepId : null;
   const selection: ViewSelection | null = requested ? { kind: "step", id: requested } : chosen;
   const [markerList, setMarkerList] = useState<Marker[]>([]);
-  const [dialog, setDialog] = useState<{ from: string } | null>(null);
   const [editing, setEditing] = useState(false);
   const [gridBox, setGridBox] = useState<HTMLDivElement | null>(null);
   const closeEditor = () => { setEditing(false); onRequestClosed?.(); };
@@ -189,9 +187,6 @@ export function BlueprintView({
     <div className="stack">
       <div className="row" role="toolbar" aria-label="Service blueprint tools" style={{ gap: "var(--space-2)", flexWrap: "wrap" }}>
         {editable && <MenuButton label="Add" size="sm" help={WORKFLOW_HELP.blueprintAdd} items={addItems} />}
-        {selectedStep && editable && (
-          <button type="button" className="btn btn-sm" onClick={() => setDialog({ from: selectedStep.id })}>Connect from this step</button>
-        )}
         <MenuButton
           label="Export" size="sm" disabled={downloading}
           items={exportItems(onExport, dirty ? "Save first" : undefined, undefined, formatsOf("blueprint"))}
@@ -218,7 +213,7 @@ export function BlueprintView({
           <SelectionEditor
             content={content} editor={editor} editable={editable} client={client} scope={scope} workflow={workflow}
             projectId={projectId} codeOf={codeOf} selection={selection} onSelect={onSelect} showAreas
-            onConnectFrom={(from) => { closeEditor(); setDialog({ from }); }} onClose={closeEditor} context={context}
+            onClose={closeEditor} context={context}
           />
         </CanvasEditorPopover>
       )}
@@ -246,12 +241,6 @@ export function BlueprintView({
             ))}
           </ul>
         </DetailCard>
-      )}
-      {dialog && (
-        <ConnectionDialog
-          content={content} editor={editor} from={dialog.from}
-          onDone={(id) => { setDialog(null); onSelect({ kind: "flow", id }); }} onCancel={() => setDialog(null)}
-        />
       )}
     </div>
   );

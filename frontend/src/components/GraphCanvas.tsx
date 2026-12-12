@@ -137,6 +137,8 @@ export interface GraphCanvasNode {
    * it is not resizable and not a container.
    */
   marker?: boolean;
+  /** A short notice drawn above a marker ("Not connected"): text only, in the warning colour, part of the marker's spoken name by the consumer's `label`. */
+  flag?: string;
   /** Text drawn with a marker (a label on a decision symbol); ignored for a node that is not a marker. Plain text, never markup. */
   markerText?: GraphMarkerText;
   /**

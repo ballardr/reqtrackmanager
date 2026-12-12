@@ -14,7 +14,7 @@
 
 ## Status / Resume Here
 
-35 / 40 phases complete (Phase 0, the sign-off, is not counted). 258 decisions recorded (section 6 and `docs/decisions.md`). Phases 22 to 30 are built and their account is in `docs/decisions.md` ("Phase 22" to "Phase 30"). Phase 31 (the last review item of 2026-12-11, see "Review items of 2026-12-11") comes next, then Phase 32 (docs); the user starts each (see the phase notes for what Phase 32 inherits).
+36 / 40 phases complete (Phase 0, the sign-off, is not counted). 267 decisions recorded (section 6 and `docs/decisions.md`). Phases 22 to 31 are built and their account is in `docs/decisions.md` ("Phase 22" to "Phase 31"). Phase 32 (docs) comes next, then Phase 33 (MCP), 34 (security) and 35 (local CI); the user starts each (see the phase notes for what Phases 32 and 33 inherit).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -54,7 +54,7 @@
 | 28 | BPMN boundary events: drawn on the outside of the box, a symbol that means what it says, and no text behind them | [x] Complete (2026-12-11), see Phase 28 notes |
 | 29 | Service blueprint: text placement that reads the free space around a line and wraps | [x] Complete (2026-12-11), see Phase 29 notes |
 | 30 | Configuration tab rows: tree lines that end at the last row and meet the controls, and the row menu beside the controls | [x] Complete (2026-12-12), see Phase 30 notes |
-| 31 | BPMN: choose connections when adding and editing an element, and no silent placement after an end event | [ ] |
+| 31 | BPMN: choose connections when adding and editing an element, and no silent placement after an end event | [x] Complete (2026-12-12), see Phase 31 notes |
 | 32 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
 | 33 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [ ] |
 | 34 | Security review: dependency, code-scanning and image findings, and identify, verify, remediate for every area the plan touched | [ ] |
@@ -563,6 +563,15 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
 - **For 32:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
+## Phase 31 notes (2026-12-12)
+
+- Account, decisions D259 to D267 and the security review: `docs/decisions.md`, "Phase 31". No migration (a local database needs no reset); the create endpoint takes an optional `connections` list.
+- **User input:** the BPMN Add step opens a New step form first (nothing is added until Save). Inserting after a step that already has an explicit exit keeps that exit and adds a branch (nothing is replaced).
+- **Built:** `connectionPlan.ts` (`addStepWithConnections`, `defaultComesFrom`, `stepsWithoutWayIn`, `isNotConnected`), `StepConnectionFields.tsx` (Comes from, Goes to, What will be created, warnings; the stored-connection editor), `NewStepDialog` in `StepDialogs.tsx`, a Not connected flag (`GraphCanvasNode.flag`, generic) and badge, `add_step` with `connections` (one request, one audit event, atomic) and the after-end-event refusal, MCP tool and skill reference, stories and Playwright cases. The Connect-from, Connect and connection-dialog rows are removed.
+- **For 32 (docs):** describe the New step form (Comes from, Goes to, the plan list), the Not connected marker and the end-event rule; screenshots of the form and of the flagged step after Phase 31.
+- **For 33 (MCP):** `add_step` gained `connections` (`step_id`, `direction`, `flow_kind`, `label`; at most 20); the fresh-AI check should create a step with a branch and an insert after an end event.
+- **Traps:** `CommitField` reports on blur, so a form with its own draft passes `live` (through `StepFields`), otherwise Save stays unavailable while the name is typed; a `FormGrid` of fields in an `ItemRow` needs `data-wrap-ok` for the stress test; warnings are a `div role="status"`, not list items.
 
 ## Phase 30 notes (2026-12-12)
 

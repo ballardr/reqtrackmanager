@@ -65,14 +65,16 @@ import { CallLink, UsedBySection } from "./CallParts";
 import { moveProblem, moveStep, removeStep, siblingsOf, isNew, outlineOrder } from "./contentModel";
 import { moveEffects, moveMessage } from "./moveEffects";
 import { WORKFLOW_HELP } from "./help";
-import { ConnectionDialog, NewStepDialog } from "./StepDialogs";
+import { NewStepDialog } from "./StepDialogs";
 import { StepDeleteDialog, StepSettings } from "./StepSettings";
 import { StepPanel } from "./StepPanel";
-import { ConnectionGroups, StepConnectionsDialog } from "./StepConnections";
+import { ConnectionGroups } from "./StepConnections";
+import { NOT_CONNECTED } from "./bpmnCanvas";
+import { isNotConnected } from "./connectionPlan";
 import { connectionsOf } from "./connectionsOf";
 import { flowEdges, layoutFlowGraph, visibleAnchors, type PlacedEdge } from "./flowGraph";
 import { FlowGraphCell } from "./FlowGraphCell";
-import { STEP_TYPE_LABEL, codeRecord, type Flow, type Step, type WorkflowContent } from "./types";
+import { STEP_TYPE_LABEL, codeRecord, type Step, type WorkflowContent } from "./types";
 import { useWorkflowCode } from "./useWorkflowCode";
 import type { WorkflowEditor } from "./useWorkflowEditor";
 
@@ -108,14 +110,7 @@ export interface OutlineEditing {
 
 type Dialog =
   | { kind: "step"; under?: string | null; after?: string | null }
-  | { kind: "delete"; step: Step }
-  | { kind: "connections"; stepId: string }
-  | { kind: "flow"; flow?: Flow; from?: string; back?: string };
-
-/** The dialog a connection dialog returns to: the connections of the step it was opened from, if any. */
-function backTo(dialog: Extract<Dialog, { kind: "flow" }>): Dialog | null {
-  return dialog.back ? { kind: "connections", stepId: dialog.back } : null;
-}
+  | { kind: "delete"; step: Step };
 
 /** The steps in outline order, leaving out those under a folded step. */
 function outlineRows(content: WorkflowContent, folded: ReadonlySet<string>): Step[] {
@@ -186,8 +181,6 @@ export function WorkflowOutline({
       { label: "Add step below", onSelect: () => setDialog({ kind: "step", after: step.id }) },
       { label: "Add child step", disabled: step.call !== null, title: step.call ? "A step that calls a workflow has no child steps." : undefined, onSelect: () => setDialog({ kind: "step", under: step.id }) },
     ];
-    items.push({ label: "Connect from this step", onSelect: () => setDialog({ kind: "flow", from: step.id }) });
-    items.push({ label: "Edit connections", onSelect: () => setDialog({ kind: "connections", stepId: step.id }) });
     items.push({ label: "Delete step", danger: true, onSelect: () => setDialog({ kind: "delete", step }) });
     return items;
   }
@@ -258,7 +251,12 @@ export function WorkflowOutline({
             </button>
           ) : <CellText lines={2}>{s.name}</CellText>}
         </span>
-        {s.id === highlightStepId && <BadgeList><Badge tone="accent">Selected step</Badge></BadgeList>}
+        {(s.id === highlightStepId || isNotConnected(content, s)) && (
+          <BadgeList>
+            {s.id === highlightStepId && <Badge tone="accent">Selected step</Badge>}
+            {isNotConnected(content, s) && <Badge tone="warning">{NOT_CONNECTED}</Badge>}
+          </BadgeList>
+        )}
       </span>
     );
     const folded_ = folded.has(s.id);
@@ -351,12 +349,11 @@ export function WorkflowOutline({
     setActive((prev) => (prev?.kind === next?.kind && JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
   }
 
-  /** Opens the editor of the connection whose line was clicked: a stored one in its own dialog, an implied one among its step's. */
+  /** Opens the editor of the step the clicked line leaves, where its connections are listed and changed. */
   function openConnection(target: EventTarget) {
     const key = target instanceof Element ? target.closest<HTMLElement>("[data-flow-edge]")?.dataset.flowEdge : undefined;
     const edge = key ? graph?.edges.find((e) => e.keys.includes(key)) : undefined;
-    if (!edge) return;
-    setDialog(edge.flow ? { kind: "flow", flow: edge.flow } : { kind: "connections", stepId: edge.sourceId });
+    if (edge) onOpenStep?.(edge.sourceId);
   }
 
   const opened = content.steps.find((s) => s.id === openStepId);
@@ -420,20 +417,6 @@ export function WorkflowOutline({
             if (openStepId === gone) onOpenStep?.(null);
             edit?.((c) => removeStep(c, gone, children));
           }}
-        />
-      )}
-      {editing && dialog?.kind === "flow" && (
-        <ConnectionDialog
-          content={content} editor={editing.editor} initial={dialog.flow} from={dialog.from}
-          onDone={() => setDialog(backTo(dialog))} onCancel={() => setDialog(backTo(dialog))}
-        />
-      )}
-      {editing && dialog?.kind === "connections" && (
-        <StepConnectionsDialog
-          content={content} editor={editing.editor} stepId={dialog.stepId} nameOf={nameOf}
-          onNew={() => setDialog({ kind: "flow", from: dialog.stepId, back: dialog.stepId })}
-          onEdit={(flow) => setDialog({ kind: "flow", flow, back: dialog.stepId })}
-          onClose={() => setDialog(null)}
         />
       )}
     </>
