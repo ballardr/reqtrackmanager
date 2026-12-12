@@ -2,42 +2,47 @@
  * Module: modules/workflow_capture/WorkflowStructure
  *
  * The lists a workflow keeps that its steps are placed by: pools and the lanes in them, the areas of a service blueprint
- * and its stages. Each list is edited in place; a name typed on a step that is not in a list is added to it, and a
- * name changed here changes it on every step.
+ * and its stages. Each list is a table; a name typed on a step that is not in a list is added to it, and a name changed
+ * here changes it on every step.
  *
  * Responsibilities:
  * - Add, rename, reorder and delete pools, lanes, areas and stages in the edited content (`contentModel`); each list is
  *   reordered through the shared `RowReorder` (a grip on each row), within its own group: pools among pools, the lanes of a
  *   pool among themselves, lanes of no pool among themselves, areas and stages each in their list.
- * - Set a lane's area and actor, an area's line and its name, and a lane's pool, in a panel that opens under the row.
+ * - Show the values a person compares as columns (a lane's kind, actor and area, an area's line) and open a row's full
+ *   settings in place under it (a lane's pool, area and actor; an area's line and its name), from the settings button at
+ *   the row's end.
  * - Offer the five standard areas, from the Areas group's actions menu.
  * - Draw pools and lanes as a tree through the shared `TreeRow`: a lane under its pool, a pool that folds, a lane that
  *   belongs to no pool at the root.
  *
  * Design decisions:
+ * - Every list is a `DirectoryTable` with the panel of an open row in `rowDetails`, so the columns line up down the rows
+ *   at any width and the table stacks as cards on a narrow screen. The tree chevron (at the name) folds the lanes of a pool;
+ *   the settings button (at the row's end, a toggle with its own icon) opens the row's settings, so the two are told apart
+ *   by place and by look. Several rows may be open at once.
+ * - The columns have no sort: the order of pools, lanes, areas and stages is the person's own, changed with the grip.
  * - Each group has one Add control in its heading (a menu of Pool and Lane for the first); an addition is made at once with
  *   a free name that is selected for typing, because these lists are built by adding several in a row.
- * - A row is as wide as its controls and its actions menu follows them (`ItemRow` `actionsFollowContent`): the name column
- *   is one width in every row of a list (a child's name field is narrower by its indent, so the columns after it start at
- *   the same place at every depth), and when any lane has an actor a column of `ACTOR_WIDTH` follows it in every row, so the
- *   menus stay in one column directly after the controls. A list is also bounded in width (`TREE_LIST_WIDTH`,
- *   `NAME_LIST_WIDTH`) so a panel under a row does not stretch across the card.
+ * - The row's menu holds only what the row's own buttons do not: adding a lane to a pool and deleting the row.
  * - Every change is an undo step of the editor and is stored by its save, like a change made to a step.
  * - Deleting a pool deletes its lanes; steps set in a deleted pool, lane or stage continue from the step above.
- * - A read-only viewer sees the lists as text.
+ * - A read-only viewer sees the same tables as text, with no grip, settings button or menu.
  *
- * External dependencies: `contentModel`, `TreeRow`, `RowReorder`, `CreatableSelect`, `ActorParts`.
+ * External dependencies: `contentModel`, `DirectoryTable`, `TreeRow`, `RowReorder`, `CreatableSelect`, `ActorParts`.
  */
+import { SlidersHorizontal } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import { CellText } from "../../components/CellText";
 import { CheckboxField, InlineTextInput } from "../../components/FormFields";
+import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { FormGrid } from "../../components/FormGrid";
 import { HeadedSection } from "../../components/HeadedSection";
-import { ItemRow } from "../../components/ItemRow";
 import { MenuButton } from "../../components/MenuButton";
 import { ReorderGrip, RowReorder, type ReorderRow, type RowMove } from "../../components/RowReorder";
+import { ToggleButton } from "../../components/ToggleButton";
 import { TreeRow, TreeRowDetails } from "../../components/TreeRow";
 import { treeGuides, type TreeGuide } from "../../components/treeGuides";
 import { useToast } from "../../context/ToastContext";
@@ -55,17 +60,19 @@ import type { WorkflowEditor } from "./useWorkflowEditor";
 
 const byPosition = <T extends { position: number }>(items: readonly T[]): T[] => [...items].sort((a, b) => a.position - b.position);
 
-/** The widest a list of rows is drawn: the list of pools and lanes also holds each lane's actor, and the lists of areas and
- * stages hold only a name. */
-const TREE_LIST_WIDTH = "44rem";
-const NAME_LIST_WIDTH = "26rem";
-/** The gap after a row's grip, and the room a grip and its gap take: a panel under a row is indented by it to stay level
- * with the row's name. */
-const GRIP_GAP = "var(--space-1)";
-const GRIP_OFFSET = "calc(var(--control-height-sm, 28px) + var(--space-1))";
-/** The width of the name column (a name field, with the room a tree row's indent takes from it) and of the actor column. */
-const NAME_WIDTH = "18rem";
-const ACTOR_WIDTH = "14rem";
+/** The widest each table is drawn: pools and lanes hold the most columns, stages only a name. */
+const POOLS_TABLE_WIDTH = "62rem";
+const AREAS_TABLE_WIDTH = "44rem";
+const STAGES_TABLE_WIDTH = "32rem";
+/** The width of the column of the row's buttons (settings and menu) and of the grip's column. */
+const ACTIONS_WIDTH = "6rem";
+const GRIP_WIDTH = "3rem";
+
+/** A pool or lane as drawn: the row and how deep it sits. */
+interface LaneRowData {
+  lane: Lane;
+  depth: number;
+}
 
 /**
  * The name column of a row: the text, or its name field where the viewer may change it.
@@ -75,20 +82,53 @@ const ACTOR_WIDTH = "14rem";
  * @param editable Whether the viewer may change it.
  * @param onCommit Called with the trimmed new name.
  * @param selectOnMount Focus the field when it appears (a row just added).
- * @returns The column, `NAME_WIDTH` wide less the indent of a tree row (`--tree-depth`), so the column after it starts at
- *   the same place at every depth.
+ * @returns The field, as wide as its cell.
  */
 function RowName({
   label, value, editable, onCommit, selectOnMount,
 }: { label: string; value: string; editable: boolean; onCommit: (value: string) => void; selectOnMount?: boolean }) {
   return (
-    <span style={{ display: "block", flex: "0 1 auto", minWidth: 0, width: `calc(${NAME_WIDTH} - var(--tree-depth, 0) * var(--tree-indent))` }}>
+    <span style={{ display: "block", flex: "1 1 auto", minWidth: 0 }}>
       {editable ? (
         <InlineTextInput
           ariaLabel={label} value={value} commitOnBlur selectOnMount={selectOnMount}
           onChange={(next) => { if (next.trim()) onCommit(next.trim()); }}
         />
       ) : <CellText lines={2}>{value}</CellText>}
+    </span>
+  );
+}
+
+/** A value a column shows, or a dash where the row has none. */
+const orDash = (value: ReactNode) => (value ? <CellText lines={2}>{value}</CellText> : <span className="text-muted">—</span>);
+
+/** The grip's column, present while the viewer may reorder the list. */
+const gripColumn = <Row,>(idOf: (row: Row) => string): DirectoryColumn<Row> => ({
+  key: "reorder", label: "", fixedWidth: GRIP_WIDTH, render: (row) => <ReorderGrip id={idOf(row)} />,
+});
+
+/**
+ * The settings button of a row and its menu, in one column at the row's end.
+ *
+ * @param noun What the row is ("lane Pilot"), for the accessible names.
+ * @param items The menu's rows.
+ * @param settings Whether the row has settings to open, and whether they are open; omitted for a row with none.
+ * @param onSettings Opens or closes the settings.
+ */
+function RowButtons({
+  noun, items, settings, onSettings,
+}: { noun: string; items: ActionMenuItem[]; settings?: boolean; onSettings?: () => void }) {
+  return (
+    <span className="row" style={{ gap: "var(--space-1)", flexWrap: "nowrap", justifyContent: "flex-end" }}>
+      {onSettings && (
+        <ToggleButton
+          label={`Settings of ${noun}`} expanded={settings} onClick={onSettings}
+          help={`Shows or hides the settings of this row under it.`}
+        >
+          <SlidersHorizontal aria-hidden="true" />
+        </ToggleButton>
+      )}
+      <ActionMenu size="sm" triggerLabel={`Actions for ${noun}`} items={items} />
     </span>
   );
 }
@@ -114,7 +154,7 @@ export function WorkflowStructure({
   context?: string;
 }) {
   const { showToast } = useToast();
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<ReadonlySet<string>>(new Set());
   const [fresh, setFresh] = useState<string | null>(null);
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const pools = byPosition(content.lanes.filter((l) => l.kind === "pool"));
@@ -122,7 +162,9 @@ export function WorkflowStructure({
   const lanesOf = (pool: Lane) => byPosition(content.lanes.filter((l) => l.pool_id === pool.id));
   const areas = byPosition(content.areas);
   const stages = byPosition(content.stages);
+  const areaName = new Map(content.areas.map((a) => [a.id, a.name]));
   const edit = (change: (c: WorkflowContent) => WorkflowContent) => editor.edit(change);
+  const toggle = (set: ReadonlySet<string>, id: string) => { const next = new Set(set); if (next.has(id)) next.delete(id); else next.add(id); return next; };
 
   const rename = (lane: Lane, name: string) => {
     const problem = laneNameProblem(content, name, lane.kind, lane.pool_id, lane.id);
@@ -154,25 +196,21 @@ export function WorkflowStructure({
     setFresh(id);
   };
   const laneMenu = (lane: Lane): ActionMenuItem[] => [
-    { label: open === lane.id ? "Close details" : "Edit details", onSelect: () => setOpen(open === lane.id ? null : lane.id) },
     ...(lane.kind === "pool" ? [{ label: "Add lane", onSelect: () => newLane(lane) }] : []),
     {
       label: lane.kind === "pool" ? "Delete pool" : "Delete lane", danger: true,
       onSelect: () => edit((c) => removeLane(c, lane.id)),
     },
   ];
-  const laneDetails = (lane: Lane) => (
-    <LaneDetailsFields lane={lane} content={content} editor={editor} client={client} scope={scope} workflowId={workflowId} />
-  );
   /** The pools and lanes in the order drawn: the lanes of no pool, then each pool with its lanes unless it is folded. */
-  const treeRows = [
+  const treeRows: LaneRowData[] = [
     ...looseLanes.map((lane) => ({ lane, depth: 0 })),
     ...pools.flatMap((pool) => [{ lane: pool, depth: 0 }, ...(folded.has(pool.id) ? [] : lanesOf(pool).map((lane) => ({ lane, depth: 1 })))]),
   ];
   const guides = treeGuides(treeRows.map((row) => row.depth));
+  const guidesOf = new Map<string, readonly TreeGuide[]>(treeRows.map((row, i) => [row.lane.id, guides[i]]));
   const branches = pools.some((pool) => lanesOf(pool).length > 0);
-  const hasActors = content.lanes.some((lane) => lane.actor);
-  const toggleFold = (id: string) => setFolded((prev) => { const next = new Set(prev); if (next.has(id)) next.delete(id); else next.add(id); return next; });
+  const toggleFold = (id: string) => setFolded((prev) => toggle(prev, id));
   const laneById = new Map(content.lanes.map((l) => [l.id, l]));
   const laneRows: ReorderRow[] = treeRows.map(({ lane, depth }) => ({
     id: lane.id, parentId: lane.pool_id, depth, childCount: lane.kind === "pool" ? lanesOf(lane).length : 0, expanded: !folded.has(lane.id),
@@ -190,68 +228,108 @@ export function WorkflowStructure({
     edit((c) => apply(c, move.id, move.position - offset));
     showToast(`Moved ${name}.`);
   };
-  const laneRow = (lane: Lane, depth: number, rowGuides: readonly TreeGuide[]) => {
-    const children = lane.kind === "pool" ? lanesOf(lane).length : 0;
-    const expanded = !folded.has(lane.id);
-    return (
-      <li key={lane.id} data-reorder-row>
-        <div className="tree-host">
-          <ItemRow
-            as="div" data-stress-row actionsFollowContent
-            actions={editable ? <ActionMenu size="sm" triggerLabel={`Actions for ${lane.kind} ${lane.name}`} items={laneMenu(lane)} /> : undefined}
+
+  const laneColumns: DirectoryColumn<LaneRowData>[] = [
+    ...(editable ? [gripColumn<LaneRowData>((row) => row.lane.id)] : []),
+    {
+      key: "name", label: "Name", width: "34%",
+      render: ({ lane, depth }) => {
+        const children = lane.kind === "pool" ? lanesOf(lane).length : 0;
+        const expanded = !folded.has(lane.id);
+        return (
+          <TreeRow
+            align="field" depth={depth} guides={guidesOf.get(lane.id) ?? []} hasChildren={children > 0} expanded={expanded} name={lane.name}
+            toggleLabel={`${expanded ? "Hide" : "Show"} the ${children} ${children === 1 ? "lane" : "lanes"} of pool ${lane.name}`}
+            reserveToggle={branches} onToggle={() => toggleFold(lane.id)}
           >
-            <span className="row" style={{ gap: GRIP_GAP, flexWrap: "nowrap", alignItems: "center" }}>
-              {editable && <ReorderGrip id={lane.id} />}
-              <span style={{ flex: "0 1 auto", minWidth: 0 }}>
-                <TreeRow
-                  align="field" depth={depth} guides={rowGuides} hasChildren={children > 0} expanded={expanded} name={lane.name}
-                  toggleLabel={`${expanded ? "Hide" : "Show"} the ${children} ${children === 1 ? "lane" : "lanes"} of pool ${lane.name}`}
-                  reserveToggle={branches} onToggle={() => toggleFold(lane.id)}
-                >
-                  <RowName label={`${lane.kind === "pool" ? "Pool" : "Lane"} name`} value={lane.name} editable={editable} selectOnMount={fresh === lane.id} onCommit={(name) => rename(lane, name)} />
-                </TreeRow>
-              </span>
-              {hasActors && (
-                <span style={{ flex: "0 1 auto", minWidth: 0, width: ACTOR_WIDTH, marginInlineStart: "var(--space-1)" }}>
-                  {lane.actor && <ActorLink actor={lane.actor} scope={scope} />}
-                </span>
-              )}
-            </span>
-          </ItemRow>
-        </div>
-        {editable && open === lane.id && (
-          <div className="tree-host" style={{ paddingInlineStart: GRIP_OFFSET }}>
-            <TreeRowDetails depth={depth} guides={rowGuides} childrenBelow={children > 0 && expanded} reserveToggle={branches}>
-              {laneDetails(lane)}
-            </TreeRowDetails>
-          </div>
-        )}
-      </li>
+            <RowName label={`${lane.kind === "pool" ? "Pool" : "Lane"} name`} value={lane.name} editable={editable} selectOnMount={fresh === lane.id} onCommit={(name) => rename(lane, name)} />
+          </TreeRow>
+        );
+      },
+    },
+    { key: "kind", label: "Kind", fixedWidth: "5rem", render: ({ lane }) => (lane.kind === "pool" ? "Pool" : "Lane") },
+    {
+      key: "actor", label: "Actor", help: WORKFLOW_HELP.laneActor, minWidth: "10rem",
+      render: ({ lane }) => (lane.actor ? <CellText lines={2}><ActorLink actor={lane.actor} scope={scope} /></CellText> : <span className="text-muted">—</span>),
+    },
+    {
+      key: "area", label: "Area", help: WORKFLOW_HELP.laneArea, minWidth: "8rem",
+      render: ({ lane }) => (lane.kind === "lane" ? orDash(lane.area_id ? areaName.get(lane.area_id) : null) : <span className="text-muted">—</span>),
+    },
+    ...(editable ? [{
+      key: "actions", label: "", fixedWidth: ACTIONS_WIDTH,
+      render: ({ lane }: LaneRowData) => (
+        <RowButtons
+          noun={`${lane.kind} ${lane.name}`} items={laneMenu(lane)} settings={open.has(lane.id)}
+          onSettings={() => setOpen((prev) => toggle(prev, lane.id))}
+        />
+      ),
+    }] : []),
+  ];
+  const laneDetails = ({ lane, depth }: LaneRowData) => {
+    if (!editable || !open.has(lane.id)) return null;
+    const children = lane.kind === "pool" ? lanesOf(lane).length : 0;
+    return (
+      <TreeRowDetails depth={depth} guides={guidesOf.get(lane.id) ?? []} childrenBelow={children > 0 && !folded.has(lane.id)} reserveToggle={branches}>
+        <LaneDetailsFields lane={lane} content={content} editor={editor} client={client} scope={scope} workflowId={workflowId} />
+      </TreeRowDetails>
     );
   };
 
   const areaMenu = (area: Area): ActionMenuItem[] => [
-    { label: open === area.id ? "Close details" : "Edit details", onSelect: () => setOpen(open === area.id ? null : area.id) },
     { label: "Delete area", danger: true, onSelect: () => edit((c) => removeArea(c, area.id)) },
   ];
-  const stageMenu = (stage: Stage): ActionMenuItem[] => [
-    { label: "Delete stage", danger: true, onSelect: () => edit((c) => removeStage(c, stage.id)) },
+  const areaColumns: DirectoryColumn<Area>[] = [
+    ...(editable ? [gripColumn<Area>((area) => area.id)] : []),
+    {
+      key: "name", label: "Name", width: "50%",
+      render: (area) => <RowName label="Area name" value={area.name} editable={editable} selectOnMount={fresh === area.id} onCommit={(name) => edit((c) => updateArea(c, area.id, { name }))} />,
+    },
+    {
+      key: "line", label: "Line above", help: WORKFLOW_HELP.areaLine, minWidth: "10rem",
+      render: (area) => (area.line_above ? <CellText lines={2}>{area.line_label || "Unnamed line"}</CellText> : <span className="text-muted">None</span>),
+    },
+    ...(editable ? [{
+      key: "actions", label: "", fixedWidth: ACTIONS_WIDTH,
+      render: (area: Area) => (
+        <RowButtons
+          noun={`area ${area.name}`} items={areaMenu(area)} settings={open.has(area.id)}
+          onSettings={() => setOpen((prev) => toggle(prev, area.id))}
+        />
+      ),
+    }] : []),
   ];
+  const areaDetails = (area: Area) => (editable && open.has(area.id) ? (
+    <FormGrid minColumn="14rem" legend={false}>
+      <CheckboxField
+        heading="Line above" label="Draw a line above this area" help={WORKFLOW_HELP.areaLine} checked={area.line_above}
+        onChange={(line_above) => edit((c) => updateArea(c, area.id, { line_above }))}
+      />
+      <CommitField label="Line name" help={WORKFLOW_HELP.areaLineName} value={area.line_label} onCommit={(line_label) => edit((c) => updateArea(c, area.id, { line_label }))} />
+    </FormGrid>
+  ) : null);
+
+  const stageColumns: DirectoryColumn<Stage>[] = [
+    ...(editable ? [gripColumn<Stage>((stage) => stage.id)] : []),
+    {
+      key: "name", label: "Name",
+      render: (stage) => <RowName label="Stage name" value={stage.name} editable={editable} selectOnMount={fresh === stage.id} onCommit={(name) => edit((c) => updateStage(c, stage.id, name))} />,
+    },
+    ...(editable ? [{
+      key: "actions", label: "", fixedWidth: ACTIONS_WIDTH,
+      render: (stage: Stage) => (
+        <RowButtons
+          noun={`stage ${stage.name}`}
+          items={[{ label: "Delete stage", danger: true, onSelect: () => edit((c) => removeStage(c, stage.id)) }]}
+        />
+      ),
+    }] : []),
+  ];
+
   const add = (label: string, onClick: () => void, disabled = false) => (
     <button type="button" className="btn btn-sm" disabled={disabled} onClick={onClick}>{label}</button>
   );
-  const list = (label: string, children: ReactNode, tree = false) => (
-    <ul
-      className={tree ? undefined : "stack"}
-      style={{
-        gap: tree ? undefined : "var(--space-1)", margin: 0, padding: 0, listStyle: "none", maxWidth: tree ? TREE_LIST_WIDTH : NAME_LIST_WIDTH,
-        ["--tree-pad-y" as string]: tree ? "var(--space-1)" : undefined,
-      }}
-      aria-label={label}
-    >
-      {children}
-    </ul>
-  );
+  const bounded = (width: string, table: ReactNode) => <div style={{ maxWidth: width }}>{table}</div>;
 
   return (
     <>
@@ -275,7 +353,12 @@ export function WorkflowStructure({
               if (lane) moveInList(move, moveLaneTo, `${lane.kind} ${lane.name}`, lane.kind === "pool" ? looseLanes.length : 0);
             }}
           >
-            {list("Pools and lanes", treeRows.map((row, i) => laneRow(row.lane, row.depth, guides[i])), true)}
+            {bounded(POOLS_TABLE_WIDTH, (
+              <DirectoryTable
+                ariaLabel="Pools and lanes" columns={laneColumns} rows={treeRows} rowKey={(row) => row.lane.id} emptyState={null}
+                rowDetails={{ from: "name", render: laneDetails }}
+              />
+            ))}
           </RowReorder>
         )}
       </HeadedSection>
@@ -300,33 +383,12 @@ export function WorkflowStructure({
             rows={orderedRows(areas)} enabled={editable} nest={false} noun="area" labelOf={(id) => areas.find((a) => a.id === id)?.name ?? ""}
             onMove={(move) => moveInList(move, moveAreaTo, `area ${areas.find((a) => a.id === move.id)?.name ?? ""}`)}
           >
-            {list("Areas", areas.map((area) => (
-          <li key={area.id} className="stack" style={{ gap: "var(--space-1)" }} data-reorder-row>
-            <ItemRow
-              as="div" data-stress-row actionsFollowContent
-              actions={editable ? <ActionMenu size="sm" triggerLabel={`Actions for area ${area.name}`} items={areaMenu(area)} /> : undefined}
-            >
-              <span className="row" style={{ gap: GRIP_GAP, flexWrap: "nowrap", alignItems: "center" }}>
-                {editable && <ReorderGrip id={area.id} />}
-                <RowName label="Area name" value={area.name} editable={editable} selectOnMount={fresh === area.id} onCommit={(name) => edit((c) => updateArea(c, area.id, { name }))} />
-              </span>
-            </ItemRow>
-            {area.line_above && (
-              <span className="text-muted" style={{ paddingInlineStart: editable ? GRIP_OFFSET : undefined }}>{`Line above: ${area.line_label || "unnamed"}`}</span>
-            )}
-            {editable && open === area.id && (
-              <div style={{ paddingInlineStart: "var(--space-4)" }}>
-                <FormGrid minColumn="14rem">
-                  <CheckboxField
-                    heading="Line above" label="Draw a line above this area" help={WORKFLOW_HELP.areaLine} checked={area.line_above}
-                    onChange={(line_above) => edit((c) => updateArea(c, area.id, { line_above }))}
-                  />
-                  <CommitField label="Line name" help={WORKFLOW_HELP.areaLineName} value={area.line_label} onCommit={(line_label) => edit((c) => updateArea(c, area.id, { line_label }))} />
-                </FormGrid>
-              </div>
-            )}
-          </li>
-            )))}
+            {bounded(AREAS_TABLE_WIDTH, (
+              <DirectoryTable
+                ariaLabel="Areas" columns={areaColumns} rows={areas} rowKey={(area) => area.id} emptyState={null}
+                rowDetails={{ from: "name", render: areaDetails }}
+              />
+            ))}
           </RowReorder>
         )}
       </HeadedSection>
@@ -343,17 +405,9 @@ export function WorkflowStructure({
             rows={orderedRows(stages)} enabled={editable} nest={false} noun="stage" labelOf={(id) => stages.find((x) => x.id === id)?.name ?? ""}
             onMove={(move) => moveInList(move, moveStageTo, `stage ${stages.find((x) => x.id === move.id)?.name ?? ""}`)}
           >
-            {list("Stages", stages.map((stage) => (
-              <ItemRow
-                as="li" key={stage.id} data-stress-row data-reorder-row actionsFollowContent
-                actions={editable ? <ActionMenu size="sm" triggerLabel={`Actions for stage ${stage.name}`} items={stageMenu(stage)} /> : undefined}
-              >
-                <span className="row" style={{ gap: GRIP_GAP, flexWrap: "nowrap", alignItems: "center" }}>
-                  {editable && <ReorderGrip id={stage.id} />}
-                  <RowName label="Stage name" value={stage.name} editable={editable} selectOnMount={fresh === stage.id} onCommit={(name) => edit((c) => updateStage(c, stage.id, name))} />
-                </span>
-              </ItemRow>
-            )))}
+            {bounded(STAGES_TABLE_WIDTH, (
+              <DirectoryTable ariaLabel="Stages" columns={stageColumns} rows={stages} rowKey={(stage) => stage.id} emptyState={null} />
+            ))}
           </RowReorder>
         )}
       </HeadedSection>

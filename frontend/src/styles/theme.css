@@ -1261,15 +1261,6 @@ a.figure-projects-link:hover {
   margin-left: auto;
 }
 
-/* A row of controls (fields, a link): the actions follow the controls instead of sitting at the row's far edge, so a menu
-   is never a wide gap away from what it acts on. The content keeps its own size and shrinks only when the row is narrow. */
-.item-row--follow > .item-row__content {
-  flex: 0 1 auto;
-}
-.item-row--follow > .item-row__actions {
-  margin-left: 0;
-}
-
 /* A row whose text is itself one button that chooses the row (`ConnectionSummaryRow`): it looks like the row's text, with
    a hover edge and the product focus ring, so the row's own actions beside it stay separate controls. */
 .item-row__choose {
@@ -2877,18 +2868,13 @@ th:has(> .th-with-action > .th-sort) {
   display: inline-block;
 }
 
-/* `TreeRow` (components/TreeRow.tsx): one row of a tree in a table cell or a list item. The host (a table cell, or an
-   element with `.tree-host`) is the box the guide lines run the whole height of, so a line stays whole when a neighbouring
-   cell makes the row tall. A line's horizontal place is its static position in a flex box (centred in the chevron's column),
-   so nothing is measured; the elbow is level with the chevron's centre. `--tree-pad-y` is the host's own top padding. */
+/* `TreeRow` (components/TreeRow.tsx): one row of a tree in a table cell. The host (the table cell) is the box the guide
+   lines run the whole height of, so a line stays whole when a neighbouring cell makes the row tall. A line's horizontal place is its static position in a flex box (centred in the chevron's column),
+   so nothing is measured; the elbow is level with the chevron's centre. `--tree-pad-y` is the cell's own top padding. */
 td:has(.tree-row) {
   position: relative;
   --tree-pad-y: var(--space-3);
   --tree-host-edge: 1px;
-}
-.tree-host {
-  position: relative;
-  padding-block: var(--tree-pad-y, 0px);
 }
 .tree-row {
   --tree-elbow-y: calc(var(--tree-pad-y, 0px) + var(--tree-toggle-size) / 2);
@@ -3136,6 +3122,14 @@ td:has(> .disclosure-toggle) {
 /* A table column is sized from its content, so a one-line name is capped there or it widens the whole table. */
 td .principal-badge .cell-text {
   max-width: 14rem;
+}
+/* `DirectoryTable` `rowDetails`: the panel under a record's row belongs to it, so the rule between them is dropped and the
+   panel's cell starts at the row's lower edge (a guide line of a tree then runs on through it). */
+tr:has(+ .directory-table-details) > td {
+  border-bottom: none;
+}
+.directory-table-details > td {
+  padding-block-start: 0;
 }
 .directory-table--top td {
   vertical-align: top;
@@ -3509,6 +3503,14 @@ th.directory-table-floor {
   tr {
     border-bottom: 1px solid var(--color-border);
     padding: var(--space-3) 0;
+  }
+  /* A row and the panel opened under it are one card. */
+  tr:has(+ .directory-table-details) {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+  .directory-table-details {
+    padding-top: 0;
   }
   /* A two-line record is one card: the rule and the spacing belong to its `<tbody>`. */
   .directory-table--lines tbody {

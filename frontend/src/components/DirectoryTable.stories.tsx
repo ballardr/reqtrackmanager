@@ -128,6 +128,26 @@ export const RowExtrasMarkARowWithAClassAndAnId: Story = {
   },
 };
 
+/** `rowDetails` draws a panel in a row of its own under a record's row, starting level with the named column. */
+export const RowDetailsOpenUnderARowFromANamedColumn: Story = {
+  render: () => (
+    <DirectoryTable
+      ariaLabel="With details" columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} emptyState={<p>None</p>}
+      rowDetails={{ from: "email", render: (r) => (r.id === "u-priya" ? <p>Settings of {r.name}</p> : null) }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const panel = canvas.getByText("Settings of Priya Shah").closest("tr")!;
+    await expect(panel).toHaveClass("directory-table-details");
+    await expect(panel.previousElementSibling).toContainElement(canvas.getByText("Priya Shah"));
+    await expect(canvasElement.querySelectorAll(".directory-table-details")).toHaveLength(1);
+    const email = canvas.getByRole("columnheader", { name: "Email" }).getBoundingClientRect();
+    await expect(Math.abs(panel.children[1].getBoundingClientRect().left - email.left)).toBeLessThan(1);
+    await expect(panel.children[1]).toHaveAttribute("colspan", "2");
+  },
+};
+
 /** Each cell after the first carries its column's text label, which the stacked phone layout draws above the value. */
 export const CellsAfterTheFirstCarryTheirColumnLabel: Story = {
   render: () => <SortDemo />,

@@ -17,7 +17,8 @@
  * one width on every row. A column with a `tier` makes the rows two lines high (`directoryLines`): outer cells span both
  * lines, tiered ones sit in pairs, a column drawn `under` another shares that column's cell and has no heading, the header
  * mirrors the rest, and each record is one `<tbody>`; such a table also stacks as cards when its own room is under 49rem (36rem with `compactLines`). `stackedSort` offers Sort by and Order fields above the table while its rows are
- * stacked and the header is hidden. Excluded: a search box (`FilterPanel`'s own), `.side-grid` wrapping, an add slot and
+ * stacked and the header is hidden. `rowDetails` opens a panel in a row of its own directly under a record's row, starting
+ * under a named column and spanning the rest (the settings of a row that has some; a table with lines does not take it). Excluded: a search box (`FilterPanel`'s own), `.side-grid` wrapping, an add slot and
  * any fetch or mutate logic.
  */
 import { Fragment, useEffect, useId, useRef } from "react";
@@ -149,6 +150,7 @@ export function DirectoryTable<Row>({
   compactLines = false,
   stackedSort,
   rowExtras,
+  rowDetails,
 }: {
   /** Accessible name for the `<table>` itself. */
   ariaLabel: string;
@@ -205,6 +207,10 @@ export function DirectoryTable<Row>({
   /** A class and a `data-row-id` for a row, for a list that marks rows (a connection's two ends) and finds the row under
    * the pointer or the focus by `closest("[data-row-id]")`. */
   rowExtras?: (row: Row) => { className?: string; rowId?: string };
+  /** A panel drawn in a row of its own under a record's row, for a record whose settings open in place. `render` returns the
+   * panel, or `null` for a record whose panel is closed; the panel spans from the column `from` (a column key) to the last
+   * column, so it starts level with that column's cells. Not used with `tier` columns. */
+  rowDetails?: { from: string; render: (row: Row) => ReactNode };
   /** For a two-line table whose fields are short (a role picker, a status, a date): its lines stack as cards under 36rem of
    * its own room instead of 49rem, so a table in a panel beside a navigation menu keeps its columns. */
   compactLines?: boolean;
@@ -299,6 +305,19 @@ export function DirectoryTable<Row>({
     };
   };
 
+  const leadingColumns = (selection ? 1 : 0) + Math.max(0, upper.findIndex((cell) => cell.column.key === rowDetails?.from));
+  const columnCount = (selection ? 1 : 0) + upper.length + (showPlacements ? 1 : 0) + (showReferences ? 1 : 0);
+  const detailsRow = (row: Row) => {
+    const panel = rowDetails && !tiered ? rowDetails.render(row) : null;
+    if (panel === null || panel === undefined) return null;
+    return (
+      <tr className="directory-table-details">
+        {leadingColumns > 0 && <td colSpan={leadingColumns} aria-hidden="true" />}
+        <td colSpan={columnCount - leadingColumns}>{panel}</td>
+      </tr>
+    );
+  };
+
   const bodyRows = (row: Row) => (
     <>
       <tr {...rowPropsOf(row)}>
@@ -326,6 +345,7 @@ export function DirectoryTable<Row>({
         )}
       </tr>
       {lower.length > 0 && <tr {...rowPropsOf(row)}>{lower.map((cell) => bodyCell(row, cell))}</tr>}
+      {detailsRow(row)}
     </>
   );
 

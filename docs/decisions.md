@@ -24359,3 +24359,35 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 
 **For Phase 33.** The structure rows save in place by the same means; the group is a `HeadedSection` holding a `FormGrid`.
 **For Phase 39 (docs).** Screenshot of the tab; describe that a list choice is stored at once and the failure mode on Save.
+
+## Module 16 (Workflow Capture) Phase 33: the Configuration structure as tables with settings that open in place (2026-12-12)
+
+**What was found (audit, before any change).** The Configuration tab's pools, lanes, areas and stages were stacks of fields: the name was the only value in view, so a lane's pool, area and actor, and an area's line, were visible only after the row's menu and *Edit details*; the actor sat in a column that existed only when some lane had one; the name field was a fixed 18rem and cut a long pool name ("Laboratory with a really quite l"), and at phone width the name field shrank to a few letters (`Observe`, `Rigge`); there were no column headings, so the section read as a stack of rows and not as data. Control inventory before: grip, tree chevron, name field, actor link (some rows), actions menu (Edit details, Add lane, Delete) per row, an area's "Line above" note under its row, one Add per group. After: the same controls, with *Edit details* replaced by a settings button, the actor, kind, area and line as columns, and the area's line note as a column.
+
+**What the user chose (Decided by: User).** From text mockups of the options: the tree keeps **indentation and guide lines** (the shared `TreeRow`, as the outline), and a row's settings open in a **panel under the row** (a settings button at the row's end, different from the tree chevron), not editors inside the columns. The review had already fixed that lanes stay inside their pools.
+
+**What was built.**
+- `DirectoryTable` gains `rowDetails` (`from` column key, `render` returning the panel or `null`): a row of its own under the record's row, starting level with the named column; the row above loses its bottom rule so the two read as one; stacked cards keep them as one card. Not used with two-line (`tier`) tables.
+- `WorkflowStructure` draws pools and lanes (columns Name with the tree, Kind, Actor, Area, and the row's buttons), areas (Name, Line above) and stages (Name) as `DirectoryTable`s, each in `RowReorder` with the grip as the first column and each bounded in width. The settings button is `ToggleButton` with the new `expanded` option (`aria-expanded`, the accent edge) and the sliders icon; several rows may be open. The panel is `TreeRowDetails` for a pool or lane (the line of its lanes passes behind it) and the area's line fields for an area. The row's menu is Add lane (pools) and Delete only.
+- Removed because nothing uses them now: `ItemRow` `actionsFollowContent` (and `.item-row--follow`), and the `.tree-host` class (the `TreeRow` and its stories now sit in table cells only).
+- Style guide: "Pattern: settings rows as a table" added; the tree pattern and the text-beside-controls pattern lose the list-item host and `actionsFollowContent`.
+- Tests: stories for the structure (every column, the settings open level with the name, several open, the menu rows, the tables bounded, the guide line and the columns in line, `LongText`), for `DirectoryTable` `rowDetails`, `ToggleButton` `expanded` and the converted `TreeRow` stories; Playwright: the tree, the geometry at three widths (columns and buttons in line, the last lane's branch, no sideways overflow when stacked), and one case that opens a lane's settings with the keyboard, changes its pool, opens an area's line, checks the menu rows and deletes a pool.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D273 | The lists are `DirectoryTable`s with a new generic `rowDetails`, not a hand-written grid or a second table component, so a row's panel works for any table and the stacked card layout is the shared one. | Agent |
+| D274 | The settings button is a toggle with its own icon at the row's end; the tree chevron stays at the name and only folds lanes. The two are told apart by place and look, as the review asked. | Agent |
+| D275 | No column is sortable and there is no column chooser: the order of pools, lanes, areas and stages is the person's own (the grip, `RowReorder`), and fewer than five columns need no chooser. Each column is named in `scripts/check_every_column_sortable.py`'s `UNSORTABLE` with that reason. | Agent |
+| D276 | The lists keep storing through the editor and its save (Auto-save, undo), not through a per-row request: they are part of the workflow's versioned content, and the workflow-settings endpoint of the previous phase holds only the settings fields. The row's changes are therefore as "in place" as a step's. | Agent |
+| D277 | A pool's Area and Actor columns: Area shows a dash for a pool (a pool has no area); Actor is shown for both, as the lane editors offer it. Kind is a column so a loose lane and a pool are told apart without the tree. | Agent |
+| D278 | `actionsFollowContent` and `.tree-host` are removed outright (the lists that needed them are tables now), with their stories and style guide text, in line with the rule that what nothing uses is not kept. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* presentation only: no endpoint, permission, stored field, migration or dependency changed.
+- *Verify:* the read-only viewer gets no grip, settings button or menu (story), and the same author gate and version lock apply to the saves as before; the settings panel renders only for an editor.
+- *Remediate:* none outstanding.
+
+**Review table.** Modular boundary: all inside the module apart from the generic `rowDetails` and `expanded` options. Tenancy, codes, search, placements, bundles, migration, MCP, seeds, perf, save and activate, Markdown, users and groups: not applicable (no new data or field).
+
+**For Phase 39 (docs).** Screenshots of the Configuration tab after Phase 33 (the three tables, a lane's settings open, a narrow screen); describe the columns, the settings button and that the menu holds Add lane and Delete.
+**Local database.** No reset needed.

@@ -86,9 +86,9 @@ export const HoldsEverySettingTheCanvasesDoNot: Story = {
     }
     await expect(canvas.getByRole("textbox", { name: "Default failure mode" })).toBeEnabled();
     await expect(canvas.getByRole("group", { name: "Visible views" })).toBeInTheDocument();
-    await expect(canvas.getByRole("list", { name: "Pools and lanes" })).toBeInTheDocument();
-    await expect(canvas.getByRole("list", { name: "Areas" })).toBeInTheDocument();
-    await expect(canvas.getByRole("list", { name: "Stages" })).toBeInTheDocument();
+    await expect(canvas.getByRole("table", { name: "Pools and lanes" })).toBeInTheDocument();
+    await expect(canvas.getByRole("table", { name: "Areas" })).toBeInTheDocument();
+    await expect(canvas.getByRole("table", { name: "Stages" })).toBeInTheDocument();
   },
 };
 

@@ -1,7 +1,7 @@
 /**
  * Module: components/TreeRow
  *
- * The one row of a tree drawn inside a table cell or a list item: the guide lines of its depth, the shared plain
+ * The one row of a tree drawn inside a table cell: the guide lines of its depth, the shared plain
  * `TreeToggle` (or the gap a leaf keeps), then the row's own content. The steps outline and the pools and lanes of a
  * workflow draw their parent and child rows through it.
  *
@@ -18,7 +18,7 @@
  *   the elbow is level with the chevron, `--tree-elbow-y` from the host's top. The host is the table cell (`td`) or an
  *   element with `.tree-host`, so a line also runs the whole height of a row a taller neighbouring cell has made tall.
  * - A row of text aligns its chevron with the first line of its text; a row holding a field (`align="field"`) centres the
- *   chevron on the field, and the host is then the row alone.
+ *   chevron on the field, and the host is then the cell alone.
  * - A leaf keeps the chevron's width (`TreeToggleGap`) so names of one level line up; a list with no branch passes
  *   `reserveToggle={false}` so a flat list is not indented.
  * - The lines are hidden where table rows stack as cards (under 720px); the indentation stays.
@@ -53,7 +53,7 @@ function lineClass(guide: TreeGuide, own: boolean, leaf: boolean): string | null
  * @param reserveToggle Whether a leaf keeps the chevron's width (default true).
  * @param align `text` (default) aligns the chevron with the first line of text; `field` centres it on a row of controls.
  * @param children The row's own content.
- * @returns The row; place it in a table cell or in an element with the `tree-host` class.
+ * @returns The row; place it in a table cell.
  */
 export function TreeRow({
   depth, guides, hasChildren = false, expanded = false, onToggle, name, toggleLabel, reserveToggle = true, align = "text", children,
@@ -98,7 +98,7 @@ export function TreeRow({
  * @param childrenBelow Whether the row's child rows follow the panel (the line of its own chevron continues).
  * @param reserveToggle Whether the row keeps the chevron's width, as it does (default true).
  * @param children The panel's content.
- * @returns A block for the `tree-host` element of the row, under the row.
+ * @returns A block for the cell of a row of its own under the row.
  */
 export function TreeRowDetails({
   depth, guides, childrenBelow = false, reserveToggle = true, children,

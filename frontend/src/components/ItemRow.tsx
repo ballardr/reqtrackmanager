@@ -15,25 +15,21 @@ import type { ElementType, HTMLAttributes, ReactNode } from "react";
  * @param revealActions Show the actions only while the row is hovered or has keyboard focus inside it (style guide
  *   "Pattern: actions revealed on hover"). The actions keep their space, so the row never changes size, and a device
  *   with no hover always shows them.
- * @param actionsFollowContent Place the actions directly after the content instead of at the row's far edge. Use it for a
- *   row of controls of a bounded width (name fields), where the far edge is a wide gap from what the menu acts on; text
- *   that fills the row keeps the default.
  */
 export function ItemRow({
-  children, actions, as, align = "center", revealActions = false, actionsFollowContent = false, className, style, ...rest
+  children, actions, as, align = "center", revealActions = false, className, style, ...rest
 }: {
   children: ReactNode;
   actions?: ReactNode;
   as?: ElementType;
   align?: "center" | "start";
   revealActions?: boolean;
-  actionsFollowContent?: boolean;
 } & Omit<HTMLAttributes<HTMLElement>, "children">) {
   const Tag = as ?? "div";
   return (
     <Tag
       {...rest}
-      className={["item-row", revealActions && "item-row--reveal", actionsFollowContent && "item-row--follow", className].filter(Boolean).join(" ")}
+      className={["item-row", revealActions && "item-row--reveal", className].filter(Boolean).join(" ")}
       style={align === "start" ? { alignItems: "flex-start", ...style } : style}
     >
       <div className="item-row__content">{children}</div>

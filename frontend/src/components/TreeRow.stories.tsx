@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { expect, userEvent, within } from "storybook/test";
 
 import { expectStressStable, STRESS_TEXT } from "../testing/stressFixtures";
 import { TextStress } from "../testing/TextStress";
-import { ItemRow } from "./ItemRow";
+import { CellText } from "./CellText";
 import { TreeRow, TreeRowDetails } from "./TreeRow";
 import { treeGuides } from "./treeGuides";
 
@@ -23,7 +23,7 @@ const nodes = (long: boolean): Node[] => [
   { id: "e", name: "Report", depth: 0, children: 0 },
 ];
 
-/** Rows of a tree in a list: a parent that folds, a child with a child of its own and a leaf at the root. */
+/** Rows of a tree in a table: a parent that folds, a child with a child of its own and a leaf at the root. */
 function Tree({ long = false, details = false }: { long?: boolean; details?: boolean }) {
   const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
   const rows: Node[] = [];
@@ -35,27 +35,32 @@ function Tree({ long = false, details = false }: { long?: boolean; details?: boo
   }
   const guides = treeGuides(rows.map((n) => n.depth));
   return (
-    <ul style={{ listStyle: "none", margin: 0, padding: 0, width: 420, ["--tree-pad-y" as string]: "var(--space-2)" }}>
-      {rows.map((n, i) => (
-        <li key={n.id}>
-          <div className="tree-host">
-            <ItemRow as="div" align="start" data-stress-row actions={<button type="button" className="btn btn-sm" aria-label={`Actions for ${n.name}`}>…</button>}>
-              <TreeRow
-                depth={n.depth} guides={guides[i]} hasChildren={n.children > 0} expanded={!folded.has(n.id)} name={n.name}
-                onToggle={() => setFolded((f) => { const next = new Set(f); if (next.has(n.id)) next.delete(n.id); else next.add(n.id); return next; })}
-              >
-                <span>{n.name}</span>
-              </TreeRow>
-            </ItemRow>
-          </div>
-          {details && n.id === "c" && (
-            <div className="tree-host">
-              <TreeRowDetails depth={n.depth} guides={guides[i]} childrenBelow={!folded.has("c")}><p>Details of {n.name}</p></TreeRowDetails>
-            </div>
-          )}
-        </li>
-      ))}
-    </ul>
+    <table aria-label="Tree" style={{ width: 420 }}>
+      <tbody>
+        {rows.map((n, i) => (
+          <Fragment key={n.id}>
+            <tr data-stress-row>
+              <td>
+                <TreeRow
+                  depth={n.depth} guides={guides[i]} hasChildren={n.children > 0} expanded={!folded.has(n.id)} name={n.name}
+                  onToggle={() => setFolded((f) => { const next = new Set(f); if (next.has(n.id)) next.delete(n.id); else next.add(n.id); return next; })}
+                >
+                  <CellText lines={2}>{n.name}</CellText>
+                </TreeRow>
+              </td>
+              <td style={{ width: "3rem" }}><button type="button" className="btn btn-sm" aria-label={`Actions for ${n.name}`}>…</button></td>
+            </tr>
+            {details && n.id === "c" && (
+              <tr>
+                <td colSpan={2}>
+                  <TreeRowDetails depth={n.depth} guides={guides[i]} childrenBelow={!folded.has("c")}><p>Details of {n.name}</p></TreeRowDetails>
+                </td>
+              </tr>
+            )}
+          </Fragment>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
@@ -70,26 +75,24 @@ function FieldTree() {
   ];
   const guides = treeGuides(rows.map((n) => n.depth));
   return (
-    <ul style={{ listStyle: "none", margin: 0, padding: 0, width: 420, ["--tree-pad-y" as string]: "var(--space-1)" }}>
-      {rows.map((n, i) => (
-        <li key={n.id}>
-          <div className="tree-host">
-            <ItemRow
-              as="div" data-stress-row actionsFollowContent
-              actions={<button type="button" className="btn btn-sm" aria-label={`Actions for ${n.name}`}>…</button>}
-            >
+    <table aria-label="Field tree" style={{ width: 420 }}>
+      <tbody>
+        {rows.map((n, i) => (
+          <tr key={n.id} data-stress-row>
+            <td>
               <TreeRow align="field" depth={n.depth} guides={guides[i]} hasChildren={n.children > 0} expanded name={n.name} onToggle={() => undefined}>
-                <input aria-label={`${n.name} name`} defaultValue={n.name} style={{ boxSizing: "border-box", height: n.height, width: "calc(200px - var(--tree-depth, 0) * var(--tree-indent))" }} />
+                <input aria-label={`${n.name} name`} defaultValue={n.name} style={{ boxSizing: "border-box", height: n.height, width: "100%" }} />
               </TreeRow>
-            </ItemRow>
-          </div>
-        </li>
-      ))}
-    </ul>
+            </td>
+            <td style={{ width: "3rem" }}><button type="button" className="btn btn-sm" aria-label={`Actions for ${n.name}`}>…</button></td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
   );
 }
 
-/** The one row of a tree in a list or table cell: guide lines from the chevron to the last child's elbow, a plain chevron. */
+/** The one row of a tree in a table cell: guide lines from the chevron to the last child's elbow, a plain chevron. */
 const meta: Meta<typeof Tree> = { title: "Components/TreeRow", component: Tree };
 export default meta;
 
@@ -101,7 +104,7 @@ const centre = (e: Element) => e.getBoundingClientRect().left + e.getBoundingCli
 export const LineReachesTheChevronAndEndsAtTheLastChild: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const items = canvas.getAllByRole("listitem");
+    const items = canvas.getAllByRole("row");
     const chevron = canvas.getByRole("button", { name: "Collapse Examine" });
     const stem = items[0].querySelector(".tree-row__stem")!;
     const box = chevron.getBoundingClientRect();
@@ -148,13 +151,13 @@ export const LinesPassBehindADetailsPanel: Story = {
 
 /**
  * In a row of fields every branch meets the middle of its field, whatever the field's height, and the line of the last
- * child ends on its branch instead of running past it; the row's actions follow the field.
+ * child ends on its branch instead of running past it.
  */
 export const BranchesMeetTheMiddleOfFieldRowsAndTheLastLineStops: Story = {
   render: () => <FieldTree />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const items = canvas.getAllByRole("listitem");
+    const items = canvas.getAllByRole("row");
     for (const item of items.slice(1, 4)) {
       const line = item.querySelector(".tree-row__line")!;
       const field = item.querySelector("input")!.getBoundingClientRect();
@@ -164,12 +167,6 @@ export const BranchesMeetTheMiddleOfFieldRowsAndTheLastLineStops: Story = {
       if (line.classList.contains("tree-row__line--end")) await expect(lineBox.bottom - branchY).toBeLessThan(1.5);
     }
     await expect(items[3].querySelector(".tree-row__line")).toHaveClass("tree-row__line--end");
-    for (const item of items) {
-      const field = item.querySelector("input")!.getBoundingClientRect();
-      const actions = within(item as HTMLElement).getByRole("button", { name: /^Actions for/ }).getBoundingClientRect();
-      await expect(actions.left - field.right).toBeGreaterThanOrEqual(0);
-      await expect(actions.left - field.right).toBeLessThan(16);
-    }
   },
 };
 

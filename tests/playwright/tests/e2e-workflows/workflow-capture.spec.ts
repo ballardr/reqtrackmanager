@@ -34,8 +34,9 @@ import {
  * a pinch, without scrolling or zooming the page. Neither canvas has a panel beside it: a click or Enter opens the editor of
  * the step, connection, pool, lane or stage in a popover on it, Escape or a press outside closes it and returns the focus, a
  * drag opens nothing and a pan or zoom closes it; the Configuration tab holds the pools, lanes, areas, stages and views: the
- * short settings share a row, the failure mode is formatted text, each list stops at a bounded width, each group has one Add
- * control whose new row's name is selected for typing, and the standard areas are a row of the Areas menu. A view the
+ * short settings share a row, the failure mode is formatted text, each list is a table that stops at a bounded width, with the
+ * kind, actor, area and line as columns and a row's settings opened in place by its settings button (with the keyboard too),
+ * each group has one Add control whose new row's name is selected for typing, and the standard areas are a row of the Areas menu. A view the
  * workflow hides has no tab and keeps its data. With Auto-save off, changes are kept as a draft in the browser, survive a
  * reload and are removed by signing out.
  * The workflow page opens on Details and reopens on the tab last used; its versions are listed beside the title and a revision's
@@ -1091,7 +1092,7 @@ test.describe("Workflow Capture", () => {
     // The same row draws the pools: a lane sits under its pool on the pool's line and the pool folds.
     await page.getByRole("tab", { name: "Configuration" }).click();
     const structure = page.getByRole("region", { name: /^Pools and lanes/ });
-    const items = structure.getByRole("list", { name: "Pools and lanes" }).getByRole("listitem");
+    const items = structure.getByRole("table", { name: "Pools and lanes" }).locator("tbody tr");
     await expect(items).toHaveCount(3);
     const poolToggle = structure.getByRole("button", { name: "Hide the 2 lanes of pool Crew" });
     const poolBox = (await poolToggle.boundingBox())!;
@@ -1241,13 +1242,10 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("menuitem", { name: "Use the standard areas" }).click();
     await expect(areas.getByRole("textbox", { name: "Area name" })).toHaveCount(5);
 
-    // A list and its name fields stop at a bounded width on a wide page.
-    const widths = await page.getByRole("list", { name: /^(Pools and lanes|Areas|Stages)$/ }).evaluateAll((lists) => lists.map((list) => ({
-      list: list.getBoundingClientRect().width, boxes: [...list.querySelectorAll("input")].map((box) => box.getBoundingClientRect().width),
-    })));
-    for (const { list, boxes } of widths) {
-      expect(list).toBeLessThanOrEqual(44 * 16 + 1);
-      for (const box of boxes) expect(box).toBeLessThanOrEqual(18 * 16 + 1);
+    // Each table stops at a bounded width on a wide page.
+    for (const [name, widest] of [["Pools and lanes", 62], ["Areas", 44], ["Stages", 32]] as const) {
+      const width = (await page.getByRole("table", { name, exact: true }).boundingBox())!.width;
+      expect(width, name).toBeLessThanOrEqual(widest * 16 + 1);
     }
     await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
   });
@@ -1305,7 +1303,7 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("combobox", { name: "Lane labels" })).toHaveValue("actor");
   });
 
-  test("keeps the last lane's line on its branch, the branch level with its field and each menu beside its controls at every width", async ({ page, request }) => {
+  test("keeps the last lane's line on its branch, the columns and the row buttons in line down the rows, and stacks a narrow table without overflow", async ({ page, request }) => {
     const world = await buildWorld(request);
     const headers = await apiHeaders(request, world.email);
     const made = await post<{ id: string }>(request, headers, `/projects/${world.projectId}/modules/workflow_capture/workflows`, { title: "Inspect a blade" });
@@ -1320,39 +1318,93 @@ test.describe("Workflow Capture", () => {
       await page.setViewportSize({ width, height: 900 });
       await openTab(page, world, "configuration", made.id);
       const structure = page.getByRole("region", { name: /^Pools and lanes/ });
-      const items = structure.getByRole("list", { name: "Pools and lanes" }).getByRole("listitem");
-      await expect(items).toHaveCount(5);
-      // The last lane's open details sit under it, as in use: its line still ends on its own branch.
-      await structure.getByRole("button", { name: "Actions for lane Supervisor" }).click();
-      await page.getByRole("menuitem", { name: "Edit details" }).click();
+      await expect(structure.getByRole("table", { name: "Pools and lanes" }).locator("tbody tr")).toHaveCount(5);
+      // The last lane's open settings sit under it, as in use: its line still ends on its own branch.
+      await structure.getByRole("button", { name: "Settings of lane Supervisor" }).click();
+      await expect(structure.getByRole("combobox", { name: "Actor" })).toBeVisible();
 
       const geometry = await page.evaluate(() => {
-        const lists = [...document.querySelectorAll<HTMLElement>('ul[aria-label="Pools and lanes"], ul[aria-label="Stages"]')];
-        const rows = lists.flatMap((list) => [...list.children].map((li) => {
-          const input = li.querySelector("input")!.getBoundingClientRect();
-          const menu = li.querySelector<HTMLElement>('button[aria-label^="Actions for"]')!.getBoundingClientRect();
-          const line = li.querySelector<HTMLElement>(".tree-row__line--end");
+        const rows = [...document.querySelectorAll<HTMLElement>('table[aria-label="Pools and lanes"] tbody tr:not(.directory-table-details)')];
+        return rows.map((tr) => {
+          const input = tr.querySelector("input")!.getBoundingClientRect();
+          const buttons = tr.querySelector<HTMLElement>('button[aria-label^="Actions for"]')!.getBoundingClientRect();
+          const line = tr.querySelector<HTMLElement>(".tree-row__line--end");
           const lineBox = line?.getBoundingClientRect();
           const branchY = line && lineBox ? lineBox.top + parseFloat(getComputedStyle(line, "::after").top) + 0.5 : null;
           return {
-            gap: menu.left - input.right, menuLeft: menu.left, field: input.top + input.height / 2,
-            lineBottom: lineBox?.bottom ?? null, branchY,
+            kindLeft: tr.children[2]?.getBoundingClientRect().left, buttonsLeft: buttons.left, buttonsRight: buttons.right,
+            field: input.top + input.height / 2, lineBottom: lineBox?.bottom ?? null, branchY,
           };
-        }));
-        return rows;
+        });
       });
-      expect(geometry).toHaveLength(6);
-      for (const row of geometry) {
-        expect(row.gap).toBeGreaterThanOrEqual(0);
-        expect(row.gap).toBeLessThan(16);
+      expect(geometry).toHaveLength(5);
+      const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
+      expect(overflow).toBeLessThanOrEqual(0);
+      for (const row of geometry) expect(row.buttonsRight).toBeLessThanOrEqual(width);
+      if (width > 720) {
+        const kinds = geometry.map((row) => row.kindLeft!);
+        expect(Math.max(...kinds) - Math.min(...kinds)).toBeLessThan(1);
+        const buttons = geometry.map((row) => row.buttonsLeft);
+        expect(Math.max(...buttons) - Math.min(...buttons)).toBeLessThan(1);
+        const ended = geometry.filter((row) => row.branchY !== null);
+        expect(ended).toHaveLength(1);
+        expect(Math.abs(ended[0].branchY! - ended[0].field)).toBeLessThan(2);
+        expect(ended[0].lineBottom! - ended[0].branchY!).toBeLessThan(2);
       }
-      const poolMenus = geometry.slice(0, 5).map((row) => row.menuLeft);
-      expect(Math.max(...poolMenus) - Math.min(...poolMenus)).toBeLessThan(1);
-      const ended = geometry.filter((row) => row.branchY !== null);
-      expect(ended).toHaveLength(1);
-      expect(Math.abs(ended[0].branchY! - ended[0].field)).toBeLessThan(2);
-      expect(ended[0].lineBottom! - ended[0].branchY!).toBeLessThan(2);
     }
+  });
+
+  test("opens a pool, lane or area's settings in place from its row, with the keyboard, and keeps the table's order and deletes", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const made = await post<{ id: string }>(request, headers, `/projects/${world.projectId}/modules/workflow_capture/workflows`, { title: "Table of settings" });
+    const base = `/projects/${world.projectId}/modules/workflow_capture/workflows/${made.id}`;
+    const pool = await post<{ id: string }>(request, headers, `${base}/lanes`, { name: "Crew", kind: "pool" });
+    const second = await post<{ id: string }>(request, headers, `${base}/lanes`, { name: "Lab", kind: "pool" });
+    await post(request, headers, `${base}/lanes`, { name: "Rigger", kind: "lane", pool_id: pool.id });
+    await post(request, headers, `${base}/areas`, { name: "Customer", line_above: false, line_label: "" });
+    await loginAs(page, world.email);
+    await openTab(page, world, "configuration", made.id);
+
+    const lanes = page.getByRole("table", { name: "Pools and lanes" });
+    await expect(lanes.getByRole("columnheader")).toContainText(["Name", "Kind", "Actor", "Area"]);
+    // The settings button is not the tree chevron: it opens the row's settings under it and does not fold the pool.
+    const settings = lanes.getByRole("button", { name: "Settings of lane Rigger" });
+    await expect(settings).toHaveAttribute("aria-expanded", "false");
+    await settings.focus();
+    await page.keyboard.press("Enter");
+    await expect(settings).toHaveAttribute("aria-expanded", "true");
+    const panel = lanes.locator("tr.directory-table-details");
+    await expect(panel.getByRole("combobox", { name: "Pool" })).toHaveValue(pool.id);
+    const field = (await lanes.getByRole("textbox", { name: "Lane name" }).boundingBox())!;
+    const pool_ = (await panel.getByRole("combobox", { name: "Pool" }).boundingBox())!;
+    expect(Math.abs(pool_.x - field.x)).toBeLessThan(2);
+    await expect(lanes.getByRole("textbox", { name: "Lane name" })).toBeVisible();
+
+    // A change in the open settings is kept by the page's save: move the lane to the other pool.
+    await panel.getByRole("combobox", { name: "Pool" }).selectOption(second.id);
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+    await expect(lanes.getByRole("button", { name: "Hide the 1 lane of pool Lab" })).toBeVisible();
+
+    // The area's line opens under it too.
+    const areas = page.getByRole("table", { name: "Areas" });
+    await areas.getByRole("button", { name: "Settings of area Customer" }).click();
+    await areas.getByRole("checkbox", { name: "Draw a line above this area" }).check();
+    await areas.getByRole("textbox", { name: "Line name" }).fill("Line of interaction");
+    await areas.getByRole("textbox", { name: "Line name" }).press("Tab");
+    await expect(areas.getByRole("cell", { name: "Line of interaction", exact: true })).toBeVisible();
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+
+    // The row's menu holds only Add lane and Delete; a stage has no settings button.
+    await lanes.getByRole("button", { name: "Actions for pool Lab" }).click();
+    await expect(page.getByRole("menuitem")).toHaveText(["Add lane", "Delete pool"]);
+    await page.keyboard.press("Escape");
+    await expect(page.getByRole("button", { name: /^Settings of stage/ })).toHaveCount(0);
+
+    await lanes.getByRole("button", { name: "Actions for pool Crew" }).click();
+    await page.getByRole("menuitem", { name: "Delete pool" }).click();
+    await expect(lanes.getByRole("textbox", { name: "Pool name" })).toHaveCount(1);
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
   });
 
   test("adds a pool and a lane in the BPMN view, moves a step into the lane and keeps a moved position", async ({ page, request }) => {
@@ -2161,8 +2213,7 @@ test.describe("Workflow Capture", () => {
     const laneName = structure.getByRole("textbox", { name: "Lane name" }).last();
     await laneName.fill("Technician");
     await laneName.press("Tab");
-    await structure.getByRole("button", { name: "Actions for lane Technician" }).click();
-    await page.getByRole("menuitem", { name: "Edit details" }).click();
+    await structure.getByRole("button", { name: "Settings of lane Technician" }).click();
     await structure.getByRole("combobox", { name: "Actor" }).selectOption(`persona:${persona.id}`);
     await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
     await expect(structure.getByRole("link", { name: /Persona: .*PER-001 Field pilot/ })).toBeVisible();
