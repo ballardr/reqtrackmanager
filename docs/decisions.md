@@ -24462,3 +24462,33 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 
 **For Phase 39 (docs).** The outline page describes Flow first and shown by default, the Step column, that a saved column choice wins, and the "Sort by Step" wording; the glossary keeps *Step number*; screenshots of the outline at desktop width and with Flow hidden.
 **Local database.** No reset needed.
+
+## Module 16 (Workflow Capture) Phase 36: a grip only on a row that can move (2026-12-12)
+
+**What was found (audit, before any change).** `ReorderGrip` was drawn on every row of the outline and of the Configuration tables whenever the viewer could edit, so a workflow's only pool, the only step of a one-step outline, a lane alone in the only pool and the only stage each showed a grip whose menu said "No other place to move this ...". Whether a row can move is already known: `slotsFor` (`reorderSlots`) is the function the drag, the keyboard and the menu choose from, and a row it gives no slot has no legal move. The Configuration lists are the only other users of the control, and each states its own rules (`allowSlot` for the pools and lanes, `nest={false}` for areas and stages, `allowParent` for the outline).
+
+**What was built.**
+- `reorderSlots.movableRows(rows, rules)`: the ids of the rows with at least one slot, from `slotsFor` itself, so there is no second copy of the rule. `MoveRules` is the one type of the three rules (`nest`, `allowParent`, `allowSlot`) that `RowReorder` takes.
+- `RowReorder` computes the set once per render and gives it to the grips; `ReorderGrip` draws nothing for a row outside it (no button, so neither the drag, the keyboard lift nor the menu exists for that row) and renders an empty anchor that registers the row, because the drag measures every row's box and a row without a grip must still be measured.
+- `WorkflowStructure` and `WorkflowOutline` build one rules object per list, spread it into `RowReorder` and give it to `movableRows`, and leave out the grip column when no row has a grip, so a workflow with one pool, one lane and one stage shows none of the three columns. Where some rows have a grip and others do not, the column keeps its fixed width so the cells line up.
+- The outline builds its reorder rows from the outline order (every step while the table is sorted away from it), so a sorted outline keeps the unavailable grip with its reason on the steps that can move and none on a one-step outline.
+- Stories: `movableRows` cases; `RowReorder` (a list of one, a list of one while sorted away, a parent whose only child is inside it, a grip that appears with a second row and goes with a deletion); Configuration (the only pool has no grip while its lanes do and adding a pool gives both; nothing moves anywhere); the outline (a one-step workflow, then a second step). Playwright: one test covers the one-step outline, one pool with one lane, a second lane, a second pool and its removal.
+- Style guide "Pattern: row reorder" states the rule; the CLAUDE.md row-reorder rule names it.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D295 | A row draws a grip only if `slotsFor` gives it at least one place; the set is `movableRows`, built from the same function and the same rules as the drag, never a second rule such as "has siblings" (a lane alone in its pool can still be dropped into another pool, a step can change parent). | User (grip only where a row can move) / Agent (the rule) |
+| D296 | A row with no move has no unavailable grip either, in or out of order: a grip with no possible move has no reason a person could act on. A list sorted away keeps the unavailable grip with its reason only on rows that could move once it is in order. | User / Agent |
+| D297 | When no row has a grip the column is omitted by the list; when some have, the column keeps its fixed width and the other rows hold an empty anchor so cells line up and every row is still measured. | Agent |
+| D298 | The keyboard lift and the menu of one-step moves follow the same rule because they belong to the grip, so a row with nothing to move offers neither. | Agent |
+| D299 | `movableRows` and `MoveRules` live in `reorderSlots` (pure, no component); consumers import them there, because a function re-exported from the component file breaks fast refresh. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* presentation only. No endpoint, permission, stored field, migration or dependency changed.
+- *Verify:* the move itself still goes through `onMove` and the page's edit path, whose rules (the structure right, the version lock, the move validation `moveProblem`) are unchanged; a hidden grip removes a control, never a check.
+- *Remediate:* none outstanding.
+
+**Review table.** Modular boundary: the shared change is a generic option of the shared control and applies to every list that uses it; nothing names a module. Tenancy, codes, search, placements, bundles, migration, MCP, seeds, perf, save and activate, Markdown, users and groups, time and dates: not applicable.
+
+**For Phase 39 (docs).** The Configuration and outline pages say a grip is shown only where a row can move (a workflow's only pool and a one-step outline have none; a second pool or step brings them); no screenshot changes beyond the Configuration tab of a one-pool workflow.
+**Local database.** No reset needed.

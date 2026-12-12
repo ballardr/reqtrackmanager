@@ -7,7 +7,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 
-import { menuMoves, slotAfterKey, slotAtPoint, slotsFor, type ReorderGeometry, type ReorderRow } from "./reorderSlots";
+import { menuMoves, movableRows, slotAfterKey, slotAtPoint, slotsFor, type ReorderGeometry, type ReorderRow } from "./reorderSlots";
 
 const meta: Meta = { title: "Components/RowReorder/Slots" };
 export default meta;
@@ -129,5 +129,17 @@ export const TheMenuOffersOneStepMoves: Story = {
     await expect(kinds("B")).toEqual(["up", "down", "into"]);
     await expect(kinds("A2")).toEqual(["up", "into", "out"]);
     await expect(kinds("A")).toEqual(["down"]);
+  },
+};
+
+/** A row has a grip only when `slotsFor` offers it a place: the only row of a list and a parent that holds only its own child have none. */
+export const OnlyRowsWithAPlaceAreMovable: Story = {
+  render: () => <p>Movable rows.</p>,
+  play: async () => {
+    await expect([...movableRows(TREE)]).toEqual(["A", "A1", "A2", "B", "C"]);
+    await expect([...movableRows([row("only", null, 0)])]).toEqual([]);
+    await expect([...movableRows([row("A", null, 0, 1), row("A1", "A", 1)])]).toEqual(["A1"]);
+    await expect([...movableRows(TREE, { allowParent: (_id, parent) => parent === null })].sort()).toEqual(["A1", "A2", "B", "C", "A"].sort());
+    await expect([...movableRows(TREE, { allowSlot: () => false })]).toEqual([]);
   },
 };

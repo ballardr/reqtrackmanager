@@ -10,7 +10,9 @@
  * - `RowReorder` wraps the list: it owns the drag (through `@dnd-kit/core`'s sensors, auto-scroll and drag overlay), the
  *   insertion line, the announcements for a screen reader and the move that a drop makes.
  * - `ReorderGrip` is the control in a row: draggable, lifted with Space, a menu on a click or Enter, unavailable (with its
- *   reason in a tooltip) while the list is not in the order that moving means.
+ *   reason in a tooltip) while the list is not in the order that moving means. A row with no place to go draws no grip,
+ *   so it offers neither the drag, the keyboard lift nor the menu.
+ * - `movableRows` (in `reorderSlots`) names the rows that draw a grip, so a list leaves out the grip column when none does.
  * - The places a row can land come from `reorderSlots`; the caller says what a move does (`onMove`).
  *
  * Design decisions:
@@ -41,11 +43,11 @@ import { CellText } from "./CellText";
 import { Popover } from "./Popover";
 import { Tooltip } from "./Tooltip";
 import {
-  menuMoves, slotAfterKey, slotAtPoint, slotPoint, slotsFor, type MenuMove, type ReorderGeometry, type ReorderRow, type ReorderSlot,
+  menuMoves, movableRows, slotAfterKey, slotAtPoint, slotPoint, slotsFor, type MenuMove, type ReorderGeometry, type ReorderRow, type ReorderSlot,
   type SlotKey,
 } from "./reorderSlots";
 
-export type { ReorderRow } from "./reorderSlots";
+export type { MoveRules, ReorderRow } from "./reorderSlots";
 
 /** A move the viewer made: the row, its new parent (`null` at the top level) and its position among that parent's
  * children with the row removed. */
@@ -80,6 +82,8 @@ interface Registered {
 
 interface ReorderContextValue {
   enabled: boolean;
+  /** The rows that have a place to go; any other row draws no grip. */
+  movable: ReadonlySet<string>;
   disabledReason: string;
   labelOf: (id: string) => string;
   activeId: string | null;
@@ -112,7 +116,8 @@ function describeSlot(slot: ReorderSlot, rows: readonly ReorderRow[], moverId: s
 }
 
 /**
- * Wraps a list whose rows carry a `ReorderGrip`.
+ * Wraps a list whose rows carry a `ReorderGrip`. A row with no place to go (the only row of a list, a lane alone in the
+ * only pool) draws no grip at all, whether or not the list can be moved now.
  *
  * @param rows The visible rows in display order, with their depth and parent (`reorderSlots`).
  * @param enabled Whether the rows can be moved now; false draws every grip unavailable.
@@ -285,7 +290,8 @@ export function RowReorder({
     return moves.map((m) => ({ label: labels[m.kind], key: m.kind, onSelect: () => move({ id, parentId: m.slot.parentId, position: m.slot.position }) }));
   };
 
-  const context: ReorderContextValue = { enabled, disabledReason, labelOf, activeId, endedAt, register, menuFor };
+  const movable = movableRows(rows, { nest, allowParent, allowSlot });
+  const context: ReorderContextValue = { enabled, movable, disabledReason, labelOf, activeId, endedAt, register, menuFor };
 
   return (
     <ReorderContext.Provider value={context}>
@@ -327,8 +333,9 @@ export function RowReorder({
 export function ReorderGrip({ id }: { id: string }) {
   const context = useContext(ReorderContext);
   if (!context) throw new Error("ReorderGrip needs a RowReorder around it.");
-  const { enabled, disabledReason, labelOf, register, menuFor, activeId, endedAt } = context;
-  const { attributes, listeners, setNodeRef } = useDraggable({ id, disabled: !enabled });
+  const { enabled, movable, disabledReason, labelOf, register, menuFor, activeId, endedAt } = context;
+  const hasMove = movable.has(id);
+  const { attributes, listeners, setNodeRef } = useDraggable({ id, disabled: !enabled || !hasMove });
   const button = useRef<HTMLButtonElement | null>(null);
   const [menu, setMenu] = useState(false);
   const name = labelOf(id);
@@ -338,10 +345,13 @@ export function ReorderGrip({ id }: { id: string }) {
     button.current = element;
     setNodeRef(element);
   };
+  const anchor = useRef<HTMLSpanElement | null>(null);
   useLayoutEffect(() => {
-    register(id, button.current?.closest<HTMLElement>("tr, [data-reorder-row]") ?? null);
+    register(id, (button.current ?? anchor.current)?.closest<HTMLElement>("tr, [data-reorder-row]") ?? null);
     return () => register(id, null);
-  }, [id, register]);
+  }, [id, register, hasMove]);
+
+  if (!hasMove) return <span ref={anchor} className="row-reorder__none" aria-hidden="true" />;
 
   return (
     <>

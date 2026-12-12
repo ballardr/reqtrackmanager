@@ -16,6 +16,7 @@ import { TextStress } from "../testing/TextStress";
 import { CellText } from "./CellText";
 import { DirectoryTable, type DirectoryColumn } from "./DirectoryTable";
 import { ReorderGrip, RowReorder, type RowMove } from "./RowReorder";
+import { movableRows } from "./reorderSlots";
 import { TreeRow } from "./TreeRow";
 import { treeGuides } from "./treeGuides";
 
@@ -56,8 +57,8 @@ function applyMove(items: Item[], move: RowMove): Item[] {
   return [...rest.slice(0, at), ...group, ...rest.slice(at)];
 }
 
-function Demo({ initial = ITEMS, enabled = true, refuse = [], long = false, nest = true }: {
-  initial?: Item[]; enabled?: boolean; refuse?: string[]; long?: boolean; nest?: boolean;
+function Demo({ initial = ITEMS, enabled = true, refuse = [], long = false, nest = true, editable = false }: {
+  initial?: Item[]; enabled?: boolean; refuse?: string[]; long?: boolean; nest?: boolean; editable?: boolean;
 }) {
   const [items, setItems] = useState(initial);
   const rows = items.map((item) => ({
@@ -65,9 +66,10 @@ function Demo({ initial = ITEMS, enabled = true, refuse = [], long = false, nest
     childCount: items.filter((i) => i.parentId === item.id).length, expanded: true,
   }));
   const guides = treeGuides(rows.map((r) => r.depth));
+  const allowParent = (_mover: string, parent: string | null) => parent === null || !refuse.includes(parent);
   const label = (item: Item) => (long ? `${item.name} ${STRESS_TEXT.name}` : item.name);
   const columns: DirectoryColumn<Item>[] = [
-    { key: "reorder", label: "", fixedWidth: "3rem", render: (item) => <ReorderGrip id={item.id} /> },
+    ...(movableRows(rows, { nest, allowParent }).size > 0 ? [{ key: "reorder", label: "", fixedWidth: "3rem", render: (item: Item) => <ReorderGrip id={item.id} /> }] : []),
     {
       key: "name", label: "Name", sortable: true,
       render: (item) => {
@@ -82,9 +84,15 @@ function Demo({ initial = ITEMS, enabled = true, refuse = [], long = false, nest
   ];
   return (
     <>
+      {editable && (
+        <p>
+          <button type="button" className="btn btn-sm" onClick={() => setItems((current) => [...current, { id: `n${current.length}`, name: `Added ${current.length}`, parentId: null }])}>Add row</button>
+          <button type="button" className="btn btn-sm" onClick={() => setItems((current) => current.slice(0, -1))}>Remove last row</button>
+        </p>
+      )}
       <RowReorder
         rows={rows} enabled={enabled} disabledReason="Sort by Name to move rows." nest={nest} noun="row"
-        labelOf={(id) => items.find((i) => i.id === id)?.name ?? ""} allowParent={(_mover, parent) => parent === null || !refuse.includes(parent)}
+        labelOf={(id) => items.find((i) => i.id === id)?.name ?? ""} allowParent={allowParent}
         onMove={(move) => setItems((current) => applyMove(current, move))}
       >
         <DirectoryTable ariaLabel="Rows" columns={columns} rows={items} rowKey={(i) => i.id} sort={{ key: "name", direction: "asc" }} onSort={() => undefined} emptyState={<p>No rows.</p>} />
@@ -227,6 +235,53 @@ export const TheGripIsUnavailableWhileSorted: Story = {
     await dragGripTo(handle, 10, 10);
     await expect(canvasElement.querySelector(".row-reorder__line")).toBeNull();
     await expect(order(canvasElement)).toBe("a a>a1 a>a2 b c");
+  },
+};
+
+/** The only row of a list has nowhere to go, so it draws no grip and the column is left out. */
+export const AListOfOneHasNoGrip: Story = {
+  args: { initial: [{ id: "x", name: "Only", parentId: null }] },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("button", { name: /^Move / })).not.toBeInTheDocument();
+    await expect(canvasElement.querySelector(".row-reorder__grip")).toBeNull();
+    await expect(canvasElement.querySelectorAll("tbody tr")).toHaveLength(1);
+  },
+};
+
+/** A list that is sorted away from its own order keeps the unavailable grip with its reason, but a list of one still has none. */
+export const AListOfOneHasNoGripWhileSorted: Story = {
+  args: { initial: [{ id: "x", name: "Only", parentId: null }], enabled: false },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("button", { name: /^Move / })).not.toBeInTheDocument();
+  },
+};
+
+/** A parent whose only child can go nowhere draws no grip while the child, which can leave it, does; the cells stay level and a drag still works. */
+export const OnlyRowsWithAMoveDrawAGrip: Story = {
+  args: { initial: [{ id: "p", name: "Parent", parentId: null }, { id: "c", name: "Child", parentId: "p" }] },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("button", { name: "Move Parent" })).not.toBeInTheDocument();
+    const handle = grip(canvasElement, "Child");
+    await expect(handle).toBeInTheDocument();
+    await userEvent.click(handle);
+    const menu = within(await within(document.body).findByRole("menu"));
+    await expect(menu.getAllByRole("menuitem").map((m) => m.textContent?.trim())).toEqual(["Move out of its parent"]);
+    await userEvent.click(menu.getByRole("menuitem", { name: "Move out of its parent" }));
+    await waitFor(() => expect(order(canvasElement)).toBe("p c"));
+    await waitFor(() => expect(grip(canvasElement, "Parent")).toBeInTheDocument());
+  },
+};
+
+/** A grip appears as soon as a second row is added and goes again when a deletion leaves one row. */
+export const AGripAppearsWithASecondRow: Story = {
+  args: { initial: [{ id: "x", name: "Only", parentId: null }], editable: true },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: /^Move / })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Add row" }));
+    await waitFor(() => expect(canvas.getAllByRole("button", { name: /^Move / })).toHaveLength(2));
+    await userEvent.click(canvas.getByRole("button", { name: "Remove last row" }));
+    await waitFor(() => expect(canvas.queryByRole("button", { name: /^Move / })).not.toBeInTheDocument());
   },
 };
 

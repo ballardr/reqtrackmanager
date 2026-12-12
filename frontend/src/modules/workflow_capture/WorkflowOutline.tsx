@@ -56,6 +56,7 @@ import { DirectoryTable, type DirectoryColumn } from "../../components/Directory
 import { HoverCard } from "../../components/HoverCard";
 import { MarkdownSummary } from "../../components/MarkdownSummary";
 import { ReorderGrip, RowReorder, type ReorderRow, type RowMove } from "../../components/RowReorder";
+import { movableRows, type MoveRules } from "../../components/reorderSlots";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import { TreeRow } from "../../components/TreeRow";
 import { treeGuides } from "../../components/treeGuides";
@@ -118,6 +119,8 @@ export interface OutlineEditing {
 type Dialog =
   | { kind: "step"; under?: string | null; after?: string | null }
   | { kind: "delete"; step: Step };
+
+const NOT_FOLDED: ReadonlySet<string> = new Set();
 
 /** The steps in outline order, leaving out those under a folded step. */
 function outlineRows(content: WorkflowContent, folded: ReadonlySet<string>): Step[] {
@@ -193,12 +196,14 @@ export function WorkflowOutline({
   }
 
   const { showToast } = useToast();
+  /** The steps in outline order (every step while the table is sorted away, so each row can tell whether it has a move). */
   const reorderRows = useMemo<ReorderRow[]>(
-    () => (inOrder ? rows.map((s) => ({
-      id: s.id, parentId: s.parent_step_id, depth: s.depth, childCount: siblingsOf(content, s.id).length, expanded: !folded.has(s.id),
-    })) : []),
-    [content, rows, folded, inOrder],
+    () => outlineRows(content, inOrder ? folded : NOT_FOLDED).map((s) => ({
+      id: s.id, parentId: s.parent_step_id, depth: s.depth, childCount: siblingsOf(content, s.id).length, expanded: inOrder ? !folded.has(s.id) : true,
+    })),
+    [content, folded, inOrder],
   );
+  const reorderRules: MoveRules = { allowParent: (moverId, parentId) => parentId === null || moveProblem(content, moverId, parentId) === null };
   const labelOfStep = (id: string) => {
     const step = content.steps.find((s) => s.id === id);
     return step ? `${step.number} ${step.name}` : "";
@@ -292,7 +297,7 @@ export function WorkflowOutline({
   };
 
   const columns: DirectoryColumn<Step>[] = [
-    ...(editing ? [{
+    ...(editing && movableRows(reorderRows, reorderRules).size > 0 ? [{
       key: "reorder", label: "", fixedWidth: "3rem",
       render: (s: Step) => <ReorderGrip id={s.id} />,
     }] : []),
@@ -372,7 +377,7 @@ export function WorkflowOutline({
         disabledReason="Sort by Step, ascending, to move steps."
         noun="step"
         labelOf={labelOfStep}
-        allowParent={(moverId, parentId) => parentId === null || moveProblem(content, moverId, parentId) === null}
+        {...reorderRules}
         onMove={moveTo}
       >
         <div

@@ -395,6 +395,20 @@ export const NoMoveWhileSortedByName: Story = {
   },
 };
 
+/** A one-step workflow has nowhere to move its step: no grip, and adding a second step draws one on each. */
+export const AOneStepWorkflowShowsNoGrip: Story = {
+  render: () => <Editable content={buildContent({ steps: [buildStep()] })} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: /^Move / })).not.toBeInTheDocument();
+    await choose(canvasElement, "Actions for STP-001", "Add step below");
+    const form = within(await within(document.body).findByRole("dialog", { name: "New step" }));
+    await userEvent.type(form.getByRole("textbox", { name: /^Name/ }), "Second");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(canvas.getAllByRole("button", { name: /^Move / })).toHaveLength(2));
+  },
+};
+
 /** Deleting a step with children asks what becomes of them. */
 export const DeletingAParentAsksAboutItsChildren: Story = {
   render: () => <Editable content={buildBpmnContent()} />,

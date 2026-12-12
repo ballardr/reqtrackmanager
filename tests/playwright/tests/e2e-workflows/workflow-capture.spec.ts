@@ -17,6 +17,7 @@ import {
  * A step is moved by dragging its grip with a mouse (up, down, into a parent and out of one), by lifting it with the keyboard,
  * by holding it on a touch screen, or from the grip's menu; the order is kept after a reload, a drag near the window's edge
  * scrolls the page, a move saved after another session renamed the step keeps the rename, and the grip is unavailable while the outline is sorted by another column.
+ * A row with no place to move to draws no grip: a one-step outline, a workflow's only pool and a lane alone in its pool have none, and one appears when a second pool or lane is added.
  * The outline starts with Code, Type and Calls hidden (and a pool or lane every step shares), brings a column back through
  * the chooser, shows a step's connections in a card on keyboard focus and changes them in a dialog of the step's menu.
  * The outline's Flow column draws the connections as a branch graph: the first data column and on at a fresh visit, a person's
@@ -538,6 +539,50 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("menu")).toHaveCount(0);
     await dragGrip(page, grip, 10, 10);
     await expect(page.locator(".row-reorder__line")).toHaveCount(0);
+  });
+
+  test("draws a grip only on a row that has a place to move to: none on a one-step outline, a workflow's only pool or its only lane", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const base = `/projects/${world.projectId}/modules/workflow_capture/workflows`;
+    const made = await post<{ id: string }>(request, headers, base, { title: "One of everything" });
+    await post(request, headers, `${base}/${made.id}/steps`, { name: "Only step", step_type: "user_task" });
+    const pool = await post<{ id: string }>(request, headers, `${base}/${made.id}/lanes`, { name: "Crew", kind: "pool" });
+    await post(request, headers, `${base}/${made.id}/lanes`, { name: "Rigger", kind: "lane", pool_id: pool.id });
+    await loginAs(page, world.email);
+
+    // A one-step outline has nowhere to move its step: no grip and no column for it.
+    await openTab(page, world, "outline", made.id);
+    const outline = page.getByRole("table", { name: "Steps" });
+    await expect(outline.getByRole("cell", { name: "Only step" })).toBeVisible();
+    await expect(outline.getByRole("button", { name: /^Move / })).toHaveCount(0);
+    await expect(outline.locator(".row-reorder__grip")).toHaveCount(0);
+
+    // One pool holding one lane: neither moves, so the table has no grip at all.
+    await openTab(page, world, "configuration", made.id);
+    const lanes = page.getByRole("table", { name: "Pools and lanes" });
+    await expect(lanes.getByRole("textbox", { name: "Pool name" })).toHaveValue("Crew");
+    await expect(lanes.getByRole("button", { name: /^Move / })).toHaveCount(0);
+
+    // A second lane gives each lane a place to move; the pool, with no other pool, still has none.
+    await post(request, headers, `${base}/${made.id}/lanes`, { name: "Pilot", kind: "lane", pool_id: pool.id });
+    await openTab(page, world, "configuration", made.id);
+    await expect(lanes.getByRole("button", { name: "Move Rigger" })).toBeVisible();
+    await expect(lanes.getByRole("button", { name: "Move Pilot" })).toBeVisible();
+    await expect(lanes.getByRole("button", { name: "Move Crew" })).toHaveCount(0);
+
+    // Adding a second pool gives both pools a grip, and the rows keep lining up.
+    await page.getByRole("button", { name: "Add", exact: true }).first().click();
+    await page.getByRole("menuitem", { name: "Pool" }).click();
+    await expect(lanes.getByRole("button", { name: "Move Crew" })).toBeVisible();
+    await expect(lanes.locator(".row-reorder__grip")).toHaveCount(4);
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+
+    // Removing the second pool takes the first pool's grip away again; the keyboard lift is gone with it.
+    await lanes.getByRole("button", { name: /^Actions for pool Pool/ }).click();
+    await page.getByRole("menuitem", { name: "Delete pool" }).click();
+    await expect(lanes.getByRole("button", { name: "Move Crew" })).toHaveCount(0);
+    await expect(lanes.getByRole("button", { name: "Move Rigger" })).toBeVisible();
   });
 
   test("scrolls the page while a step is dragged near its edge, and a move keeps another session's rename of the step", async ({ page, request }) => {

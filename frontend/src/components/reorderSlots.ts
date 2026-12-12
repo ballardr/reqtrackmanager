@@ -11,6 +11,7 @@
  *   no slot (the row's own place, a refused parent) offers none rather than a farther one.
  * - `slotAfterKey`: the slot an arrow key leads to from the current one (or from the row's own place).
  * - `menuMoves`: the one-step moves a menu offers (up, down, into the row above, out of the parent) as slots.
+ * - `movableRows`: the rows that have at least one slot, so a row with nowhere to go draws no grip.
  *
  * Design decisions:
  * - Pure and order-based, like `treeGuides`: no DOM, no record types. The caller maps a slot back to its own move.
@@ -55,6 +56,13 @@ export interface ReorderGeometry {
   boundaries: readonly number[];
   /** The x a line of that depth starts at. */
   xOf: (depth: number) => number;
+}
+
+/** The rules a list gives its moves, by mover (`RowReorder` takes the same three). */
+export interface MoveRules {
+  nest?: boolean;
+  allowParent?: (moverId: string, parentId: string | null) => boolean;
+  allowSlot?: (moverId: string, parentId: string | null, position: number) => boolean;
 }
 
 export interface SlotOptions {
@@ -249,4 +257,19 @@ export function menuMoves(slots: readonly ReorderSlot[], rows: readonly ReorderR
     if (out) moves.push({ kind: "out", slot: out });
   }
   return moves;
+}
+
+/**
+ * @param rows The visible rows in display order.
+ * @param rules The list's nesting and landing rules, as `RowReorder` takes them.
+ * @returns The ids of the rows that have at least one place to go, found with the function the drag uses (`slotsFor`) so
+ *   a grip is drawn exactly where a move exists.
+ */
+export function movableRows(rows: readonly ReorderRow[], rules: MoveRules = {}): Set<string> {
+  const { nest, allowParent, allowSlot } = rules;
+  return new Set(rows.filter((row) => slotsFor(rows, row.id, {
+    nest,
+    allowParent: allowParent ? (parentId) => allowParent(row.id, parentId) : undefined,
+    allowSlot: allowSlot ? (parentId, position) => allowSlot(row.id, parentId, position) : undefined,
+  }).length > 0).map((row) => row.id));
 }

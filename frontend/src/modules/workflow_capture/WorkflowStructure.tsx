@@ -42,6 +42,7 @@ import { FormGrid } from "../../components/FormGrid";
 import { HeadedSection } from "../../components/HeadedSection";
 import { MenuButton } from "../../components/MenuButton";
 import { ReorderGrip, RowReorder, type ReorderRow, type RowMove } from "../../components/RowReorder";
+import { movableRows, type MoveRules } from "../../components/reorderSlots";
 import { ToggleButton } from "../../components/ToggleButton";
 import { TreeRow, TreeRowDetails } from "../../components/TreeRow";
 import { treeGuides, type TreeGuide } from "../../components/treeGuides";
@@ -102,7 +103,7 @@ function RowName({
 /** A value a column shows, or a dash where the row has none. */
 const orDash = (value: ReactNode) => (value ? <CellText lines={2}>{value}</CellText> : <span className="text-muted">—</span>);
 
-/** The grip's column, present while the viewer may reorder the list. */
+/** The grip's column, present while the viewer may reorder the list and at least one row has a place to go. */
 const gripColumn = <Row,>(idOf: (row: Row) => string): DirectoryColumn<Row> => ({
   key: "reorder", label: "", fixedWidth: GRIP_WIDTH, render: (row) => <ReorderGrip id={idOf(row)} />,
 });
@@ -229,8 +230,15 @@ export function WorkflowStructure({
     showToast(`Moved ${name}.`);
   };
 
+  const orderedAreas = orderedRows(areas);
+  const orderedStages = orderedRows(stages);
+  /** Whether any row of `rows` has a place to go, under the rules its `RowReorder` is given. */
+  const hasGrips = (rows: readonly ReorderRow[], rules: MoveRules) => editable && movableRows(rows, rules).size > 0;
+  const laneRules: MoveRules = { allowSlot: laneLands };
+  const flatRules: MoveRules = { nest: false };
+
   const laneColumns: DirectoryColumn<LaneRowData>[] = [
-    ...(editable ? [gripColumn<LaneRowData>((row) => row.lane.id)] : []),
+    ...(hasGrips(laneRows, laneRules) ? [gripColumn<LaneRowData>((row) => row.lane.id)] : []),
     {
       key: "name", label: "Name", width: "34%",
       render: ({ lane, depth }) => {
@@ -280,7 +288,7 @@ export function WorkflowStructure({
     { label: "Delete area", danger: true, onSelect: () => edit((c) => removeArea(c, area.id)) },
   ];
   const areaColumns: DirectoryColumn<Area>[] = [
-    ...(editable ? [gripColumn<Area>((area) => area.id)] : []),
+    ...(hasGrips(orderedAreas, flatRules) ? [gripColumn<Area>((area) => area.id)] : []),
     {
       key: "name", label: "Name", width: "50%",
       render: (area) => <RowName label="Area name" value={area.name} editable={editable} selectOnMount={fresh === area.id} onCommit={(name) => edit((c) => updateArea(c, area.id, { name }))} />,
@@ -310,7 +318,7 @@ export function WorkflowStructure({
   ) : null);
 
   const stageColumns: DirectoryColumn<Stage>[] = [
-    ...(editable ? [gripColumn<Stage>((stage) => stage.id)] : []),
+    ...(hasGrips(orderedStages, flatRules) ? [gripColumn<Stage>((stage) => stage.id)] : []),
     {
       key: "name", label: "Name",
       render: (stage) => <RowName label="Stage name" value={stage.name} editable={editable} selectOnMount={fresh === stage.id} onCommit={(name) => edit((c) => updateStage(c, stage.id, name))} />,
@@ -347,7 +355,7 @@ export function WorkflowStructure({
       >
         {pools.length === 0 && looseLanes.length === 0 ? <p className="text-muted" style={{ margin: 0 }}>This workflow has no pools or lanes.</p> : (
           <RowReorder
-            rows={laneRows} enabled={editable} noun="lane" labelOf={(id) => laneById.get(id)?.name ?? ""} allowSlot={laneLands}
+            rows={laneRows} enabled={editable} noun="lane" labelOf={(id) => laneById.get(id)?.name ?? ""} {...laneRules}
             onMove={(move) => {
               const lane = laneById.get(move.id);
               if (lane) moveInList(move, moveLaneTo, `${lane.kind} ${lane.name}`, lane.kind === "pool" ? looseLanes.length : 0);
@@ -380,7 +388,7 @@ export function WorkflowStructure({
       >
         {areas.length === 0 ? <p className="text-muted" style={{ margin: 0 }}>This workflow has no areas.</p> : (
           <RowReorder
-            rows={orderedRows(areas)} enabled={editable} nest={false} noun="area" labelOf={(id) => areas.find((a) => a.id === id)?.name ?? ""}
+            rows={orderedAreas} enabled={editable} {...flatRules} noun="area" labelOf={(id) => areas.find((a) => a.id === id)?.name ?? ""}
             onMove={(move) => moveInList(move, moveAreaTo, `area ${areas.find((a) => a.id === move.id)?.name ?? ""}`)}
           >
             {bounded(AREAS_TABLE_WIDTH, (
@@ -402,7 +410,7 @@ export function WorkflowStructure({
       >
         {stages.length === 0 ? <p className="text-muted" style={{ margin: 0 }}>This workflow has no stages.</p> : (
           <RowReorder
-            rows={orderedRows(stages)} enabled={editable} nest={false} noun="stage" labelOf={(id) => stages.find((x) => x.id === id)?.name ?? ""}
+            rows={orderedStages} enabled={editable} {...flatRules} noun="stage" labelOf={(id) => stages.find((x) => x.id === id)?.name ?? ""}
             onMove={(move) => moveInList(move, moveStageTo, `stage ${stages.find((x) => x.id === move.id)?.name ?? ""}`)}
           >
             {bounded(STAGES_TABLE_WIDTH, (

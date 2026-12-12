@@ -220,6 +220,41 @@ export const PoolsAndLanesMoveWithinTheirOwnGroup: Story = {
   },
 };
 
+/** A workflow's only pool has no place to move to, so it has no grip; its lanes can reorder and keep theirs. */
+export const TheOnlyPoolHasNoGrip: Story = {
+  args: { content: buildBpmnContent({ lanes: [
+    buildLane({ id: "pool-1", name: "Clinic", kind: "pool", position: 0 }),
+    buildLane({ id: "lane-1", name: "Nurse", pool_id: "pool-1", position: 1 }),
+    buildLane({ id: "lane-2", name: "Doctor", pool_id: "pool-1", position: 2 }),
+  ] }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: "Move Clinic" })).not.toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Move Nurse" })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Move Doctor" })).toBeInTheDocument();
+    await choose(canvasElement, "Add", "Pool");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Move Clinic" })).toBeInTheDocument());
+  },
+};
+
+/** With nothing to reorder anywhere (one pool with one lane, one stage), no grip is drawn and no empty column is left. */
+export const NoGripWhereNothingMoves: Story = {
+  args: { content: buildBpmnContent({
+    lanes: [buildLane({ id: "pool-1", name: "Clinic", kind: "pool", position: 0 }), buildLane({ id: "lane-1", name: "Nurse", pool_id: "pool-1", position: 1 })],
+    stages: [{ id: "stage-1", name: "Arrive", position: 0 }],
+  }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: /^Move / })).not.toBeInTheDocument();
+    for (const name of ["Pools and lanes", "Stages"]) {
+      const table = within(canvas.getByRole("table", { name }));
+      await expect(table.getAllByRole("columnheader").length).toBeGreaterThan(0);
+      await expect(table.queryAllByRole("columnheader", { name: "" }).filter((h) => h.querySelector(".row-reorder__grip, .row-reorder__none"))).toHaveLength(0);
+      await expect(canvasElement.querySelector(`table[aria-label="${name}"] .row-reorder__none`)).toBeNull();
+    }
+  },
+};
+
 export const UsesTheStandardAreas: Story = {
   args: { content: buildContent() },
   play: async ({ canvasElement }) => {
