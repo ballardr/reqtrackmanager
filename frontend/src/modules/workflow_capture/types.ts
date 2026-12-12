@@ -574,6 +574,24 @@ export interface WorkflowVersionDetail extends WorkflowVersion {
   content: WorkflowContent;
 }
 
+/** The settings of a workflow chosen from a list. */
+export interface SettingChoices {
+  lane_label: LaneLabel;
+  line_names: LineNames;
+  connection_routing: ConnectionRouting;
+  boundary_symbol: BoundarySymbol;
+  boundary_position: BoundaryPosition;
+}
+
+/** The default failure mode and the step that handles it. */
+export interface FailureSettings {
+  default_failure_description: string;
+  default_failure_step_id: string | null;
+}
+
+/** Settings stored without the rest of the workflow's values; an omitted setting is unchanged. */
+export type SettingChanges = Partial<SettingChoices & FailureSettings>;
+
 export interface WorkflowValues {
   title: string;
   purpose: string;

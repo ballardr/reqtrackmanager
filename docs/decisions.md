@@ -24328,3 +24328,34 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 
 **For Phase 32 (docs).** Describe the New step form (Comes from, Goes to, What will be created), connections in the step's editor, and the Not connected marker; screenshots of the form, the editor's connection groups and a flagged shape.
 **For Phase 33 (MCP).** Exercise `add_step` with `after_step_id` and with `connections` (a branch from a gateway, a failure path), and the refusal after an end event.
+
+## Module 16 (Workflow Capture) Phase 32: settings saved in place on the Configuration tab (2026-12-12)
+
+**What was found.** The lane label, line names, connection routing, boundary event and default failure settings were read on the Configuration tab and changed only in the workflow's edit dialog, behind an *Edit workflow* button, so a person on the tab had to leave it to change one value. The update endpoint already applies only the fields a request names (`model_fields_set`), takes the version lock and writes the audit event, so no backend change was needed.
+
+**What the user chose (Decided by: User).** The typed default failure mode is stored by one **Save** beneath the group, not on leaving the field. The user asked how the module's other fields behave (the diagram element editors report a value on leaving the field because they edit content that auto-saves; record settings elsewhere use a Save, per the style guide's "Pattern: settings group save") and chose the Save button, which also keeps one audit event and one version check for the text and its step.
+
+**What was built.**
+- `WorkflowSettingFields.tsx`: `WorkflowSettingChoices` (the five lists) and `WorkflowFailureFields` (the text and, once described, the step), controlled and storing nothing. The create and edit dialog (`WorkflowFields`) and the tab use them, so each label, help text and option list exists once. `failureHandlers.ts` lists the steps that may handle a failure.
+- `WorkflowSettingsPanel`: each list choice calls `WorkflowApi.updateSettings` (the update endpoint with only that field and the version it was based on), shows a toast, and on a failure shows the stored value again with the server's message. The failure text and step are one draft in a `SettingsForm` (Save unavailable until it differs from what is stored); an emptied text sends no step with it. Every control is unavailable while a save is in flight and until the page has loaded the stored result.
+- A save refused with 409 (another person saved first) stores nothing and shows an alert with **Reload**. A failure draft remembers the stored values it started from; if someone else changes them it is reported as stale, Save is unavailable and **Discard my changes** returns to the stored text.
+- The *Edit workflow* button is removed from the tab (the page header's edit action stays for the title, purpose, description, owner and source). A viewer without the structure right (`canChangeSettings`) sees the lists unavailable and the failure mode as formatted text. *Failure handled by* is now on the tab.
+- Tests: backend `test_workflow_capture_settings.py` (each choice stored alone as one audited change, a stale version refused with nothing stored, the text and step stored together and a step without text refused, an active workflow starting a draft revision as the dialog's save does); stories for the panel (each outcome above) and for the shared fields; a Playwright case that changes every setting on the tab, reloads, saves the failure mode and meets a conflict.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D268 | A list choice stores as it is made (a lone control acts at once, Principle 7); the typed failure mode and its step are one group with one Save, following the user's preference and the settings group pattern. | User |
+| D269 | The tab stores through the workflow's own update endpoint, naming only the changed fields, so the version lock, the audit event and the reopening of an active workflow are the dialog's. A settings-only change records no version: the dialog's save does not either, and versions are taken at a transition or an explicit save. | Agent |
+| D270 | One shared settings field group serves the dialog and the tab, rather than a second copy of five selects and a text field. The dialog keeps the fields (a create form takes every field the edit form edits). | Agent |
+| D271 | Controls stay unavailable until the page loads a new workflow object, not until `row_version` changes, so a store that changes no version cannot leave them unavailable. | Agent |
+| D272 | A stale failure draft is detected by comparing the stored text and step with those the draft began from, because the page's own list changes also move `row_version`; a version comparison would call every own change a conflict. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* the tab now writes workflow settings; no endpoint, permission, dependency or stored field is new.
+- *Verify:* the same author gate and version lock as the dialog's save apply (`workflow_author`, `check_version`); the write is audited with the field names only (tested); the controls are unavailable without the structure right and the server checks it again.
+- *Remediate:* none outstanding.
+
+**Review table.** Modular boundary: all inside the module. Tenancy, codes, search, placements, bundles, migration, MCP, seeds, perf, save and activate, Markdown, users and groups: not applicable (no new field or record). Style guide: "Pattern: settings group save" names the Configuration tab as an example.
+
+**For Phase 33.** The structure rows save in place by the same means; the group is a `HeadedSection` holding a `FormGrid`.
+**For Phase 39 (docs).** Screenshot of the tab; describe that a list choice is stored at once and the failure mode on Save.

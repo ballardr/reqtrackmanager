@@ -1,8 +1,8 @@
 /**
  * Module: modules/workflow_capture/WorkflowFields
  *
- * The fields of a workflow, shared by its create and edit forms: title, perspective, lane labels, owner, source ("Derived from"),
- * purpose, description and default failure mode.
+ * The fields of a workflow, shared by its create and edit forms: title, perspective, the settings (`WorkflowSettingFields`),
+ * owner, source ("Derived from"), purpose and description.
  *
  * Responsibilities:
  * - Read the people an owner may be and the workflows this one may name as its source.
@@ -27,11 +27,10 @@ import { useOrganizationCode } from "../../hooks/useOrganizationCode";
 import { useRecordCode } from "../../hooks/useRecordCode";
 import { labelOptions } from "../../utils/labelOptions";
 import type { WorkflowApi, WorkflowScope } from "./api";
+import { failureHandlerOptions } from "./failureHandlers";
 import { WORKFLOW_HELP } from "./help";
-import {
-  BOUNDARY_POSITION_LABEL, BOUNDARY_SYMBOL_LABEL, CONNECTION_ROUTING_LABEL, LANE_LABEL_LABEL, LINE_NAMES_LABEL, NAME_MAX, PERSPECTIVE_LABEL, TEXT_MAX, type BoundaryPosition, type BoundarySymbol, type ConnectionRouting, type LaneLabel, type LineNames, type Perspective, type Workflow,
-  type WorkflowDetail, type WorkflowValues,
-} from "./types";
+import { NAME_MAX, PERSPECTIVE_LABEL, TEXT_MAX, type Perspective, type Workflow, type WorkflowDetail, type WorkflowValues } from "./types";
+import { WorkflowFailureFields, WorkflowSettingChoices } from "./WorkflowSettingFields";
 
 interface People {
   organizationId: string | undefined;
@@ -116,13 +115,10 @@ export function WorkflowFields({
     });
   }
 
-  const handlers = (saved?.content.steps ?? [])
-    .filter((step) => !["start_event", "annotation", "data_object"].includes(step.step_type))
-    .map((step) => ({
-      value: step.id,
-      label: `${code(step.unique_code, saved?.organization_id ? organizationCode : saved?.from_project_code)} ${step.name}`,
-    }));
-  const described = values.default_failure_description.trim() !== "";
+  const handlers = failureHandlerOptions(
+    saved?.content.steps ?? [],
+    (stepCode) => code(stepCode, saved?.organization_id ? organizationCode : saved?.from_project_code),
+  );
 
   return (
     <FormGrid minColumn="18rem">
@@ -136,26 +132,7 @@ export function WorkflowFields({
         label="Perspective" help={WORKFLOW_HELP.perspective} placeholder={null} value={values.perspective}
         onChange={(value) => set("perspective", value as Perspective)} options={labelOptions(PERSPECTIVE_LABEL)}
       />
-      <LabeledSelect
-        label="Lane labels" help={WORKFLOW_HELP.laneLabel} placeholder={null} value={values.lane_label}
-        onChange={(value) => set("lane_label", value as LaneLabel)} options={labelOptions(LANE_LABEL_LABEL)}
-      />
-      <LabeledSelect
-        label="Line names" help={WORKFLOW_HELP.lineNames} placeholder={null} value={values.line_names}
-        onChange={(value) => set("line_names", value as LineNames)} options={labelOptions(LINE_NAMES_LABEL)}
-      />
-      <LabeledSelect
-        label="Connection routing" help={WORKFLOW_HELP.connectionRouting} placeholder={null} value={values.connection_routing}
-        onChange={(value) => set("connection_routing", value as ConnectionRouting)} options={labelOptions(CONNECTION_ROUTING_LABEL)}
-      />
-      <LabeledSelect
-        label="Boundary event symbol" help={WORKFLOW_HELP.boundarySymbol} placeholder={null} value={values.boundary_symbol}
-        onChange={(value) => set("boundary_symbol", value as BoundarySymbol)} options={labelOptions(BOUNDARY_SYMBOL_LABEL)}
-      />
-      <LabeledSelect
-        label="Boundary event position" help={WORKFLOW_HELP.boundaryPosition} placeholder={null} value={values.boundary_position}
-        onChange={(value) => set("boundary_position", value as BoundaryPosition)} options={labelOptions(BOUNDARY_POSITION_LABEL)}
-      />
+      <WorkflowSettingChoices values={values} onChange={(key, value) => onChange({ ...values, [key]: value })} />
       <PrincipalFormField
         label="Owner" help={WORKFLOW_HELP.owner} ariaLabel="Owner" orgUsers={orgUsers} organizationId={organizationId}
         projectId={scope.kind === "project" ? scope.projectId : undefined} value={values.owner}
@@ -180,21 +157,10 @@ export function WorkflowFields({
           onChange={(description) => set("description", description)} inputProps={{ maxLength: TEXT_MAX }}
         />
       </FormGridFull>
-      <FormGridFull>
-        <TextAreaField
-          markdown label="Default failure mode" help={WORKFLOW_HELP.defaultFailure} value={values.default_failure_description}
-          onChange={(text) => set("default_failure_description", text)} inputProps={{ maxLength: TEXT_MAX }}
-        />
-      </FormGridFull>
-      {saved && (
-        <FormGridFull>
-          <LabeledSelect
-            label="Failure handled by" help={WORKFLOW_HELP.defaultFailureStep} placeholder="No particular step"
-            value={described ? values.default_failure_step_id ?? "" : ""} disabled={!described || handlers.length === 0}
-            onChange={(value) => set("default_failure_step_id", value || null)} options={handlers}
-          />
-        </FormGridFull>
-      )}
+      <WorkflowFailureFields
+        values={values} onChange={(failure) => onChange({ ...values, ...failure })}
+        handlers={saved ? handlers : undefined}
+      />
     </FormGrid>
   );
 }

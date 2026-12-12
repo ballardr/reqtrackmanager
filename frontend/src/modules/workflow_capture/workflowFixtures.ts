@@ -348,6 +348,7 @@ export function fakeWorkflowApi(overrides: Partial<WorkflowApi> = {}): WorkflowA
     })),
     create: fn(async () => buildDetail({ id: "workflow-9", unique_code: "WFL-009" })),
     update: fn(async () => buildDetail()),
+    updateSettings: fn(async () => buildDetail()),
     remove: fn(async () => undefined),
     setPlaces: fn(async (_scope, _workflow, places) => ({ places })),
     setViews: fn(async (_scope, _workflow, hidden) => buildDetail({ hidden_views: hidden })),

@@ -464,9 +464,8 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         <div {...tabPanelProps("workflow-views", "configuration")}>
           <DetailCard heading="Configuration">
             <WorkflowSettingsPanel
-              content={content} editor={editor} editable={editsContent} client={client} scope={scope} workflow={workflow}
-              context={`of ${code(workflow.unique_code)}`}
-              onViewsChanged={reload} onEditWorkflow={editsStructure ? () => openForm("workflow") : undefined}
+              content={content} editor={editor} editable={editsContent} canChangeSettings={editsStructure} client={client}
+              scope={scope} workflow={workflow} context={`of ${code(workflow.unique_code)}`} onChanged={reload}
             />
           </DetailCard>
         </div>

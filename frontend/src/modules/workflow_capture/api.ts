@@ -15,7 +15,7 @@ import type {
   ContentRule, DeriveValues, Flow, FlowCheck, FlowValues, Lane, LaneActor, LaneValues, Marker, OrgApprovalSettings,
   OrgContentSettings, OrgReviewSettings, Perspective, ProjectApprovalSettings, ProjectContentSettings,
   ProjectReviewSettings, PublishPreview, PublishSource, PublishValues, RelatedRecords, RevisionView, Stage, Step,
-  StepPlace, StepValues, ViewKind, Workflow, WorkflowDetail, WorkflowRef, WorkflowStatus, WorkflowValues,
+  SettingChanges, StepPlace, StepValues, ViewKind, Workflow, WorkflowDetail, WorkflowRef, WorkflowStatus, WorkflowValues,
   WorkflowVersion, WorkflowVersionDetail,
 } from "./types";
 
@@ -54,6 +54,10 @@ export const workflowApi = {
   },
   update(scope: WorkflowScope, workflowId: string, rowVersion: number, values: WorkflowValues) {
     return api.put<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}`, { ...values, row_version: rowVersion });
+  },
+  /** Stores some of the workflow's settings and nothing else; the body quotes the `row_version` it was based on (409 if stale). */
+  updateSettings(scope: WorkflowScope, workflowId: string, rowVersion: number, changes: SettingChanges) {
+    return api.put<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}`, { ...changes, row_version: rowVersion });
   },
   remove(scope: WorkflowScope, workflowId: string, deleteLinks = false) {
     return api.delete<void>(`${base(scope)}/workflows/${workflowId}${deleteLinks ? "?delete_links=true" : ""}`);

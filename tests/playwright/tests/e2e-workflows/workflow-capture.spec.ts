@@ -1202,7 +1202,7 @@ test.describe("Workflow Capture", () => {
     expect(stored.content.steps.find((step) => step.name === "Review the pictures")?.lane_name).toBe("Pilot");
   });
 
-  test("lays the Configuration tab out compactly: settings in a row, a formatted failure mode, bounded lists, rows named by typing", async ({ page, request }) => {
+  test("lays the Configuration tab out compactly: settings in a row, a failure mode editor, bounded lists, rows named by typing", async ({ page, request }) => {
     const world = await buildWorld(request);
     const headers = await apiHeaders(request, world.email);
     const made = await post<{ id: string }>(request, headers, `/projects/${world.projectId}/modules/workflow_capture/workflows`, {
@@ -1211,13 +1211,12 @@ test.describe("Workflow Capture", () => {
     await loginAs(page, world.email);
     await openTab(page, world, "configuration", made.id);
 
-    // The card is named for the tab; the short settings share a row and the failure mode is formatted text.
+    // The card is named for the tab and the short settings share a row.
     await expect(page.getByRole("heading", { level: 2, name: "Configuration" })).toBeVisible();
     await expect(page.getByRole("heading", { level: 2, name: "Details" })).toHaveCount(0);
     const top = async (name: string) => (await page.getByText(name, { exact: true }).first().boundingBox())?.y ?? -1;
     expect(Math.abs((await top("Lane labels")) - (await top("Line names")))).toBeLessThan(2);
-    await expect(page.locator("strong", { hasText: "tell the site lead" })).toBeVisible();
-    await expect(page.getByText("**", { exact: false })).toHaveCount(0);
+    await expect(page.getByRole("textbox", { name: "Default failure mode" })).toContainText("tell the site lead");
     await expect(page.getByRole("button", { name: /Help: Visible views/ })).toHaveCount(1);
 
     // Each group has one Add control; an added row's name is selected, so typing names it.
@@ -1251,6 +1250,59 @@ test.describe("Workflow Capture", () => {
       for (const box of boxes) expect(box).toBeLessThanOrEqual(18 * 16 + 1);
     }
     await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+  });
+
+  test("stores each setting on the Configuration tab as it is changed, the failure mode on Save, and reports a save another person made first", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const api = `${API}/projects/${world.projectId}/modules/workflow_capture/workflows/${world.workflowId}`;
+    const stored = async () => (await (await request.get(api, { headers })).json()) as Record<string, string | number>;
+    await loginAs(page, world.email);
+    await openTab(page, world, "configuration");
+    await expect(page.getByRole("heading", { name: "Workflow settings" })).toBeVisible();
+
+    // There is no Edit workflow step on the tab: each choice is stored as it is made, with a confirmation.
+    await expect(page.getByRole("button", { name: "Edit workflow" })).toHaveCount(0);
+    const choices: [string, string, string][] = [
+      ["Lane labels", "actor", "lane_label"], ["Line names", "hidden", "line_names"],
+      ["Connection routing", "separate", "connection_routing"], ["Boundary event symbol", "bolt", "boundary_symbol"],
+      ["Boundary event position", "outside", "boundary_position"],
+    ];
+    for (const [name, value, key] of choices) {
+      const list = page.getByRole("combobox", { name });
+      await list.selectOption(value);
+      await expect(page.getByText("Setting saved.").last()).toBeVisible();
+      await expect(list).toBeEnabled();
+      expect((await stored())[key]).toBe(value);
+    }
+    await page.reload();
+    for (const [name, value] of choices) await expect(page.getByRole("combobox", { name })).toHaveValue(value);
+
+    // The failure mode is typed freely: its one Save is unavailable until the text changes, and nothing is stored before it.
+    const text = page.getByRole("textbox", { name: "Default failure mode" });
+    const group = page.locator("form").filter({ has: text });
+    const save = group.getByRole("button", { name: "Save", exact: true });
+    await expect(save).toBeDisabled();
+    await text.fill("Stop and tell the supervisor.");
+    await expect(save).toBeEnabled();
+    expect((await stored()).default_failure_description).toBe("Stop the inspection and tell the site lead.");
+    await save.click();
+    await expect(page.getByText("Default failure mode saved.")).toBeVisible();
+    await expect(save).toBeDisabled();
+    expect((await stored()).default_failure_description).toBe("Stop and tell the supervisor.");
+
+    // Another person saves first: this change is refused, nothing is overwritten, and Reload loads theirs.
+    const current = await stored();
+    const other = await request.put(api, { headers, data: { row_version: current.row_version, line_names: "right" } });
+    expect(other.ok()).toBeTruthy();
+    await page.getByRole("combobox", { name: "Lane labels" }).selectOption("name_and_actor");
+    const alert = page.getByRole("alert").filter({ hasText: "Another person changed this workflow first" });
+    await expect(alert).toBeVisible();
+    expect((await stored()).lane_label).toBe("actor");
+    await alert.getByRole("button", { name: "Reload" }).click();
+    await expect(alert).toBeHidden();
+    await expect(page.getByRole("combobox", { name: "Line names" })).toHaveValue("right");
+    await expect(page.getByRole("combobox", { name: "Lane labels" })).toHaveValue("actor");
   });
 
   test("keeps the last lane's line on its branch, the branch level with its field and each menu beside its controls at every width", async ({ page, request }) => {
