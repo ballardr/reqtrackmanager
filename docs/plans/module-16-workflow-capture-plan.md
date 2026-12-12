@@ -60,7 +60,7 @@
 | 32 | Configuration settings saved in place: the lane label, line names, connection routing, boundary event and default failure settings change on the tab, with no Edit workflow step | [x] Complete (2026-12-12), see Phase 32 notes |
 | 33 | Configuration structure as a tree table: pools with their lanes nested under them (and areas and stages) as table rows whose settings expand in place, with no Actions then Edit details step; a UI review of the whole section | [x] Complete (2026-12-12), see Phase 33 notes |
 | 34 | Element editor as a dialog: the editor of a diagram element opens centred and wider, with the element name and Close at the top, in place of the popover on the element; the shared dialog can be moved by its header, so the diagram can be seen beside it | [x] Complete (2026-12-12), see Phase 34 notes |
-| 35 | Outline columns: Flow first (after the grip) and shown by default; a thinner Step column | [ ] |
+| 35 | Outline columns: Flow first (after the grip) and shown by default; a thinner Step column | [x] Complete (2026-12-12), see Phase 35 notes |
 | 36 | Row reorder: the grip is drawn only where a row can move (a workflow with one pool shows none) | [ ] |
 | 37 | Event types, design sign-off: one Event type in place of start, intermediate and end, what is derived, and what happens to implied connections, validation and BPMN mapping; no code | [ ] |
 | 38 | Event types, build: the signed-off design through the backend, BPMN import and export, drawings, outline, MCP tools and skill, seeds and tests | [ ] |
@@ -597,6 +597,16 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
 - **For 39:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
+## Phase 35 notes (2026-12-12)
+
+- Account, decisions D290 to D294 and the security review: `docs/decisions.md`, "Phase 35". Frontend only: no migration, no stored field, no new dependency.
+- **User input:** one question. The Step column's heading is "Step" (chooser keeps "Step number"), chosen over a fixed width with the longer heading (saves about 15px) and "No.".
+- **Audit result:** the Step column was 103px because the table's automatic layout gave it the width of its unwrapped heading; the Flow width was already constant (lanes are capped at four).
+- **Built:** Flow first and on by default, Step `fixedWidth` 4.5rem with a short heading, Flow `fixedWidth` 4.5rem kept while unavailable; stories and Playwright updated (the Step cells are read by `data-label`, not by cell index).
+- **For 36:** the grip is the first column of the outline too (`reorder`); a workflow with one pool is the Configuration tables' case, not the outline's.
+- **For 39 (docs):** see the decision entry's "For Phase 39": Flow first and on by default, the thin Step column, saved choices win, "Sort by Step"; screenshots of the outline with Flow shown and hidden.
+- **Traps:** a Playwright run of one spec file still runs the `global-state-mutators` project first (it mutates shared settings, so a kill leaves them changed); run `--project=default --no-deps`. macOS has no `timeout` command.
 
 ## Phase 34 notes (2026-12-12)
 

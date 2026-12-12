@@ -13,7 +13,7 @@
  *   or stage, and the connections the order implies that were added or removed (`moveEffects`).
  * - Show a step's connections, explicit and implied, in a card opened by hovering or focusing the step, and in the dialog
  *   of the step's actions menu where they are changed.
- * - Draw the connections as an optional Flow column, a branch graph beside the rows (`flowGraph`, `FlowGraphCell`):
+ * - Draw the connections as the Flow column, a branch graph beside the rows (`flowGraph`, `FlowGraphCell`):
  *   hovering or focusing a row or a line highlights the connection and the rows it joins, and a click on a line opens the
  *   connection where the viewer may change it.
  * - Show what each step calls and which steps elsewhere call the workflow.
@@ -26,16 +26,20 @@
  * - The outline changes the same edited content as the BPMN and Blueprint views, so a change made here is drawn there and
  *   one Save stores them all.
  * - A step's place and stage are shown as the step has them in effect; one it continues from the step above is muted.
- * - The Step number (`2.1`, the step's place in the outline, derived and never stored) is the first column and is shown
- *   by default; sorting by it is the outline order, and a click on its header reverses the outline into a flat list.
+ * - The Flow column is the first data column (after the grip) and the Step column, the step's place in the outline (`2.1`,
+ *   derived and never stored; heading "Step", "Step number" in the chooser), follows it; both are shown by default. Sorting
+ *   by Step is the outline order, and a click on its header reverses the outline into a flat list.
+ * - The Flow and Step columns have fixed widths (`FLOW_WIDTH`, `STEP_WIDTH`) so the room goes to the name; automatic table
+ *   sizing would give the Step column the width of its unwrapped heading.
  * - Type, Calls and Code start hidden; Pool and Lane start hidden while every step has the same one, because a column that
  *   never differs says nothing. A saved column choice wins.
  * - The Code is optional because a step is a sub-record: it is found by its name, inside its workflow.
  * - The name is the control that opens a step, so it is the same whichever columns are shown; the row has no other
  *   trigger.
- * - The Flow column is off until chosen, is never part of Sort by, Export or Import, and draws only in outline order: a
- *   re-sorted or filtered table has no "next row" for a line to join, so its cells are empty and its heading says why. A
- *   folded parent draws the connections of its hidden steps against its own row.
+ * - The Flow column is never part of Sort by, Export or Import, and draws only in outline order: a re-sorted or filtered
+ *   table has no "next row" for a line to join, so its cells are empty and its heading says why; it keeps its width then,
+ *   because the heading and its help need the room. A folded parent draws the connections of its hidden steps against its
+ *   own row. A saved column choice without Flow keeps it hidden.
  *
  * External dependencies: `DirectoryTable`, `TreeRow`, `RowReorder`, `HoverCard`, `contentModel`, `moveEffects`, `StepSettings`,
  * `StepDialogs`, `StepConnections`, `flowGraph`, `FlowGraphCell`.
@@ -81,8 +85,11 @@ import type { WorkflowEditor } from "./useWorkflowEditor";
 /** What the pointer or focus is on: a row (all its connections) or one connection. */
 type Active = { kind: "row"; id: string } | { kind: "edge"; key: string };
 
-/** The Flow column's width: the lanes drawn and the room the heading and its help need. */
-const flowWidth = (lanes: number) => `${Math.max(lanes * 0.875 + 1, 5.5).toFixed(3)}rem`;
+/** The Flow column's width: the room of the most lanes drawn (`MAX_FLOW_LANES`) and of its heading with its help. */
+const FLOW_WIDTH = "4.5rem";
+
+/** The Step column's width: its heading and a number a few levels deep, so the room goes to the name. */
+const STEP_WIDTH = "4.5rem";
 
 const STEP_SORT_KEYS = ["number", "code", "name", "type", "pool", "lane", "stage", "calls", "description"] as const;
 
@@ -290,11 +297,7 @@ export function WorkflowOutline({
       render: (s: Step) => <ReorderGrip id={s.id} />,
     }] : []),
     {
-      key: "number", label: "Step number", sortable: true, optional: true, minWidth: "5rem",
-      render: (s) => <span className="text-muted">{s.number}</span>,
-    },
-    {
-      key: "flow", label: "Flow", optional: true, defaultHidden: true, fixedWidth: flowWidth(graph?.laneCount ?? 0),
+      key: "flow", label: "Flow", optional: true, fixedWidth: FLOW_WIDTH,
       help: graph ? WORKFLOW_HELP.flowColumn : WORKFLOW_HELP.flowColumnUnavailable,
       render: (s) => {
         const row = graph?.rows.get(s.id);
@@ -302,6 +305,10 @@ export function WorkflowOutline({
           <FlowGraphCell graph={row} laneCount={graph.laneCount} active={lit.edges} dotActive={lit.rows.has(s.id)} clickable={Boolean(editing)} />
         ) : null;
       },
+    },
+    {
+      key: "number", label: "Step", chooserLabel: "Step number", sortable: true, optional: true, fixedWidth: STEP_WIDTH,
+      render: (s) => <span className="text-muted" style={{ overflowWrap: "anywhere" }}>{s.number}</span>,
     },
     {
       key: "code", label: "Code", sortable: true, optional: true, defaultHidden: true,
@@ -362,7 +369,7 @@ export function WorkflowOutline({
       <RowReorder
         rows={reorderRows}
         enabled={inOrder}
-        disabledReason="Sort by Step number, ascending, to move steps."
+        disabledReason="Sort by Step, ascending, to move steps."
         noun="step"
         labelOf={labelOfStep}
         allowParent={(moverId, parentId) => parentId === null || moveProblem(content, moverId, parentId) === null}

@@ -54,6 +54,9 @@ async function choose(canvasElement: HTMLElement, menu: string, item: string) {
   await userEvent.click(within(document.body).getByRole("menuitem", { name: item }));
 }
 
+/** A row's Step cell text: its place in the outline. */
+const stepNumberOf = (row: HTMLElement) => row.querySelector('td[data-label="Step"]')?.textContent ?? null;
+
 /** Opens a step's move menu from its grip and chooses a move. */
 async function move(canvasElement: HTMLElement, step: string, item: string) {
   await userEvent.click(within(canvasElement).getByRole("button", { name: new RegExp(`^Move \\d+(\\.\\d+)* ${step}$`) }));
@@ -70,11 +73,12 @@ export const StartsWithTheColumnsAVisitNeeds: Story = {
       await expect(within(table).queryByRole("columnheader", { name: hidden })).not.toBeInTheDocument();
     }
     await expect(within(table).queryByText("STP-001")).not.toBeInTheDocument();
-    // The Step number is the first column and is shown at once.
-    await expect(within(table).getAllByRole("columnheader")[0]).toHaveTextContent("Step number");
+    // The Flow column is the first data column and the Step column follows it; both are shown at once.
+    await expect(within(table).getAllByRole("columnheader")[0]).toHaveTextContent("Flow");
+    await expect(within(table).getAllByRole("columnheader")[1]).toHaveTextContent("Step");
     const [, first, second] = within(table).getAllByRole("row");
-    await expect(within(first).getAllByRole("cell")[0]).toHaveTextContent("1");
-    await expect(within(second).getAllByRole("cell")[0]).toHaveTextContent("2");
+    await expect(stepNumberOf(first)).toBe("1");
+    await expect(stepNumberOf(second)).toBe("2");
   },
 };
 
@@ -83,7 +87,7 @@ export const TheStepNumberFollowsTheOutline: Story = {
   render: () => <Editable />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const numbers = () => canvas.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[1].textContent);
+    const numbers = () => canvas.getAllByRole("row").slice(1).map((row) => stepNumberOf(row));
     await expect(numbers()).toEqual(["1", "2"]);
     await move(canvasElement, "Fly the pattern", "Make a child of the step above");
     await waitFor(() => expect(numbers()).toEqual(["1", "1.1"]));
@@ -111,9 +115,9 @@ export const SortingByTheStepNumberIsNumeric: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const numbers = () => canvas.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[0].textContent);
+    const numbers = () => canvas.getAllByRole("row").slice(1).map((row) => stepNumberOf(row));
     await expect(numbers()).toEqual(["1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "10.1", "11"]);
-    await userEvent.click(within(canvas.getByRole("table")).getByRole("button", { name: "Step number" }));
+    await userEvent.click(within(canvas.getByRole("table")).getByRole("button", { name: "Step" }));
     await waitFor(() => expect(numbers()).toEqual(["11", "10.1", "10", "9", "8", "7", "6", "5", "4", "3", "2", "1"]));
   },
 };
@@ -354,7 +358,7 @@ export const DraggingAStepRenumbersIt: Story = {
   render: () => <Editable />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const numbers = () => canvas.getAllByRole("row").slice(1).map((row) => `${within(row).getAllByRole("cell")[1].textContent} ${within(row).getByText(/Plan the flight|Fly the pattern/, { selector: ".cell-text" }).textContent}`);
+    const numbers = () => canvas.getAllByRole("row").slice(1).map((row) => `${stepNumberOf(row)} ${within(row).getByText(/Plan the flight|Fly the pattern/, { selector: ".cell-text" }).textContent}`);
     await expect(numbers()).toEqual(["1 Plan the flight", "2 Fly the pattern"]);
     const first = canvas.getAllByRole("row")[1].getBoundingClientRect();
     const name = canvas.getAllByRole("row")[1].querySelector(".tree-row__body")!.getBoundingClientRect();
@@ -382,7 +386,7 @@ export const NoMoveWhileSortedByName: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(within(canvas.getByRole("table")).getByRole("button", { name: "Name" }));
-    const grip = canvas.getByRole("button", { name: /^Move 1 Plan the flight: Sort by Step number, ascending/ });
+    const grip = canvas.getByRole("button", { name: /^Move 1 Plan the flight: Sort by Step, ascending/ });
     await expect(grip).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(grip);
     await expect(within(document.body).queryByRole("menu")).not.toBeInTheDocument();
@@ -532,8 +536,6 @@ export const CallsAndCallers: Story = {
   },
 };
 
-const withFlowColumn = withStatefulAuth(buildUser({ ui_preferences: { column_choice_workflow_outline: ["number", "flow", "description"] } }));
-
 /** The pieces a row draws, by what they are. */
 const piecesOf = (row: Element, selector: string) => [...row.querySelectorAll(selector)];
 const rowOf = (canvasElement: HTMLElement, name: string) => {
@@ -544,8 +546,25 @@ const rowOf = (canvasElement: HTMLElement, name: string) => {
 /** The row's name cell, where a pointer rests to point at the row. */
 const nameOf = (row: HTMLElement) => row.querySelector(".tree-row__body") as HTMLElement;
 
-/** The Flow column is a choice: a fresh visit does not draw it, and the chooser lists it. */
-export const FlowColumnStartsOff: Story = {
+/** The Flow column is the first data column and is drawn on a fresh visit, before the Step column and the name. */
+export const FlowColumnIsShownFirstOnAFreshVisit: Story = {
+  args: { content: buildFlowContent() },
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole("table", { name: "Steps" });
+    const headings = within(table).getAllByRole("columnheader").map((h) => h.textContent);
+    await expect(headings[0]).toMatch(/^Flow/);
+    await expect(headings.slice(1, 3)).toEqual(["Step", "Name"]);
+    await expect(canvasElement.querySelectorAll(".flow-dot").length).toBeGreaterThan(0);
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Choose columns" }));
+    await expect(within(document.body).getByRole("checkbox", { name: "Flow" })).toBeChecked();
+  },
+};
+
+const withoutFlowChosen = withStatefulAuth(buildUser({ ui_preferences: { column_choice_workflow_outline: ["number", "description"] } }));
+
+/** A person's saved column choice wins over the default: a choice without Flow keeps it hidden. */
+export const ASavedChoiceWithoutFlowKeepsItHidden: Story = {
+  decorators: [withoutFlowChosen],
   args: { content: buildFlowContent() },
   play: async ({ canvasElement }) => {
     const table = within(canvasElement).getByRole("table", { name: "Steps" });
@@ -556,9 +575,37 @@ export const FlowColumnStartsOff: Story = {
   },
 };
 
+/** The Step column holds its heading and a number a few levels deep, and the freed width goes to the name. */
+export const TheStepColumnIsThin: Story = {
+  args: {
+    content: buildContent({
+      flows: [],
+      steps: [
+        ...Array.from({ length: 10 }, (_, i) => buildStep({
+          id: `step-${i + 1}`, unique_code: `STP-0${String(i + 1).padStart(2, "0")}`, name: `Step ${i + 1}`, position: i, lane_id: null,
+          description: "",
+        })),
+        buildStep({ id: "step-11", unique_code: "STP-011", name: "Deep one", parent_step_id: "step-10", position: 0, lane_id: null, description: "" }),
+        buildStep({ id: "step-12", unique_code: "STP-012", name: "Deeper", parent_step_id: "step-11", position: 0, lane_id: null, description: "" }),
+        buildStep({ id: "step-13", unique_code: "STP-013", name: "Deepest", parent_step_id: "step-12", position: 0, lane_id: null, description: "" }),
+      ],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole("table", { name: "Steps" });
+    const heading = within(table).getByRole("columnheader", { name: "Step" });
+    await expect(heading.getBoundingClientRect().width).toBeLessThanOrEqual(80);
+    const name = within(table).getByRole("columnheader", { name: "Name" });
+    await expect(name.getBoundingClientRect().width).toBeGreaterThan(heading.getBoundingClientRect().width * 2);
+    // The deepest number (10.1.1.1) stays inside its cell.
+    const cell = within(table).getByText("10.1.1.1").closest("td") as HTMLElement;
+    await expect(cell.scrollWidth).toBeLessThanOrEqual(cell.clientWidth + 1);
+    await expect(heading.getBoundingClientRect().width).toBeCloseTo(cell.getBoundingClientRect().width, 0);
+  },
+};
+
 /** Each row draws its own piece of the lines, so the pieces of two rows meet and a dot is level with its row's name. */
 export const FlowColumnDrawsTheConnectionsAsBranches: Story = {
-  decorators: [withFlowColumn],
   args: { content: buildFlowContent() },
   play: async ({ canvasElement }) => {
     const table = within(canvasElement).getByRole("table", { name: "Steps" });
@@ -595,7 +642,6 @@ export const FlowColumnDrawsTheConnectionsAsBranches: Story = {
 
 /** Folding Review hides its child steps; the connections that reach them are drawn against Review. */
 export const FlowColumnDrawsAFoldedParentsConnectionsOnItsRow: Story = {
-  decorators: [withFlowColumn],
   args: {
     content: buildFlowContent({
       flows: [
@@ -615,7 +661,6 @@ export const FlowColumnDrawsAFoldedParentsConnectionsOnItsRow: Story = {
 
 /** The graph follows the outline's order: sorted by another column it is unavailable and says why, and it returns with the order. */
 export const FlowColumnIsUnavailableWhileSortedAway: Story = {
-  decorators: [withFlowColumn],
   args: { content: buildFlowContent() },
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelectorAll(".flow-dot").length).toBeGreaterThan(0);
@@ -626,14 +671,13 @@ export const FlowColumnIsUnavailableWhileSortedAway: Story = {
     await userEvent.click(within(within(canvasElement).getByRole("columnheader", { name: /^Flow/ })).getByRole("button", { name: /Help: Flow/ }));
     await expect(await within(document.body).findByText(/Unavailable while the steps are sorted by another column/)).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
-    await userEvent.click(within(within(canvasElement).getByRole("columnheader", { name: /^Step number/ })).getByRole("button"));
+    await userEvent.click(within(within(canvasElement).getByRole("columnheader", { name: /^Step/ })).getByRole("button"));
     await waitFor(() => expect(canvasElement.querySelectorAll(".flow-dot").length).toBeGreaterThan(0));
   },
 };
 
 /** Pointing at a row or a line highlights its connections and the rows they join; leaving clears it. */
 export const FlowColumnHighlightsAConnectionAndItsRows: Story = {
-  decorators: [withFlowColumn],
   args: { content: buildFlowContent(), onOpenStep: fn() },
   play: async ({ canvasElement }) => {
     const scope = canvasElement.querySelector(".flow-scope") as HTMLElement;
@@ -658,7 +702,6 @@ export const FlowColumnHighlightsAConnectionAndItsRows: Story = {
 
 /** A line opens the editor of the step it leaves, where its connections are listed; read-only, a line is only a picture. */
 export const AFlowLineOpensItsConnectionsEditor: Story = {
-  decorators: [withFlowColumn],
   render: () => <Editable content={buildFlowContent()} />,
   play: async ({ canvasElement }) => {
     await userEvent.click(canvasElement.querySelector('.flow-vertical[data-flow-edge="flow-2"]') as HTMLElement);
@@ -668,7 +711,6 @@ export const AFlowLineOpensItsConnectionsEditor: Story = {
 };
 
 export const FlowColumnIsOnlyAPictureWhenReadOnly: Story = {
-  decorators: [withFlowColumn],
   args: { content: buildFlowContent() },
   play: async ({ canvasElement }) => {
     await expect(canvasElement.querySelector(".flow-cell--clickable")).toBeNull();
@@ -701,7 +743,7 @@ export const ANewStepFollowsTheLastStepAndSaysWhatItCreates: Story = {
     await expect(plan.getByText("On completion – from – 2 Fly the pattern")).toBeInTheDocument();
     await expect(plan.getByText("On completion – to – 4 Report sent")).toBeInTheDocument();
     await userEvent.click(form.getByRole("button", { name: "Save" }));
-    await waitFor(() => expect(canvas.getAllByRole("row").slice(1).map((row) => within(row).getAllByRole("cell")[1].textContent)).toEqual(["1", "2", "3", "4"]));
+    await waitFor(() => expect(canvas.getAllByRole("row").slice(1).map((row) => stepNumberOf(row))).toEqual(["1", "2", "3", "4"]));
     await expect(canvas.queryByText("Not connected")).not.toBeInTheDocument();
   },
 };
@@ -744,7 +786,7 @@ export const AStepAfterAnEndEventIsMarked: Story = {
 export const LongText: Story = {
   decorators: [
     withStatefulAuth(buildUser({
-      ui_preferences: { column_choice_workflow_outline: ["code", "type", "pool", "lane", "stage", "calls", "description", "flow"] },
+      ui_preferences: { column_choice_workflow_outline: ["number", "code", "type", "pool", "lane", "stage", "calls", "description", "flow"] },
     })),
   ],
   render: () => (

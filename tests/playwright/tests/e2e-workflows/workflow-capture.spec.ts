@@ -19,9 +19,10 @@ import {
  * scrolls the page, a move saved after another session renamed the step keeps the rename, and the grip is unavailable while the outline is sorted by another column.
  * The outline starts with Code, Type and Calls hidden (and a pool or lane every step shares), brings a column back through
  * the chooser, shows a step's connections in a card on keyboard focus and changes them in a dialog of the step's menu.
- * The outline's optional Flow column draws the connections as a branch graph: off on a fresh visit, lines that meet from row to
- * row, a failure dashed and a loop arriving with an arrowhead, highlighted on hover, a line opening its connection's editor, and
- * unavailable while the outline is sorted by another column.
+ * The outline's Flow column draws the connections as a branch graph: the first data column and on at a fresh visit, a person's
+ * choice to hide it kept, lines that meet from row to row, a failure dashed and a loop arriving with an arrowhead, highlighted on
+ * hover, a line opening its connection's editor, and unavailable while the outline is sorted by another column. The Step column
+ * beside it is thin, so the width goes to the name.
  * The steps and the pools and lanes are tree rows: a plain chevron, a line from it to the last child, no child-count badge,
  * and pools that fold.
  * The BPMN tab draws the steps and saves them with the other tabs; removing a linked step asks what becomes of it; a save
@@ -406,9 +407,9 @@ test.describe("Workflow Capture", () => {
     await expect(page.locator(".hover-card")).toContainText("Repairable – to – 2 Sand the surface");
     await page.keyboard.press("Escape");
 
-    // The Step number is the first column, shown on a fresh visit, and is the step's place in the outline.
-    await expect(outline.getByRole("columnheader").nth(1)).toHaveText("Step number");
-    await expect(outline.locator("tbody tr td:nth-child(2)")).toHaveText(["1", "2", "2.1"]);
+    // The Step column follows the Flow column, is shown on a fresh visit, and holds the step's place in the outline.
+    await expect(outline.getByRole("columnheader").nth(2)).toHaveText("Step");
+    await expect(outline.locator('tbody tr td[data-label="Step"]')).toHaveText(["1", "2", "2.1"]);
 
     // Hovering a step opens its connections, incoming first, each as reason, direction and the other step; a row opens that step.
     await outline.getByRole("button", { name: "Sand the surface", exact: true }).hover();
@@ -442,7 +443,7 @@ test.describe("Workflow Capture", () => {
     await loginAs(page, world.email);
     await openTab(page, world, "outline");
     const outline = page.getByRole("table", { name: "Steps" });
-    const order = () => outline.locator("tbody tr").evaluateAll((rows) => rows.map((row) => `${row.querySelector("td:nth-child(2)")?.textContent} ${row.querySelector(".cell-text")?.textContent}`));
+    const order = () => outline.locator("tbody tr").evaluateAll((rows) => rows.map((row) => `${row.querySelector('td[data-label="Step"]')?.textContent} ${row.querySelector(".cell-text")?.textContent}`));
     const grip = (name: string) => outline.getByRole("button", { name: new RegExp(`^Move \\d+(\\.\\d+)* ${name}$`) });
     await expect.poll(order).toEqual(["1 Plan the flight", "2 Fly the pattern", "3 Land safely", "4 Report findings"]);
     const saved = () => expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
@@ -529,10 +530,10 @@ test.describe("Workflow Capture", () => {
     await openTab(page, world, "outline");
     const outline = page.getByRole("table", { name: "Steps" });
     await outline.getByRole("button", { name: "Name", exact: true }).click();
-    const grip = outline.getByRole("button", { name: "Move 1 Plan the flight: Sort by Step number, ascending, to move steps." });
+    const grip = outline.getByRole("button", { name: "Move 1 Plan the flight: Sort by Step, ascending, to move steps." });
     await expect(grip).toHaveAttribute("aria-disabled", "true");
     await grip.hover();
-    await expect(page.getByText("Sort by Step number, ascending, to move steps.").first()).toBeVisible();
+    await expect(page.getByText("Sort by Step, ascending, to move steps.").first()).toBeVisible();
     await grip.click({ force: true });
     await expect(page.getByRole("menu")).toHaveCount(0);
     await dragGrip(page, grip, 10, 10);
@@ -1002,7 +1003,7 @@ test.describe("Workflow Capture", () => {
     expect(after).not.toBe(before);
   });
 
-  test("draws the connections as an optional Flow column: off on a fresh visit, lines join across rows, a loop and a failure read apart, it follows the outline order", async ({ page, request }) => {
+  test("draws the connections as a Flow column: first and on at a fresh visit, a thin Step column, lines join across rows, a loop and a failure read apart, it follows the outline order", async ({ page, request }) => {
     const world = await buildWorld(request);
     const headers = await apiHeaders(request, world.email);
     const base = `/projects/${world.projectId}/modules/workflow_capture/workflows/${world.workflowId}`;
@@ -1018,12 +1019,28 @@ test.describe("Workflow Capture", () => {
     await loginAs(page, world.email);
     await openTab(page, world, "outline");
     const outline = page.getByRole("table", { name: "Steps" });
-    // Off until chosen, and kept once chosen.
+    // On at a fresh visit, as the first data column before the thin Step column, and kept hidden once a person hides it.
+    await expect(outline.getByRole("columnheader", { name: /^Flow/ })).toBeVisible();
+    await expect(outline.getByRole("columnheader").nth(1)).toHaveText(/^Flow/);
+    await expect(outline.getByRole("columnheader").nth(2)).toHaveText("Step");
+    await expect(page.locator(".flow-dot")).toHaveCount(4);
+    const step = (await outline.getByRole("columnheader", { name: "Step" }).boundingBox())!;
+    const name = (await outline.getByRole("columnheader", { name: /^Name/ }).boundingBox())!;
+    expect(step.width).toBeLessThanOrEqual(80);
+    expect(name.width).toBeGreaterThan(step.width * 2);
+    const stored = page.waitForResponse((r) => r.url().includes("/auth/me/preferences") && r.request().method() === "PATCH");
+    await page.getByRole("button", { name: "Choose columns" }).click();
+    await page.getByRole("checkbox", { name: "Flow", exact: true }).uncheck();
+    await page.keyboard.press("Escape");
+    await stored;
     await expect(outline.getByRole("columnheader", { name: /^Flow/ })).toHaveCount(0);
     await expect(page.locator(".flow-cell")).toHaveCount(0);
-    const stored = page.waitForResponse((r) => r.url().includes("/auth/me/preferences") && r.request().method() === "PATCH");
+    await page.reload();
+    await expect(outline.getByRole("columnheader", { name: "Step" })).toBeVisible();
+    await expect(outline.getByRole("columnheader", { name: /^Flow/ })).toHaveCount(0);
+    const restored = page.waitForResponse((r) => r.url().includes("/auth/me/preferences") && r.request().method() === "PATCH");
     await showOutlineColumns(page, "Flow");
-    await stored;
+    await restored;
     await expect(outline.getByRole("columnheader", { name: /^Flow/ })).toBeVisible();
     await expect(page.locator(".flow-dot")).toHaveCount(4);
     await page.reload();
@@ -1055,11 +1072,11 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("dialog", { name: /^Step/ }).getByRole("group", { name: /^Goes to/ })).toBeVisible();
     await page.keyboard.press("Escape");
 
-    // Sorted by another column the graph is unavailable; sorted by Step number again it is back.
+    // Sorted by another column the graph is unavailable; sorted by Step again it is back.
     await outline.getByRole("columnheader", { name: /^Name/ }).getByRole("button").click();
     await expect(page.locator(".flow-dot")).toHaveCount(0);
     await expect(outline.getByRole("columnheader", { name: /^Flow/ })).toBeVisible();
-    await outline.getByRole("columnheader", { name: /^Step number/ }).getByRole("button").click();
+    await outline.getByRole("columnheader", { name: /^Step/ }).getByRole("button").click();
     await expect(page.locator(".flow-dot")).toHaveCount(4);
     // Its choice never reaches the outline's sort keys or export.
     expect(await page.locator("th", { hasText: /^Flow/ }).locator("button.th-sort").count()).toBe(0);

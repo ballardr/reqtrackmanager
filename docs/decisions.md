@@ -24433,3 +24433,32 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 
 **For Phase 39 (docs).** Describe the element dialog (opens on a click or Enter, Save and Close, the actions menu, the Move dialog button and the header drag, that the place is kept for the session, that a viewer sees fields unavailable, that the outline's step panel is a side panel); screenshots of the dialog on the BPMN and Service blueprint tabs, one moved aside, and one on a phone.
 **Local database.** No reset needed.
+
+## Module 16 (Workflow Capture) Phase 35: outline columns, Flow first and a thin Step column (2026-12-12)
+
+**What was found (audit, before any change; screenshots and measured column widths at 1280, 1000 and 760px).** The Flow column started hidden and sat after the Step number column, so most people never saw the shape of the flow. The Step number column was 103px wide to hold values such as `1` and `2.1`: its heading "Step number" wrapped onto two lines beside the sort arrow, and the table's automatic layout gives a column whose cells are short the width of its unwrapped heading, whatever its `minWidth` (5rem) says. Nothing else stretched the table; the Name and Description columns were narrower only because of this column. The Flow column's width followed the lanes drawn, but the graph is capped at four lanes (`MAX_FLOW_LANES`), so the width was always the 5.5rem floor.
+
+**What the user chose (Decided by: User).** The heading reads **Step**; the chooser keeps "Step number" (asked as three options: "Step", a fixed width with "Step number", or "No."; "Step" was recommended because keeping the longer heading saves only about 15px).
+
+**What was built.**
+- `WorkflowOutline`: Flow is the first data column (after the grip) and is on by default (`defaultHidden` removed); a stored column choice still wins, so a person who saved a choice without Flow keeps it hidden. The Step column has the heading "Step" (`chooserLabel: "Step number"`) and `fixedWidth` 4.5rem, with the number allowed to break (`overflow-wrap: anywhere`) so a deep number such as `10.1.1.1` stays in its cell; its `minWidth`, which also made the column stick to the table's left edge, is removed. Flow has `fixedWidth` 4.5rem (four lanes of 0.875rem plus the heading and its help). Heading and sort wording that told a person to "Sort by Step number" now says "Sort by Step" (the grip's reason, the Flow and outline help).
+- Stories: Flow shown first on a fresh visit, a saved choice without Flow keeps it hidden, the Step column is thin and keeps deep numbers inside, `LongText` includes the Step column; the stories that read the number read the cell labelled Step instead of a cell index. Playwright: the Flow column on a fresh visit, the Step width against the Name width, hiding Flow remembered across a reload, the Step cells by label.
+- Style guide: "Relations between rows are a column of their own" rewritten for the first, default-on column and the thin identifier column.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D290 | The Step column's heading is "Step"; "Step number" remains the chooser name and the glossary term. | User |
+| D291 | Flow is the first data column and on by default; a stored column choice wins over the new default, so no stored value is rewritten. | User (first and on by default) / Agent (stored choice wins) |
+| D292 | Flow and Step have fixed widths (4.5rem each), not a lane-dependent width or an automatic one, because the cap of four lanes makes the lane term constant and automatic sizing is what widened the Step column. | Agent |
+| D293 | Flow keeps its width while the list is sorted away from outline order (its cells are empty and its heading's help gives the reason) instead of collapsing, because the heading with its help needs about the same width and a column that changes width moves the Name column under the pointer. | Agent |
+| D294 | No cap for many branches is added: the lane cap and the `+n` count already bound the Flow column's width. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* presentation only. No endpoint, permission, stored field, migration or dependency changed; the saved column choice is the existing `ui_preferences` key.
+- *Verify:* the column choice is read through the existing `useColumnChoice`, which ignores an id that is not a column; the Flow picture stays hidden from assistive technology and its connections stay available as text.
+- *Remediate:* none outstanding.
+
+**Review table.** Modular boundary: all changes are in the module. Tenancy, codes, search, placements, bundles, migration, MCP (no tool or schema changed; the step export's `step_number` column keeps its name), seeds, perf, save and activate, Markdown, users and groups, time and dates: not applicable.
+
+**For Phase 39 (docs).** The outline page describes Flow first and shown by default, the Step column, that a saved column choice wins, and the "Sort by Step" wording; the glossary keeps *Step number*; screenshots of the outline at desktop width and with Flow hidden.
+**Local database.** No reset needed.

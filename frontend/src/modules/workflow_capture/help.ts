@@ -8,7 +8,7 @@ export const WORKFLOW_HELP = {
   flowColumn:
     "A branch graph of how the steps connect, drawn beside the rows. Each step is a dot; the main line joins a step to the one below it, and a connection that skips ahead or returns to an earlier step runs in a lane to the side, with an arrow at the step it reaches.\nSolid: on completion.\nDashed: on failure.\nDotted: a message, or an association with no arrow.\nConnections beyond four lanes are counted as +n.\nPoint at a row or a line to highlight the connection and the steps it joins.",
   flowColumnUnavailable:
-    "Unavailable while the steps are sorted by another column: the graph follows the order of the outline. Sort by Step number, ascending, to draw it.",
+    "Unavailable while the steps are sorted by another column: the graph follows the order of the outline. Sort by Step, ascending, to draw it.",
   laneLabel:
     "What drawings and their downloads write on a pool or lane that has an actor.\nLane name: the name typed for the lane.\nLane name and actor: the name, then the actor in brackets.\nActor: the actor in place of the name.\nA lane with no actor always shows its name.",
   lineNames:
@@ -63,7 +63,7 @@ export const WORKFLOW_HELP = {
   contentLock:
     "Projects follow the organisation's rule for the content of a workflow and cannot choose their own. Their choices apply again when this is turned off.",
   outline:
-    "The steps of the workflow in order, as a tree: a step can have child steps. Each step shows the pool, lane and stage it sits in, which it continues from the step above unless it names its own. Connections between steps are listed below the steps; the ones the order implies are marked Implied.\nTo move a step, drag its grip, or press Space on it and use the arrow keys (Right and Left change its parent); click the grip for a menu of moves. Moving needs the steps sorted by Step number, ascending.",
+    "The steps of the workflow in order, as a tree: a step can have child steps. Each step shows the pool, lane and stage it sits in, which it continues from the step above unless it names its own. Connections between steps are listed below the steps; the ones the order implies are marked Implied.\nTo move a step, drag its grip, or press Space on it and use the arrow keys (Right and Left change its parent); click the grip for a menu of moves. Moving needs the steps sorted by Step, ascending.",
   purpose:
     "Why the workflow exists: the outcome it is meant to achieve. Typically one or two sentences.",
   description:
