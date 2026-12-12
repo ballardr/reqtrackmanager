@@ -148,6 +148,31 @@ export const ReloadKeyPicksUpNewSiblings: Story = {
   },
 };
 
+/** With `pill` the trigger is the shared pill reading the current choice, with the chevron after it; its name contains the visible
+ * text, it opens the same popover and the tooltip carries the help. */
+export const PillTriggerReadsTheCurrentChoice: Story = {
+  render: function Render(args) {
+    return (
+      <EntitySwitcher
+        {...args}
+        label="Versions"
+        currentId={undefined}
+        pill={{ text: "Version 3", label: "Version 3, all versions", help: "The page shows version 3." }}
+        loadOptions={resolvedLoader([{ id: "v3", label: "Version 3", onSelect: () => undefined }])}
+      />
+    );
+  },
+  play: async ({ canvasElement }) => {
+    const trigger = await within(canvasElement).findByRole("button", { name: "Version 3, all versions" });
+    await expect(trigger).toHaveTextContent("Version 3");
+    await expect(trigger).toHaveClass("badge");
+    await expect(trigger).not.toHaveClass("entity-switcher-trigger");
+    await expect(trigger.querySelector("svg")).not.toBeNull();
+    await userEvent.click(trigger);
+    await expect(within(document.body).getByRole("dialog", { name: "Versions" })).toBeInTheDocument();
+  },
+};
+
 /** Options without `currentId` are all listed; an option with `onSelect` is a text row button, shows its detail and badge, and the
  * header and footer controls sit around the list and can close the popover. */
 export const ActionOptionsWithHeaderAndFooter: Story = {

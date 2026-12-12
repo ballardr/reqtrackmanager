@@ -36,7 +36,7 @@ type Story = StoryObj<typeof WorkflowVersionSwitcher>;
 /** Each version is a row with its event and date and a marker on the one in use; a row opens the version. */
 export const ListsAndShowsAVersion: Story = {
   play: async ({ canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Versions" }));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: /all versions$/ }));
     const popover = within(await within(document.body).findByRole("dialog", { name: "Versions" }));
     await expect(popover.getByRole("button", { name: /Version 1/ })).toHaveTextContent("Activated");
     await expect(popover.getByRole("button", { name: /Version 1/ })).toHaveTextContent("Active");
@@ -45,6 +45,21 @@ export const ListsAndShowsAVersion: Story = {
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Version 1" }));
     await expect(dialog.getByRole("table", { name: "Steps" })).toBeInTheDocument();
     await expect(dialog.getByText("First agreed version")).toBeInTheDocument();
+  },
+};
+
+/** The pill reads the version the page shows: the newest kept version, or the served one while the active version of a pending revision is shown. */
+export const PillReadsTheVersionShown: Story = {
+  play: async ({ canvasElement }) => {
+    const pill = await within(canvasElement).findByRole("button", { name: "Version 2, all versions" });
+    await expect(pill).toHaveTextContent("Version 2");
+  },
+};
+
+export const PillReadsTheActiveVersionWhileItIsShown: Story = {
+  args: { revision: { active_version_no: 1, showing: "active" } },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByRole("button", { name: "Version 1, all versions" })).toHaveTextContent("Version 1");
   },
 };
 
@@ -63,7 +78,7 @@ export const NamesWhoApproved: Story = {
     }),
   },
   play: async ({ canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Versions" }));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: /all versions$/ }));
     const popover = within(await within(document.body).findByRole("dialog", { name: "Versions" }));
     await expect(popover.getByRole("button", { name: /Version 2/ })).toHaveTextContent(/Approved by Priya Natarajan,/);
     await expect(popover.getByRole("button", { name: /Version 1/ })).toHaveTextContent(/Submitted for review,/);
@@ -89,8 +104,8 @@ export const RestoreAsksAboutLinkedSteps: Story = {
       const dialog = within(await body.findByRole("dialog", { name: "Restore version 1?" }));
       await userEvent.click(dialog.getByRole("button", { name: "Restore" }));
     };
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Versions" }));
-    await userEvent.click(await body.findByRole("button", { name: /Version 1/ }));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: /all versions$/ }));
+    await userEvent.click(within(await body.findByRole("dialog", { name: "Versions" })).getByRole("button", { name: /Version 1/ }));
     await userEvent.click(within(await body.findByRole("dialog", { name: "Version 1" })).getByRole("button", { name: "Restore as draft" }));
     await restore();
     await expect(await body.findByText(/STP-003/)).toBeInTheDocument();
@@ -107,12 +122,12 @@ export const RestoreAsksAboutLinkedSteps: Story = {
 export const PendingRevisionChoosesTheContent: Story = {
   args: { revision: { active_version_no: 1, showing: "draft" }, onDiscard: fn() },
   play: async ({ args, canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Versions" }));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: /all versions$/ }));
     const popover = within(await within(document.body).findByRole("dialog", { name: "Versions" }));
     await userEvent.selectOptions(popover.getByRole("combobox", { name: "Content shown" }), "active");
     await expect(args.onShow).toHaveBeenCalledWith("active");
     await expect(within(document.body).queryByRole("dialog", { name: "Versions" })).not.toBeInTheDocument();
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Versions" }));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: /all versions$/ }));
     await userEvent.click(await within(document.body).findByRole("button", { name: "Discard revision" }));
     await expect(args.onDiscard).toHaveBeenCalled();
   },
@@ -121,7 +136,7 @@ export const PendingRevisionChoosesTheContent: Story = {
 export const NoDiscardWithoutTheRightToChange: Story = {
   args: { revision: { active_version_no: 1, showing: "draft" }, canRestore: false },
   play: async ({ canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Versions" }));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: /all versions$/ }));
     await within(document.body).findByRole("combobox", { name: "Content shown" });
     await expect(within(document.body).queryByRole("button", { name: "Discard revision" })).not.toBeInTheDocument();
   },
@@ -131,8 +146,9 @@ export const NoDiscardWithoutTheRightToChange: Story = {
 export const ReaderCannotRestore: Story = {
   args: { canRestore: false },
   play: async ({ canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Versions" }));
-    await userEvent.click(await within(document.body).findByRole("button", { name: /Version 1/ }));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: /all versions$/ }));
+    const popover = within(await within(document.body).findByRole("dialog", { name: "Versions" }));
+    await userEvent.click(popover.getByRole("button", { name: /Version 1/ }));
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Version 1" }));
     await expect(dialog.queryByRole("button", { name: "Restore as draft" })).not.toBeInTheDocument();
   },

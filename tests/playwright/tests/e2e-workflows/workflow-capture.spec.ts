@@ -739,7 +739,7 @@ test.describe("Workflow Capture", () => {
     await promote("Active", "Approve this workflow?", "Approve");
 
     await expect(page.locator(".record-header").getByText("Self-approved")).toBeVisible();
-    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
     const versions = page.getByRole("dialog", { name: "Versions" });
     await expect(versions).toContainText("Submitted for review");
     await expect(versions).toContainText("Approved");
@@ -766,10 +766,11 @@ test.describe("Workflow Capture", () => {
     const outline = page.getByRole("table", { name: "Steps" });
     await expect(page.getByText("Revision pending")).toBeVisible();
     await expect(outline.getByText("Fly the new pattern")).toBeVisible();
-    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
     await page.getByRole("combobox", { name: "Content shown" }).selectOption("active");
     await expect(outline.getByText("Fly the pattern")).toBeVisible();
     await expect(page.getByText("Showing version 1", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Version 1, all versions" })).toHaveText("Version 1");
 
     await page.getByRole("button", { name: "Workflow actions" }).click();
     await page.getByRole("menuitem", { name: "Discard revision" }).click();
@@ -815,7 +816,7 @@ test.describe("Workflow Capture", () => {
     const save = page.getByRole("button", { name: "Save", exact: true });
     await expect(save).toBeVisible();
     await expect(page.getByText("A change to the content starts a draft revision")).toBeVisible();
-    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
     const versions = page.getByRole("dialog", { name: "Versions" });
     await expect(versions).toContainText("Submitted for review");
     await expect(versions).toContainText("Approved by E2E Workflow Approver");
@@ -830,7 +831,7 @@ test.describe("Workflow Capture", () => {
     await page.reload();
     await expect(page.getByText("Revision pending")).toBeVisible();
     await expect(save).toBeVisible();
-    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
     await expect(page.getByRole("dialog", { name: "Versions" })).toContainText("Approved by E2E Workflow Approver");
     await page.getByRole("combobox", { name: "Content shown" }).selectOption("active");
     await expect(page.getByText("Showing version 2", { exact: true })).toBeVisible();
@@ -849,7 +850,7 @@ test.describe("Workflow Capture", () => {
     await save.getByRole("textbox", { name: "Note" }).fill("Both steps");
     await save.getByRole("button", { name: "Save version" }).click();
     const versions = page.getByRole("dialog", { name: "Versions" });
-    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
     await versions.getByRole("button", { name: /^Version 1/ }).click();
     const viewer = page.getByRole("dialog", { name: "Version 1" });
     await expect(viewer.getByText("Both steps", { exact: true })).toBeVisible();
@@ -863,7 +864,7 @@ test.describe("Workflow Capture", () => {
     await expect(outline.getByText("Plan the flight")).toBeVisible();
     await expect(outline.getByText("Fly the pattern")).toBeHidden();
 
-    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
     await versions.getByRole("button", { name: /^Version 1/ }).click();
     await viewer.getByRole("button", { name: "Restore as draft" }).click();
     await page.getByRole("dialog", { name: "Restore version 1?" }).getByRole("button", { name: "Restore" }).click();
@@ -871,7 +872,7 @@ test.describe("Workflow Capture", () => {
     await showOutlineColumns(page, "Code");
     const row = outline.getByRole("row").filter({ hasText: "Fly the pattern" });
     await expect(row.getByText(recordCodeText("STP-002"))).toBeVisible();
-    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
     await expect(versions).toContainText("Before a restore");
   });
 
@@ -2442,7 +2443,7 @@ test.describe("Workflow Capture", () => {
     // Versions are shown on the organisation's own page of the copy.
     const copyId = new URL(page.url()).pathname.split("/").pop();
     await page.goto(`/orgs/${world.organizationId}/modules/workflow_capture/workflows/${copyId}`);
-    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
     await expect(page.getByRole("dialog", { name: "Versions" })).toContainText("Published from a project");
     await page.keyboard.press("Escape");
 

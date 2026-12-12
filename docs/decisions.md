@@ -24634,3 +24634,25 @@ So the "read-only fields" the review item asks to see are those of the approved 
 - *Remediate:* none outstanding. The dependency and image scans are the plan's security review phase.
 
 **For Phase 43 (docs).** Screenshots of "Respond to a lost control link" (Approved, no revision), of "Inspect a wind turbine" with the revision pending and its approved version shown read-only, and of the Versions list reading "Approved by"; the demonstration's notes name each state; dismiss the demonstration banner before a capture. **For Phase 44.** The fresh AI session can try to approve its own submission on the seeded project and expects a refusal.
+
+
+## Module 16 (Workflow Capture) Phase 40: the version control reads "Version N" as a pill (2026-12-13)
+
+**Status.** Built. One question was put to the user (**Decided by: User**, D319): which number the pill shows. **Decided by: Agent** for D320 and D321.
+
+| ID | Decision | By |
+|----|----------|----|
+| D319 | The pill shows the version the page shows. With a pending revision and the active version selected, it reads the served version (`revision.active_version_no`); in every other case it reads the newest kept version, because the content shown continues from it. The pill's tooltip says which of the two it is (the version in use, a draft revision that continues from it, or content that continues from it), so a draft with changes after its newest version is not read as that version's exact content. The *Revision pending* and *Showing version N* badges stay beside it. | User (the number is the version shown); Agent (the draft case) |
+| D320 | The pill is an option of the shared `EntitySwitcher` (`pill: { text, label, help }`), not a copy in the module: the trigger becomes a `.badge` button (`badgeClassName("muted")` with `badge--rich`) with the text and the chevron after it, and a hover or focus border. Its accessible name is the caller's `label` ("Version 3, all versions"), which contains the visible text; the popover keeps the switcher's own `label` ("Versions") as its name. A switcher with no `pill` is unchanged. | Agent |
+| D321 | The number is derived in the module, from the list the switcher already loads: the newest `version_no` is kept in the switcher's state when the options load, so the pill needs no new request and no new field on the workflow. No pill is drawn while the list is empty or loading (the switcher draws nothing then, as before). | Agent |
+
+**Tests.**
+- Frontend: `tsc` and `eslint` clean; Storybook for `EntitySwitcher` (new story: the pill trigger, its name, the shared pill class and the popover it opens), `WorkflowVersionSwitcher` (new stories: the newest kept version, and the served active version while it is shown) and the workflow page (the stories that opened the popover use the pill's name); the 49 workflow module story files and the switcher, page title and record header stories pass, with the accessibility and button-size checks.
+- Playwright: `workflow-capture.spec.ts` (57 tests) passes against the rebuilt stack; the revision test asserts the pill reads "Version 1" once the active version is shown.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a presentation change to a trigger; it adds a number derived from a list the viewer may already read.
+- *Verify:* no new request, field or permission; the number is the `version_no` the Versions popover already shows; no secret or Restricted value is touched.
+- *Remediate:* none outstanding. The dependency and image scans are the plan's security review phase.
+
+**For Phase 43 (docs).** A screenshot of the workflow page title with the pill, with and without a pending revision; the style guide's *Title switcher* row now names the pill form.

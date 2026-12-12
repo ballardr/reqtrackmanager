@@ -21,11 +21,20 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router-dom";
 
 import { CellText } from "./CellText";
+import { badgeClassName } from "./badgeClassName";
 import { Popover } from "./Popover";
+import { Tooltip } from "./Tooltip";
 
 /** Above this many siblings, a filter input appears above the list —
  * mirrors `UserAutocomplete`'s own `.slice(0, 8)` cap. */
 const FILTER_THRESHOLD = 8;
+
+/** A trigger drawn as a pill: what it reads, its accessible name (which contains the text) and a tooltip. */
+export interface EntitySwitcherPill {
+  text: string;
+  label: string;
+  help?: string;
+}
 
 /** One row of the popover: a link when it has `href`, otherwise a button that calls `onSelect`. */
 export interface EntitySwitcherOption {
@@ -53,6 +62,7 @@ export interface EntitySwitcherOption {
  * @param reloadKey - Optional; change it to refetch the options.
  * @param header - Optional control drawn above the list; receives a function that closes the popover.
  * @param footer - Optional control drawn below the list; receives a function that closes the popover.
+ * @param pill - Optional; draws the trigger as a pill reading the current choice instead of a bare chevron.
  */
 export function EntitySwitcher({
   label,
@@ -61,6 +71,7 @@ export function EntitySwitcher({
   reloadKey,
   header,
   footer,
+  pill,
 }: {
   label: string;
   currentId?: string;
@@ -70,6 +81,7 @@ export function EntitySwitcher({
   reloadKey?: string;
   header?: (close: () => void) => ReactNode;
   footer?: (close: () => void) => ReactNode;
+  pill?: EntitySwitcherPill;
 }) {
   const [siblings, setSiblings] = useState<EntitySwitcherOption[] | null>(null);
   const [open, setOpen] = useState(false);
@@ -100,17 +112,34 @@ export function EntitySwitcher({
 
   return (
     <>
-      <button
-        ref={triggerRef}
-        type="button"
-        className="entity-switcher-trigger"
-        aria-label={label}
-        aria-haspopup="dialog"
-        aria-expanded={open}
-        onClick={() => setOpen((o) => !o)}
-      >
-        <ChevronDown size={14} />
-      </button>
+      {pill ? (
+        <Tooltip label={pill.help ?? pill.label} disabled={pill.help === undefined}>
+          <button
+            ref={triggerRef}
+            type="button"
+            className={badgeClassName("muted", "badge--rich entity-switcher-pill")}
+            aria-label={pill.label}
+            aria-haspopup="dialog"
+            aria-expanded={open}
+            onClick={() => setOpen((o) => !o)}
+          >
+            {pill.text}
+            <ChevronDown aria-hidden />
+          </button>
+        </Tooltip>
+      ) : (
+        <button
+          ref={triggerRef}
+          type="button"
+          className="entity-switcher-trigger"
+          aria-label={label}
+          aria-haspopup="dialog"
+          aria-expanded={open}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <ChevronDown size={14} />
+        </button>
+      )}
       {open && (
         <Popover anchorRef={triggerRef} title={label} onClose={() => setOpen(false)}>
           <div className="stack" style={{ gap: "0.15rem" }}>

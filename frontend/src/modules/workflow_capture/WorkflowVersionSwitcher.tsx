@@ -1,10 +1,13 @@
 /**
  * Module: modules/workflow_capture/WorkflowVersionSwitcher
  *
- * The workflow's versions beside its title: a chevron that opens a popover listing the kept versions, newest first, a
- * viewer for one version's content and, for someone who may change the workflow, restoring a version as the draft.
+ * The workflow's versions beside its title: a pill reading the version the page shows ("Version 3") with a chevron
+ * that opens a popover listing the kept versions, newest first, a viewer for one version's content and, for someone
+ * who may change the workflow, restoring a version as the draft.
  *
  * Responsibilities:
+ * - Read the version the page shows: the served active version while the page shows the active version of a pending
+ *   revision, otherwise the newest kept version (the content shown continues from it).
  * - List the kept versions (`EntitySwitcher`), marking the one still in use.
  * - While a revision is pending, choose whether the page shows the draft revision or the active version, and discard the
  *   revision (the same move as the header menu's).
@@ -145,6 +148,7 @@ export function WorkflowVersionSwitcher({
   const { showToast } = useToast();
   const [viewing, setViewing] = useState<WorkflowVersionDetail | null>(null);
   const [restoring, setRestoring] = useState<{ version: WorkflowVersion; steps: string[] | null } | null>(null);
+  const [newest, setNewest] = useState<number | null>(null);
   const code = useWorkflowCode(scope.kind === "org" ? scope.organizationId : null);
 
   async function view(version: WorkflowVersion) {
@@ -171,13 +175,29 @@ export function WorkflowVersionSwitcher({
     onRestored();
   }
 
-  const loadOptions = async (): Promise<EntitySwitcherOption[]> => (await client.versions(scope, workflowId)).map((version) => ({
-    id: version.id,
-    label: `Version ${version.version_no}`,
-    detail: `${VERSION_EVENT_LABEL[version.event]}${version.event === "approved" ? ` by ${version.created_by.label}` : ""}, ${new Date(version.created_at).toLocaleDateString()}`,
-    badge: version.is_active ? <Badge tone="accent">Active</Badge> : undefined,
-    onSelect: () => void view(version),
-  }));
+  const loadOptions = async (): Promise<EntitySwitcherOption[]> => {
+    const versions = await client.versions(scope, workflowId);
+    setNewest(versions.reduce((most, version) => Math.max(most, version.version_no), 0));
+    return versions.map((version) => ({
+      id: version.id,
+      label: `Version ${version.version_no}`,
+      detail: `${VERSION_EVENT_LABEL[version.event]}${version.event === "approved" ? ` by ${version.created_by.label}` : ""}, ${new Date(version.created_at).toLocaleDateString()}`,
+      badge: version.is_active ? <Badge tone="accent">Active</Badge> : undefined,
+      onSelect: () => void view(version),
+    }));
+  };
+
+  const showingActive = revision?.showing === "active";
+  const shown = showingActive ? revision.active_version_no : newest;
+  const pill = shown ? {
+    text: `Version ${shown}`,
+    label: `Version ${shown}, all versions`,
+    help: showingActive
+      ? `The page shows version ${shown}, the version in use. Open to see every kept version.`
+      : revision
+        ? `The page shows the draft revision, which continues from version ${shown}. Open to see every kept version.`
+        : `The page shows content that continues from version ${shown}. Open to see every kept version.`,
+  } : undefined;
 
   return (
     <>
@@ -185,6 +205,7 @@ export function WorkflowVersionSwitcher({
         label="Versions"
         loadOptions={loadOptions}
         reloadKey={refreshKey}
+        pill={pill}
         header={revision ? (close) => (
           <LabeledSelect
             label="Content shown"

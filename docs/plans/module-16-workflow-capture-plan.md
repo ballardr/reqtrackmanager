@@ -18,7 +18,7 @@
 
 ## Status / Resume Here
 
-43 / 51 phases complete (Phase 0, the sign-off, is not counted). 318 decisions recorded (section 6 and `docs/decisions.md`). Phases 22 to 39 are built and their account is in `docs/decisions.md` ("Phase 22" to "Phase 39"). Next are Phases 40 to 42 (the review items of 2026-12-12, later), then Phase 43 (docs), 44 (MCP), 45 (security) and 46 (local CI); the user starts each (see the phase notes for what Phases 43 and 44 inherit).
+44 / 51 phases complete (Phase 0, the sign-off, is not counted). 321 decisions recorded (section 6 and `docs/decisions.md`). Phases 22 to 40 are built and their account is in `docs/decisions.md` ("Phase 22" to "Phase 40"). Next are Phases 41 and 42 (the review items of 2026-12-12, later), then Phase 43 (docs), 44 (MCP), 45 (security) and 46 (local CI); the user starts each (see the phase notes for what Phases 43 and 44 inherit).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -67,7 +67,7 @@
 | 37 | Event types, design sign-off: one Event type in place of start, intermediate and end, what is derived, and what happens to implied connections, validation and BPMN mapping; no code | [x] Complete (2026-12-12), see Phase 37 notes |
 | 38 | Event types, build: the signed-off design through the backend, BPMN import and export, drawings, outline, MCP tools and skill, seeds and tests | [x] Complete (2026-12-12), see Phase 38 notes |
 | 39 | Approved demonstration workflow: the demo seed holds a workflow that has been through approval, with a new revision pending, so the approved state and its read-only fields can be seen | [x] Complete (2026-12-13), see Phase 39 notes |
-| 40 | Version badge: the version control beside the title reads "Version 3" with a chevron, drawn as a pill | [ ] |
+| 40 | Version badge: the version control beside the title reads "Version 3" with a chevron, drawn as a pill | [x] Complete (2026-12-13), see Phase 40 notes |
 | 41 | Child step peek: a read-only view of a step's child steps from the BPMN and Service blueprint views | [ ] |
 | 42 | Blueprint default stage and lane: a step with no stage or lane is drawn in an implicit one, so the grid works before any are set | [ ] |
 | 43 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
@@ -618,6 +618,14 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
 - **For 43:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
+## Phase 40 notes (2026-12-13)
+
+- Account, decisions D319 to D321 and the security review: `docs/decisions.md`, "Phase 40". Frontend only; no migration, no seed change.
+- **User input (asked interactively):** the pill shows the version currently selected, that is, what the page shows (D319). Where a draft revision is shown the number is the newest kept version it continues from, and the tooltip says so.
+- **Built:** `EntitySwitcher` `pill` option (`EntitySwitcherPill`, `.entity-switcher-pill` in `theme.css`); `WorkflowVersionSwitcher` derives the number from the versions it loads; the style guide's switcher paragraph names the pill form; stories and one Playwright assertion.
+- **Traps:** the trigger's name is now "Version N, all versions", so a story or spec that looked for the button named "Versions" fails (use `/all versions$/`), and a lookup of `/Version 1/` on the whole page now also matches the pill (scope it to the popover dialog).
+- **For 43:** screenshot of the title with the pill, with and without a pending revision.
 
 ## Phase 39 notes (2026-12-13)
 

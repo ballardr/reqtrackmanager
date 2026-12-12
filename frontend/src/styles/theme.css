@@ -2269,6 +2269,17 @@ a.figure-projects-link:hover {
   background: var(--color-surface-alt);
 }
 
+/* The pill form of the trigger (`EntitySwitcher` `pill`): the shared pill shape made a button. */
+.entity-switcher-pill {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.entity-switcher-pill:hover,
+.entity-switcher-pill:focus-visible {
+  border-color: var(--color-primary);
+}
+
 .nav-rail-icons .nav-link {
   justify-content: center;
 }

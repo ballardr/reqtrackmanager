@@ -127,7 +127,7 @@ export const PendingRevision: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("Revision pending")).toBeInTheDocument();
     await expect(canvas.queryByText(/Showing version 4/)).not.toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "Versions" }));
+    await userEvent.click(canvas.getByRole("button", { name: /all versions$/ }));
     await userEvent.selectOptions(await within(document.body).findByRole("combobox", { name: "Content shown" }), "active");
     await waitFor(() => expect(args.client?.get).toHaveBeenLastCalledWith(expect.anything(), WORKFLOW_ID, "active"));
     await expect(await canvas.findByText("Showing version 4")).toBeInTheDocument();
@@ -930,7 +930,7 @@ export const VersionsBesideTheTitle: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(document.body);
-    await userEvent.click(await canvas.findByRole("button", { name: "Versions" }));
+    await userEvent.click(await canvas.findByRole("button", { name: /all versions$/ }));
     const popover = within(await body.findByRole("dialog", { name: "Versions" }));
     await expect(popover.getByRole("button", { name: /Version 1.*Active/ })).toBeInTheDocument();
     await expect(popover.queryByRole("combobox", { name: "Content shown" })).not.toBeInTheDocument();
@@ -955,8 +955,9 @@ export const ReaderCannotRestoreAVersion: Story = {
     }),
   },
   play: async ({ canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Versions" }));
-    await userEvent.click(await within(document.body).findByRole("button", { name: /Version 1/ }));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: /all versions$/ }));
+    const popover = within(await within(document.body).findByRole("dialog", { name: "Versions" }));
+    await userEvent.click(popover.getByRole("button", { name: /Version 1/ }));
     const viewer = within(await within(document.body).findByRole("dialog", { name: "Version 1" }));
     await expect(viewer.queryByRole("button", { name: "Restore as draft" })).not.toBeInTheDocument();
   },
@@ -975,7 +976,7 @@ export const DiscardingARevisionFromTheVersions: Story = {
     }),
   },
   play: async ({ args, canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Versions" }));
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: /all versions$/ }));
     await userEvent.click(await within(document.body).findByRole("button", { name: "Discard revision" }));
     await userEvent.click(within(await within(document.body).findByRole("dialog", { name: "Discard this revision?" })).getByRole("button", { name: "Discard revision" }));
     await waitFor(() => expect(args.client?.discardRevision).toHaveBeenCalled());
