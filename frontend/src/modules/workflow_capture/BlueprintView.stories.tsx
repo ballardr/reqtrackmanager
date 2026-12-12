@@ -12,7 +12,7 @@ import { expectEditorFits } from "./editorFits";
 import type { LineNames, WorkflowContent } from "./types";
 import type { ViewSelection } from "./viewSelection";
 import {
-  BLUEPRINT_MARKERS, buildBlueprintContent, buildDetail, fakeWorkflowApi, mockSharedReads, PROJECT_ID,
+  BLUEPRINT_MARKERS, buildBlueprintContent, buildDetail, buildStep, fakeWorkflowApi, mockSharedReads, PROJECT_ID,
 } from "./workflowFixtures";
 
 const SCOPE = { kind: "project" as const, projectId: PROJECT_ID };
@@ -457,5 +457,34 @@ export const LongTextWithConnectionsInBothDirections: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expectStressStable(canvasElement);
+  },
+};
+
+/** A step with child steps carries a peek control on the corner of its card; its rows open a child step, and there is no drill-in. */
+export const AStepWithChildStepsCarriesAPeek: Story = {
+  args: {
+    content: (() => {
+      const base = buildBlueprintContent();
+      return {
+        ...base,
+        steps: [
+          ...base.steps,
+          buildStep({ id: "step-6", unique_code: "STP-006", name: "Write the order", parent_step_id: "step-3", position: 0, lane_id: null }),
+          buildStep({ id: "step-7", unique_code: "STP-007", name: "Confirm the order", parent_step_id: "step-3", position: 1, lane_id: null }),
+        ],
+      };
+    })(),
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    const grid = within(await within(canvasElement).findByRole("group", { name: "Service blueprint" }));
+    const peek = grid.getByRole("button", { name: /^Show 2 child steps of / });
+    await userEvent.hover(peek);
+    await expect(await body.findByRole("tooltip")).toBeInTheDocument();
+    await userEvent.click(peek);
+    const list = await body.findByRole("dialog", { name: /^Child steps of / });
+    await expect(within(list).queryByRole("menuitem", { name: /Open sub-process/ })).not.toBeInTheDocument();
+    await userEvent.click(within(list).getByRole("menuitem", { name: /Confirm the order/ }));
+    await expect(await body.findByRole("dialog", { name: /^Edit step: Confirm the order/ })).toBeInTheDocument();
   },
 };

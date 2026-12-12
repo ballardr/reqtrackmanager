@@ -28,7 +28,7 @@
  * External dependencies: `blueprintLayout`, `blueprintZoom`, `blueprint.css`, `useFillViewportHeight`.
  */
 import {
-  useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent, type Ref,
+  Fragment, useCallback, useEffect, useId, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type DragEvent, type KeyboardEvent, type ReactNode, type Ref,
 } from "react";
 
 import { useFillViewportHeight } from "../../hooks/useFillViewportHeight";
@@ -141,10 +141,11 @@ function FlowWords({ drawn }: { drawn: Layout }) {
  * @param lineNames Where the names of the lines are written; the header column when omitted.
  * @param controls Receives the handle the toolbar zooms with.
  * @param onZoomChange Called with the zoom, 1 for the grid's own size, whenever it changes.
+ * @param peek Draws a step's child step control, placed on the corner of its card; omit for none.
  */
 export function BlueprintGrid({
   content, markers, codes, selection, editable, label, words, lineNames = "header", controls, onZoomChange, onSelect, onMove,
-  onPlace, onRemove,
+  onPlace, onRemove, peek,
 }: {
   content: WorkflowContent;
   markers: Readonly<Record<string, readonly string[]>>;
@@ -160,6 +161,7 @@ export function BlueprintGrid({
   onMove: (stepId: string, direction: Direction) => void;
   onPlace: (stepId: string, laneId: string, stageId: string) => void;
   onRemove: (stepId: string) => void;
+  peek?: (stepId: string, place: { className: string; style: CSSProperties }) => ReactNode;
 }) {
   const input = useMemo(() => blueprintContent(content, words, lineNames), [content, words, lineNames]);
   const drawn = useMemo(() => layout(input, markers), [input, markers]);
@@ -258,6 +260,8 @@ export function BlueprintGrid({
   }, [zoomTo]);
 
   function zoomKeys(event: KeyboardEvent<HTMLDivElement>) {
+    // A key typed in a pop-over opened from a step is React-bubbled here through its portal; it is not a zoom key.
+    if (!event.currentTarget.contains(event.target as Node)) return;
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     if (event.key === "+" || event.key === "=") zoomTo(stepZoom(zoomNow.current, 1));
     else if (event.key === "-" || event.key === "_") zoomTo(stepZoom(zoomNow.current, -1));
@@ -356,24 +360,27 @@ export function BlueprintGrid({
               ].join(", ");
               const describedBy = drawnName !== step.name || words.length > 0 ? `${idPrefix}-${box.id}` : undefined;
               return (
-                <button
-                  key={box.id} type="button" className="blueprint__item blueprint__step" data-element={`step:${box.id}`}
-                  ref={(element) => { if (element) buttons.current.set(box.id, element); else buttons.current.delete(box.id); }}
-                  style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
-                  aria-label={name} aria-describedby={describedBy} aria-pressed={pressed("step", box.id)} draggable={editable}
-                  onClick={() => onSelect({ kind: "step", id: box.id })}
-                  onKeyDown={(event) => keys(event, box.id)}
-                  onDragStart={(event) => {
-                    event.dataTransfer.setData(DRAG_TYPE, box.id);
-                    event.dataTransfer.effectAllowed = "move";
-                  }}
-                >
-                  {/* Each drawn line ends in a space, so the button's text reads as words rather than joined lines. */}
-                  {box.lines.map((line, number) => <span key={number}>{line} </span>)}
-                  {box.marker_lines.map((line, number) => (
-                    <span key={`marker-${number}`} className={number === 0 ? "blueprint__marker blueprint__marker--first" : "blueprint__marker"}>{line} </span>
-                  ))}
-                </button>
+                <Fragment key={box.id}>
+                  <button
+                    type="button" className="blueprint__item blueprint__step" data-element={`step:${box.id}`}
+                    ref={(element) => { if (element) buttons.current.set(box.id, element); else buttons.current.delete(box.id); }}
+                    style={{ left: box.x, top: box.y, width: box.width, height: box.height }}
+                    aria-label={name} aria-describedby={describedBy} aria-pressed={pressed("step", box.id)} draggable={editable}
+                    onClick={() => onSelect({ kind: "step", id: box.id })}
+                    onKeyDown={(event) => keys(event, box.id)}
+                    onDragStart={(event) => {
+                      event.dataTransfer.setData(DRAG_TYPE, box.id);
+                      event.dataTransfer.effectAllowed = "move";
+                    }}
+                  >
+                    {/* Each drawn line ends in a space, so the button's text reads as words rather than joined lines. */}
+                    {box.lines.map((line, number) => <span key={number}>{line} </span>)}
+                    {box.marker_lines.map((line, number) => (
+                      <span key={`marker-${number}`} className={number === 0 ? "blueprint__marker blueprint__marker--first" : "blueprint__marker"}>{line} </span>
+                    ))}
+                  </button>
+                  {peek?.(box.id, { className: "child-peek--on-grid", style: { left: box.x + box.width, top: box.y } })}
+                </Fragment>
               );
             })}
             <FlowWords drawn={drawn} />

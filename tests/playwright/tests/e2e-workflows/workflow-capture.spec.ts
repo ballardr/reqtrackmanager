@@ -27,6 +27,8 @@ import {
  * beside it is thin, so the width goes to the name.
  * The steps and the pools and lanes are tree rows: a plain chevron, a line from it to the last child, no child-count badge,
  * and pools that fold.
+ * A step with child steps carries a peek control in the BPMN view and on the Service blueprint: hover or focus previews the child
+ * flow, a press opens a list whose rows open a child step's editor (the BPMN list also drills into the sub-process).
  * The BPMN tab draws the steps and saves them with the other tabs; removing a linked step asks what becomes of it; a save
  * over a newer version offers a reload; pools and lanes are added, resized and moved by the saved positions; a BPMN file
  * is imported from either list and the view is downloaded as BPMN, SVG and PNG.
@@ -927,6 +929,63 @@ test.describe("Workflow Capture", () => {
     await expect(outline.getByText("Land safely")).toBeVisible();
     await showOutlineColumns(page, "Type");
     await expect(outline.getByText("End event")).toBeVisible();
+  });
+
+  test("peeks at a step's child steps from the BPMN view and the Service blueprint: a preview on hover and focus, a list on a press, a row opens the step", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const { headers, api } = await addBlueprintGrid(request, world);
+    const path = api.replace(API, "");
+    const found = await (await request.get(api, { headers })).json() as { content: { areas: { id: string }[]; stages: { id: string }[] } };
+    const lane = await post<{ id: string }>(request, headers, `${path}/lanes`, { name: "Customer actions", kind: "lane", area_id: found.content.areas[1].id });
+    const parent = await post<{ id: string }>(request, headers, `${path}/steps`, {
+      name: "Inspect the blades", step_type: "user_task", lane_id: lane.id, stage_id: found.content.stages[0].id,
+    });
+    for (const name of ["Check each blade", "Mark the damage"]) {
+      await post(request, headers, `${path}/steps`, { name, step_type: "manual_task", parent_step_id: parent.id });
+    }
+    await loginAs(page, world.email);
+
+    await openTab(page, world, "bpmn");
+    const peek = page.getByRole("button", { name: /^Show 2 child steps of .*Inspect the blades$/ });
+    const preview = page.getByRole("tooltip");
+    const list = page.getByRole("dialog", { name: /^Child steps of .*Inspect the blades$/ });
+    await expect(peek).toBeVisible();
+    await peek.hover();
+    await expect(preview.getByRole("img", { name: /Check each blade, Mark the damage$/ })).toBeVisible();
+    await page.mouse.move(0, 0);
+    await expect(preview).toBeHidden();
+    // The keyboard previews the flow as hover does, and Enter opens the list, which replaces the preview.
+    await peek.focus();
+    await expect(preview).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(list).toBeVisible();
+    await expect(preview).toBeHidden();
+    await expect(list.getByRole("img", { name: /Check each blade, Mark the damage$/ })).toBeVisible();
+    await expect(list.getByRole("menuitem")).toHaveText([/Open sub-process/, /Check each blade/, /Mark the damage/]);
+    // Escape closes the list and returns the focus to the trigger without bringing the preview back.
+    await page.keyboard.press("Escape");
+    await expect(list).toBeHidden();
+    await expect(peek).toBeFocused();
+    await expect(preview).toBeHidden();
+
+    await peek.click();
+    await list.getByRole("menuitem", { name: /Mark the damage/ }).click();
+    await expect(page.getByRole("dialog", { name: /^Edit step: Mark the damage/ })).toBeVisible();
+    await expect(page.getByRole("group", { name: "BPMN view" })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Open sub-process drills into the parent as the toolbar does.
+    await peek.click();
+    await list.getByRole("menuitem", { name: "Open sub-process" }).click();
+    await expect(page.getByRole("group", { name: /^BPMN view of .*Inspect the blades$/ })).toBeVisible();
+
+    await openTab(page, world, "blueprint");
+    const grid = page.getByRole("group", { name: "Service blueprint" });
+    await grid.getByRole("button", { name: /^Show 2 child steps of / }).click();
+    await expect(list).toBeVisible();
+    await expect(list.getByRole("menuitem", { name: "Open sub-process" })).toHaveCount(0);
+    await list.getByRole("menuitem", { name: /Check each blade/ }).click();
+    await expect(page.getByRole("dialog", { name: /^Edit step: Check each blade/ })).toBeVisible();
   });
 
   test("draws an event as a start, an intermediate or an end event from its place and connections, and a flow role ends the flow in the middle of the outline", async ({ page, request }) => {

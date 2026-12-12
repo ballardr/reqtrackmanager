@@ -26,7 +26,7 @@ import type { BoundarySymbol } from "./types";
 const INK = "#64748b";
 /** The width of one character and the height of one line of a label, in canvas units. */
 const CHAR_WIDTH = 5.8;
-const LINE_HEIGHT = 12;
+export const LINE_HEIGHT = 12;
 /** The width and the most lines of a label drawn below a shape. */
 const BELOW_WIDTH = 110;
 const BELOW_LINES = 3;

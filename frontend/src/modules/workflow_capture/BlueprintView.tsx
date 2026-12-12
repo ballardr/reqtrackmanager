@@ -14,13 +14,13 @@
  * - Offer the picture downloads of the stored workflow, and put the zoom controls on the same toolbar row as Add and Export.
  *
  * Design decisions:
- * - Only top-level steps are drawn, a step with child steps as a card with a child count; the children are shown in the
- *   outline and BPMN views.
+ * - Only top-level steps are drawn, a step with child steps as a card with a child count and a peek control
+ *   (`ChildStepPeek`) that shows them; the children are also shown in the outline and BPMN views.
  * - Markers belong to stored steps; a step that has not been saved has none.
  * - A step moved to an adjacent row or stage takes that lane or stage explicitly; every change is an undo step of the
  *   editor and the page's Save stores it.
  *
- * External dependencies: `BlueprintGrid`, `blueprintLayout`, `contentModel`, `ElementEditorDialog`.
+ * External dependencies: `BlueprintGrid`, `blueprintLayout`, `contentModel`, `ElementEditorDialog`, `ChildStepPeek`.
  */
 import { useEffect, useMemo, useState } from "react";
 
@@ -32,6 +32,7 @@ import { MenuButton } from "../../components/MenuButton";
 import { useRecordCode } from "../../hooks/useRecordCode";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { BlueprintGrid, type BlueprintSelection, type Direction } from "./BlueprintGrid";
+import { ChildStepPeek } from "./ChildStepPeek";
 import { ElementEditorDialog } from "./ElementEditorDialog";
 import { blueprintContent, layout } from "./blueprintLayout";
 import { exportItems, formatsOf, type ExportFormat } from "./bpmnExport";
@@ -207,6 +208,15 @@ export function BlueprintView({
           onMove={move}
           onPlace={place}
           onRemove={(stepId) => { onSelect(null); editor.edit((c) => removeStep(c, stepId, "move_up")); }}
+          peek={(stepId, place) => {
+            const step = content.steps.find((s) => s.id === stepId);
+            return step && (
+              <ChildStepPeek
+                content={content} step={step} codeOf={codeOf} className={place.className} style={place.style}
+                onOpenStep={(id) => { onRequestClosed?.(); onSelect({ kind: "step", id }); setEditing(true); }}
+              />
+            );
+          }}
         />
       </div>
       {(editing || requested !== null) && selection && selectionExists(content, selection) && (selection.kind === "step" || selection.kind === "lane" || selection.kind === "stage") && (

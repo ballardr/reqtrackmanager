@@ -41,12 +41,15 @@ let closeOpenCard: (() => void) | null = null;
  * @param focusWithin For a trigger that is not focusable itself but holds a control that is (a row's name button, whose
  *   click does something else): the card also opens while focus is on a control inside it and closes when focus leaves.
  *   It does not pin on a click, so the control's own action is not changed.
+ * @param suspended Whether the card is withheld (not drawn) although it would open, for a trigger whose own control opens a
+ *   fuller surface in the card's place; the card returns once `suspended` is false.
  * @param className / style Applied to the trigger element.
  */
 export function HoverCard({
-  card, children, focusable = true, focusWithin = false, className, style,
+  card, children, focusable = true, focusWithin = false, suspended = false, className, style,
 }: {
-  card: () => ReactNode; children: ReactNode; focusable?: boolean; focusWithin?: boolean; className?: string; style?: CSSProperties;
+  card: () => ReactNode; children: ReactNode; focusable?: boolean; focusWithin?: boolean; suspended?: boolean; className?: string;
+  style?: CSSProperties;
 }) {
   const [open, setOpen] = useState(false);
   const [pinned, setPinned] = useState(false);
@@ -102,8 +105,10 @@ export function HoverCard({
     if (closeOpenCard === close) closeOpenCard = null;
   }, [clearTimer, close]);
 
+  const shown = open && !suspended;
+
   useLayoutEffect(() => {
-    if (!open) return;
+    if (!shown) return;
     function measure() {
       const trigger = triggerRef.current;
       const box = cardRef.current;
@@ -128,10 +133,10 @@ export function HoverCard({
       window.removeEventListener("resize", measure);
       window.removeEventListener("scroll", measure, true);
     };
-  }, [open]);
+  }, [shown]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!shown) return;
     function onKeyDown(event: KeyboardEvent) {
       if (event.key !== "Escape") return;
       event.stopPropagation();
@@ -141,7 +146,7 @@ export function HoverCard({
     // hover or focus.
     document.addEventListener("keydown", onKeyDown, true);
     return () => document.removeEventListener("keydown", onKeyDown, true);
-  }, [open, close]);
+  }, [shown, close]);
 
   useEffect(() => {
     if (!pinned) return;
@@ -160,7 +165,7 @@ export function HoverCard({
       className={className}
       style={style}
       tabIndex={focusable ? 0 : undefined}
-      aria-describedby={open ? cardId : undefined}
+      aria-describedby={shown ? cardId : undefined}
       onMouseEnter={showSoon}
       onMouseLeave={(event) => { if (!movedWithin(event)) closeSoon(); }}
       onFocus={focusable || focusWithin ? show : undefined}
@@ -174,7 +179,7 @@ export function HoverCard({
       }}
     >
       {children}
-      {open && createPortal(
+      {shown && createPortal(
         <div
           ref={cardRef}
           id={cardId}

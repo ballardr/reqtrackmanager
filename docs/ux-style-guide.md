@@ -2000,6 +2000,25 @@ A table whose rows nest (the steps of a workflow, `WorkflowOutline`) and whose r
 - **A row's relations are a card, not a section.** The relations of a row (incoming and outgoing, explicit and implied, each with the other record's code and name) open in a `HoverCard` with `focusWithin` on the Name cell: on hover and when the name or fold control takes keyboard focus, closed by Escape, and absent for a row with none. A tap does not open it (the name's own action runs), so the same lists are in the record's panel, where they are also changed (`StepConnectionFields`: **Comes from** and **Goes to**, each row a reason, a step and its condition), which keeps every capability reachable by keyboard and touch. A form that makes a record with connections (`NewStepDialog`) uses the same fields and says before Save which connections the order of the rows makes and which are stored; a row that nothing connects carries a `Not connected` marker (a badge in the outline, a flag on the drawing) and is never placed silently.
 - **A column on which every row agrees starts hidden,** and one on which they differ is shown: pass `defaultHidden` computed from the rows (Pool and Lane of the steps outline). A stored choice of the person wins over it (see "Pattern: column chooser").
 
+## Pattern: peek at a record's contents
+
+A control that shows what a record holds without leaving the page (the child steps of a workflow step, `ChildStepPeek`) is two surfaces over one drawing, because a hover card holds no tab stop and an action needs one.
+
+```mermaid
+flowchart LR
+  T[Trigger button] -->|hover or focus| P[Preview card: drawing only]
+  T -->|press, Enter or Space| L[Pop-over: drawing and rows]
+  L -->|a row| E[Editor of that record]
+  L -->|Open sub-process| D[Drill in, where the view can]
+  L -->|Escape| T
+```
+
+- **The trigger** is a small count button named for what it opens (`Show 2 child steps of 3 Examine the patient`), `aria-haspopup="dialog"`, placed by its host: a pin anchored to the shape on a graph canvas, the corner of the card on the blueprint grid. It never changes the size of what it sits on, and the drawings and downloads keep their own count words.
+- **The preview** is a `HoverCard` with `focusWithin` and holds no control. It is withheld (`suspended`) while the pop-over is open and until the pointer or focus has left the trigger afterwards, so the two never show together and Escape reaches the pop-over.
+- **The pop-over** is a `Popover` with the same drawing and the rows as an `ActionMenuList`: a row opens that record, `Open sub-process` (and one for each child that has children of its own) drills in where the view can, Escape returns the focus to the trigger. The drawing's scroll box is a tab stop only when it can scroll and never takes the first focus.
+- **The drawing** is a static SVG (`ChildFlowDiagram`) from the view's own layout, so it matches the BPMN view and its downloads, loads no canvas and is one image for assistive technology; the rows are its text form.
+- A key typed in the pop-over is React-bubbled through its portal to the view around the trigger; a view with letter or arrow shortcuts ignores keys whose target is outside its own box (`BlueprintGrid`'s zoom keys).
+
 ## Pattern: arrange the sections of a record page
 
 A record page whose sections people want in a different order lets them rearrange it, in two layers: a **project default** (set in the module's project settings; it travels in the project bundle) and a **personal order** (the page's `Arrange sections…` action, kept with the person's other UI preferences). The order shown is the person's, else the project's, else the built-in one. Reason: which section matters most (demand, scoring, evidence) differs by team and by the work in hand, and one fixed order makes everyone scroll past what they do not need.

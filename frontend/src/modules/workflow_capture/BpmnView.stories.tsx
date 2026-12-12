@@ -562,3 +562,40 @@ export const BoundaryEventsWithAnExclamationMark: Story = {
     await expect(canvasElement.querySelectorAll(".react-flow__node[data-id^='boundary:']").length).toBe(4);
   },
 };
+
+/** A step with child steps carries a peek control that previews them on hover without leaving the level. */
+export const AStepWithChildStepsCarriesAPeek: Story = {
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    const peek = await within(canvasElement).findByRole("button", { name: "Show 2 child steps of 3 Examine the patient" });
+    await userEvent.hover(peek);
+    const card = await body.findByRole("tooltip");
+    await expect(within(card).getByRole("img", { name: /Take a sample, Label the sample$/ })).toBeInTheDocument();
+    await expect(within(canvasElement).getByRole("group", { name: "BPMN view" })).toBeInTheDocument();
+  },
+};
+
+/** The peek opens from the keyboard, and a child step's row opens that step's editor without drilling in. */
+export const ThePeekOpensAChildStepFromTheKeyboard: Story = {
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    const peek = await within(canvasElement).findByRole("button", { name: /^Show 2 child steps of / });
+    peek.focus();
+    await userEvent.keyboard("{Enter}");
+    const list = await body.findByRole("dialog", { name: "Child steps of 3 Examine the patient" });
+    await userEvent.click(within(list).getByRole("menuitem", { name: /Label the sample/ }));
+    await expect(await body.findByRole("dialog", { name: /^Edit step: Label the sample/ })).toBeInTheDocument();
+    await expect(within(canvasElement).getByRole("group", { name: "BPMN view" })).toBeInTheDocument();
+  },
+};
+
+/** The Open sub-process row of the peek drills into the parent, as the toolbar's button does, and the children have none of their own. */
+export const ThePeekDrillsIntoTheSubProcess: Story = {
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: /^Show 2 child steps of / }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Open sub-process" }));
+    await expect(await within(canvasElement).findByRole("group", { name: "BPMN view of Examine the patient" })).toBeInTheDocument();
+    await expect(within(canvasElement).queryByRole("button", { name: /^Show \d+ child steps? of / })).not.toBeInTheDocument();
+  },
+};

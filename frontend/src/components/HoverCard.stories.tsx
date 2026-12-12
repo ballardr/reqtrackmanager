@@ -138,3 +138,18 @@ export const OpensWhenAControlInsideTakesFocus: Story = {
     await waitFor(() => expect(card()).not.toBeInTheDocument());
   },
 };
+
+/** A suspended card is not drawn although the trigger is focused, and does not take the Escape key from a surface that is. */
+export const SuspendedDrawsNoCard: Story = {
+  render: () => (
+    <div style={{ padding: 24 }}>
+      <HoverCard card={() => <p style={{ margin: 0 }}>Card for Alex</p>} className="person-trigger" suspended>Alex</HoverCard>
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    await userEvent.tab();
+    await expect(within(canvasElement).getByText("Alex")).toHaveFocus();
+    await expect(card()).not.toBeInTheDocument();
+    await expect(within(canvasElement).getByText("Alex")).not.toHaveAttribute("aria-describedby");
+  },
+};

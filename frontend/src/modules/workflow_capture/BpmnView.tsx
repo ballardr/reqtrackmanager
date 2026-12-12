@@ -13,7 +13,8 @@
  *   and puts it in the pool and lane it is dropped in; draw a connection between two shapes; delete a step or connection.
  * - Open the editor of an element on a click or Enter; a click that ends a drag does not open it. Closing the editor puts the
  *   focus back on the element.
- * - Open a sub-process in place and return to the level above.
+ * - Open a sub-process in place and return to the level above; a step with child steps carries a peek control
+ *   (`ChildStepPeek`) that shows them without leaving the level.
  * - Offer the BPMN and picture downloads of the stored workflow.
  *
  * Design decisions:
@@ -27,12 +28,12 @@
  * - The canvas is as tall as the window allows below the toolbar and at least seven tenths of the window's height; the
  *   canvas's own gestures (pinch, sideways swipe) work as on every graph canvas.
  *
- * External dependencies: `GraphCanvas`, `bpmnCanvas`, `layoutBpmn`, `contentModel`, `ElementEditorDialog`.
+ * External dependencies: `GraphCanvas`, `bpmnCanvas`, `layoutBpmn`, `contentModel`, `ElementEditorDialog`, `ChildStepPeek`.
  */
 import { useMemo, useState, type DragEvent, type KeyboardEvent, type MouseEvent } from "react";
 
 import type { ActionMenuItem } from "../../components/ActionMenu";
-import { GraphCanvas, GRAPH_DROP_MIME, type GraphCanvasSelection } from "../../components/GraphCanvas";
+import { GraphCanvas, GRAPH_DROP_MIME, type GraphCanvasPin, type GraphCanvasSelection } from "../../components/GraphCanvas";
 import { MenuButton } from "../../components/MenuButton";
 import { ToggleButton } from "../../components/ToggleButton";
 import { Tooltip } from "../../components/Tooltip";
@@ -41,6 +42,7 @@ import { useFillViewportHeight } from "../../hooks/useFillViewportHeight";
 import { useSnapToGrid } from "../../hooks/useSnapToGrid";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { boundaryFlowOf, canvasEdges, canvasNodes, isAutomatic } from "./bpmnCanvas";
+import { ChildStepPeek } from "./ChildStepPeek";
 import { isNotConnected } from "./connectionPlan";
 import { ElementEditorDialog } from "./ElementEditorDialog";
 import { exportItems, formatsOf, type ExportFormat } from "./bpmnExport";
@@ -278,6 +280,12 @@ export function BpmnView({
     }
   }
 
+  /** One pin on each drawn step that has child steps, which holds its peek control. */
+  const pins = useMemo<GraphCanvasPin[]>(() => {
+    const parents = new Set(content.steps.map((s) => s.parent_step_id));
+    return content.steps.filter((s) => s.parent_step_id === level && parents.has(s.id))
+      .map((s) => ({ id: s.id, x: 0, y: 0, anchor: { kind: "node" as const, id: s.id } }));
+  }, [content.steps, level]);
   const selectedStep = selection?.kind === "step" ? content.steps.find((s) => s.id === selection.id) : undefined;
   const addItems: ActionMenuItem[] = BPMN_TYPE_GROUPS.flatMap(({ group, types }) => types.map((type) => ({
     label: STEP_TYPE_LABEL[type],
@@ -337,6 +345,16 @@ export function BpmnView({
           onConnect={(source, target) => join(source, target)}
           onDelete={editable ? remove : undefined}
           onNodeOpen={(id) => { if (content.steps.find((s) => s.id === id)?.has_children) setDrill(id); }}
+          pins={pins}
+          renderPin={(pin) => {
+            const step = content.steps.find((s) => s.id === pin.id);
+            return step && (
+              <ChildStepPeek
+                content={content} step={step} codeOf={codeOf} onOpenSubProcess={setDrill}
+                onOpenStep={(id) => { onSelect({ kind: "step", id }); onRequestClosed?.(); setEditing(true); }}
+              />
+            );
+          }}
           onDropItem={(payload, at) => {
             const type = payload.slice(DRAG_PREFIX.length) as StepType;
             if (payload.startsWith(DRAG_PREFIX) && BPMN_TYPES.includes(type)) add(type, at);
