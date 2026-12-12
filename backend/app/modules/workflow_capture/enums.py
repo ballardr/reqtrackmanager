@@ -131,6 +131,7 @@ class VersionEvent(str, enum.Enum):
     WITHDRAWN = "withdrawn"
     RETURNED = "returned"
     ACTIVATED = "activated"
+    APPROVED = "approved"
     ARCHIVED = "archived"
     REINSTATED = "reinstated"
     BEFORE_RESTORE = "before_restore"
@@ -151,9 +152,11 @@ class PublishSource(str, enum.Enum):
 
 
 CONTENT_RULE_LABEL: dict[str, str] = {"optional": "Not required", "steps_required": "Steps required"}
+#: The events that put a workflow in use: an activation, or an approval where approval is required.
+ACTIVATION_EVENTS: tuple[VersionEvent, ...] = (VersionEvent.ACTIVATED, VersionEvent.APPROVED)
 VERSION_EVENT_LABEL: dict[str, str] = {
     "saved": "Saved", "submitted": "Submitted for review", "withdrawn": "Withdrawn", "returned": "Returned to draft",
-    "activated": "Activated", "archived": "Archived", "reinstated": "Reinstated", "before_restore": "Before a restore",
+    "activated": "Activated", "approved": "Approved", "archived": "Archived", "reinstated": "Reinstated", "before_restore": "Before a restore",
     "imported": "Imported from a BPMN file", "discarded": "Discarded revision",
     "published": "Published to organisation", "published_from_project": "Published from a project",
     "before_republish": "Before publishing again", "derived": "Derived from a workflow", "adopted": "Adopted as current",

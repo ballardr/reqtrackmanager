@@ -12,8 +12,9 @@ import {
  * one set of steps is written in the Outline tab (lanes, steps with child steps, their order and connections), reordered,
  * linked and deleted on its page; a project's workflows are listed, opened, given an attachment and added from a file; a
  * step's address opens its workflow with the step marked; the organisation's own workflows are listed on Org Resources.
- * With approval required a workflow is submitted and approved; a revision of an active one keeps the active version in use
- * until it is discarded; a kept version restores deleted steps.
+ * With approval required a workflow is submitted and approved; a workflow submitted by one person and approved by a second shows
+ * no self-approval, lists both versions, and a revision of it shows the approved version read-only (no Save, no change notice);
+ * a revision of an active one keeps the active version in use until it is discarded; a kept version restores deleted steps.
  * A step is moved by dragging its grip with a mouse (up, down, into a parent and out of one), by lifting it with the keyboard,
  * by holding it on a touch screen, or from the grip's menu; the order is kept after a reload, a drag near the window's edge
  * scrolls the page, a move saved after another session renamed the step keeps the rename, and the grip is unavailable while the outline is sorted by another column.
@@ -741,7 +742,7 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("button", { name: "Versions", exact: true }).click();
     const versions = page.getByRole("dialog", { name: "Versions" });
     await expect(versions).toContainText("Submitted for review");
-    await expect(versions).toContainText("Activated");
+    await expect(versions).toContainText("Approved");
   });
 
   test("keeps the active version in use while a revision is written, until it is discarded", async ({ page, request }) => {
@@ -776,6 +777,65 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByText("Revision discarded.")).toBeVisible();
     await expect(page.getByText("Revision pending")).toBeHidden();
     await expect(outline.getByText("Fly the pattern")).toBeVisible();
+  });
+
+  test("shows a workflow approved by a second person, a revision of it, and what the version in use locks", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const admin = await apiHeaders(request, world.email);
+    const serverAdmin = await apiHeaders(request, SERVER_ADMIN_LOGIN.email, SERVER_ADMIN_LOGIN.password);
+    const colleagueEmail = world.email.replace("e2e-workflows-", "e2e-approver-");
+    const colleague = await post<{ user_id: string }>(request, serverAdmin, `/orgs/${world.organizationId}/users`, {
+      email: colleagueEmail, display_name: "E2E Workflow Approver", password: PASSWORD, role: "member",
+    });
+    const project = `/projects/${world.projectId}`;
+    await post(request, admin, `${project}/roles`, { user_id: colleague.user_id, role: "stakeholder" });
+    await post(request, admin, `${project}/members/${colleague.user_id}/module-roles`, {
+      module_key: "workflow_capture", role_key: "workflow_approver",
+    });
+    const base = `${project}/modules/workflow_capture`;
+    for (const [url, data] of [
+      [`${base}/approval-settings`, { approval_required: true }],
+      [`${project}/approval-separation/workflow`, { separate_approver: true }],
+    ] as const) {
+      expect((await request.put(`${API}${url}`, { headers: admin, data })).ok(), `PUT ${url}`).toBeTruthy();
+    }
+
+    // The author submits; a second person approves, so the approval is not a self-approval.
+    await moveTo(request, world, world.workflowId, "in_review");
+    const approver = await apiHeaders(request, colleagueEmail);
+    const submitted = await (await request.get(`${API}${base}/workflows/${world.workflowId}`, { headers: approver })).json() as Found;
+    await post(request, approver, `${base}/workflows/${world.workflowId}/transition`, {
+      to: "active", row_version: submitted.row_version, comment: "Checked against the flight manual.",
+    });
+
+    await loginAs(page, world.email);
+    await openTab(page, world, "details");
+    await expectCurrentStep(page, "Active");
+    await expect(page.locator(".record-header").getByText("Self-approved")).toBeHidden();
+    const save = page.getByRole("button", { name: "Save", exact: true });
+    await expect(save).toBeVisible();
+    await expect(page.getByText("A change to the content starts a draft revision")).toBeVisible();
+    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    const versions = page.getByRole("dialog", { name: "Versions" });
+    await expect(versions).toContainText("Submitted for review");
+    await expect(versions).toContainText("Approved by E2E Workflow Approver");
+    await page.keyboard.press("Escape");
+
+    // A change starts a revision over the approved version; the approved version is shown read-only beside it.
+    const step = await (await request.get(`${API}${base}/steps/${world.stepId}`, { headers: admin })).json();
+    const renamed = await request.put(`${API}${base}/steps/${world.stepId}`, {
+      headers: admin, data: { row_version: step.row_version, name: "Fly the new pattern" },
+    });
+    expect(renamed.ok()).toBeTruthy();
+    await page.reload();
+    await expect(page.getByText("Revision pending")).toBeVisible();
+    await expect(save).toBeVisible();
+    await page.getByRole("button", { name: "Versions", exact: true }).click();
+    await expect(page.getByRole("dialog", { name: "Versions" })).toContainText("Approved by E2E Workflow Approver");
+    await page.getByRole("combobox", { name: "Content shown" }).selectOption("active");
+    await expect(page.getByText("Showing version 2", { exact: true })).toBeVisible();
+    await expect(save).toBeHidden();
+    await expect(page.getByText("A change to the content starts a draft revision")).toBeHidden();
   });
 
   test("restores a saved version, bringing back a deleted step with its code", async ({ page, request }) => {

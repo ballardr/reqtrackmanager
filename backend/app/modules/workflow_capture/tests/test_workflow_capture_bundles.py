@@ -404,6 +404,36 @@ def test_an_organisation_that_keeps_no_imported_approval_state_gets_drafts(clien
     assert [v["event"] for v in kept] == ["saved"]
 
 
+def test_an_approved_version_travels_as_history_and_is_not_an_approval_where_imported_state_is_refused(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Bundle Approved Co")
+    base = project_base(project["id"])
+    headers = auth_headers(token)
+    assert client.put(f"{base}/approval-settings", json={"approval_required": True}, headers=headers).status_code == 200
+    workflow, _, _ = built_workflow(client, token, base, "Approved")
+    for target in ("in_review", "active"):
+        moved = client.post(
+            f"{base}/workflows/{workflow['id']}/transition",
+            json={"to": target, "row_version": detail(client, token, base, workflow["id"])["row_version"]}, headers=headers,
+        )
+        assert moved.status_code == 200, moved.text
+    export = client.get(f"/api/v1/projects/{project['id']}/export", headers=headers)
+
+    def events(name: str, content: bytes) -> list[str]:
+        copy_base = project_base(_import_project(client, token, org["id"], content, name)["id"])
+        copied = client.get(f"{copy_base}/workflows", headers=headers).json()[0]
+        return [v["event"] for v in client.get(f"{copy_base}/workflows/{copied['id']}/versions", headers=headers).json()]
+
+    assert events("WF Bundle Approved Copy", export.content) == ["approved", "submitted"]
+    settings = client.get(f"/api/v1/orgs/{org['id']}/advanced-settings", headers=headers).json()
+    settings.pop("smtp_password", None)
+    off = client.put(
+        f"/api/v1/orgs/{org['id']}/advanced-settings", json={**settings, "allow_imported_approval_state": False},
+        headers=headers,
+    )
+    assert off.status_code == 200, off.text
+    assert "approved" not in events("WF Bundle Approved Stripped Copy", export.content)
+
+
 def test_hand_edited_versions_are_read_as_untrusted_input(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Bundle Hostile Version Co")
     _revised(client, token, project_base(project["id"]))

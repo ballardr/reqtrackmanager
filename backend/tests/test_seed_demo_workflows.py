@@ -12,7 +12,7 @@ from __future__ import annotations
 
 import pytest
 
-from tests.conftest import auth_headers, create_org_admin_in
+from tests.conftest import auth_headers, create_org_admin_in, create_org_user, login
 from tests.seed_routing import route_seed_httpx
 
 # `tests.seed_routing` puts `scripts/` on the import path, so it is imported first.
@@ -66,9 +66,19 @@ def seeded(client, admin_token, monkeypatch):
     element_types = client.get(f"{own}/architecture/element-types", headers=headers)
     assert element_types.status_code == 200, element_types.text
     post(f"{own}/architecture/elements", {"name": "Picture store", "element_type_id": element_types.json()[0]["id"]})
-    counts = seed_demo_data.seed_workflows(headers, org["id"], project["id"], pain_point.json()["id"], requirement["id"])
+    # The colleague who writes and approves beside the project manager: a member of the project, as the demonstration's engineer.
+    colleague_id = create_org_user(client, token, org["id"], "colleague@example.com")
+    seed_demo_data.assign_project_role(headers, project["id"], colleague_id, "stakeholder")
+    colleague_headers = auth_headers(login(client, "colleague@example.com", "Password123!"))
+    counts = seed_demo_data.seed_workflows(
+        headers, org["id"], project["id"], pain_point.json()["id"], requirement["id"],
+        colleague_headers=colleague_headers, colleague_user_id=colleague_id,
+    )
     base = f"/api/v1/projects/{project['id']}/modules/workflow_capture"
-    return {"client": client, "headers": headers, "base": base, "counts": counts}
+    return {
+        "client": client, "headers": headers, "base": base, "counts": counts, "project_id": project["id"],
+        "colleague_id": colleague_id,
+    }
 
 
 def _get(seeded, path: str):
@@ -107,7 +117,7 @@ def test_the_current_workflow_has_one_step_set_with_a_pool_stages_and_child_step
     }
     assert [(f["flow_kind"], f["label"]) for f in content["flows"] if f["label"]] == [("failure", "Pictures unusable")]
     assert proposed["derived_from"]["id"] == current["id"]
-    assert seeded["counts"] == {"workflows": 3, "organization_workflows": 2, "steps": 14 + current["step_count"]}
+    assert seeded["counts"] == {"workflows": 4, "organization_workflows": 2, "steps": 18 + current["step_count"]}
 
 
 def test_a_second_proposal_made_with_derive_has_one_link_to_the_pain_point_it_addresses(seeded):
@@ -188,3 +198,57 @@ def test_the_current_vs_proposed_report_shows_the_score_and_where_a_proposal_add
     # The second proposal, made with Derive, records addressing the Pain Point; the other states nothing.
     cells = row[4:]
     assert sum(cell != "No addressing link recorded" for cell in cells) == 1
+
+
+def _versions(seeded, workflow_id: str) -> list[dict]:
+    return _get(seeded, f"{seeded['base']}/workflows/{workflow_id}/versions")
+
+
+def test_the_project_requires_a_separate_approver_for_workflows(seeded):
+    settings = _get(seeded, f"{seeded['base']}/approval-settings")
+    assert (settings["approval_required"], settings["source"]) == (True, "project")
+    separation = _get(seeded, f"/api/v1/projects/{seeded['project_id']}/approval-separation")
+    workflow = next(row for row in separation["types"] if row["artefact_type"] == "workflow")
+    assert (workflow["own"], workflow["separate"]) == (True, True)
+
+
+def test_the_current_workflow_was_approved_by_a_colleague_and_has_a_revision_pending(seeded):
+    workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
+    current = _get(seeded, f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine']['id']}")
+
+    assert (current["status"], current["has_pending_revision"]) == ("draft", True)
+    events = {v["event"]: v for v in _versions(seeded, current["id"])}
+    # The version in use is the one the colleague's approval made; the submission before it is an earlier version.
+    assert current["revision"]["active_version_no"] == events["approved"]["version_no"]
+    assert events["approved"]["created_by"]["id"] == seeded["colleague_id"]
+    assert events["submitted"]["created_by"]["id"] != seeded["colleague_id"]
+    assert events["submitted"]["version_no"] < events["approved"]["version_no"]
+
+
+def test_a_second_workflow_stands_approved_with_no_revision_and_was_not_approved_by_its_creator(seeded):
+    workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
+    approved = _get(seeded, f"{seeded['base']}/workflows/{workflows['Respond to a lost control link']['id']}")
+
+    assert (approved["status"], approved["has_pending_revision"], approved["revision"]) == ("active", False, None)
+    assert [step["name"] for step in approved["content"]["steps"]] == [
+        "Control link lost", "Hold position", "Fly the stored return route", "Aircraft landed",
+    ]
+    events = [v for v in _versions(seeded, approved["id"]) if v["event"] in ("submitted", "approved")]
+    by_event = {v["event"]: v["created_by"]["id"] for v in events}
+    assert by_event["submitted"] == seeded["colleague_id"]
+    assert by_event["approved"] != by_event["submitted"]
+    status = _get(
+        seeded, f"/api/v1/projects/{seeded['project_id']}/approval-separation/status/workflow/{approved['id']}",
+    )
+    assert status["self_approved"] is False
+    assert _get(seeded, f"{seeded['base']}/workflows/{approved['id']}/check")["problems"] == []
+
+
+def test_the_demonstration_workflows_keep_the_states_the_other_phases_show(seeded):
+    states = {w["title"]: w["status"] for w in _get(seeded, f"{seeded['base']}/workflows")}
+    assert states == {
+        "Inspect a wind turbine": "draft",
+        "Inspect a wind turbine with automatic upload": "draft",
+        "Inspect a wind turbine with a second aircraft": "draft",
+        "Respond to a lost control link": "active",
+    }

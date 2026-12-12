@@ -193,10 +193,27 @@ def test_with_approval_an_approver_activates_what_an_author_submitted(client, ad
     assert _moved(client, approver, base, workflow["id"], "active")["status"] == "active"
 
     events = [v["event"] for v in reversed(_versions(client, token, base, workflow["id"]))]
-    assert events == ["submitted", "returned", "submitted", "withdrawn", "submitted", "activated"]
+    assert events == ["submitted", "returned", "submitted", "withdrawn", "submitted", "approved"]
     assert [a for a in _actions(workflow["id"]) if a in ("returned_to_draft", "withdrawn", "approved")] == [
         "returned_to_draft", "withdrawn", "approved",
     ]
+
+
+def test_an_approval_keeps_an_approved_version_that_a_revision_serves(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Approved Version Co")
+    base = project_base(project["id"])
+    _require_approval(client, token, project["id"])
+    workflow, first, _ = built_workflow(client, token, base)
+    _moved(client, token, base, workflow["id"], "in_review")
+    _moved(client, token, base, workflow["id"], "active")
+    kept = _versions(client, token, base, workflow["id"])
+    assert [(v["version_no"], v["event"]) for v in kept] == [(2, "approved"), (1, "submitted")]
+
+    _rename_step(client, token, base, first["id"], "Raise a purchase order")
+    shown = detail(client, token, base, workflow["id"])
+    # The revision serves the approved copy; no further copy is kept for it.
+    assert shown["revision"]["active_version_no"] == 2
+    assert [v["event"] for v in _versions(client, token, base, workflow["id"])] == ["approved", "submitted"]
 
 
 def test_the_creator_approves_unless_separation_is_turned_on(client, admin_token):

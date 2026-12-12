@@ -24358,7 +24358,7 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 **Review table.** Modular boundary: all inside the module. Tenancy, codes, search, placements, bundles, migration, MCP, seeds, perf, save and activate, Markdown, users and groups: not applicable (no new field or record). Style guide: "Pattern: settings group save" names the Configuration tab as an example.
 
 **For Phase 33.** The structure rows save in place by the same means; the group is a `HeadedSection` holding a `FormGrid`.
-**For Phase 39 (docs).** Screenshot of the tab; describe that a list choice is stored at once and the failure mode on Save.
+**For Phase 43 (docs).** Screenshot of the tab; describe that a list choice is stored at once and the failure mode on Save.
 
 ## Module 16 (Workflow Capture) Phase 33: the Configuration structure as tables with settings that open in place (2026-12-12)
 
@@ -24389,7 +24389,7 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 
 **Review table.** Modular boundary: all inside the module apart from the generic `rowDetails` and `expanded` options. Tenancy, codes, search, placements, bundles, migration, MCP, seeds, perf, save and activate, Markdown, users and groups: not applicable (no new data or field).
 
-**For Phase 39 (docs).** Screenshots of the Configuration tab after Phase 33 (the three tables, a lane's settings open, a narrow screen); describe the columns, the settings button and that the menu holds Add lane and Delete.
+**For Phase 43 (docs).** Screenshots of the Configuration tab after Phase 33 (the three tables, a lane's settings open, a narrow screen); describe the columns, the settings button and that the menu holds Add lane and Delete.
 **Local database.** No reset needed.
 
 ## Module 16 (Workflow Capture) Phase 34: the element editor as a movable dialog with Save (2026-12-12)
@@ -24431,7 +24431,7 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 
 **Review table.** Modular boundary: the generic `movable` and `heading` options are in the shared dialog; the module registers nothing new. Tenancy, codes, search, placements, bundles, migration, MCP (no tool or schema changed), seeds, perf, save and activate (a dialog inside a workflow, not a create form), Markdown (the step description stays Markdown), users and groups: not applicable. Time and dates: not applicable.
 
-**For Phase 39 (docs).** Describe the element dialog (opens on a click or Enter, Save and Close, the actions menu, the Move dialog button and the header drag, that the place is kept for the session, that a viewer sees fields unavailable, that the outline's step panel is a side panel); screenshots of the dialog on the BPMN and Service blueprint tabs, one moved aside, and one on a phone.
+**For Phase 43 (docs).** Describe the element dialog (opens on a click or Enter, Save and Close, the actions menu, the Move dialog button and the header drag, that the place is kept for the session, that a viewer sees fields unavailable, that the outline's step panel is a side panel); screenshots of the dialog on the BPMN and Service blueprint tabs, one moved aside, and one on a phone.
 **Local database.** No reset needed.
 
 ## Module 16 (Workflow Capture) Phase 35: outline columns, Flow first and a thin Step column (2026-12-12)
@@ -24460,7 +24460,7 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 
 **Review table.** Modular boundary: all changes are in the module. Tenancy, codes, search, placements, bundles, migration, MCP (no tool or schema changed; the step export's `step_number` column keeps its name), seeds, perf, save and activate, Markdown, users and groups, time and dates: not applicable.
 
-**For Phase 39 (docs).** The outline page describes Flow first and shown by default, the Step column, that a saved column choice wins, and the "Sort by Step" wording; the glossary keeps *Step number*; screenshots of the outline at desktop width and with Flow hidden.
+**For Phase 43 (docs).** The outline page describes Flow first and shown by default, the Step column, that a saved column choice wins, and the "Sort by Step" wording; the glossary keeps *Step number*; screenshots of the outline at desktop width and with Flow hidden.
 **Local database.** No reset needed.
 
 ## Module 16 (Workflow Capture) Phase 36: a grip only on a row that can move (2026-12-12)
@@ -24490,7 +24490,7 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 
 **Review table.** Modular boundary: the shared change is a generic option of the shared control and applies to every list that uses it; nothing names a module. Tenancy, codes, search, placements, bundles, migration, MCP, seeds, perf, save and activate, Markdown, users and groups, time and dates: not applicable.
 
-**For Phase 39 (docs).** The Configuration and outline pages say a grip is shown only where a row can move (a workflow's only pool and a one-step outline have none; a second pool or step brings them); no screenshot changes beyond the Configuration tab of a one-pool workflow.
+**For Phase 43 (docs).** The Configuration and outline pages say a grip is shown only where a row can move (a workflow's only pool and a one-step outline have none; a second pool or step brings them); no screenshot changes beyond the Configuration tab of a one-pool workflow.
 **Local database.** No reset needed.
 
 ## Module 16 (Workflow Capture) Phase 37: one Event step type with a derived look and a flow role (design, 2026-12-12)
@@ -24565,10 +24565,10 @@ flowchart TD
 - *Verify:* `flow_role` is validated against `FlowRole` at the schema and again against the step type in the record layer; the step audit event lists the changed field names, never text; no Restricted-classified value is involved.
 - *Remediate:* none outstanding. Phase 38 repeats the review of what it builds.
 
-**Review table.** Modular boundary: all changes are inside the module; no core file or core enum gains a per-module value. Migration: edited in place (unreleased), local reset stated. Bundles: the step's content gains one field, so version, restore, export and import carry it (listed above). MCP: tool schema, guidance and generated reference change; Phase 40 verifies with a fresh AI session. Export and import: one new column on the step record table. Perf: probe and generator populate the column; no extra statement per request, so the write ceilings stand. Codes, search, placements, tags, save and activate, users and groups, time and dates, Markdown, nested projects: not applicable.
+**Review table.** Modular boundary: all changes are inside the module; no core file or core enum gains a per-module value. Migration: edited in place (unreleased), local reset stated. Bundles: the step's content gains one field, so version, restore, export and import carry it (listed above). MCP: tool schema, guidance and generated reference change; Phase 44 verifies with a fresh AI session. Export and import: one new column on the step record table. Perf: probe and generator populate the column; no extra statement per request, so the write ceilings stand. Codes, search, placements, tags, save and activate, users and groups, time and dates, Markdown, nested projects: not applicable.
 
 **For Phase 38.** Build in this order: the shared look function and cases in both languages, then storage and schemas, then validation and the notation, then import, export and drawings, then the editor, palette and outline, then MCP, seeds and tests; run the search above until only the drawn-type files remain.
-**For Phase 39 (docs).** The workflow pages describe the single Event, the three drawn forms, the Flow role setting, that an imported start with an incoming connection or an end with an exit becomes an intermediate event, and that a local database is reset; glossary entries for *Event* and *Flow role*.
+**For Phase 43 (docs).** The workflow pages describe the single Event, the three drawn forms, the Flow role setting, that an imported start with an incoming connection or an end with an exit becomes an intermediate event, and that a local database is reset; glossary entries for *Event* and *Flow role*.
 **Local database.** The build edits an unreleased migration, so a local database that has applied it must be reset.
 
 ## Module 16 (Workflow Capture) Phase 38: event types, build (2026-12-12)
@@ -24597,3 +24597,40 @@ flowchart TD
 - *Remediate:* none outstanding. The dependency and image scans are the plan's security review phase.
 
 **Local database.** The build edits the unreleased migration 0220 in place, so a local database that has applied it must be reset (or a new database used; the end-to-end run above used a temporary one).
+
+## Module 16 (Workflow Capture) Phase 39: an approved demonstration workflow and a visible approval (2026-12-13)
+
+**Status.** Built. One question was put to the user (**Decided by: User**, D317): the Versions list names the approver. **Decided by: Agent** for D313 to D316 and D318.
+
+**What an approved workflow shows and locks (reproduced on the running stack before the seed was written).**
+
+| State | Shown | Locked |
+|-------|-------|--------|
+| Active (approved), no revision | Active step on the lifecycle track; the change notice ("A change to the content starts a draft revision"); Save, Auto-save, Undo, Redo; the edit and actions menu | Nothing is locked: a change starts a draft revision. Delete is not offered. |
+| Active with a revision pending, showing the draft | The *Revision pending* badge; Draft on the track; editing controls | Nothing; the approved version stays in use for readers |
+| Active with a revision pending, showing the approved version (`?view=active`) | *Showing version N*; the Flow check only | Everything: no edit control, no Save, no change notice (`mayEditContent` is false) |
+| An organisation's workflow opened from a project | The workflow with no edit control | Everything (the server serves no project write for it) |
+
+So the "read-only fields" the review item asks to see are those of the approved version served beside a pending revision; an approved workflow with no revision has no read-only field.
+
+| ID | Decision | By |
+|----|----------|----|
+| D313 | The demonstration keeps one project, Falcon-3, and turns approval on in it (with a separate approver required) at the point the organisation workflow is active and the current workflow is submitted. Every other workflow already holds its state, so nothing else changes; a second project would have lost the Pain Point, requirement and actor links the other workflows show. The one consequence is that Falcon-3 no longer offers *Save and activate* for a workflow, which is the rule of a project that requires approval. | Agent |
+| D314 | The existing current workflow ("Inspect a wind turbine") becomes the approved one with a revision pending: its author submits it and a colleague approves it, then the step rename of the seed starts a revision over the approved version. One new workflow, "Respond to a lost control link", is written by the colleague and approved by the project manager, with no revision, so the approved state alone can be seen. The proposals stay drafts. | Agent |
+| D315 | The seed goes through the real transition endpoints with two people. The colleague is the demonstration's engineer, who is given the Workflow Author and Workflow Approver module roles on Falcon-3; the separate approver rule is switched on, never off, and neither approval is a self-approval. `seed_workflows` takes the colleague's headers and user id; its test creates a second member for them. | Agent |
+| D316 | Falcon-3 is the only project the seed changes the approval setting of; the organisation's own workflows keep the organisation's setting (off), so the shared organisation workflow is activated directly. | Agent |
+| D317 | An approval keeps its own kind of version, `approved`, in place of `activated`, and the Versions list reads "Approved by <name>, <date>". The stored event is an addition to the unreleased module's version events (no migration: the column is a string), with `ACTIVATION_EVENTS` naming the two that put a workflow in use, so the revision, the publisher check and the bundle reset treat both alike. A workflow activated where approval is not required keeps *Activated*. An imported file is unaffected: where an organisation refuses imported approval state the event becomes *Saved*, as *Activated* does. | User |
+| D318 | The new Playwright test builds its own organisation, project, approver and approval setting through the API (the demonstration's organisation is one fixed name, so a spec cannot seed it again); the seed's states are pinned by the backend seed test, which runs the seed function on a fresh project and asserts each workflow's state, version, approver and that the approver is not the creator. The seed as a whole skips an organisation that exists, so a second run changes nothing. | Agent |
+
+**Tests.**
+- Backend: `test_seed_demo_workflows.py` (12 tests including the project's approval setting and separate approver, the current workflow approved by the colleague with a revision pending, the second workflow approved with no revision and not self-approved, and the states of all four workflows); lifecycle tests for the `approved` version and the revision that serves it; a bundle test that an approved version travels as history and becomes *Saved* where imported approval state is refused.
+- Frontend: `tsc -b` and `eslint` clean; the version switcher stories (7) pass with a new story naming the approver.
+- Playwright: a new test shows a workflow approved by a second person (no Self-approved marker, the change notice and Save while active, "Approved by" in the versions, a revision, then the approved version read-only with no Save and no notice); the two neighbouring approval tests and the restore test pass.
+- The demonstration seed was run against the local stack after the change: the three states above read on screen.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* the seed grants two module roles and switches approval and the separate approver on in a demonstration project; the version list names the approver.
+- *Verify:* the seed uses the same transition and role endpoints as the product, so no gate is bypassed and no approval is written directly; the colleague holds the two roles on one project only; the approver's name is already shown to project readers in the version viewer's *By* field and the audit log, so the list discloses nothing new; no secret or Restricted value is touched.
+- *Remediate:* none outstanding. The dependency and image scans are the plan's security review phase.
+
+**For Phase 43 (docs).** Screenshots of "Respond to a lost control link" (Approved, no revision), of "Inspect a wind turbine" with the revision pending and its approved version shown read-only, and of the Versions list reading "Approved by"; the demonstration's notes name each state; dismiss the demonstration banner before a capture. **For Phase 44.** The fresh AI session can try to approve its own submission on the seeded project and expects a refusal.

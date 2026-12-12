@@ -195,7 +195,7 @@ def transition(
         if not resolved.required:
             forget_approval_mark(db, WORKFLOW_ARTEFACT_TYPE, workflow.id)
         workflow.active_version_id = None
-        action, event = ("approved" if resolved.required else "activated"), VersionEvent.ACTIVATED
+        action, event = ("approved", VersionEvent.APPROVED) if resolved.required else ("activated", VersionEvent.ACTIVATED)
     elif target == _IN_REVIEW:
         action, event = "submitted", VersionEvent.SUBMITTED
     elif target == _ARCHIVED:

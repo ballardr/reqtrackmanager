@@ -174,7 +174,7 @@ export function WorkflowVersionSwitcher({
   const loadOptions = async (): Promise<EntitySwitcherOption[]> => (await client.versions(scope, workflowId)).map((version) => ({
     id: version.id,
     label: `Version ${version.version_no}`,
-    detail: `${VERSION_EVENT_LABEL[version.event]}, ${new Date(version.created_at).toLocaleDateString()}`,
+    detail: `${VERSION_EVENT_LABEL[version.event]}${version.event === "approved" ? ` by ${version.created_by.label}` : ""}, ${new Date(version.created_at).toLocaleDateString()}`,
     badge: version.is_active ? <Badge tone="accent">Active</Badge> : undefined,
     onSelect: () => void view(version),
   }));

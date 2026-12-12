@@ -32,6 +32,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.workflow_capture import outline
 from app.modules.workflow_capture.enums import (
+    ACTIVATION_EVENTS,
     BoundaryPosition,
     BoundarySymbol,
     ConnectionRouting,
@@ -167,17 +168,18 @@ def keep(
     return version
 
 
-def latest_of(db: Session, workflow_id: uuid.UUID, event: VersionEvent) -> WorkflowVersion | None:
-    """The newest copy kept for `event`, or `None`."""
+def latest_of(db: Session, workflow_id: uuid.UUID, *events: VersionEvent) -> WorkflowVersion | None:
+    """The newest copy kept for any of `events`, or `None`."""
     return db.scalar(
-        select(WorkflowVersion).where(WorkflowVersion.workflow_id == workflow_id, WorkflowVersion.event == event.value)
+        select(WorkflowVersion)
+        .where(WorkflowVersion.workflow_id == workflow_id, WorkflowVersion.event.in_([e.value for e in events]))
         .order_by(WorkflowVersion.version_no.desc()).limit(1)
     )
 
 
 def publishers_since_activation(db: Session, workflow_id: uuid.UUID) -> set[uuid.UUID]:
     """Who published content into the workflow since it was last activated."""
-    activated = latest_of(db, workflow_id, VersionEvent.ACTIVATED)
+    activated = latest_of(db, workflow_id, *ACTIVATION_EVENTS)
     return set(db.scalars(select(WorkflowVersion.created_by).where(
         WorkflowVersion.workflow_id == workflow_id,
         WorkflowVersion.event == VersionEvent.PUBLISHED_FROM_PROJECT.value,
@@ -189,7 +191,7 @@ def activation_version(db: Session, workflow: Workflow, actor_id: uuid.UUID) -> 
     """The copy of an active workflow's content: the one taken when it was activated, or a new one when none matches (an
     imported workflow whose history does not hold its content)."""
     content = content_of(db, workflow)
-    found = latest_of(db, workflow.id, VersionEvent.ACTIVATED)
+    found = latest_of(db, workflow.id, *ACTIVATION_EVENTS)
     if found is not None and found.content == content:
         return found
     return keep(db, workflow, actor_id, VersionEvent.ACTIVATED, content=content)

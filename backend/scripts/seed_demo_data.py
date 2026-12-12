@@ -3301,41 +3301,61 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
     return {"elements": 8, "connections": 6, "diagrams": 1, "state_machine_diagrams": 1}
 
 
-def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: str, requirement_id: str) -> dict[str, int]:
+def seed_workflows(
+    headers: dict, org_id: str, project_id: str, pain_point_id: str, requirement_id: str, *,
+    colleague_headers: dict, colleague_user_id: str,
+) -> dict[str, int]:
     """Seeds Workflow Capture: a current Falcon-3 inspection workflow whose one step set has a pool of two lanes, three
     stages and a step with child steps; a proposed workflow derived from it and a second proposal made with Derive and
     linked to the Pain Point it addresses; an organisation workflow, which a step of the proposed one calls; the current
     workflow published to the organisation; and links from a step to a Pain Point and a requirement, with a step
     description, a labelled failure connection, an attachment and a comment. The current workflow has a default failure
-    mode handled by one of its steps and is active with a revision pending; the organisation's is active; the proposed
-    one stays a draft whose flow check finds failure paths missing. The project guards changes made during a review.
+    mode handled by one of its steps; the organisation's is active; the proposed one stays a draft whose flow check finds
+    failure paths missing. The project guards changes made during a review.
     Lanes name Personas, a Stakeholder group and an architecture element as their actors, written with the lane name on
-    the current workflow, and the standard blueprint areas hold its two lanes. Returns the number of project workflows,
-    organisation workflows and project steps."""
+    the current workflow, and the standard blueprint areas hold its two lanes.
+
+    The project requires approval of its workflows by someone other than their creator, from the point the current
+    workflow is submitted. Two people move the workflows through the real transitions: the current workflow's author
+    submits it and the colleague approves it, so its first version is Approved and a revision of it is then pending
+    (a draft over the active version 1); the colleague writes "Respond to a lost control link", submits it and the
+    author approves it, so it stands Approved with no revision.
+
+    Args:
+        headers: The project manager, who authors the current workflow and approves the colleague's.
+        org_id: The organisation.
+        project_id: The project that holds the workflows.
+        pain_point_id: The Pain Point the workflows link to.
+        requirement_id: The requirement a step links to.
+        colleague_headers: A second member of the project, holding the Workflow Author and Workflow Approver roles.
+        colleague_user_id: That member's user id.
+
+    Returns:
+        The number of project workflows, organisation workflows and project steps."""
     enable_module(headers, org_id, "workflow_capture")
     base = f"{BASE}/projects/{project_id}/modules/workflow_capture"
     org_base = f"{BASE}/orgs/{org_id}/modules/workflow_capture"
 
-    def post(url: str, body: dict) -> dict:
-        response = web.post(url, json=body, headers=headers, timeout=30)
+    def post(url: str, body: dict, by: dict = headers) -> dict:
+        response = web.post(url, json=body, headers=by, timeout=30)
         response.raise_for_status()
         return response.json()
 
     def outline(
         root: str, workflow_id: str, lanes: tuple[str, ...], steps: tuple[tuple[str, str, int | None], ...],
-        *, pool: str | None = None, stages: tuple[str, ...] = (),
+        *, pool: str | None = None, stages: tuple[str, ...] = (), by: dict = headers,
     ) -> list[dict]:
-        """Adds the lanes (in a pool when one is named), the stages and the steps in order. A step names its lane by
-        position, or `None` to continue the previous step's lane."""
+        """Adds the lanes (in a pool when one is named), the stages and the steps in order, as `by`. A step names its
+        lane by position, or `None` to continue the previous step's lane."""
         workflow_url = f"{root}/workflows/{workflow_id}"
-        pool_id = post(f"{workflow_url}/lanes", {"name": pool, "kind": "pool"})["id"] if pool else None
-        lane_ids = [post(f"{workflow_url}/lanes", {"name": name, "pool_id": pool_id})["id"] for name in lanes]
-        stage_ids = [post(f"{workflow_url}/stages", {"name": name})["id"] for name in stages]
+        pool_id = post(f"{workflow_url}/lanes", {"name": pool, "kind": "pool"}, by)["id"] if pool else None
+        lane_ids = [post(f"{workflow_url}/lanes", {"name": name, "pool_id": pool_id}, by)["id"] for name in lanes]
+        stage_ids = [post(f"{workflow_url}/stages", {"name": name}, by)["id"] for name in stages]
         return [
             post(f"{workflow_url}/steps", {
                 "name": name, "step_type": step_type, "lane_id": None if lane is None else lane_ids[lane],
                 "stage_id": stage_ids[stage] if stage is not None else None,
-            })
+            }, by)
             for name, step_type, lane, stage in (
                 (*step, None) if len(step) == 3 else step for step in steps
             )
@@ -3457,13 +3477,27 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
     name_actors(base, current["id"], (("Pilot", "persona"), ("Analyst", "stakeholder_group")))
     name_actors(org_base, shared["id"], (("Reporter", "persona"),))
 
-    def activate(root: str, workflow_id: str) -> None:
-        found = web.get(f"{root}/workflows/{workflow_id}", headers=headers, timeout=30)
+    def move(root: str, workflow_id: str, to: str, by: dict, comment: str = "") -> None:
+        """Moves a workflow to `to` through the transition endpoint, as `by`."""
+        found = web.get(f"{root}/workflows/{workflow_id}", headers=by, timeout=30)
         found.raise_for_status()
-        post(f"{root}/workflows/{workflow_id}/transition", {"to": "active", "row_version": found.json()["row_version"]})
+        post(
+            f"{root}/workflows/{workflow_id}/transition",
+            {"to": to, "row_version": found.json()["row_version"], "comment": comment}, by,
+        )
 
-    activate(org_base, shared["id"])
-    activate(base, current["id"])
+    move(org_base, shared["id"], "active", headers)
+    # From here the project's workflows need an approver other than their creator. The seed uses the real transitions
+    # with two people, so each approval is recorded as one and none is a self-approval.
+    for role in ("workflow_author", "workflow_approver"):
+        web.post(
+            f"{BASE}/projects/{project_id}/members/{colleague_user_id}/module-roles",
+            json={"module_key": "workflow_capture", "role_key": role}, headers=headers, timeout=30,
+        ).raise_for_status()
+    web.put(f"{base}/approval-settings", json={"approval_required": True}, headers=headers, timeout=30).raise_for_status()
+    require_separate_approver(headers, project_id, "workflow")
+    move(base, current["id"], "in_review", headers, "Ready for the flight safety review.")
+    move(base, current["id"], "active", colleague_headers, "Checked against the flight manual.")
     post(f"{base}/workflows/{proposed['id']}/steps", {
         "name": "Report any occurrence", "called_workflow_id": shared["id"], "after_step_id": proposed_steps[3]["id"],
     })
@@ -3488,8 +3522,25 @@ def seed_workflows(headers: dict, org_id: str, project_id: str, pain_point_id: s
         f"{base}/steps/{steps[1]['id']}", headers=headers, timeout=30,
         json={"row_version": planned.json()["row_version"], "name": "Plan the flight and check the weather"},
     ).raise_for_status()
-    own_steps = len(steps) + len(children) + len(proposed_steps) + 1
-    return {"workflows": 3, "organization_workflows": 2, "steps": own_steps + derived["step_count"]}
+    # A second approved workflow, written by the colleague and approved by the project manager, with no revision.
+    lost_link = post(f"{base}/workflows", {
+        "title": "Respond to a lost control link",
+        "purpose": "Bring the aircraft home safely when the pilot loses the control link.",
+        "description": "The **pilot** waits for the link to return, then flies the stored return route.",
+        "default_failure_description": "Stop the flight and **land at the nearest safe site**.",
+    }, colleague_headers)
+    lost_link_steps = outline(
+        base, lost_link["id"], ("Pilot",),
+        (
+            ("Control link lost", "event", 0), ("Hold position", "manual_task", None),
+            ("Fly the stored return route", "manual_task", None), ("Aircraft landed", "event", None),
+        ),
+        by=colleague_headers,
+    )
+    move(base, lost_link["id"], "in_review", colleague_headers, "Follows the lost link procedure of the flight manual.")
+    move(base, lost_link["id"], "active", headers, "Reviewed with the safety manager.")
+    own_steps = len(steps) + len(children) + len(proposed_steps) + len(lost_link_steps) + 1
+    return {"workflows": 4, "organization_workflows": 2, "steps": own_steps + derived["step_count"]}
 
 
 def seed_optional_examples(
@@ -5459,6 +5510,7 @@ def main(*, for_testing: bool = False) -> None:
           " an organisation workflow and a published copy...")
     workflow_counts = seed_workflows(
         h_pm, org["id"], drone["id"], pp_accepted["id"], next(iter(drone_reqs.values()))["id"],
+        colleague_headers=h(login("demo.engineer@example.com", PASSWORD)), colleague_user_id=demo_engineer["user_id"],
     )
 
     repo_counts = template_specs = None
@@ -5547,9 +5599,14 @@ def main(*, for_testing: bool = False) -> None:
           f" diagram of the airframe with a toggle that hides its sensors, and a state machine diagram of the flight controller's"
           f" modes ({architecture_counts['state_machine_diagrams']})")
     print(f"  Workflow Capture (enabled org-wide): {workflow_counts['workflows']} workflows on Falcon-3 (a current turbine"
-          f" inspection and two proposed ones derived from it) with {workflow_counts['steps']} steps in lanes, and"
+          f" inspection and two proposed ones derived from it, and a lost control link procedure) with"
+          f" {workflow_counts['steps']} steps in lanes, and"
           f" {workflow_counts['organization_workflows']} organisation workflows; one step links to a Pain Point and a"
           f" requirement, and lanes name Personas, a Stakeholder group and an architecture element as actors")
+    print("    Falcon-3 requires approval of workflows by someone other than their creator (Priya holds the Workflow Author"
+          " and Approver roles): 'Respond to a lost control link' is Approved (active, no revision); 'Inspect a wind"
+          " turbine' was approved by Priya and has a revision pending (a draft over the active version); the two"
+          " proposals are drafts")
     if repo_counts:
         print("  This product's own records: " + ", ".join(f"{count} {name}" for name, count in repo_counts.items())
               + " — loaded from this repository's documents (docs/decisions.md, docs/requirements.md, docs/soc2/)")

@@ -58,6 +58,7 @@ from app.modules.workflow_capture.constants import (
     TEXT_MAX,
 )
 from app.modules.workflow_capture.enums import (
+    ACTIVATION_EVENTS,
     BoundaryPosition,
     BoundarySymbol,
     ConnectionRouting,
@@ -644,5 +645,5 @@ def reset_versions(entry: dict[str, Any], *, keep_history: bool) -> None:
         entry["versions"] = []
         return
     for version in entry.get("versions") or []:
-        if version.get("event") == VersionEvent.ACTIVATED.value:
+        if version.get("event") in (event.value for event in ACTIVATION_EVENTS):
             version["event"] = VersionEvent.SAVED.value

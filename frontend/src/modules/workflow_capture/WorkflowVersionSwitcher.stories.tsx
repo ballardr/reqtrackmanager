@@ -48,6 +48,29 @@ export const ListsAndShowsAVersion: Story = {
   },
 };
 
+/** An approval names who gave it in the row; the other events do not. */
+export const NamesWhoApproved: Story = {
+  args: {
+    client: fakeWorkflowApi({
+      versions: async () => [
+        buildVersion({
+          id: "version-2", version_no: 2, event: "approved", comment: "", is_active: true,
+          created_by: { type: "user", id: "user-2", label: "Priya Natarajan", member_count: null, exists: true },
+        }),
+        buildVersion({ id: "version-1", version_no: 1, event: "submitted", comment: "" }),
+      ],
+      version: fn(async () => buildVersionDetail()),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Versions" }));
+    const popover = within(await within(document.body).findByRole("dialog", { name: "Versions" }));
+    await expect(popover.getByRole("button", { name: /Version 2/ })).toHaveTextContent(/Approved by Priya Natarajan,/);
+    await expect(popover.getByRole("button", { name: /Version 1/ })).toHaveTextContent(/Submitted for review,/);
+    await expect(popover.getByRole("button", { name: /Version 1/ })).not.toHaveTextContent("by Avery Quinn");
+  },
+};
+
 /** Where steps with links would be removed, the person chooses before the restore runs. */
 export const RestoreAsksAboutLinkedSteps: Story = {
   args: {
