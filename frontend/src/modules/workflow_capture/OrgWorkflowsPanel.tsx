@@ -24,6 +24,7 @@ import { NewWorkflowButton } from "./NewWorkflow";
 import { useBpmnImport } from "./useBpmnImport";
 import type { Workflow } from "./types";
 import { workflowColumns } from "./workflowColumns";
+import { useWorkflowVersionRows } from "./useWorkflowVersionRows";
 import { WORKFLOW_SORT_KEYS, workflowSortValues } from "./workflowSort";
 
 /**
@@ -53,7 +54,12 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
     return () => { live = false; };
   }, [client, orgId, includeArchived, search, refresh]);
 
-  const columns = workflowColumns();
+  const versionRows = useWorkflowVersionRows({
+    client,
+    scopeOf: () => ({ kind: "org", organizationId: orgId }),
+    hrefOf: (w) => `/orgs/${orgId}/modules/workflow_capture/workflows/${w.id}`,
+  });
+  const columns = workflowColumns(versionRows.expansion, workflows ?? []);
   const chosen = useOptionalColumns("workflows_org_list", columns);
   const matching = workflows?.length ?? 0;
   const total = useUnfilteredTotal(matching, Boolean(search) || includeArchived);
@@ -100,6 +106,7 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
         onSort={listSort.onHeaderSort}
         rowKey={(w) => w.id}
         rowHref={(w) => `/orgs/${orgId}/modules/workflow_capture/workflows/${w.id}`}
+        rowDetails={versionRows.rowDetails}
         emptyState={
           <p className="text-muted">
             {search ? "No workflows match the search." : "The organisation has no workflows of its own yet."}

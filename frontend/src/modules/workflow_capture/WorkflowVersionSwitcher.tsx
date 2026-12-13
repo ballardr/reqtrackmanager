@@ -24,7 +24,7 @@ import { useState } from "react";
 import { Badge } from "../../components/Badge";
 import { EntitySwitcher, type EntitySwitcherOption } from "../../components/EntitySwitcher";
 import type { WorkflowApi, WorkflowScope } from "./api";
-import { VERSION_EVENT_LABEL, WORKFLOW_STATUS_LABEL, type WorkflowDetail, type WorkflowVersion } from "./types";
+import { WORKFLOW_STATUS_LABEL, versionSummary, type WorkflowDetail, type WorkflowVersion } from "./types";
 
 /** The id of the row for the current content. */
 const CURRENT_ROW = "current";
@@ -69,7 +69,7 @@ export function WorkflowVersionSwitcher({
       return {
         id: version.id,
         label: `Version ${version.version_no}`,
-        detail: `${VERSION_EVENT_LABEL[version.event]}${version.event === "approved" ? ` by ${version.created_by.label}` : ""}, ${new Date(version.created_at).toLocaleDateString()}`,
+        detail: versionSummary(version),
         badge: (
           <span className="row" style={{ gap: "var(--space-1)" }}>
             {version.is_served && <Badge tone="accent">Approved</Badge>}

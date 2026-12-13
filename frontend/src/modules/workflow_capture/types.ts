@@ -104,6 +104,17 @@ export const VERSION_EVENT_LABEL: Record<VersionEvent, string> = {
   before_republish: "Before publishing again", copied: "Copied from a workflow",
 };
 
+/**
+ * What a kept version says about itself: the event that made it, who approved it when it is an approval, and the date.
+ *
+ * @param version The kept version.
+ * @returns One line for a list row.
+ */
+export function versionSummary(version: Pick<WorkflowVersion, "event" | "created_by" | "created_at">): string {
+  const by = version.event === "approved" ? ` by ${version.created_by.label}` : "";
+  return `${VERSION_EVENT_LABEL[version.event]}${by}, ${new Date(version.created_at).toLocaleDateString()}`;
+}
+
 /** Where a project's setting comes from. */
 export type ApprovalSource = "project" | "parent_project" | "organization" | "default";
 
@@ -320,6 +331,8 @@ export interface Workflow extends ProjectScopedRow {
   has_pending_revision: boolean;
   owner: Principal | null;
   step_count: number;
+  /** How many kept versions the workflow has; the list loads them only when a row is opened. */
+  version_count: number;
   row_version: number;
   created_at: string;
   updated_at: string;

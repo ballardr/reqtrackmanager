@@ -6,7 +6,7 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { OrgWorkflowsPanel } from "./OrgWorkflowsPanel";
-import { buildWorkflow, fakeWorkflowApi, ORG_ID, WORKFLOWS } from "./workflowFixtures";
+import { buildVersion, buildWorkflow, fakeWorkflowApi, ORG_ID, WORKFLOWS } from "./workflowFixtures";
 
 const ORG_WORKFLOWS = WORKFLOWS.map((w) => ({ ...w, project_id: null, organization_id: ORG_ID }));
 
@@ -25,14 +25,72 @@ export const ListsTheOrganisationsWorkflows: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const table = await canvas.findByRole("table", { name: "Organisation workflows" });
-    for (const name of ["Code", "Title", "Status", "Owner", "Steps"]) {
+    for (const name of ["Code", "Title", "Status", "Owner"]) {
       await expect(within(table).getByRole("columnheader", { name })).toBeInTheDocument();
     }
+    // Steps is offered in the column chooser and off until chosen.
+    await expect(within(table).queryByRole("columnheader", { name: "Steps" })).not.toBeInTheDocument();
     await expect(within(table).getByText("Inspect with automatic upload")).toBeInTheDocument();
     await expect(within(table).getByText("Approved")).toBeInTheDocument();
     await expect(within(table).getByText("Inspect a wind turbine").closest("tr")!.querySelector("a")).toHaveAttribute(
       "href", `/orgs/${ORG_ID}/modules/workflow_capture/workflows/workflow-1`,
     );
+  },
+};
+
+/** A workflow with kept versions has a chevron; opening it lists the versions, each a link that opens the workflow at it. */
+export const AWorkflowOpensItsVersionsInPlace: Story = {
+  args: {
+    client: fakeWorkflowApi({
+      list: async () => ORG_WORKFLOWS,
+      versions: fn(async () => [
+        buildVersion({ id: "v-2", version_no: 2, event: "approved", is_served: true }),
+        buildVersion({ id: "v-1", version_no: 1, event: "submitted" }),
+      ]),
+    }),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const table = await canvas.findByRole("table", { name: "Organisation workflows" });
+    // Only the workflow that has versions has a chevron.
+    await expect(within(table).getAllByRole("button", { name: /kept versions? of/ })).toHaveLength(1);
+    const toggle = within(table).getByRole("button", { name: "Show the 2 kept versions of WFL-002" });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(args.client!.versions).not.toHaveBeenCalled();
+    await userEvent.click(toggle);
+    await expect(toggle).toHaveAttribute("aria-expanded", "true");
+    const list = await within(table).findByRole("list", { name: "Versions of WFL-002" });
+    await expect(args.client!.versions).toHaveBeenCalledWith({ kind: "org", organizationId: ORG_ID }, "workflow-2");
+    const links = within(list).getAllByRole("link");
+    await expect(links[0]).toHaveAttribute("href", `/orgs/${ORG_ID}/modules/workflow_capture/workflows/workflow-2?version=v-2`);
+    await expect(links[1]).toHaveAttribute("href", `/orgs/${ORG_ID}/modules/workflow_capture/workflows/workflow-2?version=v-1`);
+    await expect(links[1]).toHaveTextContent("Version 1");
+    // The workflow's own link still opens the workflow.
+    await expect(within(table).getByRole("link", { name: "WFL-002" })).toHaveAttribute(
+      "href", `/orgs/${ORG_ID}/modules/workflow_capture/workflows/workflow-2`,
+    );
+    await userEvent.click(within(table).getByRole("button", { name: "Hide the 2 kept versions of WFL-002" }));
+    await expect(within(table).queryByRole("list", { name: "Versions of WFL-002" })).not.toBeInTheDocument();
+  },
+};
+
+/** While a revision is pending, the approved version still in use is marked, and every version opens through the page's version choice. */
+export const ARevisedWorkflowLinksEveryVersionWithItsChoice: Story = {
+  args: {
+    client: fakeWorkflowApi({
+      list: async () => [buildWorkflow({
+        id: "workflow-3", unique_code: "WFL-003", status: "approved", has_pending_revision: true, version_count: 1,
+        organization_id: ORG_ID, project_id: null,
+      })],
+      versions: async () => [buildVersion({ id: "v-1", version_no: 1, event: "approved", is_served: true })],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Show the 1 kept version of WFL-003" }));
+    const link = await canvas.findByRole("link", { name: /Version 1/ });
+    await expect(link).toHaveAttribute("href", `/orgs/${ORG_ID}/modules/workflow_capture/workflows/workflow-3?version=v-1`);
+    await expect(within(link).getByText("In use")).toBeInTheDocument();
   },
 };
 
@@ -85,8 +143,15 @@ export const LongText: Story = {
             list: async () => [1, 2].map((n) => buildWorkflow({
               id: `w-${n}`, unique_code: `WFL-00${n}`, title: long ? STRESS_TEXT.name : "Inspect",
               owner: { type: "org_group", id: "g", label: long ? STRESS_TEXT.word : "Team", member_count: 2, exists: true },
-              organization_id: ORG_ID, project_id: null, has_pending_revision: true,
+              organization_id: ORG_ID, project_id: null, has_pending_revision: true, version_count: n,
             })),
+            versions: async () => [
+              buildVersion({
+                id: "v-2", version_no: 2, event: "approved", is_served: true,
+                created_by: { type: "user", id: "u", label: long ? STRESS_TEXT.word : "Avery Quinn", member_count: null, exists: true },
+              }),
+              buildVersion({ id: "v-1", version_no: 1, event: "submitted" }),
+            ],
           })}
         />
       )}
@@ -94,7 +159,16 @@ export const LongText: Story = {
   ),
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(within(canvasElement).getAllByRole("table")).toHaveLength(2));
+    // Both renders have their versions open, so the version rows are checked beside the cells of the list.
+    for (const toggle of await within(canvasElement).findAllByRole("button", { name: /Show the 2 kept versions of WFL-002/ })) {
+      await userEvent.click(toggle);
+    }
+    await waitFor(() => expect(within(canvasElement).getAllByRole("list", { name: "Versions of WFL-002" })).toHaveLength(2));
     await expectStressStable(canvasElement);
+    // A version row keeps one line whatever its text holds (the list opts out of the grid rule for its stacked links).
+    const heights = within(canvasElement).getAllByRole("list", { name: "Versions of WFL-002" })
+      .map((list) => Array.from(list.querySelectorAll("li")).map((li) => Math.round(li.getBoundingClientRect().height)));
+    await expect(heights[1]).toEqual(heights[0]);
   },
 };
 

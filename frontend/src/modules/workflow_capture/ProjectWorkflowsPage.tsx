@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/ProjectWorkflowsPage
  *
- * The project's workflows (`/projects/:projectId/modules/workflow_capture`): a filtered, sortable table with "New
+ * The project's workflows (`/projects/:projectId/modules/workflow_capture`): a filtered, sortable table (a row with kept versions opens them in place) with "New
  * workflow" for an author and Export, Import and Import BPMN file in its actions menu. A row opens `WorkflowDetailPage` in the row's own
  * project. The organisation's own workflows are listed on Org Resources (`OrgWorkflowsPanel`).
  */
@@ -36,6 +36,7 @@ import {
   WORKFLOW_STATUS_LABEL, type Workflow, type WorkflowStatus,
 } from "./types";
 import { workflowColumns } from "./workflowColumns";
+import { useWorkflowVersionRows } from "./useWorkflowVersionRows";
 import { WORKFLOW_SORT_KEYS, workflowSortValues } from "./workflowSort";
 
 export function ProjectWorkflowsPage() {
@@ -82,7 +83,12 @@ export function ProjectWorkflowsPage() {
   }
 
   const bpmnImport = useBpmnImport(importScope);
-  const columns = workflowColumns();
+  const versionRows = useWorkflowVersionRows({
+    client: workflowApi,
+    scopeOf: (w) => ({ kind: "project", projectId: rowProjectId(w, projectId ?? "") }),
+    hrefOf: (w) => `/projects/${rowProjectId(w, projectId ?? "")}/modules/workflow_capture/${w.id}`,
+  });
+  const columns = workflowColumns(versionRows.expansion, workflows ?? []);
   const shown = useOptionalColumns("workflows_list", columns, {
     projectId: projectId ?? "", artefactType: "workflow", rows: workflows, rowId: (w) => w.id,
   });
@@ -125,6 +131,7 @@ export function ProjectWorkflowsPage() {
           rowKey={(w) => w.id}
           placements={{ projectId, artefactType: "workflow", rowId: (w) => w.id }}
           rowHref={(w) => `/projects/${rowProjectId(w, projectId)}/modules/workflow_capture/${w.id}`}
+          rowDetails={versionRows.rowDetails}
           emptyState={
             <p className="text-muted">
               {filtered

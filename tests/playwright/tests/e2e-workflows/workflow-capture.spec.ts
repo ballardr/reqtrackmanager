@@ -14,7 +14,7 @@ import {
  * A workflow is submitted and approved, and no setting turns approval off; a workflow submitted by one person and approved by a
  * second shows no self-approval, lists both versions, and a revision of it shows the approved version read-only (no Save);
  * an Approved workflow is read-only with one action, Start revision, and the server refuses any other change; a revision keeps
- * the approved version in use until it is discarded; a kept version restores deleted steps.
+ * the approved version in use until it is discarded; a kept version restores deleted steps; a list row opens its kept versions.
  * A step is moved by dragging its grip with a mouse (up, down, into a parent and out of one), by lifting it with the keyboard,
  * by holding it on a touch screen, or from the grip's menu; the order is kept after a reload, a drag near the window's edge
  * scrolls the page, a move saved after another session renamed the step keeps the rename, and the grip is unavailable while the outline is sorted by another column.
@@ -813,6 +813,44 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByText("Revision discarded.")).toBeVisible();
     await expect(page.getByText("Revision pending")).toBeHidden();
     await expect(outline.getByText("Fly the pattern")).toBeVisible();
+  });
+
+  test("opens a workflow's kept versions from its row in the list, with Steps hidden by default", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await moveTo(request, world, world.workflowId, "approved");
+    await page.goto(`/projects/${world.projectId}/modules/workflow_capture`);
+
+    const table = page.getByRole("table", { name: "Workflows" });
+    await expect(table.getByText("Inspect a turbine")).toBeVisible();
+    await expect(table.getByRole("columnheader", { name: "Steps" })).toBeHidden();
+    await expect(table.getByRole("columnheader", { name: /Perspective/ })).toHaveCount(0);
+
+    // The row has a submitted and an approved version; they open under it, on request only.
+    const toggle = table.getByRole("button", { name: /^Show the 2 kept versions of / });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(table.getByRole("list", { name: /^Versions of / })).toHaveCount(0);
+    await toggle.click();
+    const versions = table.getByRole("list", { name: /^Versions of / });
+    await expect(versions.getByRole("link")).toHaveCount(2);
+    await expect(versions).toContainText("Submitted for review");
+    await expect(versions).toContainText("Approved");
+
+    // A kept version opens the workflow at that version: read-only, with the way back to the current content.
+    await versions.getByRole("link", { name: /^Version 1/ }).click();
+    await expect(page).toHaveURL(/[?&]version=/);
+    await expect(page.getByRole("note", { name: "Version shown" })).toContainText("Version 1 is a kept version and is read-only.");
+
+    // Back in the list the row is closed again; the other version opens the same way, and the banner returns to the workflow.
+    await page.goBack();
+    await table.getByRole("button", { name: /^Show the 2 kept versions of / }).click();
+    await table.getByRole("list", { name: /^Versions of / }).getByRole("link", { name: /^Version 2/ }).click();
+    const shown = page.getByRole("note", { name: "Version shown" });
+    await expect(shown).toContainText("Version 2");
+    await shown.getByRole("button", { name: "Return to current" }).click();
+    await expect(shown).toBeHidden();
+    await expect(page).not.toHaveURL(/[?&]version=/);
+    await expect(page.locator(".record-header h1")).toContainText("Inspect a turbine");
   });
 
   test("shows a workflow approved by a second person, a revision of it, and what the approved version locks", async ({ page, request }) => {

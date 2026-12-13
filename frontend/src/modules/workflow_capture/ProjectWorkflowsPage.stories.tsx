@@ -7,7 +7,7 @@ import { buildRecordColumns } from "../../testing/recordTablesFixtures";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { ProjectWorkflowsPage } from "./ProjectWorkflowsPage";
 import type { Workflow } from "./types";
-import { PROJECT_ID, WORKFLOWS } from "./workflowFixtures";
+import { buildVersion, PROJECT_ID, WORKFLOWS } from "./workflowFixtures";
 
 function mockApis(workflows: Workflow[] = WORKFLOWS) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
@@ -16,6 +16,9 @@ function mockApis(workflows: Workflow[] = WORKFLOWS) {
     }
     if (path.endsWith("/records/workflow/columns")) return buildRecordColumns({ label: "Workflows" });
     if (path.split("?")[0].endsWith("/modules/workflow_capture/workflows")) return workflows;
+    if (path.endsWith("/workflows/workflow-2/versions")) {
+      return [buildVersion({ id: "version-2", version_no: 2, event: "approved", is_served: true }), buildVersion({ id: "version-1", version_no: 1, event: "submitted" })];
+    }
     throw new Error(`Unmocked GET: ${path}`);
   });
 }
@@ -46,6 +49,26 @@ export const ListsWorkflowsWithExportAndImport: Story = {
     const menu = await openListMenu(canvas);
     await expect(menu.getByRole("menuitem", { name: /Download shown items/ })).toBeInTheDocument();
     await expect(menu.getByRole("menuitem", { name: /Import from CSV/ })).toBeInTheDocument();
+  },
+};
+
+/** A workflow with kept versions opens them under its row; each links to the workflow at that version. Steps is off by default. */
+export const AWorkflowOpensItsVersionsInPlace: Story = {
+  beforeEach: () => mockApis(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const table = await canvas.findByRole("table", { name: "Workflows" });
+    await expect(within(table).queryByRole("columnheader", { name: "Steps" })).not.toBeInTheDocument();
+    await expect(within(table).queryByRole("columnheader", { name: /Perspective/ })).not.toBeInTheDocument();
+    await expect(within(table).getAllByRole("button", { name: /kept versions? of/ })).toHaveLength(1);
+    await userEvent.click(within(table).getByRole("button", { name: "Show the 2 kept versions of WFL-002" }));
+    const list = await within(table).findByRole("list", { name: "Versions of WFL-002" });
+    const base = `/projects/${PROJECT_ID}/modules/workflow_capture/workflow-2`;
+    const links = within(list).getAllByRole("link");
+    await expect(links.map((link) => link.getAttribute("href"))).toEqual([`${base}?version=version-2`, `${base}?version=version-1`]);
+    // The panel starts under the Title column, level with the title text.
+    const title = within(table).getByText("Inspect with automatic upload").getBoundingClientRect();
+    await expect(Math.abs(list.getBoundingClientRect().left - title.left)).toBeLessThan(2);
   },
 };
 

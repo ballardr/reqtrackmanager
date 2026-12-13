@@ -24932,3 +24932,30 @@ A workflow with a pending revision has the status Draft and still serves its App
 - *Remediate:* nothing outstanding; Phase 51 repeats the review.
 
 **For Phase 49 (docs).** The lifecycles page now says the button is for content that can change and the badge opens the problems (done here); screenshots of the badge's list. **For Phase 50.** Nothing new for the tools.
+
+## Module 16 (Workflow Capture) Phase 47: workflows list their kept versions (2026-12-13)
+
+**Status.** Built. Everything is **Decided by: Agent** (the phase spec was settled in the review of 2026-12-13, with no new question for the user); the user may object. One additive field on the list row (`version_count`); no migration, no seed change, no MCP tool change (the field is derived).
+
+**What changed.** A row of the project and organisation workflow lists with kept versions has a chevron beside its title. It opens the versions in place under the Title column, one link per version ("Version 2", what made it, its date, *In use* while a revision is pending); each link opens the workflow at that version through Phase 45's `?version=<id>`. A click on the workflow itself opens it as before. *Steps* is off by default (offered in the column chooser). The list has one *Status* column (Draft, In review, Approved, Archived, with *Revision pending* under it) and no Perspective column; Phase 44a removed Perspective, so nothing was left to tidy beyond confirming it.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D381 | The list row carries `version_count` (one grouped statement for the page, `shapes.version_counts`), never the versions; an opened row reads `GET .../versions` itself, so the list's statements stay flat as versions grow. | Agent |
+| D382 | The control is the shared `TreeRow`/`TreeToggle` in the Title cell and the panel is `rowDetails` from the Title column with `TreeRowDetails`, so the version rows start level with the title text; no new expand component was built. A list in which no workflow has a version draws no chevron and reserves no room for one. | Agent |
+| D383 | The open rows are the list's own state (several may be open); the panel exists only while its row is open and reads again when `version_count` changes, so a version made meanwhile appears and no cache outlives its row. | Agent |
+| D384 | Every version link is the workflow's address with `?version=<id>`. The version control of the page treats the served version as the current content only while a revision is pending (`approved_version_id` is set only then), so the list has no "current" special case; *In use* marks the approved version served during a revision. | Agent |
+| D385 | *Steps* is `defaultHidden`, so a person's saved column choice still wins and a person who never chose sees it off. | Agent |
+| D386 | The versions are readable by anyone who can read the workflow (the route has no author gate), so the chevron is shown to every reader; nothing about a version is shown that the page's own version control does not show. | Agent |
+| D387 | The version rows list is a stacked list of single-link rows, so it opts out of the grid check's "one control per line of a row" rule (`data-wrap-ok`); the Long text story asserts each row keeps its one-line height instead. | Agent |
+
+**Tests.** Backend: the list and the detail carry `version_count` (none, two after approval, unchanged by a pending revision). Stories (project page and organisation panel): collapsed and opened, only a workflow with versions has a chevron, the link addresses, Steps hidden, an *In use* row during a revision, `LongText` with the versions open. Playwright: a list row opens its versions, Version 1 opens read-only with the banner, Version 2 returns to the current content.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a count and a list of versions shown to a reader; a row of another (nested) project opening versions in its own project.
+- *Verify:* the versions route is the existing one with its project-scope and module gates; a nested-project row asks its own project (`rowProjectId`); the count reveals only a number the same reader gets from the versions route.
+- *Remediate:* nothing outstanding; Phase 51 repeats the review.
+
+**Found on the way.** The page's version control describes an Approved workflow with no revision as showing a "current version" through `is_served`, which the server sets only during a revision; with no revision no row is marked, which is harmless (a version opens as a kept copy with a way back). Not changed.
+
+**For Phase 49 (docs).** The workflow list page: the chevron, the versions panel, Steps in the column chooser; a screenshot of an opened row. **For Phase 50.** Nothing new for the tools.

@@ -28,7 +28,7 @@ export function buildWorkflow(overrides: Partial<Workflow> = {}): Workflow {
     lane_label: "name", line_names: "header", connection_routing: "merge", boundary_symbol: "cross", boundary_position: "on_edge", status: "draft",
     has_pending_revision: false,
     owner: { type: "org_group", id: "group-1", label: "Field team", member_count: 3, exists: true },
-    hidden_views: [], step_count: 2, row_version: 1, created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-02T09:00:00Z",
+    hidden_views: [], step_count: 2, version_count: 0, row_version: 1, created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-02T09:00:00Z",
     ...overrides,
   };
 }
@@ -316,7 +316,7 @@ export const WORKFLOWS: Workflow[] = [
   buildWorkflow(),
   buildWorkflow({
     id: "workflow-2", unique_code: "WFL-002", title: "Inspect with automatic upload",
-    status: "approved", owner: null, step_count: 5,
+    status: "approved", owner: null, step_count: 5, version_count: 2,
   }),
 ];
 

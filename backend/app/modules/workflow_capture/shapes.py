@@ -35,6 +35,7 @@ from app.modules.workflow_capture.models import (
     WorkflowLane,
     WorkflowStage,
     WorkflowStep,
+    WorkflowVersion,
 )
 from app.modules.workflow_capture.schemas import (
     AreaOut,
@@ -295,12 +296,26 @@ def step_counts(db: Session, workflow_ids: Iterable[uuid.UUID]) -> dict[uuid.UUI
     }
 
 
+def version_counts(db: Session, workflow_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, int]:
+    """Kept versions per workflow, in one statement."""
+    ids = list(workflow_ids)
+    # query-order-ok: fills a dict keyed by workflow id
+    return {
+        workflow_id: count for workflow_id, count in db.execute(
+            select(WorkflowVersion.workflow_id, func.count())
+            .where(WorkflowVersion.workflow_id.in_(ids))
+            .group_by(WorkflowVersion.workflow_id)
+        ).all()
+    }
+
+
 def workflow_outs(db: Session, user: User, workflows: Sequence[Workflow]) -> list[WorkflowOut]:
     """The API shapes of several workflows in a fixed number of statements."""
     if not workflows:
         return []
     owners = principal_labels(db, [principal_ref(w.owner_type, w.owner_id) for w in workflows])
     steps = step_counts(db, (w.id for w in workflows))
+    kept = version_counts(db, (w.id for w in workflows))
     return [
         WorkflowOut(
             id=w.id, project_id=w.project_id, organization_id=w.organization_id, unique_code=w.unique_code, title=w.title,
@@ -311,7 +326,8 @@ def workflow_outs(db: Session, user: User, workflows: Sequence[Workflow]) -> lis
             boundary_position=w.boundary_position,
             hidden_views=sorted(w.hidden_views),
             status=w.status, has_pending_revision=w.approved_version_id is not None,
-            owner=label_of(owners, w.owner_type, w.owner_id), step_count=steps.get(w.id, 0), row_version=w.row_version,
+            owner=label_of(owners, w.owner_type, w.owner_id), step_count=steps.get(w.id, 0), version_count=kept.get(w.id, 0),
+            row_version=w.row_version,
             created_at=w.created_at, updated_at=w.updated_at,
         )
         for w in workflows

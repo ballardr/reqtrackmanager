@@ -301,6 +301,7 @@ class WorkflowOut(ProjectScopedRow):
     has_pending_revision: bool = False
     owner: PrincipalOut | None = None
     step_count: int = 0
+    version_count: int = 0
     row_version: int
     created_at: datetime
     updated_at: datetime

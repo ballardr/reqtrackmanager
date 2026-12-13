@@ -160,6 +160,26 @@ def test_an_approval_keeps_an_approved_version_that_a_revision_serves(client, ad
     assert [v["event"] for v in _versions(client, token, base, workflow["id"])] == ["approved", "submitted"]
 
 
+def test_the_list_carries_each_workflows_kept_version_count(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Version Count Co")
+    base = project_base(project["id"])
+    kept, *_ = built_workflow(client, token, base)
+    untouched = create_workflow(client, token, base, "Never submitted")
+    _moved(client, token, base, kept["id"], "in_review")
+    _moved(client, token, base, kept["id"], "approved")
+
+    def counts() -> dict[str, int]:
+        resp = client.get(f"{base}/workflows", headers=auth_headers(token))
+        assert resp.status_code == 200, resp.text
+        return {row["id"]: row["version_count"] for row in resp.json()}
+
+    assert counts() == {kept["id"]: 2, untouched["id"]: 0}
+    start_revision(client, token, base, kept["id"])
+    # A revision serves the approved copy and keeps none of its own until it moves again.
+    assert counts()[kept["id"]] == 2
+    assert detail(client, token, base, kept["id"])["version_count"] == 2
+
+
 def test_the_creator_approves_unless_separation_is_turned_on(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Separation Co")
     base = project_base(project["id"])
