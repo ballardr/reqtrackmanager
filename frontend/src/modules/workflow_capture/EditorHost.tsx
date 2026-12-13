@@ -35,7 +35,7 @@ export function EditorHost({
 }) {
   const [loaded, setLoaded] = useState(workflow);
   const refresh = useCallback(async () => {
-    const fresh = await client.get(scope, workflow.id, "draft");
+    const fresh = await client.get(scope, workflow.id);
     setLoaded(fresh);
     return fresh;
   }, [client, scope, workflow.id]);

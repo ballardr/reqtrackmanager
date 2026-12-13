@@ -43,7 +43,7 @@ import {
 import { WORKFLOW_HELP } from "./help";
 import { laneWordsOf } from "./laneLabels";
 import { selectionExists, type ViewSelection } from "./viewSelection";
-import type { Marker, RevisionView, Step, WorkflowContent, WorkflowDetail } from "./types";
+import type { Marker, Step, WorkflowContent, WorkflowDetail } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
 
 /**
@@ -53,7 +53,7 @@ import type { WorkflowEditor } from "./useWorkflowEditor";
  * @param client The module's API.
  * @param scope The project or organisation the page is in.
  * @param workflow The workflow as the page loaded it.
- * @param revision The content shown while a revision is pending, for the markers.
+ * @param versionId The kept version shown, for the markers; `undefined` for the content the page shows by default.
  * @param projectId The project the page is in; omit on the organisation's pages.
  * @param codeOf A step's code as the viewer sees it.
  * @param selection What is selected, kept by the page so another tab shows the same selection.
@@ -65,7 +65,7 @@ import type { WorkflowEditor } from "./useWorkflowEditor";
  * @param onExport Downloads a file of the stored workflow.
  */
 export function BlueprintView({
-  content, editor, editable, client, scope, workflow, revision, projectId, codeOf, selection: chosen, onSelect, requestedStepId = null, onRequestClosed, dirty, downloading, onExport,
+  content, editor, editable, client, scope, workflow, versionId, projectId, codeOf, selection: chosen, onSelect, requestedStepId = null, onRequestClosed, dirty, downloading, onExport,
 }: {
   content: WorkflowContent;
   editor: WorkflowEditor;
@@ -73,7 +73,7 @@ export function BlueprintView({
   client: WorkflowApi;
   scope: WorkflowScope;
   workflow: WorkflowDetail;
-  revision?: RevisionView;
+  versionId?: string;
   projectId?: string;
   codeOf: (uniqueCode: string) => string;
   selection: ViewSelection | null;
@@ -103,11 +103,11 @@ export function BlueprintView({
 
   useEffect(() => {
     let live = true;
-    client.markers(scope, workflow.id, revision)
+    client.markers(scope, workflow.id, versionId)
       .then((found) => { if (live) setMarkerList(found); })
       .catch(() => { if (live) setMarkerList([]); });
     return () => { live = false; };
-  }, [client, scope, workflow.id, revision, workflow.row_version, workflow.updated_at]);
+  }, [client, scope, workflow.id, versionId, workflow.row_version, workflow.updated_at]);
 
   const markers = useMemo(
     () => Object.fromEntries(markerList.map((marker) => [

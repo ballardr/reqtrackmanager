@@ -135,7 +135,7 @@ export function useWorkflowEditor(
     setSaving(true);
     try {
       await syncContent(
-        { client, scope, workflowId: workflow.id, load: async () => resolveContent((await client.get(scope, workflow.id, "draft")).content) },
+        { client, scope, workflowId: workflow.id, load: async () => resolveContent((await client.get(scope, workflow.id)).content) },
         base.current, held.present, created.current, linkedSteps,
       );
       const fresh = await refresh();

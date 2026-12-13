@@ -12,7 +12,7 @@ import { useCallback, useEffect, useState } from "react";
 
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import type { WorkflowApi, WorkflowScope } from "./api";
-import type { FlowCheck, FlowProblem, RevisionView, WorkflowDetail } from "./types";
+import type { FlowCheck, FlowProblem, WorkflowDetail } from "./types";
 
 function checkOf(problems: FlowProblem[]): FlowCheck {
   const error_count = problems.filter((p) => p.severity === "error").length;
@@ -25,30 +25,30 @@ function checkOf(problems: FlowProblem[]): FlowCheck {
  * move.
  */
 export function useFlowCheck(
-  client: WorkflowApi, scope: WorkflowScope, workflow: WorkflowDetail | null, view: RevisionView | undefined, revision: number,
+  client: WorkflowApi, scope: WorkflowScope, workflow: WorkflowDetail | null, versionId: string | undefined, revision: number,
 ) {
   const { showToast } = useToast();
   const id = workflow?.id;
-  const key = workflow ? `${workflow.id}:${workflow.row_version}:${workflow.updated_at}:${view ?? ""}:${revision}` : "";
+  const key = workflow ? `${workflow.id}:${workflow.row_version}:${workflow.updated_at}:${versionId ?? ""}:${revision}` : "";
   const [held, setHeld] = useState<{ key: string; result: FlowCheck } | null>(null);
   const approved = workflow?.status === "approved";
 
   const run = useCallback(async () => {
     if (!id) return;
     try {
-      setHeld({ key, result: await client.check(scope, id, view) });
+      setHeld({ key, result: await client.check(scope, id, versionId) });
     } catch (err) {
       showToast(toErrorMessage(err, "The workflow could not be checked."), "error");
     }
-  }, [client, scope, id, view, key, showToast]);
+  }, [client, scope, id, versionId, key, showToast]);
 
   useEffect(() => {
     if (!approved || !id) return;
     let live = true;
     // The badge is an addition to the page: a check that cannot be read leaves it off.
-    client.check(scope, id, view).then((result) => { if (live) setHeld({ key, result }); }).catch(() => undefined);
+    client.check(scope, id, versionId).then((result) => { if (live) setHeld({ key, result }); }).catch(() => undefined);
     return () => { live = false; };
-  }, [client, scope, id, view, key, approved]);
+  }, [client, scope, id, versionId, key, approved]);
 
   const refused = useCallback((problems: FlowProblem[]) => setHeld({ key, result: checkOf(problems) }), [key]);
   return { result: held?.key === key ? held.result : null, run, refused };

@@ -9,8 +9,8 @@ Design decisions:
   say where each row came from.
 - A step is shown with its own place (`lane_id`, `stage_id`) and its effective one (`outline`), so a screen never
   re-derives the inheritance from stored rows alone.
-- While an approved workflow is being revised, the detail holds either the draft or the version still served
-  (`revision.showing`).
+- The detail holds the live content, or one kept version (`shown_version`): the version still served while an approved
+  workflow is being revised, or any version a reader asks for.
 
 Dependencies: `schemas.principal`, `schemas.project_scope`, this module's enums.
 """
@@ -497,10 +497,10 @@ class MarkerOut(BaseModel):
 
 
 class RevisionOut(BaseModel):
-    """A revision of an approved workflow that is pending: the version still served and which content is shown."""
+    """A revision of an approved workflow that is pending, and the version still served."""
 
     approved_version_no: int
-    showing: Literal["draft", "approved"]
+
 
 
 class ArchiveOutcomeOut(BaseModel):
@@ -521,6 +521,8 @@ class WorkflowDetailOut(WorkflowOut):
     allowed_next_statuses: list[str] = Field(default_factory=list)
     return_needs_comment: bool = False
     revision: RevisionOut | None = None
+    #: The kept version the content comes from; `None` for the live content.
+    shown_version: VersionOut | None = None
     #: Whether the review it is in is guarded, and whether it changed since it was submitted (guarded reviews only).
     review_guarded: bool = False
     changed_since_submission: bool = False

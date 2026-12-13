@@ -20,7 +20,6 @@ import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { downloadBlob } from "../../utils/download";
 import { svgToPngBlob } from "../../utils/svgToPng";
 import type { WorkflowApi, WorkflowScope } from "./api";
-import type { RevisionView } from "./types";
 
 export type ExportFormat = "bpmn" | "svg" | "png";
 export type DrawnView = "bpmn" | "blueprint";
@@ -65,16 +64,16 @@ export function exportItems(
  * @param client The module's API.
  * @param scope The project or organisation the page is in.
  * @param workflowId The workflow whose files are made.
- * @param revision The content shown while a revision is pending.
+ * @param versionId The kept version shown, or `undefined` for the content the page shows by default.
  */
-export function useViewDownload(client: WorkflowApi, scope: WorkflowScope, workflowId: string, revision?: RevisionView) {
+export function useViewDownload(client: WorkflowApi, scope: WorkflowScope, workflowId: string, versionId?: string) {
   const { showToast } = useToast();
   const [downloading, setDownloading] = useState(false);
 
   const download = useCallback(async (view: DrawnView, code: string, title: string, format: ExportFormat) => {
     setDownloading(true);
     try {
-      const served = await client.viewFile(scope, workflowId, view, format === "bpmn" ? "bpmn" : "svg", revision);
+      const served = await client.viewFile(scope, workflowId, view, format === "bpmn" ? "bpmn" : "svg", versionId);
       const file = format === "png" ? await svgToPngBlob(await served.text()) : served;
       downloadBlob(file, viewFileName(code, title, format));
       showToast("File exported.");
@@ -83,7 +82,7 @@ export function useViewDownload(client: WorkflowApi, scope: WorkflowScope, workf
     } finally {
       setDownloading(false);
     }
-  }, [client, scope, workflowId, revision, showToast]);
+  }, [client, scope, workflowId, versionId, showToast]);
 
   return { download, downloading };
 }

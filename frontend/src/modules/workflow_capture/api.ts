@@ -14,7 +14,7 @@ import type {
   ActorType, Area, AreaValues, BpmnFileFormat, CopyValues, BpmnImportPreview, CallTarget, Capabilities,
   ContentRule, Flow, FlowCheck, FlowValues, Lane, LaneActor, LaneValues, Marker,
   OrgContentSettings, OrgReviewSettings, ProjectContentSettings,
-  ProjectReviewSettings, PublishPreview, PublishSource, PublishValues, RelatedRecords, RevisionView, Stage, Step,
+  ProjectReviewSettings, PublishPreview, PublishSource, PublishValues, RelatedRecords, Stage, Step,
   SettingChanges, StepPlace, StepValues, ViewKind, Workflow, WorkflowDetail, WorkflowRef, WorkflowStatus, WorkflowValues,
   WorkflowVersion, WorkflowVersionDetail,
 } from "./types";
@@ -44,8 +44,9 @@ export const workflowApi = {
     const query = params.toString();
     return api.get<Workflow[]>(`${base(scope)}/workflows${query ? `?${query}` : ""}`);
   },
-  get(scope: WorkflowScope, workflowId: string, view?: RevisionView) {
-    return api.get<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}${view ? `?view=${view}` : ""}`);
+  /** One workflow; with `versionId`, the content of that kept version (read-only). */
+  get(scope: WorkflowScope, workflowId: string, versionId?: string) {
+    return api.get<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}${versionId ? `?version_id=${versionId}` : ""}`);
   },
   create(scope: WorkflowScope, values: WorkflowValues) {
     return api.post<WorkflowDetail>(`${base(scope)}/workflows`, values);
@@ -63,16 +64,15 @@ export const workflowApi = {
   setViews(scope: WorkflowScope, workflowId: string, hiddenViews: ViewKind[]) {
     return api.put<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}/views`, { hidden_views: hiddenViews });
   },
-  markers(scope: WorkflowScope, workflowId: string, view?: RevisionView) {
-    return api.get<Marker[]>(`${base(scope)}/workflows/${workflowId}/markers${view ? `?view=${view}` : ""}`);
+  markers(scope: WorkflowScope, workflowId: string, versionId?: string) {
+    return api.get<Marker[]>(`${base(scope)}/workflows/${workflowId}/markers${versionId ? `?version_id=${versionId}` : ""}`);
   },
   /** A BPMN 2.0 file or a picture of the BPMN view, or the picture of the Blueprint view. */
   viewFile(
-    scope: WorkflowScope, workflowId: string, view: "bpmn" | "blueprint", format: BpmnFileFormat, revision?: RevisionView,
-    versionId?: string,
+    scope: WorkflowScope, workflowId: string, view: "bpmn" | "blueprint", format: BpmnFileFormat, versionId?: string,
   ) {
     const query = new URLSearchParams({
-      ...(view === "bpmn" ? { format } : {}), ...(revision ? { view: revision } : {}), ...(versionId ? { version_id: versionId } : {}),
+      ...(view === "bpmn" ? { format } : {}), ...(versionId ? { version_id: versionId } : {}),
     });
     const text = query.toString();
     return api.getForBlob(`${base(scope)}/workflows/${workflowId}/views/${view}${text ? `?${text}` : ""}`);
@@ -161,8 +161,8 @@ export const workflowApi = {
   startRevision(scope: WorkflowScope, workflowId: string, rowVersion: number) {
     return api.post<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}/start-revision`, { row_version: rowVersion });
   },
-  check(scope: WorkflowScope, workflowId: string, view?: RevisionView) {
-    return api.get<FlowCheck>(`${base(scope)}/workflows/${workflowId}/check${view ? `?view=${view}` : ""}`);
+  check(scope: WorkflowScope, workflowId: string, versionId?: string) {
+    return api.get<FlowCheck>(`${base(scope)}/workflows/${workflowId}/check${versionId ? `?version_id=${versionId}` : ""}`);
   },
   versions(scope: WorkflowScope, workflowId: string) {
     return api.get<WorkflowVersion[]>(`${base(scope)}/workflows/${workflowId}/versions`);

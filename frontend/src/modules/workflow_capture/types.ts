@@ -453,8 +453,6 @@ export interface Marker {
   tags: string[];
 }
 
-export type RevisionView = "draft" | "approved";
-
 /** What reading a BPMN file would create and leave out. */
 export interface BpmnImportPreview {
   title: string;
@@ -523,7 +521,10 @@ export interface WorkflowDetail extends Workflow {
   allowed_next_statuses: WorkflowStatus[];
   /** Returning the workflow to draft needs a comment: someone else submitted it. */
   return_needs_comment: boolean;
-  revision: { approved_version_no: number; showing: RevisionView } | null;
+  /** The pending revision of an Approved workflow and the version still in use; `null` when none is pending. */
+  revision: { approved_version_no: number } | null;
+  /** The kept version the content comes from (read-only); `null` when the content is the live content. */
+  shown_version: WorkflowVersion | null;
   /** The review it is in is guarded, and (guarded reviews only) it changed since it was submitted. */
   review_guarded: boolean;
   changed_since_submission: boolean;

@@ -115,8 +115,6 @@ export const WORKFLOW_HELP = {
   blueprintAdd: "Adds a step to the stage and lane of the selected step, or to the first cell.",
   autosave:
     "On: changes are saved a few seconds after you stop editing. An approved workflow is read-only until a revision is started.\nOff: changes are kept as a draft in this browser until you press Save, and Discard changes puts the saved content back.\nThe setting is yours and applies to every workflow.",
-  revisionView:
-    "Draft revision: the content being written.\nApproved version: the content that is still in use.",
   reviewGuardProject:
     "What happens when a workflow is changed while it is in review. It stays in review either way, and an approval of a page read before the change is refused.\nInherit: follow the parent project's choice, else the organisation's.\nNot guarded: the content is approved as changed.\nGuarded: the workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.\nChild projects with no choice of their own follow this one.",
   reviewGuardOrg:

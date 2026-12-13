@@ -8,16 +8,22 @@ import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testin
 import { requiredCaptions } from "../../testing/requiredMarkers";
 import { STRESS_TEXT } from "../../testing/stressFixtures";
 import { clearRememberedTabs, readRememberedTab, writeRememberedTab } from "./rememberedTab";
-import type { ViewKind } from "./types";
+import type { ViewKind, WorkflowDetail, WorkflowVersion } from "./types";
 import { WorkflowDetailPage } from "./WorkflowDetailPage";
 import {
-  buildContent, buildDetail, buildPublishPreview, buildVersion, buildVersionDetail, buildWorkflowRef, fakeWorkflowApi, mockSharedReads, ORG_ID, PROJECT_ID,
+  buildContent, buildDetail, buildPublishPreview, buildVersion, buildWorkflowRef, fakeWorkflowApi, mockSharedReads, ORG_ID, PROJECT_ID,
   USED_BY, WORKFLOW_ID,
 } from "./workflowFixtures";
 
 /** The names of the tabs that choose a view of the steps (the page also has Details and Configuration). */
 const views = (canvas: { getAllByRole: (role: string) => HTMLElement[] }) => canvas.getAllByRole("tab")
   .map((tab) => tab.textContent ?? "").filter((name) => ["Outline", "BPMN", "Service blueprint"].includes(name));
+
+/** The API's answer to `get`: the live content, or the kept version asked for (`versionId`) named in `shown_version`. */
+const versionAware = (kept: WorkflowVersion[], overrides: Partial<WorkflowDetail> = {}) => fn(
+  async (_scope: unknown, _id: string, versionId?: string) =>
+    buildDetail({ ...overrides, shown_version: (versionId && kept.find((version) => version.id === versionId)) || null }),
+);
 
 /** A routed page: the route's parameters choose the project's or the organisation's workflow. */
 const PROJECT_ROUTE = withRouter(
@@ -106,26 +112,31 @@ export const OrganisationWorkflowReadOnly: Story = {
   },
 };
 
-/** An approved workflow being revised says which content is shown; the versions popover switches it and discards the revision. */
+/** An approved workflow being revised shows the draft revision; the version control chooses the version in use instead and the notice returns to the revision. */
 export const PendingRevision: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
-      get: fn(async (_scope, _id, view) => buildDetail({
-        has_pending_revision: true, revision: { approved_version_no: 4, showing: view ?? "draft" },
-      })),
-      versions: async () => [buildVersion({ version_no: 4, is_served: true })],
+      get: versionAware([buildVersion({ id: "version-4", version_no: 4, is_served: true })], { has_pending_revision: true, revision: { approved_version_no: 4 } }),
+      versions: async () => [buildVersion(buildVersion({ id: "version-4", version_no: 4, is_served: true }))],
     }),
   },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("Revision pending")).toBeInTheDocument();
-    await expect(canvas.queryByText(/Showing version 4/)).not.toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: /all versions$/ }));
-    await userEvent.selectOptions(await within(document.body).findByRole("combobox", { name: "Content shown" }), "approved");
-    await waitFor(() => expect(args.client?.get).toHaveBeenLastCalledWith(expect.anything(), WORKFLOW_ID, "approved"));
-    await expect(await canvas.findByText("Showing version 4")).toBeInTheDocument();
+    await expect(canvas.queryByRole("note", { name: "Version shown" })).not.toBeInTheDocument();
+    await userEvent.click(await canvas.findByRole("button", { name: /all versions$/ }));
+    const popover = within(await within(document.body).findByRole("dialog", { name: "Versions" }));
+    await expect(popover.getByRole("button", { name: /Draft revision/ })).toHaveTextContent("Shown");
+    await userEvent.click(popover.getByRole("button", { name: /Version 4/ }));
+    await waitFor(() => expect(args.client?.get).toHaveBeenLastCalledWith(expect.anything(), WORKFLOW_ID, "version-4"));
+    const notice = await canvas.findByRole("note", { name: "Version shown" });
+    await expect(notice).toHaveTextContent("Version 4 is the approved version in use and is read-only.");
+    await expect(canvas.getByRole("button", { name: "Version 4, all versions" })).toBeInTheDocument();
+    await userEvent.click(within(notice).getByRole("button", { name: "Return to current" }));
+    await waitFor(() => expect(args.client?.get).toHaveBeenLastCalledWith(expect.anything(), WORKFLOW_ID, undefined));
+    await expect(canvas.queryByRole("note", { name: "Version shown" })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Workflow actions" }));
     await expect(within(document.body).getByRole("menuitem", { name: "Discard revision" })).toBeInTheDocument();
   },
@@ -424,12 +435,14 @@ export const ApprovedVersionIsNotEdited: Story = {
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
-      get: async () => buildDetail({ has_pending_revision: true, revision: { approved_version_no: 4, showing: "approved" } }),
+      get: async () => buildDetail({
+        has_pending_revision: true, revision: { approved_version_no: 4 }, shown_version: buildVersion({ id: "version-4", version_no: 4, is_served: true }),
+      }),
     }),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText(/Showing version 4/)).toBeInTheDocument();
+    await expect(await canvas.findByRole("note", { name: "Version shown" })).toHaveTextContent("read-only");
     await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "New step" })).not.toBeInTheDocument();
   },
@@ -795,31 +808,70 @@ export const ConfigurationHoldsTheStructure: Story = {
   },
 };
 
-/** The versions sit beside the title: a row opens the version, and it is restored from there. */
+/** The version control sits beside the title and before the code: a row shows that version in every tab, and it is restored from the actions menu. */
 export const VersionsBesideTheTitle: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
       capabilities: async () => AUTHOR,
+      get: versionAware([buildVersion({ is_served: true }), buildVersion({ id: "version-2", version_no: 2, event: "saved", is_served: false })]),
       versions: async () => [buildVersion({ id: "version-2", version_no: 2, event: "saved", is_served: false }), buildVersion({ is_served: true })],
-      version: fn(async () => buildVersionDetail()),
       restoreVersion: fn(async () => undefined as never),
     }),
   },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(document.body);
-    await userEvent.click(await canvas.findByRole("button", { name: /all versions$/ }));
+    const pill = await canvas.findByRole("button", { name: /all versions$/ });
+    await expect(pill.compareDocumentPosition(canvas.getByText(/WFL-001/)) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await userEvent.click(pill);
     const popover = within(await body.findByRole("dialog", { name: "Versions" }));
     await expect(popover.getByRole("button", { name: /Version 1.*Approved/ })).toBeInTheDocument();
     await expect(popover.queryByRole("combobox", { name: "Content shown" })).not.toBeInTheDocument();
     await userEvent.click(popover.getByRole("button", { name: /Version 1/ }));
-    const viewer = within(await body.findByRole("dialog", { name: "Version 1" }));
-    await expect(viewer.getByRole("table", { name: "Steps" })).toBeInTheDocument();
-    await userEvent.click(viewer.getByRole("button", { name: "Restore as draft" }));
+    await expect(await canvas.findByRole("note", { name: "Version shown" })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Workflow actions" }));
+    await userEvent.click(body.getByRole("menuitem", { name: "Restore version as draft" }));
     await userEvent.click(within(await body.findByRole("dialog", { name: "Restore version 1?" })).getByRole("button", { name: "Restore" }));
     await waitFor(() => expect(args.client?.restoreVersion).toHaveBeenCalledWith(expect.anything(), WORKFLOW_ID, "version-1", 1, undefined));
+    await waitFor(() => expect(canvas.queryByRole("note", { name: "Version shown" })).not.toBeInTheDocument());
+  },
+};
+
+/** Where steps with links would be removed, the person chooses before the restore runs. */
+export const RestoreAsksAboutLinkedSteps: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      capabilities: async () => AUTHOR,
+      get: versionAware([buildVersion({ is_served: true })]),
+      versions: async () => [buildVersion({ is_served: true })],
+      restoreVersion: fn(async (_scope, _workflow, _version, _row, linked) => {
+        if (!linked) throw new ApiError(409, "These steps have links or comments.", { code: "steps_in_use", steps: ["STP-003"] });
+        return undefined as never;
+      }),
+    }),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const body = within(document.body);
+    const restore = async () => {
+      const dialog = within(await body.findByRole("dialog", { name: "Restore version 1?" }));
+      await userEvent.click(dialog.getByRole("button", { name: "Restore" }));
+    };
+    await userEvent.click(await canvas.findByRole("button", { name: /all versions$/ }));
+    await userEvent.click(within(await body.findByRole("dialog", { name: "Versions" })).getByRole("button", { name: /Version 1/ }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Workflow actions" }));
+    await userEvent.click(body.getByRole("menuitem", { name: "Restore version as draft" }));
+    await restore();
+    await expect(await body.findByText(/STP-003/)).toBeInTheDocument();
+    await userEvent.selectOptions(body.getByRole("combobox", { name: "These steps" }), "delete");
+    await restore();
+    await waitFor(() => expect(args.client?.restoreVersion).toHaveBeenLastCalledWith(
+      expect.anything(), WORKFLOW_ID, "version-1", 1, "delete",
+    ));
   },
 };
 
@@ -830,16 +882,18 @@ export const ReaderCannotRestoreAVersion: Story = {
   args: {
     client: fakeWorkflowApi({
       capabilities: async () => ({ ...AUTHOR, manage_workflows: false, manage_steps: false }),
+      get: versionAware([buildVersion({ is_served: true })]),
       versions: async () => [buildVersion({ is_served: true })],
-      version: async () => buildVersionDetail(),
     }),
   },
   play: async ({ canvasElement }) => {
-    await userEvent.click(await within(canvasElement).findByRole("button", { name: /all versions$/ }));
-    const popover = within(await within(document.body).findByRole("dialog", { name: "Versions" }));
-    await userEvent.click(popover.getByRole("button", { name: /Version 1/ }));
-    const viewer = within(await within(document.body).findByRole("dialog", { name: "Version 1" }));
-    await expect(viewer.queryByRole("button", { name: "Restore as draft" })).not.toBeInTheDocument();
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /all versions$/ }));
+    await userEvent.click(within(await within(document.body).findByRole("dialog", { name: "Versions" })).getByRole("button", { name: /Version 1/ }));
+    await expect(await canvas.findByRole("note", { name: "Version shown" })).toBeInTheDocument();
+    const menu = canvas.queryByRole("button", { name: "Workflow actions" });
+    if (menu) await userEvent.click(menu);
+    await expect(within(document.body).queryByRole("menuitem", { name: "Restore version as draft" })).not.toBeInTheDocument();
   },
 };
 
@@ -850,7 +904,7 @@ export const DiscardingARevisionFromTheVersions: Story = {
   args: {
     client: fakeWorkflowApi({
       capabilities: async () => AUTHOR,
-      get: async () => buildDetail({ has_pending_revision: true, revision: { approved_version_no: 4, showing: "draft" } }),
+      get: async () => buildDetail({ has_pending_revision: true, revision: { approved_version_no: 4 } }),
       versions: async () => [buildVersion({ version_no: 4, is_served: true })],
       discardRevision: fn(async () => undefined as never),
     }),

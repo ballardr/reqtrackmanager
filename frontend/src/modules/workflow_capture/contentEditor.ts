@@ -8,7 +8,7 @@ import { ApiError } from "../../api/client";
 import { toErrorMessage } from "../../context/ToastContext";
 import type { WorkflowScope } from "./api";
 import { stepsInUse } from "./stepsInUse";
-import type { Capabilities, RevisionView, WorkflowDetail } from "./types";
+import type { Capabilities, WorkflowDetail } from "./types";
 
 export const NO_RIGHTS: Capabilities = {
   manage_workflows: false, manage_steps: false, approve_workflows: false, publish_workflows: false,
@@ -45,12 +45,12 @@ export const workflowDraftKey = (workflowId: string) => `workflow-content.${work
 
 /**
  * Whether the viewer may change the workflow's content in the BPMN and Blueprint views: only through the workflow's own
- * owner, with the right to change workflows and steps, and never on an Approved workflow or the version still served.
+ * owner, with the right to change workflows and steps, and never on an Approved workflow or a kept version.
  */
 export function mayEditContent(scope: WorkflowScope, workflow: WorkflowDetail, capabilities: Capabilities): boolean {
   const own = scope.kind === "org" || workflow.project_id !== null;
   return own && workflow.status !== "approved" && capabilities.manage_workflows && capabilities.manage_steps
-    && workflow.revision?.showing !== "approved";
+    && workflow.shown_version === null;
 }
 
 /** The address of a workflow within the scope the page is in. */
@@ -65,8 +65,6 @@ export function ownedWorkflowPath(scope: WorkflowScope, projectId: string | null
   return projectId ? `/projects/${projectId}/modules/workflow_capture/${workflowId}` : workflowPathOf(scope, workflowId);
 }
 
-export const revisionViewOf = (requested: string | null): RevisionView | undefined =>
-  requested === "draft" || requested === "approved" ? requested : undefined;
 
 /** What a refused save means. */
 export function saveRefusal(error: unknown): SaveOutcome {

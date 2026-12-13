@@ -298,9 +298,10 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
 
     def detail(
         db: Session, ctx: Context, workflow_id: uuid.UUID, view: views.View | None = None,
+        version_id: uuid.UUID | None = None,
     ) -> WorkflowDetailOut:
         workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
-        return views.workflow_detail(db, ctx.user, ctx.owner, workflow, view)
+        return as_http(lambda: views.workflow_detail(db, ctx.user, ctx.owner, workflow, view, version_id))
 
     def lane_response(db: Session, ctx: Context, lane: WorkflowLane) -> LaneOut:
         found = shapes.lane_out(lane)
@@ -332,12 +333,13 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
 
     @router.get("/workflows/{workflow_id}", response_model=WorkflowDetailOut)
     def get_workflow(
-        workflow_id: uuid.UUID, view: views.View | None = None, ctx: Context = Depends(context),
-        db: Session = Depends(get_db),
+        workflow_id: uuid.UUID, view: views.View | None = None, version_id: uuid.UUID | None = None,
+        ctx: Context = Depends(context), db: Session = Depends(get_db),
     ):
         """One workflow with its lanes, areas, stages, steps and flows. While a revision is pending, `view` chooses the
-        draft or the version still served."""
-        return detail(db, ctx, workflow_id, view)
+        draft or the version still served; `version_id` shows one kept version instead (404 for another owner's
+        workflow)."""
+        return detail(db, ctx, workflow_id, view, version_id)
 
     @router.put("/workflows/{workflow_id}", response_model=WorkflowDetailOut)
     def update_workflow(
@@ -362,12 +364,13 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
 
     @router.get("/workflows/{workflow_id}/check", response_model=FlowCheckOut)
     def check_workflow(
-        workflow_id: uuid.UUID, view: views.View | None = None, ctx: Context = Depends(context),
-        db: Session = Depends(get_db),
+        workflow_id: uuid.UUID, view: views.View | None = None, version_id: uuid.UUID | None = None,
+        ctx: Context = Depends(context), db: Session = Depends(get_db),
     ):
-        """The flow check of a workflow: what would stop it being submitted or approved, and warnings. Changes nothing."""
+        """The flow check of a workflow: what would stop it being submitted or approved, and warnings. Changes nothing.
+        `version_id` checks one kept version instead of the content `view` chooses."""
         workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
-        return views.flow_check(db, ctx.user, ctx.owner, workflow, view)
+        return as_http(lambda: views.flow_check(db, ctx.user, ctx.owner, workflow, view, version_id))
 
     @router.post("/workflows/{workflow_id}/transition", response_model=WorkflowDetailOut)
     def transition_workflow(

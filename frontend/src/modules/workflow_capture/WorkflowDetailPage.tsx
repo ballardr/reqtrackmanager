@@ -6,7 +6,7 @@
  * description, owner) in a Details tab, a tab for each view of its steps (Outline, BPMN, Service blueprint) and a
  * Configuration tab (views, pools, lanes, areas, stages); its versions sit beside the title and its attachments below; in
  * a project also its tags, places, links, history and comments. `?step=<id>` opens and marks one step in the outline;
- * `?view=draft|approved` chooses the content shown while a revision is pending; `?tab=<tab>` chooses the tab (without it the
+ * `?version=<version id>` shows one kept version, read-only, in every tab; `?tab=<tab>` chooses the tab (without it the
  * page opens on the tab the person last used for this workflow, else Details) and `?from=<workflow id>` offers the way
  * back to a caller.
  *
@@ -21,11 +21,12 @@
  *   button are the page's, above the tabs; a refused activation opens the flow check list, so what stopped it is in sight on every tab.
  * - An organisation's workflow opened from a project is read-only (the server serves no project write for it) and shows no
  *   versions.
- * - The active version served during a revision is never edited: the controls apply to the draft.
+ * - A kept version, including the approved version served during a revision, is never edited: a banner says so and the
+ *   controls apply to the current content only.
  * - A workflow in review can be changed and stays in review. Where the review is guarded, it is marked "Changed since
  *   submission".
  * - Every control follows what the viewer may do; the server checks each change again.
- * - An active workflow the flow check no longer passes is marked "No longer valid"; it stays active.
+ * - An Approved workflow the flow check no longer passes is marked "No longer valid"; it stays Approved.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
@@ -73,7 +74,7 @@ import { RelatedRecordsPanel } from "./RelatedRecordsPanel";
 import { ReplacesDialog } from "./ReplacesDialog";
 import { ORG_WORKFLOWS_SECTION_KEY } from "./sections";
 import {
-  VIEW_KIND_LABEL, VIEW_KINDS, codeRecord, type Capabilities, type FlowProblem, type RevisionView, type ViewKind,
+  VIEW_KIND_LABEL, VIEW_KINDS, codeRecord, type Capabilities, type FlowProblem, type ViewKind,
   type WorkflowDetail, type WorkflowValues,
 } from "./types";
 import { useConfirmedDelete } from "./useConfirmedDelete";
@@ -88,6 +89,8 @@ import { WorkflowSettingsPanel } from "./WorkflowSettingsPanel";
 import { WorkflowRefLink } from "./WorkflowRefLink";
 import { WorkflowVersionSwitcher } from "./WorkflowVersionSwitcher";
 import { ApprovedNotice } from "./ApprovedNotice";
+import { ShownVersionNotice } from "./ShownVersionNotice";
+import { useVersionRestore } from "./useVersionRestore";
 
 /** A tab of the page: Details, one of the views, or Configuration. */
 type PageTab = "details" | ViewKind | "configuration";
@@ -110,8 +113,7 @@ export function WorkflowDetailPage(props: { client?: WorkflowApi; autoSaveDelayM
 function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?: WorkflowApi; autoSaveDelayMs?: number }) {
   const { projectId, organizationId, workflowId = "" } = useParams<{ projectId: string; organizationId: string; workflowId: string }>();
   const [params, setParams] = useSearchParams();
-  const requested = params.get("view");
-  const view: RevisionView | undefined = requested === "draft" || requested === "approved" ? requested : undefined;
+  const versionId = params.get("version") ?? undefined;
   const { user } = useAuth();
   const scope = useMemo<WorkflowScope>(
     () => (projectId ? { kind: "project", projectId } : { kind: "org", organizationId: organizationId ?? "" }),
@@ -133,14 +135,13 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
   const ownerCode = useRecordOwnerCode(workflow ? codeRecord(workflow) : {});
   const code = useWorkflowCode(workflow?.organization_id);
   const deletion = useConfirmedDelete(workflow?.organization_id);
-  const { download, downloading } = useViewDownload(client, scope, workflowId, view);
+  const { download, downloading } = useViewDownload(client, scope, workflowId, versionId);
   // A change is possible only through the workflow's own owner: a project cannot change the organisation's workflow.
   const own = workflow !== null && (scope.kind === "org" || workflow.project_id !== null);
   const canManage = capabilities.manage_workflows;
   const writable = own && canManage;
-  // The served version shown during a revision is a kept copy, and an Approved workflow is read-only until a revision is
-  // started, so nothing of either is changed.
-  const showingDraft = workflow?.revision?.showing !== "approved";
+  // A kept version is a copy, and an Approved workflow is read-only until a revision is started, so nothing of either is changed.
+  const showingDraft = workflow?.shown_version == null;
   const locked = workflow?.status === "approved";
   const editsStructure = writable && showingDraft && !locked;
   const editsContent = workflow !== null && mayEditContent(scope, workflow, capabilities);
@@ -148,7 +149,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
     own ? (projectId ? { projectId } : { organizationId: organizationId ?? "" }) : null, "workflow", workflow?.id,
     workflow?.status,
   );
-  const flow = useFlowCheck(client, scope, workflow, view, refresh + stored);
+  const flow = useFlowCheck(client, scope, workflow, versionId, refresh + stored);
   const [flowOpen, setFlowOpen] = useState(false);
   const { refused: showRefusal } = flow;
   const refusedByFlowCheck = useCallback((problems: FlowProblem[]) => {
@@ -161,18 +162,28 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
 
   /** Reads the workflow again into the page, for the editor after a save. */
   const readAgain = useCallback(async () => {
-    const found = await client.get(scope, workflowId, view);
+    const found = await client.get(scope, workflowId, versionId);
     setWorkflow(found);
     setStored((n) => n + 1);
     return found;
-  }, [client, scope, workflowId, view]);
+  }, [client, scope, workflowId, versionId]);
+  const showVersion = (next: string | null) => {
+    const changed = new URLSearchParams(params);
+    if (next) changed.set("version", next);
+    else changed.delete("version");
+    setParams(changed, { replace: true });
+  };
+  const restoration = useVersionRestore({
+    client, scope, workflowId, rowVersion: workflow?.row_version ?? 0,
+    onRestored: () => { showVersion(null); reload(); },
+  });
   const editor = useWorkflowEditor(client, scope, workflow, editsContent, readAgain);
   const saving = useContentSaving(editor, autoSaveDelayMs);
 
   useEffect(() => {
     let live = true;
     Promise.all([
-      client.get(scope, workflowId, view),
+      client.get(scope, workflowId, versionId),
       client.files(scope, workflowId),
       client.capabilities(scope).catch(() => NO_RIGHTS),
     ])
@@ -187,7 +198,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         if (live) setLoadError(toErrorMessage(err, "This workflow could not be found, or you do not have access to it."));
       });
     return () => { live = false; };
-  }, [client, scope, workflowId, view, refresh]);
+  }, [client, scope, workflowId, versionId, refresh]);
 
   const hidden = editor.model?.hidden_views ?? workflow?.content.hidden_views ?? [];
   const views = VIEW_KINDS.filter((k) => !hidden.includes(k));
@@ -215,11 +226,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
     ? { to: `/projects/${scope.projectId}/modules/workflow_capture`, label: "Workflows" }
     : { to: orgResourcesPath(scope.organizationId, ORG_WORKFLOWS_SECTION_KEY), label: "Workflows" };
 
-  const showView = (next: RevisionView) => {
-    const changed = new URLSearchParams(params);
-    changed.set("view", next);
-    setParams(changed, { replace: true });
-  };
   const showTab = (next: PageTab) => {
     const changed = new URLSearchParams(params);
     changed.set("tab", next);
@@ -288,16 +294,20 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         returnTo={caller && <ReturnToCaller caller={caller} scope={scope} />}
         titleAddon={own && (
           <WorkflowVersionSwitcher
-            client={client} scope={scope} workflowId={workflow.id} rowVersion={workflow.row_version} canRestore={writable}
+            client={client} scope={scope} workflowId={workflow.id} status={workflow.status}
             refreshKey={`${workflow.row_version}:${workflow.updated_at}:${refresh}`} revision={workflow.revision}
-            onShow={showView} onDiscard={states.discardRevision} onRestored={reload}
+            shown={workflow.shown_version} onChoose={showVersion} onDiscard={states.discardRevision}
           />
         )}
+        addonBeforeCode
         approval={approval.status}
         lifecycle={states.lifecycle}
         onEdit={editsStructure ? () => openForm("workflow") : undefined}
         actions={[
           ...states.menuRows,
+          workflow.shown_version && writable && {
+            label: "Restore version as draft", onSelect: () => restoration.ask(workflow.shown_version!),
+          },
           own && canManage && { label: "Copy workflow", onSelect: () => openForm("copy") },
           projectId !== undefined && own && editsStructure && { label: "Replaces…", onSelect: () => openForm("replaces") },
           projectId !== undefined && own && { label: "Related records", onSelect: () => openForm("related") },
@@ -308,7 +318,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         badges={
           <>
             {workflow.revision && <Badge tone="warning">Revision pending</Badge>}
-            {workflow.revision?.showing === "approved" && <Badge tone="muted">{`Showing version ${workflow.revision.approved_version_no}`}</Badge>}
             {workflow.changed_since_submission && <Badge tone="warning">Changed since submission</Badge>}
             {workflow.status === "approved" && (flow.result?.error_count ?? 0) > 0 && <Badge tone="danger">No longer valid</Badge>}
             {projectId && workflow.organization_id && <Badge tone="muted">Organisation workflow</Badge>}
@@ -317,6 +326,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         tags={projectId ? <RecordTags projectId={projectId} artefactType="workflow" artefactId={workflow.id} /> : undefined}
       />
       {states.dialog}
+      {restoration.dialog}
       {deletion.dialog}
       {form === "workflow" && (
         <WorkflowFormModal
@@ -367,7 +377,10 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
           canLink={writable} onClose={() => setForm(null)} onLinked={reload}
         />
       )}
-      {own && locked && <ApprovedNotice onStartRevision={canManage ? states.startRevision : undefined} />}
+      {workflow.shown_version && (
+        <ShownVersionNotice version={workflow.shown_version} revisionPending={workflow.revision !== null} onReturn={() => showVersion(null)} />
+      )}
+      {own && locked && !workflow.shown_version && <ApprovedNotice onStartRevision={canManage ? states.startRevision : undefined} />}
       {changeNotice && <InlineMessage tone="warning">{changeNotice}</InlineMessage>}
 
       <ContentSaveNotices saving={saving} codeOf={code} onReload={() => setSelection(null)} />
@@ -469,7 +482,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         <div {...tabPanelProps("workflow-views", "blueprint")}>
           <BlueprintView
             content={content} editor={editor} editable={editsContent} client={client} scope={scope} workflow={workflow}
-            revision={view} projectId={projectId} codeOf={code} selection={selection} onSelect={setSelection} dirty={editor.dirty}
+            versionId={versionId} projectId={projectId} codeOf={code} selection={selection} onSelect={setSelection} dirty={editor.dirty}
             requestedStepId={openStep} onRequestClosed={() => showStep(null)}
             downloading={downloading} onExport={exportView("blueprint")}
           />

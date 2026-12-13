@@ -340,11 +340,13 @@ def test_an_approved_workflow_is_read_only_until_a_revision_starts_and_readers_k
     _rename_step(client, token, base, first["id"], "Raise a purchase order")
     add_step(client, token, base, workflow["id"], "File the order")
     draft = detail(client, token, base, workflow["id"])
-    assert draft["revision"] == {"approved_version_no": 2, "showing": "draft"}
+    assert draft["revision"] == {"approved_version_no": 2}
+    assert draft["shown_version"] is None
     assert _names(draft) == ["Raise a purchase order", "Approve the order", "File the order"]
 
     served = detail(client, reader, base, workflow["id"])
-    assert served["revision"]["showing"] == "approved"
+    assert served["revision"] == {"approved_version_no": 2}
+    assert served["shown_version"]["version_no"] == 2 and served["shown_version"]["is_served"]
     assert _names(served) == ["Raise the order", "Approve the order"]
     assert served["step_count"] == 2 and len(served["content"]["flows"]) == 1
     switched = client.get(f"{base}/workflows/{workflow['id']}?view=draft", headers=auth_headers(reader)).json()

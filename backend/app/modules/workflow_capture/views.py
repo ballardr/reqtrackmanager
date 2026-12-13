@@ -14,7 +14,9 @@ Design decisions:
 - While a revision is pending, whoever may author or approve the owner's workflows is shown the draft, and everyone
   else the version still served; a member of the owning project or organisation may ask for either. A project reading
   its organisation's workflow is shown only the version still served.
-- The record's state, code, owner and tags are always the live ones: only content differs between the two views.
+- A reader who owns the workflow may instead ask for any kept version (`version_id`); the answer names it (`shown_version`)
+  so the screen can say it is read-only. Another owner's reader is never shown a kept version.
+- The record's state, code, owner and tags are always the live ones: only content differs between the views.
 - Lists, search and link labels read the live rows.
 
 Dependencies: `actors`, `calls`, `publish`, `records`, `versions`, `transitions`, `approval`, `validation`; core `services.principals`.
@@ -124,8 +126,8 @@ def content_in_view(
     return (shapes.content_out(db, workflow) if served is None else versions.shape(workflow, served)), served
 
 
-def content_of_version(db: Session, owner: RecordOwner, workflow: Workflow, version_id: uuid.UUID) -> ContentOut:
-    """The content of one kept version, without what depends on the reader (actors, calls).
+def _kept_version(db: Session, owner: RecordOwner, workflow: Workflow, version_id: uuid.UUID) -> WorkflowVersion:
+    """One kept version of a workflow the owner owns.
 
     Raises:
         RuleError: 404 for a version the workflow does not have, or a workflow of another owner (only the owner reads its
@@ -136,21 +138,36 @@ def content_of_version(db: Session, owner: RecordOwner, workflow: Workflow, vers
     ))
     if version is None or not _owns(owner, workflow):
         raise RuleError("Version not found.", 404)
-    return versions.shape(workflow, version)
+    return version
+
+
+def content_of_version(db: Session, owner: RecordOwner, workflow: Workflow, version_id: uuid.UUID) -> ContentOut:
+    """The content of one kept version, without what depends on the reader (actors, calls).
+
+    Raises:
+        RuleError: 404 as `_kept_version`.
+    """
+    return versions.shape(workflow, _kept_version(db, owner, workflow, version_id))
 
 
 def workflow_detail(
     db: Session, user: User, owner: RecordOwner, workflow: Workflow, view: View | None = None,
+    version_id: uuid.UUID | None = None,
 ) -> WorkflowDetailOut:
     """A workflow with everything it holds, as `user` sees it from `owner`.
 
     Args:
         view: Which content to show while a revision is pending; omitted, it follows what the user may do. Ignored for a
             record of another owner.
+        version_id: A kept version to show instead; it wins over `view`.
+
+    Raises:
+        RuleError: 404 for a version the workflow does not have, or one of another owner's workflow.
     """
     base = shapes.workflow_outs(db, user, [workflow])[0]
     own = _owns(owner, workflow)
     served = _served(db, workflow)
+    chosen = _kept_version(db, owner, workflow, version_id) if version_id is not None else None
     return_needs_comment = False
     review_step = True
     moves: list[str] = []
@@ -163,30 +180,32 @@ def workflow_detail(
             changed = guarded and bool(workflow.review_editor_ids)
     revision: RevisionOut | None = None
     shown: ContentOut | None = None
+    shown_version: WorkflowVersion | None = None
     changes: dict[str, object] = {}
-    if served is not None:
-        showing: View = "approved"
-        if own:
-            showing = _showing(db, user, owner, workflow, served, view)
-            revision = RevisionOut(approved_version_no=served.version_no, showing=showing)
-        if showing == "approved":
-            content = served.content
-            shown = versions.shape(workflow, served)
-            changes = {
-                key: content[key] for key in (
-                    "title", "purpose", "description", "default_failure_description", "default_failure_step_id",
-                )
-            }
-            changes["lane_label"] = content.get("lane_label", LaneLabel.NAME.value)
-            changes["line_names"] = content.get("line_names", LineNames.HEADER.value)
-            changes["connection_routing"] = content.get("connection_routing", ConnectionRouting.MERGE.value)
-            changes["boundary_symbol"] = content.get("boundary_symbol", BoundarySymbol.CROSS.value)
-            changes["boundary_position"] = content.get("boundary_position", BoundaryPosition.ON_EDGE.value)
-            changes["hidden_views"] = content.get("hidden_views", [])
-            changes["step_count"] = len(shown.steps)
-        if not own:
-            changes["status"] = "approved"
-            changes["has_pending_revision"] = False
+    if served is not None and own:
+        revision = RevisionOut(approved_version_no=served.version_no)
+    if chosen is not None:
+        shown_version = chosen
+    elif served is not None and (not own or _showing(db, user, owner, workflow, served, view) == "approved"):
+        shown_version = served
+    if shown_version is not None:
+        content = shown_version.content
+        shown = versions.shape(workflow, shown_version)
+        changes = {
+            key: content[key] for key in (
+                "title", "purpose", "description", "default_failure_description", "default_failure_step_id",
+            )
+        }
+        changes["lane_label"] = content.get("lane_label", LaneLabel.NAME.value)
+        changes["line_names"] = content.get("line_names", LineNames.HEADER.value)
+        changes["connection_routing"] = content.get("connection_routing", ConnectionRouting.MERGE.value)
+        changes["boundary_symbol"] = content.get("boundary_symbol", BoundarySymbol.CROSS.value)
+        changes["boundary_position"] = content.get("boundary_position", BoundaryPosition.ON_EDGE.value)
+        changes["hidden_views"] = content.get("hidden_views", [])
+        changes["step_count"] = len(shown.steps)
+    if not own and served is not None:
+        changes["status"] = "approved"
+        changes["has_pending_revision"] = False
     published_from = workflow.published_from_workflow_id
     copies: list[WorkflowRef] = []
     if own and owner.project is not None:
@@ -208,16 +227,24 @@ def workflow_detail(
         content=for_reader(db, user, owner, shapes.content_out(db, workflow) if shown is None else shown),
         review_step=review_step, allowed_next_statuses=moves, return_needs_comment=return_needs_comment,
         revision=revision, review_guarded=guarded, changed_since_submission=changed,
+        shown_version=_rows(db, user, workflow, [shown_version])[0] if shown_version is not None and own else None,
     )
 
 
 def flow_check(
     db: Session, user: User, owner: RecordOwner, workflow: Workflow, view: View | None = None,
+    version_id: uuid.UUID | None = None,
 ) -> FlowCheckOut:
     """The flow check of the content `workflow_detail` shows the same reader, with the content rule of the workflow's own
-    owner."""
+    owner.
+
+    Raises:
+        RuleError: 404 for a version the workflow does not have, or one of another owner's workflow.
+    """
     served = _served(db, workflow)
-    if served is not None and _showing(db, user, owner, workflow, served, view) == "approved":
+    if version_id is not None:
+        content = _kept_version(db, owner, workflow, version_id).content
+    elif served is not None and _showing(db, user, owner, workflow, served, view) == "approved":
         content = served.content
     else:
         content = versions.content_of(db, workflow)

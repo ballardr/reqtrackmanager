@@ -156,7 +156,7 @@ def test_start_revision_opens_the_workflow_keeps_the_approved_version_and_is_aud
 
     started = start_revision(client, token, base, workflow["id"])
     assert (started["status"], started["has_pending_revision"]) == ("draft", True)
-    assert started["revision"]["showing"] == "draft"
+    assert started["revision"] == {"approved_version_no": 2} and started["shown_version"] is None
     renamed = client.put(
         f"{base}/steps/{first['id']}", json={"row_version": first["row_version"], "name": "Raise the request"},
         headers=auth_headers(token),

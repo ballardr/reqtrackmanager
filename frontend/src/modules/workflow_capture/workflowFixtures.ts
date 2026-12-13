@@ -254,7 +254,7 @@ export const BLUEPRINT_MARKERS: Marker[] = [
 export function buildDetail(overrides: Partial<WorkflowDetail> = {}): WorkflowDetail {
   return {
     ...buildWorkflow(), content: buildContent(), allowed_next_statuses: ["in_review", "archived"], review_step: true,
-    return_needs_comment: false, revision: null, review_guarded: false, changed_since_submission: false,
+    return_needs_comment: false, revision: null, shown_version: null, review_guarded: false, changed_since_submission: false,
     published_from: null, published_copies: [], replaces: [], replaced_by: [], archive_outcomes: [], ...overrides,
   };
 }

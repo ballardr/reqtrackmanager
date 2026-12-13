@@ -794,10 +794,18 @@ test.describe("Workflow Capture", () => {
     const outline = page.getByRole("table", { name: "Steps" });
     await expect(outline.getByText("Fly the new pattern")).toBeVisible();
     await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
-    await page.getByRole("combobox", { name: "Content shown" }).selectOption("approved");
+    await page.getByRole("dialog", { name: "Versions" }).getByRole("button", { name: /^Version 2/ }).click();
     await expect(outline.getByText("Fly the pattern")).toBeVisible();
-    await expect(page.getByText("Showing version 2", { exact: true })).toBeVisible();
+    const shown = page.getByRole("note", { name: "Version shown" });
+    await expect(shown).toContainText("Version 2 is the approved version in use and is read-only.");
+    await expect(page).toHaveURL(/[?&]version=/);
     await expect(page.getByRole("button", { name: "Version 2, all versions" })).toHaveText("Version 2");
+    await shown.getByRole("button", { name: "Return to current" }).click();
+    await expect(shown).toBeHidden();
+    await expect(outline.getByText("Fly the new pattern")).toBeVisible();
+    await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
+    await page.getByRole("dialog", { name: "Versions" }).getByRole("button", { name: /^Version 2/ }).click();
+    await expect(outline.getByText("Fly the pattern")).toBeVisible();
 
     await page.getByRole("button", { name: "Workflow actions" }).click();
     await page.getByRole("menuitem", { name: "Discard revision" }).click();
@@ -859,8 +867,8 @@ test.describe("Workflow Capture", () => {
     await expect(save).toBeVisible();
     await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
     await expect(page.getByRole("dialog", { name: "Versions" })).toContainText("Approved by E2E Workflow Approver");
-    await page.getByRole("combobox", { name: "Content shown" }).selectOption("approved");
-    await expect(page.getByText("Showing version 2", { exact: true })).toBeVisible();
+    await page.getByRole("dialog", { name: "Versions" }).getByRole("button", { name: /^Version 2/ }).click();
+    await expect(page.getByRole("note", { name: "Version shown" })).toContainText("Version 2 is the approved version in use");
     await expect(save).toBeHidden();
   });
 
@@ -877,10 +885,12 @@ test.describe("Workflow Capture", () => {
     const versions = page.getByRole("dialog", { name: "Versions" });
     await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
     await versions.getByRole("button", { name: /^Version 1/ }).click();
-    const viewer = page.getByRole("dialog", { name: "Version 1" });
-    await expect(viewer.getByText("Both steps", { exact: true })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await expect(viewer).toBeHidden();
+    const shown = page.getByRole("note", { name: "Version shown" });
+    await expect(shown).toContainText("Version 1 is a kept version and is read-only.");
+    await expect(shown).toContainText("Both steps");
+    await expect(page.getByRole("button", { name: "New step" })).toHaveCount(0);
+    await shown.getByRole("button", { name: "Return to current" }).click();
+    await expect(shown).toBeHidden();
 
     const removed = await request.delete(`${API}/projects/${world.projectId}/modules/workflow_capture/steps/${world.stepId}`, { headers });
     expect(removed.ok()).toBeTruthy();
@@ -891,7 +901,8 @@ test.describe("Workflow Capture", () => {
 
     await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
     await versions.getByRole("button", { name: /^Version 1/ }).click();
-    await viewer.getByRole("button", { name: "Restore as draft" }).click();
+    await page.getByRole("button", { name: "Workflow actions" }).click();
+    await page.getByRole("menuitem", { name: "Restore version as draft" }).click();
     await page.getByRole("dialog", { name: "Restore version 1?" }).getByRole("button", { name: "Restore" }).click();
 
     await showOutlineColumns(page, "Code");

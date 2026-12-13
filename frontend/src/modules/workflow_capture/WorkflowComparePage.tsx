@@ -58,7 +58,7 @@ function ViewPicture({
   useEffect(() => {
     let live = true;
     let url: string | null = null;
-    client.viewFile(scope, workflowId, view, "svg", undefined, versionId ?? undefined)
+    client.viewFile(scope, workflowId, view, "svg", versionId ?? undefined)
       .then((blob) => {
         if (!live) return;
         url = URL.createObjectURL(blob);

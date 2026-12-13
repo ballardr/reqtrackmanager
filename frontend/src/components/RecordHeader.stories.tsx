@@ -164,6 +164,19 @@ export const LongTitleWithSwitcher: Story = {
   },
 };
 
+/** With `addonBeforeCode` the control follows the title's last word and the code follows the control. */
+export const SwitcherBeforeCode: Story = {
+  args: {
+    title: "An exceptionally long record title ".repeat(4), addonBeforeCode: true,
+    titleAddon: <button className="btn btn-icon" aria-label="Switch record">⇅</button>,
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(orphanedControlViolations(canvasElement)).toEqual([]);
+    await expect(canvas.getByRole("button", { name: "Switch record" }).compareDocumentPosition(canvas.getByText("PER-001")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  },
+};
+
 /** A phone-width column: the title wraps over several lines and the code still follows it. */
 export const LongTitleNarrow: Story = {
   args: { title: "An exceptionally long record title ".repeat(4) },

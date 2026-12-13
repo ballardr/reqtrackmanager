@@ -112,7 +112,7 @@ export const ReadsAKeptVersion: Story = {
     await userEvent.selectOptions(await within(first).findByRole("combobox", { name: "Version" }), "version-1");
     await expect(await canvas.findByText("The first agreed purpose.")).toBeInTheDocument();
     await waitFor(() => expect(args.client?.version).toHaveBeenCalledWith(expect.anything(), WORKFLOW_ID, "version-1"));
-    await waitFor(() => expect(args.client?.viewFile).toHaveBeenCalledWith(expect.anything(), WORKFLOW_ID, "bpmn", "svg", undefined, "version-1"));
+    await waitFor(() => expect(args.client?.viewFile).toHaveBeenCalledWith(expect.anything(), WORKFLOW_ID, "bpmn", "svg", "version-1"));
   },
 };
 
