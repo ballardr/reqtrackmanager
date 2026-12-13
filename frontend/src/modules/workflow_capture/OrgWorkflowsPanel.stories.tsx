@@ -30,7 +30,7 @@ export const ListsTheOrganisationsWorkflows: Story = {
     }
     await expect(within(table).getByText("Inspect with automatic upload")).toBeInTheDocument();
     await expect(within(table).getByText("Proposed")).toBeInTheDocument();
-    await expect(within(table).getByText("Active")).toBeInTheDocument();
+    await expect(within(table).getByText("Approved")).toBeInTheDocument();
     await expect(within(table).getByText("Inspect a wind turbine").closest("tr")!.querySelector("a")).toHaveAttribute(
       "href", `/orgs/${ORG_ID}/modules/workflow_capture/workflows/workflow-1`,
     );

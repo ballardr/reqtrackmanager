@@ -79,7 +79,8 @@ export const ProjectWorkflow: Story = {
       "href", `/projects/${PROJECT_ID}/modules/workflow_capture`,
     );
     await expect(canvas.getByRole("list", { name: /Lifecycle/ })).toHaveTextContent("Draft");
-    await expect(canvas.queryByText("In review")).not.toBeInTheDocument();
+    await expect(canvas.getByRole("list", { name: /Lifecycle/ })).toHaveTextContent("In review");
+    await expect(canvas.getByRole("list", { name: /Lifecycle/ })).toHaveTextContent("Approved");
     await expect(canvas.getByText("Current")).toBeVisible();
     await expect(canvas.getAllByRole("tab").map((tab) => tab.textContent).slice(0, 5)).toEqual([
       "Details", "Outline", "BPMN", "Service blueprint", "Configuration",
@@ -99,7 +100,7 @@ export const OrganisationWorkflowReadOnly: Story = {
     client: fakeWorkflowApi({
       get: async () => buildDetail({ project_id: null, organization_id: ORG_ID }),
       capabilities: async () => ({
-        manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false, publish_workflows: false,
+        manage_workflows: false, manage_steps: false, approve_workflows: false, publish_workflows: false,
       }),
     }),
   },
@@ -111,16 +112,16 @@ export const OrganisationWorkflowReadOnly: Story = {
   },
 };
 
-/** An active workflow being revised says which content is shown; the versions popover switches it and discards the revision. */
+/** An approved workflow being revised says which content is shown; the versions popover switches it and discards the revision. */
 export const PendingRevision: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
       get: fn(async (_scope, _id, view) => buildDetail({
-        has_pending_revision: true, revision: { active_version_no: 4, showing: view ?? "draft" },
+        has_pending_revision: true, revision: { approved_version_no: 4, showing: view ?? "draft" },
       })),
-      versions: async () => [buildVersion({ version_no: 4, is_active: true })],
+      versions: async () => [buildVersion({ version_no: 4, is_served: true })],
     }),
   },
   play: async ({ args, canvasElement }) => {
@@ -128,21 +129,21 @@ export const PendingRevision: Story = {
     await expect(await canvas.findByText("Revision pending")).toBeInTheDocument();
     await expect(canvas.queryByText(/Showing version 4/)).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: /all versions$/ }));
-    await userEvent.selectOptions(await within(document.body).findByRole("combobox", { name: "Content shown" }), "active");
-    await waitFor(() => expect(args.client?.get).toHaveBeenLastCalledWith(expect.anything(), WORKFLOW_ID, "active"));
+    await userEvent.selectOptions(await within(document.body).findByRole("combobox", { name: "Content shown" }), "approved");
+    await waitFor(() => expect(args.client?.get).toHaveBeenLastCalledWith(expect.anything(), WORKFLOW_ID, "approved"));
     await expect(await canvas.findByText("Showing version 4")).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Workflow actions" }));
     await expect(within(document.body).getByRole("menuitem", { name: "Discard revision" })).toBeInTheDocument();
   },
 };
 
-/** Where approval is required the track shows In review, and Promote submits the workflow with a comment. */
+/** The track shows In review, and Promote submits the workflow with a comment. */
 export const SubmittingForReview: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
-      get: async () => buildDetail({ approval_required: true, allowed_next_statuses: ["in_review", "archived"] }),
+      get: async () => buildDetail({ allowed_next_statuses: ["in_review", "archived"] }),
     }),
   },
   play: async ({ args, canvasElement }) => {
@@ -164,7 +165,7 @@ export const InReviewCanBeChanged: Story = {
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
-      get: async () => buildDetail({ status: "in_review", approval_required: true, allowed_next_statuses: ["active", "draft"] }),
+      get: async () => buildDetail({ status: "in_review", allowed_next_statuses: ["approved", "draft"] }),
     }),
   },
   play: async ({ canvasElement }) => {
@@ -182,7 +183,7 @@ export const GuardedReviewShowsAChange: Story = {
   args: {
     client: fakeWorkflowApi({
       get: async () => buildDetail({
-        status: "in_review", approval_required: true, allowed_next_statuses: ["active", "draft"],
+        status: "in_review", allowed_next_statuses: ["approved", "draft"],
         review_guarded: true, changed_since_submission: true,
       }),
     }),
@@ -201,7 +202,7 @@ export const ReturningNeedsAComment: Story = {
   args: {
     client: fakeWorkflowApi({
       get: async () => buildDetail({
-        status: "in_review", approval_required: true, allowed_next_statuses: ["active", "draft"], return_needs_comment: true,
+        status: "in_review", allowed_next_statuses: ["approved", "draft"], return_needs_comment: true,
       }),
     }),
   },
@@ -295,7 +296,7 @@ export const ChoosingViewsTakesEffectAtOnce: Story = {
       let stored: ViewKind[] = [];
       return fakeWorkflowApi({
         capabilities: async () => ({
-          manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false, publish_workflows: false,
+          manage_workflows: true, manage_steps: true, approve_workflows: false, publish_workflows: false,
         }),
         get: async () => buildDetail({ hidden_views: stored, content: buildContent({ hidden_views: stored }) }),
         setViews: async (_scope, _workflow, hidden) => {
@@ -325,7 +326,7 @@ export const MovingToAnotherWorkflowStartsClean: Story = {
     autoSaveDelayMs: 600_000,
     client: fakeWorkflowApi({
       capabilities: async () => ({
-        manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false, publish_workflows: false,
+        manage_workflows: true, manage_steps: true, approve_workflows: false, publish_workflows: false,
       }),
       get: async (_scope, id) => (id === "workflow-2"
         ? buildDetail({ id, unique_code: "WFL-002", title: "Check the aircraft", content: buildContent({ workflow_id: id }) })
@@ -356,7 +357,7 @@ export const OneSaveStoresTheEditsOfEveryTab: Story = {
   args: {
     client: fakeWorkflowApi({
       capabilities: async () => ({
-        manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false, publish_workflows: false,
+        manage_workflows: true, manage_steps: true, approve_workflows: false, publish_workflows: false,
       }),
     }),
   },
@@ -377,13 +378,13 @@ export const OneSaveStoresTheEditsOfEveryTab: Story = {
   },
 };
 
-/** The active version shown during a revision is read-only. */
-export const ActiveVersionIsNotEdited: Story = {
+/** The approved version shown during a revision is read-only. */
+export const ApprovedVersionIsNotEdited: Story = {
   decorators: [OUTLINE_ROUTE],
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
-      get: async () => buildDetail({ has_pending_revision: true, revision: { active_version_no: 4, showing: "active" } }),
+      get: async () => buildDetail({ has_pending_revision: true, revision: { approved_version_no: 4, showing: "approved" } }),
     }),
   },
   play: async ({ canvasElement }) => {
@@ -394,15 +395,37 @@ export const ActiveVersionIsNotEdited: Story = {
   },
 };
 
-/** An active workflow says what a change to it does. */
-export const ActiveWorkflowSaysAChangeStartsARevision: Story = {
+/** An approved workflow is read-only with one action, Start revision, which asks first and then starts it. */
+export const ApprovedWorkflowIsReadOnly: Story = {
+  decorators: [OUTLINE_ROUTE],
+  beforeEach: mockSharedReads,
+  args: { client: fakeWorkflowApi({ get: async () => buildDetail({ status: "approved", allowed_next_statuses: ["draft", "archived"] }) }) },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const notice = await canvas.findByRole("note", { name: "Approved workflow" });
+    await expect(notice).toHaveTextContent("Start a revision to change it");
+    await expect(canvas.queryByRole("button", { name: "New step" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
+    await userEvent.click(within(notice).getByRole("button", { name: "Start revision" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Start a revision?" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Start revision" }));
+    await waitFor(() => expect(args.client?.startRevision).toHaveBeenCalledWith(expect.anything(), WORKFLOW_ID, 1));
+  },
+};
+
+/** A viewer who may not change the workflow reads the same notice without the action. */
+export const ApprovedWorkflowForAReader: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
-  args: { client: fakeWorkflowApi({ get: async () => buildDetail({ status: "active" }) }) },
+  args: {
+    client: fakeWorkflowApi({
+      get: async () => buildDetail({ status: "approved", allowed_next_statuses: ["draft", "archived"] }),
+      capabilities: async () => ({ manage_workflows: false, manage_steps: false, approve_workflows: false, publish_workflows: false }),
+    }),
+  },
   play: async ({ canvasElement }) => {
-    await expect(
-      await within(canvasElement).findByText(/A change to the content starts a draft revision/),
-    ).toBeInTheDocument();
+    const notice = await within(canvasElement).findByRole("note", { name: "Approved workflow" });
+    await expect(within(notice).queryByRole("button", { name: "Start revision" })).not.toBeInTheDocument();
   },
 };
 
@@ -451,15 +474,15 @@ export const CheckingTheWorkflow: Story = {
   },
 };
 
-/** A refused activation shows what stopped it, and the workflow stays as it was. */
-export const ActivationRefusedByTheFlowCheck: Story = {
+/** A refused submission shows what stopped it, and the workflow stays as it was. */
+export const SubmissionRefusedByTheFlowCheck: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
       get: fn(async () => buildDetail()),
       transition: fn(async () => {
-        throw new ApiError(409, "The workflow cannot be activated yet.", { code: "workflow_invalid", ...REFUSED });
+        throw new ApiError(409, "The workflow cannot be submitted yet.", { code: "workflow_invalid", ...REFUSED });
       }),
     }),
   },
@@ -467,9 +490,9 @@ export const ActivationRefusedByTheFlowCheck: Story = {
     const canvas = within(canvasElement);
     const body = within(document.body);
     await userEvent.click(await canvas.findByRole("button", { name: "Workflow actions" }));
-    await userEvent.click(body.getByRole("menuitem", { name: "Promote to Active" }));
-    const dialog = within(await body.findByRole("dialog", { name: "Activate this workflow?" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Activate" }));
+    await userEvent.click(body.getByRole("menuitem", { name: "Promote to In review" }));
+    const dialog = within(await body.findByRole("dialog", { name: "Submit this workflow for review?" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Submit" }));
     // The refusal opens the list, so what stopped the move is in sight without another click.
     await expect(await within(document.body).findByRole("group", { name: "Problems found" })).toHaveTextContent("has no failure path");
     await expect(args.client?.get).toHaveBeenCalledTimes(1);
@@ -477,12 +500,12 @@ export const ActivationRefusedByTheFlowCheck: Story = {
   },
 };
 
-/** An active workflow that the rules refuse says so beside its title. */
-export const ActiveWorkflowNoLongerValid: Story = {
+/** An approved workflow that the rules refuse says so beside its title. */
+export const ApprovedWorkflowNoLongerValid: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
   args: {
-    client: fakeWorkflowApi({ get: async () => buildDetail({ status: "active" }), check: async () => REFUSED }),
+    client: fakeWorkflowApi({ get: async () => buildDetail({ status: "approved" }), check: async () => REFUSED }),
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -544,7 +567,7 @@ export const PublishesToTheOrganisation: Story = {
   args: {
     client: fakeWorkflowApi({
       capabilities: async () => ({
-        manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false,
+        manage_workflows: true, manage_steps: true, approve_workflows: false,
         publish_workflows: true,
       }),
       get: async () => buildDetail({
@@ -584,13 +607,13 @@ export const PublishesAgain: Story = {
   args: {
     client: fakeWorkflowApi({
       capabilities: async () => ({
-        manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false,
+        manage_workflows: true, manage_steps: true, approve_workflows: false,
         publish_workflows: true,
       }),
       publishPreview: fn(async (_project, _workflow, source) => buildPublishPreview({
         source: source ?? "approved", sources: ["approved", "draft"], calls: [], pictures: [],
         target: {
-          id: "org-workflow-1", organization_id: ORG_ID, unique_code: "WFL-100", title: "Inspect a turbine", status: "active", row_version: 7,
+          id: "org-workflow-1", organization_id: ORG_ID, unique_code: "WFL-100", title: "Inspect a turbine", status: "approved", row_version: 7,
           changed_since_publish: true, versions_since_publish: 2, removed_linked_steps: ["STP-040"],
         },
       })),
@@ -617,7 +640,7 @@ export const PublishesAgain: Story = {
 };
 
 const AUTHOR = {
-  manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false, publish_workflows: false,
+  manage_workflows: true, manage_steps: true, approve_workflows: false, publish_workflows: false,
 };
 
 /** A workflow of the project offers a proposal to be derived from it, and the page opens the proposal. */
@@ -655,7 +678,7 @@ export const ReadersAreOfferedNoProposal: Story = {
 
 const DRONE_PROPOSAL = {
   id: "workflow-9", locked: false, unique_code: "WFL-009", title: "Inspect by drone", project_id: PROJECT_ID,
-  organization_id: null, status: "active" as const, perspective: "proposed" as const, adopted_at: null,
+  organization_id: null, status: "approved" as const, perspective: "proposed" as const, adopted_at: null,
 };
 
 /** The proposals of a workflow are a tab beside Links, with the comparison offered from its menu. */
@@ -718,7 +741,7 @@ export const OrganisationWorkflowListsItsProposals: Story = {
   },
 };
 
-/** An active proposal can be adopted by someone allowed to; adopting reloads the page and confirms it. */
+/** An approved proposal can be adopted by someone allowed to; adopting reloads the page and confirms it. */
 export const AdoptsAProposal: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
@@ -726,7 +749,7 @@ export const AdoptsAProposal: Story = {
     client: fakeWorkflowApi({
       capabilities: async () => AUTHOR,
       get: async () => buildDetail({
-        perspective: "proposed", status: "active", can_adopt: true,
+        perspective: "proposed", status: "approved", can_adopt: true,
         derived_from: { id: "workflow-0", locked: false, unique_code: "WFL-000", title: "Inspect by hand", project_id: PROJECT_ID, organization_id: null },
       }),
     }),
@@ -922,7 +945,7 @@ export const VersionsBesideTheTitle: Story = {
   args: {
     client: fakeWorkflowApi({
       capabilities: async () => AUTHOR,
-      versions: async () => [buildVersion({ id: "version-2", version_no: 2, event: "saved", is_active: false }), buildVersion({ is_active: true })],
+      versions: async () => [buildVersion({ id: "version-2", version_no: 2, event: "saved", is_served: false }), buildVersion({ is_served: true })],
       version: fn(async () => buildVersionDetail()),
       restoreVersion: fn(async () => undefined as never),
     }),
@@ -932,7 +955,7 @@ export const VersionsBesideTheTitle: Story = {
     const body = within(document.body);
     await userEvent.click(await canvas.findByRole("button", { name: /all versions$/ }));
     const popover = within(await body.findByRole("dialog", { name: "Versions" }));
-    await expect(popover.getByRole("button", { name: /Version 1.*Active/ })).toBeInTheDocument();
+    await expect(popover.getByRole("button", { name: /Version 1.*Approved/ })).toBeInTheDocument();
     await expect(popover.queryByRole("combobox", { name: "Content shown" })).not.toBeInTheDocument();
     await userEvent.click(popover.getByRole("button", { name: /Version 1/ }));
     const viewer = within(await body.findByRole("dialog", { name: "Version 1" }));
@@ -950,7 +973,7 @@ export const ReaderCannotRestoreAVersion: Story = {
   args: {
     client: fakeWorkflowApi({
       capabilities: async () => ({ ...AUTHOR, manage_workflows: false, manage_steps: false }),
-      versions: async () => [buildVersion({ is_active: true })],
+      versions: async () => [buildVersion({ is_served: true })],
       version: async () => buildVersionDetail(),
     }),
   },
@@ -970,8 +993,8 @@ export const DiscardingARevisionFromTheVersions: Story = {
   args: {
     client: fakeWorkflowApi({
       capabilities: async () => AUTHOR,
-      get: async () => buildDetail({ has_pending_revision: true, revision: { active_version_no: 4, showing: "draft" } }),
-      versions: async () => [buildVersion({ version_no: 4, is_active: true })],
+      get: async () => buildDetail({ has_pending_revision: true, revision: { approved_version_no: 4, showing: "draft" } }),
+      versions: async () => [buildVersion({ version_no: 4, is_served: true })],
       discardRevision: fn(async () => undefined as never),
     }),
   },

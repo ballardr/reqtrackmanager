@@ -4,8 +4,8 @@ Module: modules.workflow_capture.restore
 Putting a kept copy of a workflow back: restoring a version as a draft, and discarding a revision.
 
 Responsibilities:
-- `restore_version`: the copy becomes the draft content; an active version being served stays served.
-- `discard_revision`: the served version becomes the content again and the workflow is active.
+- `restore_version`: the copy becomes the draft content; an approved version being served stays served; an Approved workflow starts a revision first.
+- `discard_revision`: the served version becomes the content again and the workflow is Approved.
 
 Design decisions:
 - The content as it stands is kept as a copy before it is replaced, so either action can be reversed.
@@ -13,7 +13,7 @@ Design decisions:
   given to another step. A step's place in the outline, its saved drawing position and its call come back with it.
 - A step the copy does not hold is deleted with its links. Where such a step has links or comments, the person chooses.
   A restore may keep those steps (they are placed after the restored ones); discarding may not, because that would put
-  content nobody approved into the active workflow.
+  content nobody approved into the approved workflow.
 - `apply_content` is also how publishing puts a project workflow's content into an organisation workflow, and how
   deriving puts a copy of a workflow into its proposal.
 - A call that can no longer be made (its target is gone, out of reach or would make a cycle) is left out.
@@ -395,7 +395,8 @@ def restore_version(
     if used and linked_steps is None:
         raise StepsInUse(used, "Restore again, choosing whether to keep or delete them.")
     versions.keep(db, workflow, actor.id, VersionEvent.BEFORE_RESTORE)
-    transitions.reopen_for_change(db, owner, actor, workflow)
+    transitions.revise(db, owner, actor, workflow)
+    transitions.begin_change(db, owner, actor, workflow)
     workflow.status = WorkflowStatus.DRAFT.value
     applied = apply_content(
         db, owner, actor, workflow, version.content, {i for i, _ in used} if linked_steps == "keep" else set(),
@@ -414,7 +415,7 @@ def discard_revision(
     db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, *, row_version: int,
     delete_links: bool = False,
 ) -> Workflow:
-    """Returns a workflow being revised to the version still served, as active. The caller commits.
+    """Returns a workflow being revised to the version still served, as Approved. The caller commits.
 
     Args:
         delete_links: Confirms the loss of the links of steps added or kept only by the revision.
@@ -425,7 +426,7 @@ def discard_revision(
         HTTPException: 403.
     """
     workflow = _locked(db, owner, actor, workflow_id, row_version)
-    version = db.get(WorkflowVersion, workflow.active_version_id) if workflow.active_version_id else None
+    version = db.get(WorkflowVersion, workflow.approved_version_id) if workflow.approved_version_id else None
     if version is None:
         raise RuleError("This workflow has no revision to discard.", 409)
     if not delete_links:
@@ -434,8 +435,8 @@ def discard_revision(
             raise StepsInUse(used, "Discard again, choosing to remove their links, to continue.")
     versions.keep(db, workflow, actor.id, VersionEvent.DISCARDED)
     applied = apply_content(db, owner, actor, workflow, version.content, set())
-    workflow.status = WorkflowStatus.ACTIVE.value
-    workflow.active_version_id = None
+    workflow.status = WorkflowStatus.APPROVED.value
+    workflow.approved_version_id = None
     workflow.review_editor_ids = []
     workflow.row_version += 1
     workflow.updated_at = datetime.now(UTC)

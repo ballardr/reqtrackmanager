@@ -12,6 +12,7 @@ import base64
 from app.modules.workflow_capture.tests._helpers import (
     add_member,
     add_step,
+    approve,
     audit_events,
     built_workflow,
     create_workflow,
@@ -24,6 +25,7 @@ from app.modules.workflow_capture.tests._helpers import (
     project_base,
     requirement,
     setup,
+    start_revision,
 )
 from tests.conftest import auth_headers, create_project
 
@@ -166,7 +168,8 @@ def test_the_approved_version_is_published_unless_the_draft_is_chosen(client, ad
     base = project_base(project["id"])
     workflow, first, _ = built_workflow(client, token, base)
     make_valid(client, token, base, workflow["id"])
-    assert _move(client, token, base, workflow["id"], "active").status_code == 200
+    approve(client, token, base, workflow["id"])
+    start_revision(client, token, base, workflow["id"])
     _rename(client, token, base, first, "Raise the order online")
 
     shown = _preview(client, token, base, workflow["id"]).json()
@@ -180,8 +183,8 @@ def test_the_approved_version_is_published_unless_the_draft_is_chosen(client, ad
 def test_a_call_to_a_project_workflow_becomes_the_choice_made(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Publish Call Co")
     base, shared = project_base(project["id"]), org_base(org["id"])
-    callee, _, _ = built_workflow(client, token, base, "Check credit")
-    organisation, _, _ = built_workflow(client, token, shared, "Record the sale")
+    callee = approve(client, token, base, built_workflow(client, token, base, "Check credit")[0]["id"])
+    organisation = approve(client, token, shared, built_workflow(client, token, shared, "Record the sale")[0]["id"])
     caller = create_workflow(client, token, base, "Take an order")
     add_step(client, token, base, caller["id"], "Credit", called_workflow_id=callee["id"])
     add_step(client, token, base, caller["id"], "Sale", called_workflow_id=organisation["id"])
@@ -266,7 +269,7 @@ def test_publishing_again_keeps_matched_steps_and_asks_about_linked_ones_that_go
     assert set(_steps(restored.json())) == {"Raise the order", "Approve the order"}
 
 
-def test_a_linked_step_may_be_kept_and_an_active_copy_returns_to_draft(client, admin_token):
+def test_a_linked_step_may_be_kept_and_an_approved_copy_starts_a_revision(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Republish Keep Co")
     base, shared = project_base(project["id"]), org_base(org["id"])
     workflow, _, second = built_workflow(client, token, base)
@@ -277,7 +280,7 @@ def test_a_linked_step_may_be_kept_and_an_active_copy_returns_to_draft(client, a
     assert link(
         client, token, project["id"], "requirement", wanted, "workflow_step", held["id"], "Implements", org["id"],
     ).status_code == 201
-    assert _move(client, token, shared, made["id"], "active").status_code == 200
+    approve(client, token, shared, made["id"])
 
     assert client.delete(f"{base}/steps/{second['id']}", headers=auth_headers(token)).status_code == 204
     _published(client, token, base, workflow["id"], removed_steps="keep")
@@ -363,16 +366,14 @@ def test_publishing_needs_the_organisation_rights_and_a_hidden_source_stays_hidd
 def test_the_publisher_cannot_approve_what_they_published(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Publish Approval Co")
     base, shared = project_base(project["id"]), org_base(org["id"])
-    headers = auth_headers(token)
     workflow, *_ = built_workflow(client, token, base)
     make_valid(client, token, base, workflow["id"])
     made = _published(client, token, base, workflow["id"])
-    assert client.put(f"{shared}/approval-settings", json={"approval_required": True}, headers=headers).status_code == 200
     user_id, colleague = add_member(client, token, org["id"], project["id"], "wf.publish.approver@example.com")
     grant_org_role(client, token, org["id"], user_id, "org_workflow_author")
     grant_project_role(client, token, project["id"], user_id, "workflow_author")
     # A colleague publishes a new version: neither the creator of the copy nor the new publisher may approve it.
     _published(client, colleague, base, workflow["id"])
     assert _move(client, token, shared, made["id"], "in_review").status_code == 200
-    refused = _move(client, colleague, shared, made["id"], "active")
+    refused = _move(client, colleague, shared, made["id"], "approved")
     assert refused.status_code == 403, refused.text

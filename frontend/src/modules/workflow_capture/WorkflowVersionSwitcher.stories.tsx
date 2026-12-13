@@ -7,8 +7,8 @@ import { buildVersion, buildVersionDetail, fakeWorkflowApi, PROJECT_ID, WORKFLOW
 import { WorkflowVersionSwitcher } from "./WorkflowVersionSwitcher";
 
 const VERSIONS = [
-  buildVersion({ id: "version-2", version_no: 2, event: "saved", comment: "", is_active: false }),
-  buildVersion({ is_active: true }),
+  buildVersion({ id: "version-2", version_no: 2, event: "saved", comment: "", is_served: false }),
+  buildVersion({ is_served: true }),
 ];
 
 /** The versions beside a workflow's title: a popover of rows, a viewer for one version and its restore. */
@@ -38,8 +38,7 @@ export const ListsAndShowsAVersion: Story = {
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole("button", { name: /all versions$/ }));
     const popover = within(await within(document.body).findByRole("dialog", { name: "Versions" }));
-    await expect(popover.getByRole("button", { name: /Version 1/ })).toHaveTextContent("Activated");
-    await expect(popover.getByRole("button", { name: /Version 1/ })).toHaveTextContent("Active");
+    await expect(popover.getByRole("button", { name: /Version 1/ })).toHaveTextContent("Approved");
     await expect(popover.getByRole("button", { name: /Version 2/ })).toHaveTextContent("Saved");
     await userEvent.click(popover.getByRole("button", { name: /Version 1/ }));
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Version 1" }));
@@ -48,7 +47,7 @@ export const ListsAndShowsAVersion: Story = {
   },
 };
 
-/** The pill reads the version the page shows: the newest kept version, or the served one while the active version of a pending revision is shown. */
+/** The pill reads the version the page shows: the newest kept version, or the served one while the approved version of a pending revision is shown. */
 export const PillReadsTheVersionShown: Story = {
   play: async ({ canvasElement }) => {
     const pill = await within(canvasElement).findByRole("button", { name: "Version 2, all versions" });
@@ -57,7 +56,7 @@ export const PillReadsTheVersionShown: Story = {
 };
 
 export const PillReadsTheActiveVersionWhileItIsShown: Story = {
-  args: { revision: { active_version_no: 1, showing: "active" } },
+  args: { revision: { approved_version_no: 1, showing: "approved" } },
   play: async ({ canvasElement }) => {
     await expect(await within(canvasElement).findByRole("button", { name: "Version 1, all versions" })).toHaveTextContent("Version 1");
   },
@@ -69,7 +68,7 @@ export const NamesWhoApproved: Story = {
     client: fakeWorkflowApi({
       versions: async () => [
         buildVersion({
-          id: "version-2", version_no: 2, event: "approved", comment: "", is_active: true,
+          id: "version-2", version_no: 2, event: "approved", comment: "", is_served: true,
           created_by: { type: "user", id: "user-2", label: "Priya Natarajan", member_count: null, exists: true },
         }),
         buildVersion({ id: "version-1", version_no: 1, event: "submitted", comment: "" }),
@@ -120,12 +119,12 @@ export const RestoreAsksAboutLinkedSteps: Story = {
 
 /** While a revision is pending the popover chooses which content the page shows and offers to discard the revision. */
 export const PendingRevisionChoosesTheContent: Story = {
-  args: { revision: { active_version_no: 1, showing: "draft" }, onDiscard: fn() },
+  args: { revision: { approved_version_no: 1, showing: "draft" }, onDiscard: fn() },
   play: async ({ args, canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole("button", { name: /all versions$/ }));
     const popover = within(await within(document.body).findByRole("dialog", { name: "Versions" }));
-    await userEvent.selectOptions(popover.getByRole("combobox", { name: "Content shown" }), "active");
-    await expect(args.onShow).toHaveBeenCalledWith("active");
+    await userEvent.selectOptions(popover.getByRole("combobox", { name: "Content shown" }), "approved");
+    await expect(args.onShow).toHaveBeenCalledWith("approved");
     await expect(within(document.body).queryByRole("dialog", { name: "Versions" })).not.toBeInTheDocument();
     await userEvent.click(await within(canvasElement).findByRole("button", { name: /all versions$/ }));
     await userEvent.click(await within(document.body).findByRole("button", { name: "Discard revision" }));
@@ -134,7 +133,7 @@ export const PendingRevisionChoosesTheContent: Story = {
 };
 
 export const NoDiscardWithoutTheRightToChange: Story = {
-  args: { revision: { active_version_no: 1, showing: "draft" }, canRestore: false },
+  args: { revision: { approved_version_no: 1, showing: "draft" }, canRestore: false },
   play: async ({ canvasElement }) => {
     await userEvent.click(await within(canvasElement).findByRole("button", { name: /all versions$/ }));
     await within(document.body).findByRole("combobox", { name: "Content shown" });

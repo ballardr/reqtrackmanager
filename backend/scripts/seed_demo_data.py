@@ -3486,7 +3486,8 @@ def seed_workflows(
             {"to": to, "row_version": found.json()["row_version"], "comment": comment}, by,
         )
 
-    move(org_base, shared["id"], "active", headers)
+    move(org_base, shared["id"], "in_review", headers)
+    move(org_base, shared["id"], "approved", headers)
     # From here the project's workflows need an approver other than their creator. The seed uses the real transitions
     # with two people, so each approval is recorded as one and none is a self-approval.
     for role in ("workflow_author", "workflow_approver"):
@@ -3494,10 +3495,9 @@ def seed_workflows(
             f"{BASE}/projects/{project_id}/members/{colleague_user_id}/module-roles",
             json={"module_key": "workflow_capture", "role_key": role}, headers=headers, timeout=30,
         ).raise_for_status()
-    web.put(f"{base}/approval-settings", json={"approval_required": True}, headers=headers, timeout=30).raise_for_status()
     require_separate_approver(headers, project_id, "workflow")
     move(base, current["id"], "in_review", headers, "Ready for the flight safety review.")
-    move(base, current["id"], "active", colleague_headers, "Checked against the flight manual.")
+    move(base, current["id"], "approved", colleague_headers, "Checked against the flight manual.")
     post(f"{base}/workflows/{proposed['id']}/steps", {
         "name": "Report any occurrence", "called_workflow_id": shared["id"], "after_step_id": proposed_steps[3]["id"],
     })
@@ -3516,6 +3516,10 @@ def seed_workflows(
         headers=headers, timeout=30,
     ).raise_for_status()
     web.put(f"{base}/review-settings", headers=headers, timeout=30, json={"review_guard": True}).raise_for_status()
+    # An approved workflow is read-only, so the change to it is made in a revision that is started first.
+    approved = web.get(f"{base}/workflows/{current['id']}", headers=headers, timeout=30)
+    approved.raise_for_status()
+    post(f"{base}/workflows/{current['id']}/start-revision", {"row_version": approved.json()["row_version"]})
     planned = web.get(f"{base}/steps/{steps[1]['id']}", headers=headers, timeout=30)
     planned.raise_for_status()
     web.put(
@@ -3538,7 +3542,7 @@ def seed_workflows(
         by=colleague_headers,
     )
     move(base, lost_link["id"], "in_review", colleague_headers, "Follows the lost link procedure of the flight manual.")
-    move(base, lost_link["id"], "active", headers, "Reviewed with the safety manager.")
+    move(base, lost_link["id"], "approved", headers, "Reviewed with the safety manager.")
     own_steps = len(steps) + len(children) + len(proposed_steps) + len(lost_link_steps) + 1
     return {"workflows": 4, "organization_workflows": 2, "steps": own_steps + derived["step_count"]}
 

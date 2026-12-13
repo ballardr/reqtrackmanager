@@ -76,6 +76,7 @@ from app.modules.workflow_capture.schemas import (
     StageCreate,
     StageOut,
     StageUpdate,
+    StartRevisionRequest,
     StepCreate,
     StepMove,
     StepOut,
@@ -237,7 +238,6 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
             manage_workflows=may_author(db, ctx.user, ctx.owner, WORKFLOW_MANAGE_PERMISSION),
             manage_steps=may_author(db, ctx.user, ctx.owner, STEP_MANAGE_PERMISSION),
             approve_workflows=approval.may_approve(db, ctx.user, ctx.owner),
-            approval_required=approval.resolve(db, ctx.owner).required,
             publish_workflows=publish.organization_side(db, ctx.user, ctx.owner) is not None,
         )
 
@@ -245,13 +245,9 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
 
     @router.post("/workflows", response_model=WorkflowDetailOut, status_code=status.HTTP_201_CREATED)
     def create_workflow(payload: WorkflowCreate, ctx: Context = Depends(context), db: Session = Depends(get_db)):
-        """Creates a draft workflow, activated in the same request when asked and no approval is required."""
+        """Creates a draft workflow."""
         workflow_author(db, ctx)
         workflow = as_http(lambda: records.create_workflow(db, ctx.owner, ctx.user, payload))
-        if payload.activate:
-            as_http(lambda: transitions.transition(
-                db, ctx.owner, ctx.user, workflow.id, WorkflowStatus.ACTIVE.value, row_version=workflow.row_version,
-            ))
         db.commit()
         return detail(db, ctx, workflow.id)
 
@@ -290,7 +286,7 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
         workflow_id: uuid.UUID, view: views.View | None = None, ctx: Context = Depends(context),
         db: Session = Depends(get_db),
     ):
-        """The flow check of a workflow: what would stop it being submitted or activated, and warnings. Changes nothing."""
+        """The flow check of a workflow: what would stop it being submitted or approved, and warnings. Changes nothing."""
         workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
         return views.flow_check(db, ctx.user, ctx.owner, workflow, view)
 
@@ -301,11 +297,25 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
     ):
         """Moves a workflow to another state. Who may make each move is decided by the move. An approval made through the
         MCP server also needs the project and its organisation to allow AI approval."""
-        if channel == "mcp" and payload.to == WorkflowStatus.ACTIVE and approval.resolve(db, ctx.owner).required:
+        if payload.to == WorkflowStatus.APPROVED:
             approval.require_ai_approval(db, ctx.owner, channel)
         as_http(lambda: transitions.transition(
             db, ctx.owner, ctx.user, workflow_id, payload.to.value, row_version=payload.row_version,
             comment=payload.comment, via="mcp" if channel == "mcp" else None,
+        ))
+        db.commit()
+        return detail(db, ctx, workflow_id)
+
+    @router.post("/workflows/{workflow_id}/start-revision", response_model=WorkflowDetailOut)
+    def start_revision(
+        workflow_id: uuid.UUID, payload: StartRevisionRequest, ctx: Context = Depends(context),
+        db: Session = Depends(get_db), channel: str = Depends(get_request_channel),
+    ):
+        """Starts a draft revision of an Approved workflow, which keeps serving its approved version until the revision
+        is approved. 409 when the workflow is not Approved or `row_version` is stale."""
+        as_http(lambda: transitions.start_revision(
+            db, ctx.owner, ctx.user, workflow_id, row_version=payload.row_version,
+            via="mcp" if channel == "mcp" else None,
         ))
         db.commit()
         return detail(db, ctx, workflow_id)

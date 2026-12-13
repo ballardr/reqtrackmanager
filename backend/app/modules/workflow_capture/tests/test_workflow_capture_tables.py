@@ -14,6 +14,7 @@ import io
 from app.modules.workflow_capture.tests._helpers import (
     add_member,
     add_step,
+    approve,
     built_workflow,
     create_workflow,
     detail,
@@ -171,8 +172,9 @@ def test_a_step_file_carries_calls_and_never_names_another_projects_workflow(cli
     base = project_base(project["id"])
     headers = auth_headers(token)
     relative = create_project(client, token, org["id"], "WF Call Table Child", parent_project_id=project["id"])
-    in_child, _, _ = built_workflow(client, token, project_base(relative["id"]), "In the child")
-    callee, _, _ = built_workflow(client, token, base, "Local check")
+    child_base = project_base(relative["id"])
+    in_child = approve(client, token, child_base, built_workflow(client, token, child_base, "In the child")[0]["id"])
+    callee = approve(client, token, base, built_workflow(client, token, base, "Local check")[0]["id"])
     caller = create_workflow(client, token, base, "Caller")
     local = add_step(client, token, base, caller["id"], "Local", called_workflow_id=callee["id"])
     far = add_step(client, token, base, caller["id"], "Far", called_workflow_id=in_child["id"])

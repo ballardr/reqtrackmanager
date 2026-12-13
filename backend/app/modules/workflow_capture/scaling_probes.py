@@ -52,12 +52,14 @@ _RENAMED = "Renamed by the write guard"
 SCALING_PROBES = {
     WORKFLOW_ARTEFACT_TYPE: ScalingProbe(
         list_path=f"{_BASE}/workflows", create=_create_workflows,
-        writes=WriteCeilings(create=63, tags=45, steps=(
-            WriteStep("", 57, _quoting(title=_RENAMED), method="PUT"),
+        writes=WriteCeilings(create=67, tags=45, steps=(
+            WriteStep("", 61, _quoting(title=_RENAMED), method="PUT"),
             WriteStep("versions", 34, {"comment": "Write guard"}),
-            WriteStep("transition", 90, _quoting(to="active")),
+            WriteStep("transition", 92, _quoting(to="in_review")),
+            WriteStep("transition", 102, _quoting(to="approved")),
+            WriteStep("start-revision", 75, _quoting()),
             WriteStep("", 64, _quoting(title=f"{_RENAMED} again"), method="PUT"),
-            WriteStep("discard-revision", 73, _quoting()),
+            WriteStep("discard-revision", 77, _quoting()),
             WriteStep("transition", 91, _quoting(to="archived")),
             WriteStep("transition", 89, _quoting(to="draft")),
         )),

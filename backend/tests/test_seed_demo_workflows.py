@@ -205,8 +205,6 @@ def _versions(seeded, workflow_id: str) -> list[dict]:
 
 
 def test_the_project_requires_a_separate_approver_for_workflows(seeded):
-    settings = _get(seeded, f"{seeded['base']}/approval-settings")
-    assert (settings["approval_required"], settings["source"]) == (True, "project")
     separation = _get(seeded, f"/api/v1/projects/{seeded['project_id']}/approval-separation")
     workflow = next(row for row in separation["types"] if row["artefact_type"] == "workflow")
     assert (workflow["own"], workflow["separate"]) == (True, True)
@@ -219,7 +217,7 @@ def test_the_current_workflow_was_approved_by_a_colleague_and_has_a_revision_pen
     assert (current["status"], current["has_pending_revision"]) == ("draft", True)
     events = {v["event"]: v for v in _versions(seeded, current["id"])}
     # The version in use is the one the colleague's approval made; the submission before it is an earlier version.
-    assert current["revision"]["active_version_no"] == events["approved"]["version_no"]
+    assert current["revision"]["approved_version_no"] == events["approved"]["version_no"]
     assert events["approved"]["created_by"]["id"] == seeded["colleague_id"]
     assert events["submitted"]["created_by"]["id"] != seeded["colleague_id"]
     assert events["submitted"]["version_no"] < events["approved"]["version_no"]
@@ -229,7 +227,7 @@ def test_a_second_workflow_stands_approved_with_no_revision_and_was_not_approved
     workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
     approved = _get(seeded, f"{seeded['base']}/workflows/{workflows['Respond to a lost control link']['id']}")
 
-    assert (approved["status"], approved["has_pending_revision"], approved["revision"]) == ("active", False, None)
+    assert (approved["status"], approved["has_pending_revision"], approved["revision"]) == ("approved", False, None)
     assert [step["name"] for step in approved["content"]["steps"]] == [
         "Control link lost", "Hold position", "Fly the stored return route", "Aircraft landed",
     ]
@@ -250,5 +248,5 @@ def test_the_demonstration_workflows_keep_the_states_the_other_phases_show(seede
         "Inspect a wind turbine": "draft",
         "Inspect a wind turbine with automatic upload": "draft",
         "Inspect a wind turbine with a second aircraft": "draft",
-        "Respond to a lost control link": "active",
+        "Respond to a lost control link": "approved",
     }

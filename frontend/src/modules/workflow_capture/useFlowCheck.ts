@@ -5,8 +5,8 @@
  *
  * Design decisions:
  * - A result belongs to the content it was read from: it is dropped when the page reloads or shows other content.
- * - An active workflow is checked when it is shown, since a stricter rule may refuse what was activated earlier. A draft
- *   is checked on request, or when a submission or activation is refused.
+ * - An approved workflow is checked when it is shown, since a stricter rule may refuse what was approved earlier. A draft
+ *   is checked on request, or when a submission or approval is refused.
  */
 import { useCallback, useEffect, useState } from "react";
 
@@ -31,7 +31,7 @@ export function useFlowCheck(
   const id = workflow?.id;
   const key = workflow ? `${workflow.id}:${workflow.row_version}:${workflow.updated_at}:${view ?? ""}:${revision}` : "";
   const [held, setHeld] = useState<{ key: string; result: FlowCheck } | null>(null);
-  const active = workflow?.status === "active";
+  const approved = workflow?.status === "approved";
 
   const run = useCallback(async () => {
     if (!id) return;
@@ -43,12 +43,12 @@ export function useFlowCheck(
   }, [client, scope, id, view, key, showToast]);
 
   useEffect(() => {
-    if (!active || !id) return;
+    if (!approved || !id) return;
     let live = true;
     // The badge is an addition to the page: a check that cannot be read leaves it off.
     client.check(scope, id, view).then((result) => { if (live) setHeld({ key, result }); }).catch(() => undefined);
     return () => { live = false; };
-  }, [client, scope, id, view, key, active]);
+  }, [client, scope, id, view, key, approved]);
 
   const refused = useCallback((problems: FlowProblem[]) => setHeld({ key, result: checkOf(problems) }), [key]);
   return { result: held?.key === key ? held.result : null, run, refused };

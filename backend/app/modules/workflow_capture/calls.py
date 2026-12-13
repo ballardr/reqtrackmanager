@@ -21,14 +21,14 @@ Design decisions:
 - A workflow may not call itself, directly or through other workflows. Calls held by a version still being served count,
   because they are what readers follow.
 - A call is part of the workflow's content, not of a drawing, so setting one changes only the step.
-- Where the caller's owner requires approval, only a workflow that has been approved may be called from another one.
+- Only a workflow that has been approved (or is being revised, so its approved version is served) may be called.
 - A called workflow cannot be deleted, archived or replaced away (integrity: the caller's process would lose a part
   nobody there chose to remove).
 - A current workflow does not call a proposed one, because it would describe how work is done with a design nobody has
   adopted. A proposal may call either. The rule holds when a call is set, when content is replayed, in the flow check and
   when a workflow's perspective changes (`proposed_callees`, `check_perspective_change`).
 
-Dependencies: `_shared`, `approval`, `outline`; core `services.link_nesting`, `project_hierarchy`, module switches.
+Dependencies: `_shared`, `outline`; core `services.link_nesting`, `project_hierarchy`, module switches.
 """
 
 from __future__ import annotations
@@ -44,7 +44,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.user import User
 from app.modules.registry import is_module_subcomponent_enabled
-from app.modules.workflow_capture import approval, outline
+from app.modules.workflow_capture import outline
 from app.modules.workflow_capture._shared import RecordOwner, organization_workflows_enabled
 from app.modules.workflow_capture.constants import WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY
 from app.modules.workflow_capture.enums import Perspective, WorkflowStatus
@@ -63,7 +63,7 @@ _MAX_DEPTH = 100
 MISSING = "missing"
 OUT_OF_REACH = "out_of_reach"
 ARCHIVED = "archived"
-NOT_ACTIVE = "not_active"
+NOT_APPROVED = "not_approved"
 CYCLE = "cycle"
 PROPOSED = "proposed"
 CANNOT_CALL = "cannot_call"
@@ -114,7 +114,7 @@ def _may_open(db: Session, actor: User, owner: RecordOwner, workflow: Workflow) 
 
 
 def _was_approved(workflow: Workflow) -> bool:
-    return workflow.status == WorkflowStatus.ACTIVE.value or workflow.active_version_id is not None
+    return workflow.status == WorkflowStatus.APPROVED.value or workflow.approved_version_id is not None
 
 
 def _content_calls(content: Mapping[str, Any]) -> Iterable[tuple[Mapping[str, Any], uuid.UUID]]:
@@ -134,7 +134,7 @@ def _called_from(db: Session, workflow_ids: Collection[uuid.UUID]) -> set[uuid.U
         )) if target is not None
     }
     served = db.scalars(
-        select(WorkflowVersion.content).join(Workflow, Workflow.active_version_id == WorkflowVersion.id)
+        select(WorkflowVersion.content).join(Workflow, Workflow.approved_version_id == WorkflowVersion.id)
         .where(Workflow.id.in_(ids)).order_by(WorkflowVersion.id)
     )
     for content in served:
@@ -193,7 +193,7 @@ def used_by(db: Session, workflow_ids: Collection[uuid.UUID]) -> list[Caller]:
         WorkflowVersion.content.contains({"steps": [{"called_workflow_id": str(i)}]}) for i in ids
     ))
     served = db.execute(
-        select(Workflow, WorkflowVersion.content).join(WorkflowVersion, Workflow.active_version_id == WorkflowVersion.id)
+        select(Workflow, WorkflowVersion.content).join(WorkflowVersion, Workflow.approved_version_id == WorkflowVersion.id)
         .where(holding).order_by(Workflow.unique_code, Workflow.id)
     )
     wanted = set(ids)
@@ -281,8 +281,8 @@ def check_call(
         raise RuleError(CURRENT_CALLS_PROPOSED, 400)
     if called.status == WorkflowStatus.ARCHIVED.value:
         raise RuleError("An archived workflow cannot be called.", 400)
-    if approval.resolve(db, owner).required and not _was_approved(called):
-        raise RuleError("Approval is required here, so only an approved workflow can be called.", 400)
+    if not _was_approved(called):
+        raise RuleError("Only an approved workflow can be called.", 400)
     if reaches(db, called.id, workflow.id):
         raise RuleError("That call would make the workflow call itself.", 400)
 
@@ -297,7 +297,6 @@ def states(
     """
     parents = {s["parent_id"] for s in content["steps"] if s.get("parent_id")}
     problems: dict[str, str] = {}
-    required: bool | None = None
     for step, target_id in _content_calls(content):
         if step["id"] in parents or not may_call(step["step_type"]):
             problems[step["id"]] = CANNOT_CALL
@@ -315,10 +314,8 @@ def states(
         if _current_calls_proposed(content["perspective"], called.perspective):
             problems[step["id"]] = PROPOSED
             continue
-        if required is None:
-            required = approval.resolve(db, owner).required
-        if required and not _was_approved(called):
-            problems[step["id"]] = NOT_ACTIVE
+        if not _was_approved(called):
+            problems[step["id"]] = NOT_APPROVED
             continue
         if reaches(db, target_id, workflow_id):
             problems[step["id"]] = CYCLE
@@ -410,7 +407,6 @@ def targets(db: Session, owner: RecordOwner, actor: User, workflow: Workflow) ->
         held.append(Workflow.project_id.in_(projects))
     if not held:
         return []
-    required = approval.resolve(db, owner).required
     # The workflows that already lead to this one: calling any of them would close a loop.
     leading = {workflow.id}
     frontier = {workflow.id}
@@ -421,7 +417,7 @@ def targets(db: Session, owner: RecordOwner, actor: User, workflow: Workflow) ->
         leading |= frontier
     candidates = [
         w for w in db.scalars(select(Workflow).where(or_(*held)).order_by(Workflow.unique_code, Workflow.id))
-        if w.id not in leading and w.status != WorkflowStatus.ARCHIVED.value and (not required or _was_approved(w))
+        if w.id not in leading and w.status != WorkflowStatus.ARCHIVED.value and _was_approved(w)
         and not _current_calls_proposed(workflow.perspective, w.perspective)
     ]
     codes = _project_codes(db, candidates)

@@ -16,6 +16,7 @@ from app.database import SessionLocal
 from app.modules.workflow_capture.models import Workflow, WorkflowStep
 from app.modules.workflow_capture.tests._helpers import (
     add_step,
+    approve,
     built_workflow,
     create_workflow,
     detail,
@@ -24,6 +25,8 @@ from app.modules.workflow_capture.tests._helpers import (
     org_base,
     project_base,
     setup,
+    skip_review,
+    start_revision,
 )
 from tests.conftest import auth_headers, create_component_and_category, create_project
 
@@ -202,12 +205,7 @@ def test_a_bundle_carries_when_a_proposal_was_adopted_and_a_template_starts_with
     assert derived.status_code == 201, derived.text
     proposal = derived.json()
     make_valid(client, token, base, proposal["id"])
-    resp = client.post(
-        f"{base}/workflows/{proposal['id']}/transition",
-        json={"to": "active", "row_version": detail(client, token, base, proposal["id"])["row_version"], "comment": ""},
-        headers=headers,
-    )
-    assert resp.status_code == 200, resp.text
+    approve(client, token, base, proposal["id"])
     resp = client.post(
         f"{base}/workflows/{proposal['id']}/adopt",
         json={"row_version": detail(client, token, base, proposal["id"])["row_version"], "archive_previous": False},
@@ -322,14 +320,11 @@ def test_a_hand_edited_bundle_is_read_as_untrusted_input(client, admin_token):
 
 
 def _revised(client, token, base: str) -> tuple[dict, str]:
-    """An active workflow with a pending revision that renames its first step and deletes its second."""
+    """An approved workflow with a pending revision that renames its first step and deletes its second."""
     headers = auth_headers(token)
     workflow, first, second = built_workflow(client, token, base, "Revised")
-    moved = client.post(
-        f"{base}/workflows/{workflow['id']}/transition",
-        json={"to": "active", "row_version": detail(client, token, base, workflow["id"])["row_version"]}, headers=headers,
-    )
-    assert moved.status_code == 200, moved.text
+    approve(client, token, base, workflow["id"])
+    start_revision(client, token, base, workflow["id"])
     assert client.put(
         f"{base}/steps/{first['id']}", json={"row_version": 1, "name": "Changed"}, headers=headers,
     ).status_code == 200
@@ -337,27 +332,24 @@ def _revised(client, token, base: str) -> tuple[dict, str]:
     return workflow, second["unique_code"]
 
 
-def test_a_bundle_carries_versions_and_the_approval_choices_and_serves_nothing(client, admin_token):
+def test_a_bundle_carries_versions_and_the_review_choice_and_serves_nothing(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Bundle Version Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
     _revised(client, token, base)
-    chosen = client.put(f"{base}/approval-settings", json={"approval_required": True}, headers=headers)
-    assert chosen.status_code == 200, chosen.text
     assert client.put(f"{base}/review-settings", json={"review_guard": True}, headers=headers).status_code == 200
     export = client.get(f"/api/v1/projects/{project['id']}/export", headers=headers)
     assert export.status_code == 200, export.text
 
     copy = _import_project(client, token, org["id"], export.content, "WF Bundle Version Copy")
     copy_base = project_base(copy["id"])
-    assert client.get(f"{copy_base}/approval-settings", headers=headers).json()["own_approval_required"] is True
     assert client.get(f"{copy_base}/review-settings", headers=headers).json()["own_review_guard"] is True
     listed = client.get(f"{copy_base}/workflows", headers=headers).json()
     imported = listed[0]
     assert (imported["status"], imported["has_pending_revision"]) == ("draft", False)
     kept = client.get(f"{copy_base}/workflows/{imported['id']}/versions", headers=headers).json()
-    assert [v["event"] for v in kept] == ["activated"]
-    assert kept[0]["is_active"] is False
+    assert [v["event"] for v in kept] == ["approved", "submitted"]
+    assert kept[0]["is_served"] is False
     held = client.get(f"{copy_base}/workflows/{imported['id']}/versions/{kept[0]['id']}", headers=headers).json()
     assert [s["name"] for s in held["content"]["steps"]] == ["Raise the order", "Approve the order"]
     # The step both hold is the imported record, under its new code.
@@ -401,21 +393,15 @@ def test_an_organisation_that_keeps_no_imported_approval_state_gets_drafts(clien
     assert (listed["Revised"]["status"], listed["Revised"]["has_pending_revision"]) == ("draft", False)
     assert listed["Retired"]["status"] == "draft"
     kept = client.get(f"{copy_base}/workflows/{listed['Revised']['id']}/versions", headers=headers).json()
-    assert [v["event"] for v in kept] == ["saved"]
+    assert [v["event"] for v in kept] == ["saved", "submitted"]
 
 
 def test_an_approved_version_travels_as_history_and_is_not_an_approval_where_imported_state_is_refused(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Bundle Approved Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
-    assert client.put(f"{base}/approval-settings", json={"approval_required": True}, headers=headers).status_code == 200
     workflow, _, _ = built_workflow(client, token, base, "Approved")
-    for target in ("in_review", "active"):
-        moved = client.post(
-            f"{base}/workflows/{workflow['id']}/transition",
-            json={"to": target, "row_version": detail(client, token, base, workflow["id"])["row_version"]}, headers=headers,
-        )
-        assert moved.status_code == 200, moved.text
+    approve(client, token, base, workflow["id"])
     export = client.get(f"/api/v1/projects/{project['id']}/export", headers=headers)
 
     def events(name: str, content: bytes) -> list[str]:
@@ -436,6 +422,7 @@ def test_an_approved_version_travels_as_history_and_is_not_an_approval_where_imp
 
 def test_hand_edited_versions_are_read_as_untrusted_input(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Bundle Hostile Version Co")
+    skip_review(client, token, project["id"])
     _revised(client, token, project_base(project["id"]))
     export = client.get(f"/api/v1/projects/{project['id']}/export", headers=auth_headers(token))
 
@@ -467,6 +454,11 @@ def _export_zip(client, token, project_id: str) -> bytes:
     return resp.content
 
 
+def _approved(client, token, base: str, title: str) -> dict:
+    """An Approved workflow, which is the only kind a step may call."""
+    return approve(client, token, base, built_workflow(client, token, base, title)[0]["id"])
+
+
 def _calls(shown: dict) -> dict[str, tuple[str | None, str | None] | None]:
     """`{step name: called workflow's title}`."""
     return {s["name"]: s["call"]["title"] if s["call"] else None for s in shown["content"]["steps"]}
@@ -477,9 +469,9 @@ def test_a_project_bundle_carries_calls_and_publish_keys_but_not_where_a_copy_ca
     base, shared = project_base(project["id"]), org_base(org["id"])
     headers = auth_headers(token)
     relative = create_project(client, token, org["id"], "WF Call Bundle Child", parent_project_id=project["id"])
-    in_child, _, _ = built_workflow(client, token, project_base(relative["id"]), "In the child")
-    in_organisation, _, _ = built_workflow(client, token, shared, "Company check")
-    callee, _, _ = built_workflow(client, token, base, "Local check")
+    in_child = _approved(client, token, project_base(relative["id"]), "In the child")
+    in_organisation = _approved(client, token, shared, "Company check")
+    callee = _approved(client, token, base, "Local check")
     caller = create_workflow(client, token, base, "Caller")
     for name, target in (("Local", callee), ("Company", in_organisation), ("Child", in_child)):
         add_step(client, token, base, caller["id"], name, called_workflow_id=target["id"])
@@ -518,7 +510,7 @@ def test_an_import_says_when_a_call_is_left_out(client, admin_token):
     base = project_base(project["id"])
     headers = auth_headers(token)
     relative = create_project(client, token, org["id"], "WF Lost Call Child", parent_project_id=project["id"])
-    in_child, _, _ = built_workflow(client, token, project_base(relative["id"]), "In the child")
+    in_child = _approved(client, token, project_base(relative["id"]), "In the child")
     caller = create_workflow(client, token, base, "Caller")
     add_step(client, token, base, caller["id"], "Child", called_workflow_id=in_child["id"])
     resp = client.post(
@@ -533,7 +525,7 @@ def test_an_organisation_bundle_carries_calls_between_its_workflows_and_no_repub
     org, project, token = setup(client, admin_token, "WF Org Call Bundle Co")
     base, shared = project_base(project["id"]), org_base(org["id"])
     headers = auth_headers(token)
-    called, _, _ = built_workflow(client, token, shared, "Company check")
+    called = _approved(client, token, shared, "Company check")
     caller = create_workflow(client, token, shared, "Company caller")
     add_step(client, token, shared, caller["id"], "Check", called_workflow_id=called["id"])
     source, *_ = built_workflow(client, token, base, "Published one")

@@ -55,7 +55,7 @@ export const ACTOR_OPTIONS: LaneActor[] = [
 export function buildCall(overrides: Partial<CallRef> = {}): CallRef {
   return {
     locked: false, workflow_id: "workflow-2", unique_code: "WFL-002", title: "Check the aircraft",
-    project_id: PROJECT_ID, organization_id: null, status: "active", from_project_code: null, ...overrides,
+    project_id: PROJECT_ID, organization_id: null, status: "approved", from_project_code: null, ...overrides,
   };
 }
 
@@ -66,7 +66,7 @@ export const LOCKED_CALL: CallRef = {
 
 export const CALL_TARGETS: CallTarget[] = [{
   workflow_id: "workflow-2", unique_code: "WFL-002", title: "Check the aircraft", project_id: PROJECT_ID,
-  organization_id: null, status: "active",
+  organization_id: null, status: "approved",
 }];
 
 /** One caller in a project and one the viewer cannot open. */
@@ -253,7 +253,7 @@ export const BLUEPRINT_MARKERS: Marker[] = [
 
 export function buildDetail(overrides: Partial<WorkflowDetail> = {}): WorkflowDetail {
   return {
-    ...buildWorkflow(), content: buildContent(), approval_required: false, allowed_next_statuses: ["active", "archived"],
+    ...buildWorkflow(), content: buildContent(), allowed_next_statuses: ["in_review", "archived"], review_step: true,
     return_needs_comment: false, revision: null, review_guarded: false, changed_since_submission: false,
     published_from: null, published_copies: [], proposals: [], can_adopt: false, ...overrides,
   };
@@ -261,9 +261,9 @@ export function buildDetail(overrides: Partial<WorkflowDetail> = {}): WorkflowDe
 
 export function buildVersion(overrides: Partial<WorkflowVersion> = {}): WorkflowVersion {
   return {
-    id: "version-1", version_no: 1, event: "activated", comment: "First agreed version",
+    id: "version-1", version_no: 1, event: "approved", comment: "First agreed version",
     created_by: { type: "user", id: "user-1", label: "Avery Quinn", member_count: null, exists: true },
-    created_at: "2026-11-02T09:00:00Z", is_active: false, source: null, source_version_no: null, ...overrides,
+    created_at: "2026-11-02T09:00:00Z", is_served: false, source: null, source_version_no: null, ...overrides,
   };
 }
 
@@ -309,7 +309,7 @@ export function buildAdoptPreview(overrides: Partial<AdoptPreview> = {}): AdoptP
   return {
     row_version: 3,
     previous: { id: WORKFLOW_ID, locked: false, unique_code: "WFL-001", title: "Inspect a wind turbine", project_id: PROJECT_ID, organization_id: null },
-    previous_status: "active", can_archive_previous: true, archive_blocked_by: null, proposed_calls: [], ...overrides,
+    previous_status: "approved", can_archive_previous: true, archive_blocked_by: null, proposed_calls: [], ...overrides,
   };
 }
 
@@ -317,7 +317,7 @@ export const WORKFLOWS: Workflow[] = [
   buildWorkflow(),
   buildWorkflow({
     id: "workflow-2", unique_code: "WFL-002", title: "Inspect with automatic upload", perspective: "proposed",
-    status: "active", owner: null, step_count: 5,
+    status: "approved", owner: null, step_count: 5,
     derived_from: { id: WORKFLOW_ID, locked: false, unique_code: "WFL-001", title: "Inspect a wind turbine", project_id: PROJECT_ID, organization_id: null },
   }),
 ];
@@ -337,7 +337,7 @@ export function fakeWorkflowApi(overrides: Partial<WorkflowApi> = {}): WorkflowA
     get: fn(async () => buildDetail()),
     step: fn(async () => buildStep({ id: "step-2" })),
     capabilities: fn(async () => ({
-      manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false,
+      manage_workflows: true, manage_steps: true, approve_workflows: false,
       publish_workflows: false,
     })),
     callTargets: fn(async () => CALL_TARGETS),
@@ -382,11 +382,12 @@ export function fakeWorkflowApi(overrides: Partial<WorkflowApi> = {}): WorkflowA
     removeFlow: fn(async () => undefined),
     derive: fn(async () => buildDetail({ id: "workflow-9", unique_code: "WFL-009", perspective: "proposed", title: "Inspect a wind turbine (proposed)" })),
     adoptPreview: fn(async () => buildAdoptPreview()),
-    adopt: fn(async () => buildDetail({ id: "workflow-9", unique_code: "WFL-009", perspective: "current", status: "active" })),
+    adopt: fn(async () => buildDetail({ id: "workflow-9", unique_code: "WFL-009", perspective: "current", status: "approved" })),
     linkedRecords: fn(async () => buildRelatedRecords()),
     relatedRecords: fn(async () => buildRelatedRecords()),
     addresses: fn(async () => undefined),
     transition: fn(async () => buildDetail()),
+    startRevision: fn(async () => buildDetail({ has_pending_revision: true })),
     check: fn(async () => ({ error_count: 0, warning_count: 0, problems: [] })),
     versions: fn(async () => []),
     version: fn(async () => buildVersionDetail()),

@@ -5,14 +5,14 @@ The flow check: whether a workflow's content says what happens at every step, in
 
 Responsibilities:
 - `check`: the problems of a workflow's content (`versions.content_of`), the one list behind the Check workflow action,
-  the gate on submitting and activating, and an import.
+  the gate on submitting and approving, and an import.
 - `problems_of` and `require_valid`: the same with the content rule the workflow's owner has chosen.
 
 Design decisions:
 - `check` is a pure function of the content and of what is passed about its calls, so the live rows and a version still
   being served are checked the same way. It reads the resolved graph (`outline`): explicit connections plus the ones the
   outline implies.
-- An error blocks submitting and activating; a warning never blocks. Editing is never blocked.
+- An error blocks submitting and approving; a warning never blocks. Editing is never blocked.
 - An activity (a task, a transaction, any step that calls a workflow and any step with children) needs a failure path,
   unless the workflow has a default failure mode.
 - Each process (the steps of one parent in one pool) is entered from an automatic start before its first step, and its
@@ -50,7 +50,7 @@ class Problem:
     """One thing the check found.
 
     Attributes:
-        severity: `error` blocks submitting and activating; `warning` does not.
+        severity: `error` blocks submitting and approving; `warning` does not.
         code: A stable name of the rule.
         message: What is wrong, for a person.
         step_id / step_code: The step it is about, or `None` for the workflow.
@@ -86,7 +86,7 @@ _CALL_PROBLEMS = {
     calls.MISSING: "calls a workflow that no longer exists.",
     calls.OUT_OF_REACH: "calls a workflow that cannot be used from here.",
     calls.ARCHIVED: "calls an archived workflow.",
-    calls.NOT_ACTIVE: "calls a workflow that has not been approved.",
+    calls.NOT_APPROVED: "calls a workflow that has not been approved.",
     calls.CYCLE: "calls a workflow that leads back to this one.",
     calls.PROPOSED: "calls a proposed workflow, which a current workflow cannot do.",
     calls.CANNOT_CALL: "calls a workflow, which only a task without child steps can do.",

@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/flowProblems
  *
- * Reads the refusal the server gives when the flow check stops a submission or activation.
+ * Reads the refusal the server gives when the flow check stops a submission or approval.
  */
 import { ApiError } from "../../api/client";
 import type { FlowProblem } from "./types";
@@ -23,5 +23,5 @@ export function withProblems(error: unknown): never {
   if (!found) throw error;
   const errors = found.filter((p) => p.severity === "error").map((p) => p.message);
   const refused = error as ApiError;
-  throw new ApiError(refused.status, `The workflow cannot be activated yet. ${errors.join(" ")}`, refused.detail);
+  throw new ApiError(refused.status, `The workflow cannot be approved yet. ${errors.join(" ")}`, refused.detail);
 }

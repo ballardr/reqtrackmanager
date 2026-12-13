@@ -10,6 +10,7 @@ from __future__ import annotations
 from app.modules.workflow_capture.tests._helpers import (
     add_member,
     add_step,
+    approve,
     built_workflow,
     create_workflow,
     detail,
@@ -18,13 +19,21 @@ from app.modules.workflow_capture.tests._helpers import (
     org_base,
     project_base,
     setup,
+    start_revision,
 )
 from tests.conftest import auth_headers, create_project
 
 
 def _callee(client, token, base: str, title: str = "Check credit") -> dict:
-    """A workflow to be called."""
-    return built_workflow(client, token, base, title)[0]
+    """An Approved workflow, which is the only kind a step may call."""
+    workflow = built_workflow(client, token, base, title)[0]
+    return approve(client, token, base, workflow["id"])
+
+
+def _revising(client, token, base: str, title: str) -> dict:
+    """A workflow approved once and now a draft revision: callable, and open to edits such as a new call."""
+    approved = _callee(client, token, base, title)
+    return start_revision(client, token, base, approved["id"])
 
 
 def _caller(client, token, base: str, title: str = "Take an order") -> dict:
@@ -112,7 +121,7 @@ def test_only_a_task_without_children_calls_and_a_call_goes_with_the_type(client
 def test_a_call_that_would_make_a_workflow_call_itself_is_refused_and_not_offered(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Cycle Co")
     base = project_base(project["id"])
-    first, second, third = (_caller(client, token, base, name) for name in ("First", "Second", "Third"))
+    first, second, third = (_revising(client, token, base, name) for name in ("First", "Second", "Third"))
     assert _call(client, token, base, first, second).status_code == 201
     assert _call(client, token, base, second, third).status_code == 201
 
@@ -210,41 +219,38 @@ def test_a_called_workflow_is_not_deleted_or_archived_until_the_calls_go(client,
     caller = _caller(client, token, base)
     step = _call(client, token, base, caller, callee).json()
 
-    for refused in (
-        client.delete(f"{base}/workflows/{callee['id']}", headers=headers),
-        _move(client, token, base, callee["id"], "archived"),
-    ):
-        assert refused.status_code == 409, refused.text
-        problem = refused.json()["detail"]
-        assert problem["code"] == "workflow_called"
-        assert [c["step_code"] for c in problem["callers"]] == [step["unique_code"]]
+    # An Approved workflow is archived, never deleted; the archive is refused while a step calls it.
+    assert client.delete(f"{base}/workflows/{callee['id']}", headers=headers).status_code == 409
+    refused = _move(client, token, base, callee["id"], "archived")
+    assert refused.status_code == 409, refused.text
+    problem = refused.json()["detail"]
+    assert problem["code"] == "workflow_called"
+    assert [c["step_code"] for c in problem["callers"]] == [step["unique_code"]]
 
     assert client.delete(f"{base}/steps/{step['id']}", headers=headers).status_code == 204
     assert _move(client, token, base, callee["id"], "archived").status_code == 200
 
 
-def test_the_flow_check_reports_an_unusable_call(client, admin_token):
+def test_only_an_approved_workflow_is_called_and_the_flow_check_accepts_the_call(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Call Check Co")
     base = project_base(project["id"])
-    headers = auth_headers(token)
     callee = _callee(client, token, base)
     caller = _caller(client, token, base)
     make_valid(client, token, base, caller["id"])
-    assert _move(client, token, base, caller["id"], "active").status_code == 200
 
-    # With approval required, a call to a workflow never approved is an error.
     step = _call(client, token, base, caller, callee).json()
-    resp = client.put(f"{base}/approval-settings", json={"approval_required": True}, headers=headers)
-    assert resp.status_code == 200, resp.text
-    assert _check(client, token, base, caller["id"])["call_not_active"] == "error"
-    submitted = _move(client, token, base, caller["id"], "in_review")
-    assert submitted.status_code == 409
-    assert submitted.json()["detail"]["code"] == "workflow_invalid"
-
-    second = _caller(client, token, base, "Another caller")
-    refused = _call(client, token, base, second, callee)
-    assert refused.status_code == 400 and "approved" in refused.json()["detail"]
+    assert "call_not_approved" not in _check(client, token, base, caller["id"])
     assert step["call"]["workflow_id"] == callee["id"]
+
+    draft = built_workflow(client, token, base, "Still a draft")[0]
+    refused = _call(client, token, base, caller, draft, "Call the draft")
+    assert refused.status_code == 400 and "approved" in refused.json()["detail"]
+    assert draft["id"] not in _targets(client, token, base, caller)
+
+    # A revision of the called workflow keeps the approved version in use, so the call stands.
+    start_revision(client, token, base, callee["id"])
+    assert callee["id"] in _targets(client, token, base, _caller(client, token, base, "Another caller"))
+    assert "call_not_approved" not in _check(client, token, base, caller["id"])
 
 
 def test_a_version_keeps_its_calls_and_a_restore_makes_them_again(client, admin_token):

@@ -34,7 +34,7 @@ export const ListsProposalsWithTheirState: Story = {
   args: {
     proposals: [
       PROPOSAL,
-      { ...PROPOSAL, id: "workflow-10", unique_code: "WFL-010", title: "Inspect with a robot", status: "active", perspective: "current", adopted_at: "2026-12-01T09:00:00Z" },
+      { ...PROPOSAL, id: "workflow-10", unique_code: "WFL-010", title: "Inspect with a robot", status: "approved", perspective: "current", adopted_at: "2026-12-01T09:00:00Z" },
     ],
   },
   play: async ({ canvasElement }) => {
@@ -42,7 +42,7 @@ export const ListsProposalsWithTheirState: Story = {
     const rows = within(list).getAllByRole("listitem");
     await expect(rows[0]).toHaveTextContent("WFL-009 Inspect by drone");
     await expect(rows[0]).toHaveTextContent("DraftProposed");
-    await expect(rows[1]).toHaveTextContent("ActiveCurrentAdopted");
+    await expect(rows[1]).toHaveTextContent("ApprovedCurrentAdopted");
   },
 };
 
@@ -106,7 +106,7 @@ export const LongText: Story = {
         scope={args.scope}
         proposals={[
           { ...PROPOSAL, title: long ? STRESS_TEXT.word : "Short" },
-          { ...PROPOSAL, id: "workflow-10", unique_code: "WFL-010", title: long ? STRESS_TEXT.name : "Other", status: "active" },
+          { ...PROPOSAL, id: "workflow-10", unique_code: "WFL-010", title: long ? STRESS_TEXT.name : "Other", status: "approved" },
         ]}
       />
     )} />

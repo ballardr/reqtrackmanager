@@ -26,7 +26,7 @@ class WorkflowStatus(str, enum.Enum):
 
     DRAFT = "draft"
     IN_REVIEW = "in_review"
-    ACTIVE = "active"
+    APPROVED = "approved"
     ARCHIVED = "archived"
 
 
@@ -117,7 +117,7 @@ class LineNames(str, enum.Enum):
 
 
 class ContentRule(str, enum.Enum):
-    """What steps a workflow needs before it may be submitted or activated."""
+    """What steps a workflow needs before it may be submitted or approved."""
 
     OPTIONAL = "optional"
     STEPS_REQUIRED = "steps_required"
@@ -130,7 +130,6 @@ class VersionEvent(str, enum.Enum):
     SUBMITTED = "submitted"
     WITHDRAWN = "withdrawn"
     RETURNED = "returned"
-    ACTIVATED = "activated"
     APPROVED = "approved"
     ARCHIVED = "archived"
     REINSTATED = "reinstated"
@@ -152,11 +151,11 @@ class PublishSource(str, enum.Enum):
 
 
 CONTENT_RULE_LABEL: dict[str, str] = {"optional": "Not required", "steps_required": "Steps required"}
-#: The events that put a workflow in use: an activation, or an approval where approval is required.
-ACTIVATION_EVENTS: tuple[VersionEvent, ...] = (VersionEvent.ACTIVATED, VersionEvent.APPROVED)
+#: The events that make a workflow's content the one an approver approved.
+APPROVAL_EVENTS: tuple[VersionEvent, ...] = (VersionEvent.APPROVED,)
 VERSION_EVENT_LABEL: dict[str, str] = {
     "saved": "Saved", "submitted": "Submitted for review", "withdrawn": "Withdrawn", "returned": "Returned to draft",
-    "activated": "Activated", "approved": "Approved", "archived": "Archived", "reinstated": "Reinstated", "before_restore": "Before a restore",
+    "approved": "Approved", "archived": "Archived", "reinstated": "Reinstated", "before_restore": "Before a restore",
     "imported": "Imported from a BPMN file", "discarded": "Discarded revision",
     "published": "Published to organisation", "published_from_project": "Published from a project",
     "before_republish": "Before publishing again", "derived": "Derived from a workflow", "adopted": "Adopted as current",
@@ -184,7 +183,7 @@ class BoundaryPosition(str, enum.Enum):
 
 
 WORKFLOW_STATUS_LABEL: dict[str, str] = {
-    "draft": "Draft", "in_review": "In review", "active": "Active", "archived": "Archived",
+    "draft": "Draft", "in_review": "In review", "approved": "Approved", "archived": "Archived",
 }
 PERSPECTIVE_LABEL: dict[str, str] = {"current": "Current", "proposed": "Proposed"}
 LANE_LABEL_LABEL: dict[str, str] = {"name": "Lane name", "name_and_actor": "Lane name and actor", "actor": "Actor"}

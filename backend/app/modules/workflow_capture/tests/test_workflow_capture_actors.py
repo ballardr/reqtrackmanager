@@ -13,6 +13,7 @@ from sqlalchemy import event
 from app.database import engine
 from app.modules.workflow_capture.tests._helpers import (
     add_member,
+    approve,
     audit_events,
     built_workflow,
     create_workflow,
@@ -23,6 +24,7 @@ from app.modules.workflow_capture.tests._helpers import (
     org_base,
     project_base,
     setup,
+    start_revision,
 )
 from tests.conftest import auth_headers, create_project
 
@@ -283,15 +285,6 @@ def test_deleting_a_record_leaves_no_lane_naming_it(client, admin_token):
         assert _links(client, token, project["id"], "workflow", workflow_id) == []
 
 
-def _move(client, token, base: str, workflow_id: str, to: str) -> None:
-    row_version = detail(client, token, base, workflow_id)["row_version"]
-    resp = client.post(
-        f"{base}/workflows/{workflow_id}/transition", json={"to": to, "row_version": row_version},
-        headers=auth_headers(token),
-    )
-    assert resp.status_code == 200, resp.text
-
-
 def test_a_version_holds_the_actors_and_restoring_it_brings_back_the_links(client, admin_token):
     org, project, token = _world(client, admin_token, "WF Actor Version Co")
     owner, base, headers = _owner_path(project["id"], None), project_base(project["id"]), auth_headers(token)
@@ -301,12 +294,13 @@ def test_a_version_holds_the_actors_and_restoring_it_brings_back_the_links(clien
     _name_actor(client, token, base, workflow["id"], lane_id, ("persona", first))
     _set_label(client, token, base, workflow["id"], "actor")
     make_valid(client, token, base, workflow["id"])
-    _move(client, token, base, workflow["id"], "active")
+    approve(client, token, base, workflow["id"])
+    start_revision(client, token, base, workflow["id"])
 
     _name_actor(client, token, base, workflow["id"], lane_id, ("persona", second))
     revising = detail(client, token, base, workflow["id"])
     assert revising["has_pending_revision"]
-    served = client.get(f"{base}/workflows/{workflow['id']}", params={"view": "active"}, headers=headers).json()
+    served = client.get(f"{base}/workflows/{workflow['id']}", params={"view": "approved"}, headers=headers).json()
     assert _actor(served, "Buyer")["id"] == first
     assert served["lane_label"] == "actor"
 
@@ -403,7 +397,7 @@ def _built_with_actors(client, token, org_id: str, project_id: str):
         _name_actor(client, token, base, workflow["id"], lane_id, ref)
     _set_label(client, token, base, workflow["id"], "name_and_actor")
     make_valid(client, token, base, workflow["id"])
-    _move(client, token, base, workflow["id"], "active")
+    approve(client, token, base, workflow["id"])
     return refs, workflow["id"]
 
 

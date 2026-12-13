@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/WorkflowContentPanel
  *
- * What content a workflow needs before it may be submitted or activated, on Project Admin and Organisation Admin. A
+ * What content a workflow needs before it may be submitted or approved, on Project Admin and Organisation Admin. A
  * project chooses its own rule or inherits; the organisation sets the default and may stop projects choosing. A change
  * saves at once and confirms with a toast; the server enforces who may change it.
  */
@@ -57,7 +57,7 @@ export function ProjectWorkflowContentPanel({
     <div className="stack">
       <LabeledSelect
         help={WORKFLOW_HELP.contentProject}
-        label="Content needed to activate"
+        label="Content needed to approve"
         value={settings.own_content_rule ?? INHERIT}
         placeholder={null}
         disabled={settings.locked}
@@ -107,7 +107,7 @@ export function OrgWorkflowContentPanel({
     <div className="stack">
       <LabeledSelect
         help={WORKFLOW_HELP.contentOrg}
-        label="Content needed to activate"
+        label="Content needed to approve"
         value={settings.content_rule}
         placeholder={null}
         onChange={(value) => void change({ ...settings, content_rule: value as ContentRule })}

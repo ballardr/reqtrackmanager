@@ -10,10 +10,10 @@ Registered contributions:
 - Sub-components `workflow` (project) and `organization_workflows` (organisation only).
 - `artefact_types` `workflow` (`WFL-nnn`) and `workflow_step` (`STP-nnn`) with summary providers, search, report fields,
   record tables, comments, scaling probes, dataset generators and link type seeds.
-- A workflow's state path (`lifecycles.py`), its health figure and the approval setting as a configuration section. A
+- A workflow's state path (`lifecycles.py`), its health figure and the flow check and review guard settings as configuration sections. A
   step follows its workflow.
-- `org_bundle_hooks` / `project_bundle_hooks` (`export.py`): the records are template records and the approval
-  setting template configuration.
+- `org_bundle_hooks` / `project_bundle_hooks` (`export.py`): the records are template records and the settings
+  template configuration.
 - `principal_references` (a workflow's owner) and the file-ownership hook for workflow attachments.
 - `reports` (`reports.py`: five project reports) and `mcp_tools` (`mcp_tools.py`
   with the report tools), with `mcp_guidance` from `mcp_guidance.md`.
@@ -132,7 +132,7 @@ _ACTIVITY_ACTION_KINDS = {
         ),
         "edited",
     ),
-    **dict.fromkeys(("reopened", "returned_to_draft", "reinstated", "revision_discarded"), "status"),
+    **dict.fromkeys(("revision_started", "returned_to_draft", "reinstated", "revision_discarded"), "status"),
 }
 
 

@@ -24,7 +24,7 @@ export const WORKFLOW_HELP = {
   perspective:
     "Current: how the work is done today.\nProposed: how it is suggested the work should be done.",
   status:
-    "Draft: still being written.\nIn review: waiting for a decision.\nActive: agreed and in use.\nArchived: kept for the record and no longer used.\nRevision pending: a draft change to an active workflow is being written; the active version is still in use.",
+    "Draft: still being written.\nIn review: waiting for a decision.\nApproved: approved by an approver and in use. It is read-only until a revision is started.\nArchived: kept for the record and no longer used.\nRevision pending: a draft change to an approved workflow is being written; the approved version is still in use.",
   derivedFrom:
     "The workflow this one was drawn up from. Deriving a proposal copies the source's steps once, with no links, comments or tags; the two are then changed separately. Typically the current workflow a proposal replaces.",
   adoptedAt: "When this proposal was adopted as the current workflow, shown in your browser's time zone.",
@@ -51,15 +51,15 @@ export const WORKFLOW_HELP = {
     "Records the proposal is meant to resolve. An Addresses link shows in the Links panel of both records.",
   owner: "The person or group accountable for keeping this workflow accurate.",
   defaultFailure:
-    "What happens when a task or sub-process with no failure path of its own fails, such as who is told and what is stopped. With it, no activity needs a failure path before the workflow is activated.",
+    "What happens when a task or sub-process with no failure path of its own fails, such as who is told and what is stopped. With it, no activity needs a failure path before the workflow is approved.",
   defaultFailureStep:
     "The step of this workflow that deals with such a failure, if one does. It counts as reachable in the flow check. Available once the default failure mode is described.",
   flowCheck:
-    "Whether the workflow says what happens at every step, including on failure.\nError: stops the workflow being submitted or activated.\nWarning: worth correcting, and stops nothing.\nA draft is never stopped from being saved.",
+    "Whether the workflow says what happens at every step, including on failure.\nError: stops the workflow being submitted or approved.\nWarning: worth correcting, and stops nothing.\nA draft is never stopped from being saved.",
   contentProject:
-    "What a workflow needs before it may be submitted or activated.\nInherit: follow the parent project's choice, else the organisation's.\nNot required: a workflow with no steps is a warning.\nSteps required: a workflow needs at least one step.",
+    "What a workflow needs before it may be submitted or approved.\nInherit: follow the parent project's choice, else the organisation's.\nNot required: a workflow with no steps is a warning.\nSteps required: a workflow needs at least one step.",
   contentOrg:
-    "What a workflow needs before it may be submitted or activated: the rule of the organisation's own workflows and the default of every project.\nNot required: a workflow with no steps is a warning.\nSteps required: a workflow needs at least one step.",
+    "What a workflow needs before it may be submitted or approved: the rule of the organisation's own workflows and the default of every project.\nNot required: a workflow with no steps is a warning.\nSteps required: a workflow needs at least one step.",
   contentLock:
     "Projects follow the organisation's rule for the content of a workflow and cannot choose their own. Their choices apply again when this is turned off.",
   outline:
@@ -107,7 +107,7 @@ export const WORKFLOW_HELP = {
   bpmnConnect:
     "Draws a connection from here to the step chosen.\nSequence: between steps of one pool.\nMessage: between two pools.\nAssociation: with an annotation or data object.",
   bpmnFailurePath:
-    "Draws the route taken when this task or sub-process fails: an error boundary event on it, connected to the step chosen. An activity needs one before the workflow can be activated, unless the workflow has a default failure mode.",
+    "Draws the route taken when this task or sub-process fails: an error boundary event on it, connected to the step chosen. An activity needs one before the workflow can be approved, unless the workflow has a default failure mode.",
   bpmnArrange:
     "Clears every position set by dragging, so the layout is the automatic one. Undo restores the positions.",
   bpmnImportFile:
@@ -118,21 +118,15 @@ export const WORKFLOW_HELP = {
     "Keep them: the steps stay in the workflow with their links and comments.\nDelete them and their links: the steps are removed and their codes are not used again.",
   blueprintAdd: "Adds a step to the stage and lane of the selected step, or to the first cell.",
   autosave:
-    "On: changes are saved a few seconds after you stop editing. On an active workflow the first save starts a draft revision.\nOff: changes are kept as a draft in this browser until you press Save, and Discard changes puts the saved content back.\nThe setting is yours and applies to every workflow.",
+    "On: changes are saved a few seconds after you stop editing. An approved workflow is read-only until a revision is started.\nOff: changes are kept as a draft in this browser until you press Save, and Discard changes puts the saved content back.\nThe setting is yours and applies to every workflow.",
   revisionView:
-    "Draft revision: the content being written.\nActive version: the content that is still in use.",
-  approvalProject:
-    "Whether a workflow needs approval before it becomes active.\nInherit: follow the parent project's choice, else the organisation's default.\nApproval required: an author submits a workflow and a Workflow Approver activates it.\nApproval not required: an author activates a workflow directly.\nWhether a person may approve a workflow they created follows the approval separation settings.",
-  approvalOrg:
-    "Whether workflows need approval before they become active: the setting of the organisation's own workflows and the default of every project.",
+    "Draft revision: the content being written.\nApproved version: the content that is still in use.",
   reviewGuardProject:
     "What happens when a workflow is changed while it is in review. It stays in review either way, and an approval of a page read before the change is refused.\nInherit: follow the parent project's choice, else the organisation's.\nNot guarded: the content is approved as changed.\nGuarded: the workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.\nChild projects with no choice of their own follow this one.",
   reviewGuardOrg:
     "Guards workflows that are changed while in review: the setting of the organisation's own workflows and the default of every project. A guarded workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.",
   reviewGuardLock:
     "Projects follow the organisation's review guard and cannot choose their own. Their choices apply again when this is turned off.",
-  approvalLock:
-    "Projects follow the organisation's setting and cannot choose their own. Their choices apply again when this is turned off.",
   stepName:
     "The words in the step: on the BPMN view the label of the shape, on the Service blueprint view the words in its box.",
   stepPool:

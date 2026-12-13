@@ -5,9 +5,9 @@
  * of the actions menu, and the dialog each move opens.
  *
  * Responsibilities:
- * - Show In review only where approval is required or the workflow is in review.
+ * - Show In review only where the project uses that step or the workflow is in review.
  * - Offer only the moves the server allows the viewer (`allowed_next_statuses`); the server checks each again.
- * - Offer keeping a version and discarding a pending revision.
+ * - Offer keeping a version, starting a revision of an Approved workflow and discarding a pending revision.
  * - Hand what the flow check found to the page when it refuses a move, which leaves the workflow as it was.
  *
  * External dependencies: `CommentConfirmDialog`, `ConfirmDialog`, `lifecycleSteps`, `useApprovalStatus`'s result.
@@ -29,7 +29,7 @@ import {
   WORKFLOW_STATUS_DESCRIPTION, WORKFLOW_STATUS_LABEL, type FlowProblem, type WorkflowDetail, type WorkflowStatus,
 } from "./types";
 
-type Move = "submit" | "approve" | "activate" | "return" | "withdraw" | "revise" | "reinstate" | "archive" | "save";
+type Move = "submit" | "approve" | "return" | "withdraw" | "revise" | "reinstate" | "archive" | "save";
 
 interface MoveCopy {
   title: string;
@@ -43,15 +43,11 @@ interface MoveCopy {
 const MOVES: Record<Move, MoveCopy> = {
   submit: {
     title: "Submit this workflow for review?", confirmLabel: "Submit", done: "Workflow submitted for review.", to: "in_review",
-    intro: "An approver is asked to activate it. It stays in review if it is changed meanwhile.",
+    intro: "An approver is asked to approve it. It stays in review if it is changed meanwhile.",
   },
   approve: {
-    title: "Approve this workflow?", confirmLabel: "Approve", done: "Workflow approved.", to: "active",
-    intro: "The workflow becomes active and this content is the one in use.",
-  },
-  activate: {
-    title: "Activate this workflow?", confirmLabel: "Activate", done: "Workflow activated.", to: "active",
-    intro: "The workflow becomes active and this content is the one in use.",
+    title: "Approve this workflow?", confirmLabel: "Approve", done: "Workflow approved.", to: "approved",
+    intro: "The workflow becomes read-only and this content is the one in use.",
   },
   return: {
     title: "Return this workflow to draft?", confirmLabel: "Return to draft", done: "Workflow returned to draft.", to: "draft",
@@ -63,7 +59,7 @@ const MOVES: Record<Move, MoveCopy> = {
   },
   revise: {
     title: "Start a revision?", confirmLabel: "Start revision", done: "Revision started.", to: "draft",
-    intro: "The workflow returns to draft. The active version stays in use until the revision is activated.",
+    intro: "The workflow returns to draft so it can be changed. The approved version stays in use until the revision is approved.",
   },
   reinstate: {
     title: "Reinstate this workflow?", confirmLabel: "Reinstate", done: "Workflow reinstated.", to: "draft",
@@ -88,7 +84,8 @@ const MOVES: Record<Move, MoveCopy> = {
  * @param approval The record's approval status (`useApprovalStatus`).
  * @param onChanged Reloads the page after a move.
  * @param onInvalid Shows what the flow check found when it refuses a move.
- * @returns `lifecycle` and `menuRows` for `RecordHeader`, `dialog`, which the page renders inside its tree, and
+ * @returns `lifecycle` and `menuRows` for `RecordHeader`, `dialog`, which the page renders inside its tree,
+ *   `startRevision`, which opens the confirmation for an Approved workflow (absent unless the viewer may start one), and
  *   `discardRevision`, which opens the same confirmation as the menu's row (absent unless the viewer may discard one).
  */
 export function useWorkflowLifecycle({
@@ -102,32 +99,35 @@ export function useWorkflowLifecycle({
   approval: RecordApprovalStatus;
   onChanged: () => void;
   onInvalid: (problems: FlowProblem[]) => void;
-}): { lifecycle: LifecycleTrackProps | undefined; menuRows: ActionMenuItem[]; dialog: ReactNode; discardRevision: (() => void) | undefined } {
+}): {
+  lifecycle: LifecycleTrackProps | undefined; menuRows: ActionMenuItem[]; dialog: ReactNode;
+  startRevision: (() => void) | undefined; discardRevision: (() => void) | undefined;
+} {
   const { showToast } = useToast();
   const [move, setMove] = useState<Move | null>(null);
   const [discarding, setDiscarding] = useState<{ steps: string[] | null } | null>(null);
   const code = useWorkflowCode(scope.kind === "org" ? scope.organizationId : null);
-  if (!workflow) return { lifecycle: undefined, menuRows: [], dialog: null, discardRevision: undefined };
+  if (!workflow) return { lifecycle: undefined, menuRows: [], dialog: null, startRevision: undefined, discardRevision: undefined };
 
   const { status } = workflow;
   const allowed = new Set(workflow.allowed_next_statuses);
   const next: WorkflowStatus | null = status === "draft"
-    ? (workflow.approval_required ? "in_review" : "active")
-    : status === "in_review" ? "active" : null;
+    ? (workflow.review_step ? "in_review" : "approved")
+    : status === "in_review" ? "approved" : null;
 
   let promote: LifecyclePromote | undefined;
   if (next && allowed.has(next)) {
-    const chosen: Move = next === "in_review" ? "submit" : workflow.approval_required ? "approve" : "activate";
+    const chosen: Move = next === "in_review" ? "submit" : "approve";
     const open = () => setMove(chosen);
     promote = chosen === "approve" ? approval.approve(next, open) : { to: next, onPromote: open };
-  } else if (own && status === "in_review" && workflow.approval_required) {
-    promote = { to: "active", blockedReason: "Only a Workflow Approver may approve this workflow." };
+  } else if (own && status === "in_review") {
+    promote = { to: "approved", blockedReason: "Only a Workflow Approver may approve this workflow." };
   }
 
-  const review = workflow.approval_required || status === "in_review";
+  const review = workflow.review_step || status === "in_review";
   const lifecycle: LifecycleTrackProps = {
     steps: lifecycleSteps<WorkflowStatus>(
-      review ? ["draft", "in_review", "active"] : ["draft", "active"], WORKFLOW_STATUS_LABEL,
+      review ? ["draft", "in_review", "approved"] : ["draft", "approved"], WORKFLOW_STATUS_LABEL,
       { descriptions: WORKFLOW_STATUS_DESCRIPTION },
     ),
     current: status,
@@ -138,7 +138,6 @@ export function useWorkflowLifecycle({
   const menuRows: ActionMenuItem[] = [];
   const offer = (label: string, chosen: Move, danger = false) => menuRows.push({ label, danger, onSelect: () => setMove(chosen) });
   if (allowed.has("draft")) {
-    if (status === "active") offer("Start revision", "revise");
     if (status === "in_review") {
       if (workflow.return_needs_comment) offer("Return to draft", "return");
       else offer("Withdraw", "withdraw");
@@ -146,6 +145,7 @@ export function useWorkflowLifecycle({
     if (status === "archived") offer("Reinstate", "reinstate");
   }
   if (own && canManage) offer("Save version", "save");
+  const startRevision = own && canManage && status === "approved" ? () => setMove("revise") : undefined;
   const discardRevision = own && canManage && workflow.revision ? () => setDiscarding({ steps: null }) : undefined;
   if (discardRevision) menuRows.push({ label: "Discard revision", danger: true, onSelect: discardRevision });
   if (allowed.has("archived")) offer("Archive", "archive", true);
@@ -153,7 +153,8 @@ export function useWorkflowLifecycle({
   async function run(chosen: Move, comment: string, current: WorkflowDetail) {
     const copy = MOVES[chosen];
     try {
-      if (copy.to) await client.transition(scope, current.id, copy.to, current.row_version, comment);
+      if (chosen === "revise") await client.startRevision(scope, current.id, current.row_version);
+      else if (copy.to) await client.transition(scope, current.id, copy.to, current.row_version, comment);
       else await client.saveVersion(scope, current.id, comment);
       showToast(copy.done);
     } catch (err) {
@@ -184,7 +185,16 @@ export function useWorkflowLifecycle({
   }
 
   let dialog: ReactNode = null;
-  if (move) {
+  if (move === "revise") {
+    const copy = MOVES.revise;
+    dialog = (
+      <ConfirmDialog
+        title={copy.title} message={copy.intro} confirmLabel={copy.confirmLabel}
+        onConfirm={() => { setMove(null); void run("revise", "", workflow); }}
+        onCancel={() => setMove(null)}
+      />
+    );
+  } else if (move) {
     const copy = MOVES[move];
     dialog = (
       <CommentConfirmDialog
@@ -201,13 +211,13 @@ export function useWorkflowLifecycle({
       />
     );
   } else if (discarding) {
-    const version = workflow.revision?.active_version_no;
+    const version = workflow.revision?.approved_version_no;
     dialog = (
       <ConfirmDialog
         title="Discard this revision?"
         message={discarding.steps
           ? `These steps are only in the revision and have links or comments: ${discarding.steps.map(code).join(", ")}. Discarding removes their links.`
-          : `The workflow returns to version ${version}, which is active. The content of the revision is kept in the version list.`}
+          : `The workflow returns to version ${version}, which is approved. The content of the revision is kept in the version list.`}
         confirmLabel={discarding.steps ? "Discard and remove links" : "Discard revision"}
         onConfirm={() => void discard(discarding.steps !== null, workflow)}
         onCancel={() => setDiscarding(null)}
@@ -215,5 +225,5 @@ export function useWorkflowLifecycle({
     );
   }
 
-  return { lifecycle, menuRows, dialog, discardRevision };
+  return { lifecycle, menuRows, dialog, startRevision, discardRevision };
 }

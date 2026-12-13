@@ -20,7 +20,7 @@
 
 ## Status / Resume Here
 
-47 / 59 phases complete (Phase 0, the sign-off, is not counted). 350 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43"). Phases 22 to 43 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 43"). Next are Phases 44, 44a and 44b (the signed-off design of Phase 43), then 45 to 48 (the rest of the review of 2026-12-13), then Phase 49 (docs), 50 (MCP), 51 (security) and 52 (local CI); the user starts each (see the phase notes for what Phases 49 and 50 inherit).
+48 / 59 phases complete (Phase 0, the sign-off, is not counted). 358 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44"). Phases 22 to 44 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 44"). Next are Phases 44a and 44b (the signed-off design of Phase 43), then 45 to 48 (the rest of the review of 2026-12-13), then Phase 49 (docs), 50 (MCP), 51 (security) and 52 (local CI); the user starts each (see the phase notes for what Phases 49 and 50 inherit).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -73,7 +73,7 @@
 | 41 | Child step peek: a read-only view of a step's child steps from the BPMN and Service blueprint views | [x] Complete (2026-12-13), see Phase 41 notes |
 | 42 | Blueprint default stage and lane: a step with no stage or lane is drawn in an implicit one, so the grid works before any are set | [x] Complete (2026-12-13), see Phase 42 notes |
 | 43 | Workflow states, design sign-off: Approved in place of Active, what "in use" means, how Status and Perspective read together, and a lock on an approved workflow's settings; no code | [x] Complete (2026-12-13), see Phase 43 notes |
-| 44 | Approved workflows, build: Approved in place of Active, the one approval rule (the setting removed, In review optional), the lock and Start revision through the backend, MCP tools and skill, seeds, the workflow page and tests | [ ] |
+| 44 | Approved workflows, build: Approved in place of Active, the one approval rule (the setting removed, In review optional), the lock and Start revision through the backend, MCP tools and skill, seeds, the workflow page and tests | [x] Complete (2026-12-13), see Phase 44 notes |
 | 44a | Remove Perspective: the field, Derive proposal, Adopt as current, the Proposals tab, the compare page and its report | [ ] |
 | 44b | Copy workflow, Supersedes (archive on approval), the Related records panel for any workflow, and Compare of any workflows or versions with its report | [ ] |
 | 45 | Version selector: one control beside the code; choosing a version changes what the page shows, with no preview | [ ] |
@@ -656,6 +656,13 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
 - **For 49:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
+## Phase 44 notes (2026-12-13)
+
+- Account, decisions D351 to D358 and the security review: `docs/decisions.md`, "Phase 44". The unreleased migration `0220` is edited in place: **a local database that applied it must be reset**.
+- **Built:** `approved` in place of `active` everywhere (status, version events, audit actions, `approved_version_id`, `is_served`, `?view=approved`); the approval setting, its routes and screens, the organisation lock and *Save and activate* removed; the path is a `LifecycleDefinition` with *In review* optional and *Approved* gated; `transitions.require_unlocked` called by `begin_change`; `POST /workflows/{id}/start-revision`, the MCP tool and `ApprovedNotice`; Restore and Publish-into start a revision themselves; a step calls only an approved workflow; fixtures, stories, the walker test, seeds and the Playwright specs updated.
+- **Traps:** a draft reaches *Approved* only through *In review* unless the project turned the step off (tests use `approve`, `skip_review`, `start_revision` and `revising_workflow` in `tests/_helpers.py`; the end-to-end `moveTo("approved")` steps through it); a callee must be approved before a step may call it, and a caller that is edited later needs a revision first (`revising_workflow` gives a draft that still holds an approved version); the write ceilings count the lifecycle resolution (`offered_path` resolves it once); a backend `pytest -n 4` run of the whole module takes about three minutes and hangs if another process loads the machine heavily.
+- **For 44a:** `adopt.py`, `proposal_routes.py`, the Proposals tab and the perspective call rule still exist and are adapted to the new states; remove them with the columns. **For 49:** the decision entry's "For Phase 49". **For 50:** exercise `workflow_capture_start_revision` and the refusal of every writing tool on an Approved workflow.
 
 ## Phase 43 notes (2026-12-13)
 

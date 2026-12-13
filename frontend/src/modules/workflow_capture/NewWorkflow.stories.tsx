@@ -28,7 +28,7 @@ export const CreatesAWorkflow: Story = {
     await userEvent.type(form.getByRole("textbox", { name: "Workflow title" }), "Order goods");
     await userEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(args.client!.create).toHaveBeenCalledWith(
-      SCOPE, expect.objectContaining({ title: "Order goods" }), false,
+      SCOPE, expect.objectContaining({ title: "Order goods" }),
     ));
     await expect(args.onCreated).toHaveBeenCalled();
     await expect(await within(document.body).findByText(/WFL-009 created/)).toBeInTheDocument();
@@ -40,7 +40,7 @@ export const HiddenWithoutTheRight: Story = {
   args: {
     client: fakeWorkflowApi({
       capabilities: fn(async () => ({
-        manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false, publish_workflows: false,
+        manage_workflows: false, manage_steps: false, approve_workflows: false, publish_workflows: false,
       })),
     }),
   },
@@ -59,6 +59,7 @@ export const FromAnotherRecordsLinks: Story = {
   ),
   play: async () => {
     const form = within(await within(document.body).findByRole("dialog", { name: "New workflow" }));
-    await expect(await form.findByRole("button", { name: "Save and activate" })).toBeInTheDocument();
+    await expect(await form.findByRole("button", { name: "Save" })).toBeInTheDocument();
+    await expect(form.queryByRole("button", { name: "Save and activate" })).not.toBeInTheDocument();
   },
 };

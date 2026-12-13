@@ -530,7 +530,7 @@ Elements are visible to the owner's project members and, through a collection gr
 
 **Workflow Capture (Module 16 — records).** A first-party module, `workflow_capture` (`backend/app/modules/workflow_capture/`), records how work is done. A workflow (`WFL-nnn`) is owned by a project or by the organisation and holds one set of steps (`STP-nnn`) with its pools and lanes, areas, stages and the connections between steps; the outline order of the steps implies how they connect (`workflow_capture/outline.py`). A step is a record of its own, so it can be linked, tagged, placed, commented on and searched. Both scopes are served by one set of routes parameterised by the owner. A project reads its organisation's workflows and never changes them.
 
-A step takes its lane, area and stage from the step before it, or from its parent, unless it sets its own, and a step with child steps is a sub-process. Each write goes through the same endpoint an API client uses, which holds the permission check, the row version and the reopening of an approved workflow.
+A step takes its lane, area and stage from the step before it, or from its parent, unless it sets its own, and a step with child steps is a sub-process. Each write goes through the same endpoint an API client uses, which holds the permission check, the row version and the lock on an approved workflow.
 
 ```mermaid
 flowchart LR
@@ -592,20 +592,20 @@ A service blueprint is a grid of lanes (each in one of five areas) by named stag
 
 The page saves automatically by default, after a pause in editing; each person can turn Auto-save off. Unsaved changes are also kept as a draft in the browser (`utils/editorDrafts`), per person and workflow, with the row version they were made against: a draft behind the stored version is shown but never saved over it, and signing out removes every draft.
 
-A workflow becomes active directly or, where approval is required, through review. Each move keeps an immutable copy of the whole workflow. Editing an active workflow starts a draft revision while the copy taken at activation is still served. A workflow in review can be edited and stays in review; each edit advances its row version, so an approval of an out-of-date page is refused. An optional review guard (project, inherited by nested projects, with an organisation default and lock) marks such a workflow **Changed since submission** and, where approval separation applies, stops whoever edited it from approving it.
+A workflow becomes Approved through an approver, by way of the optional In review step. Each move keeps an immutable copy of the whole workflow. An Approved workflow is read-only: one server check (`transitions.require_unlocked`) refuses a change on every write path with a message naming Start revision, which returns the workflow to Draft while the approved version stays served (`approved_version_id`). Restore and Publish into an Approved workflow start a revision themselves. A workflow in review can be edited and stays in review; each edit advances its row version, so an approval of an out-of-date page is refused. An optional review guard (project, inherited by nested projects, with an organisation default and lock) marks such a workflow **Changed since submission** and, where approval separation applies, stops whoever edited it from approving it. A step may call only a workflow that has been approved.
 
 ```mermaid
 stateDiagram-v2
     [*] --> Draft
-    Draft --> InReview: submit (approval required)
-    Draft --> Active: activate (no approval)
-    InReview --> Active: approve
+    Draft --> InReview: submit
+    Draft --> Approved: approve (In review turned off)
+    InReview --> Approved: approve
     InReview --> InReview: edit
     InReview --> Draft: return or withdraw
-    Active --> Draft: edit, serving the active copy
+    Approved --> Draft: Start revision (approved version stays served)
     Draft --> Archived: archive
     InReview --> Archived: archive
-    Active --> Archived: archive
+    Approved --> Archived: archive
     Archived --> Draft: reinstate
     InReview: In review
 ```

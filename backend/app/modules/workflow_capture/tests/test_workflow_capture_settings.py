@@ -12,12 +12,14 @@ import pytest
 
 from app.modules.workflow_capture.tests._helpers import (
     add_step,
+    approve,
     audit_events,
     built_workflow,
     create_workflow,
     detail,
     project_base,
     setup,
+    start_revision,
 )
 from tests.conftest import auth_headers
 
@@ -98,20 +100,19 @@ def test_the_default_failure_mode_and_its_step_are_stored_together(client, admin
     assert detail(client, token, base, workflow["id"])["default_failure_step_id"] is None
 
 
-def test_a_setting_of_an_active_workflow_starts_a_draft_revision_as_the_edit_dialog_does(client, admin_token):
-    org, project, token = setup(client, admin_token, "WF Settings Active Co")
+def test_a_setting_of_an_approved_workflow_is_refused_until_a_revision_is_started(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Settings Approved Co")
     base = project_base(project["id"])
     workflow, _, _ = built_workflow(client, token, base)
-    version = detail(client, token, base, workflow["id"])["row_version"]
-    moved = client.post(
-        f"{base}/workflows/{workflow['id']}/transition", json={"to": "active", "row_version": version, "comment": ""},
-        headers=auth_headers(token),
-    )
-    assert moved.status_code == 200, moved.text
+    approve(client, token, base, workflow["id"])
 
+    refused = _store(client, token, base, workflow["id"], line_names="hidden")
+    assert refused.status_code == 409, refused.text
+    assert "Start a revision" in str(refused.json()["detail"])
+
+    start_revision(client, token, base, workflow["id"])
     stored = _store(client, token, base, workflow["id"], line_names="hidden")
-
     assert stored.status_code == 200, stored.text
     shown = detail(client, token, base, workflow["id"])
     assert (shown["status"], shown["has_pending_revision"], shown["line_names"]) == ("draft", True, "hidden")
-    assert [e.action for e in audit_events(workflow["id"])].count("reopened") == 1
+    assert [e.action for e in audit_events(workflow["id"])].count("revision_started") == 1

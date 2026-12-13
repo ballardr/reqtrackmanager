@@ -19,6 +19,7 @@ import pytest
 from app.modules.workflow_capture.tests._helpers import (
     add_member,
     add_step,
+    approve,
     audit_events,
     built_workflow,
     create_workflow,
@@ -26,6 +27,8 @@ from app.modules.workflow_capture.tests._helpers import (
     org_base,
     project_base,
     setup,
+    skip_review,
+    start_revision,
 )
 from app.modules.workflow_capture.validation import check
 from tests.conftest import auth_headers
@@ -223,7 +226,7 @@ def _unfinished(client, token, base: str, title: str = "Unfinished") -> tuple[di
     return workflow, add_step(client, token, base, workflow["id"], "Pay")
 
 
-def test_drafts_are_never_blocked_and_activation_is_blocked_by_errors_only(client, admin_token):
+def test_drafts_are_never_blocked_and_approval_is_blocked_by_errors_only(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Check Co")
     base = project_base(project["id"])
     workflow, step = _unfinished(client, token, base)
@@ -232,7 +235,7 @@ def test_drafts_are_never_blocked_and_activation_is_blocked_by_errors_only(clien
     assert (result["error_count"], result["warning_count"]) == (1, 0)
     assert result["problems"][0]["step_code"] == step["unique_code"]
 
-    refused = _move(client, token, base, workflow["id"], "active")
+    refused = _move(client, token, base, workflow["id"], "in_review")
     assert refused.status_code == 409, refused.text
     body = refused.json()["detail"]
     assert (body["code"], [p["code"] for p in body["problems"]]) == ("workflow_invalid", ["no_failure_path"])
@@ -240,60 +243,49 @@ def test_drafts_are_never_blocked_and_activation_is_blocked_by_errors_only(clien
     assert client.get(f"{base}/workflows/{workflow['id']}/versions", headers=auth_headers(token)).json() == []
 
     assert _update(client, token, base, workflow["id"], default_failure_description="Tell **finance**.").status_code == 200
-    assert _move(client, token, base, workflow["id"], "active").status_code == 200
+    approve(client, token, base, workflow["id"])
 
 
-def test_submitting_is_blocked_as_activating_is(client, admin_token):
-    org, project, token = setup(client, admin_token, "WF Check Submit Co")
+def test_approving_directly_is_blocked_as_submitting_is(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Check Direct Co")
     base = project_base(project["id"])
-    resp = client.put(f"{base}/approval-settings", json={"approval_required": True}, headers=auth_headers(token))
-    assert resp.status_code == 200, resp.text
+    skip_review(client, token, project["id"])
     workflow, *_ = _unfinished(client, token, base)
-    refused = _move(client, token, base, workflow["id"], "in_review")
+    refused = _move(client, token, base, workflow["id"], "approved")
     assert refused.status_code == 409 and refused.json()["detail"]["code"] == "workflow_invalid", refused.text
     assert _move(client, token, base, workflow["id"], "archived").status_code == 200
 
 
-def test_a_person_who_may_not_activate_is_told_that_and_not_the_problems(client, admin_token):
+def test_a_person_who_may_not_approve_is_told_that_and_not_the_problems(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Check Rights Co")
     base = project_base(project["id"])
     workflow, *_ = _unfinished(client, token, base)
     _, member = add_member(client, token, org["id"], project["id"], "wf.check@example.com")
-    assert _move(client, member, base, workflow["id"], "active").status_code == 403
+    assert _move(client, member, base, workflow["id"], "in_review").status_code == 403
     assert _check(client, member, base, workflow["id"])["error_count"] == 1
     _, outsider_org, outsider = setup(client, admin_token, "WF Check Outsider Co")
     refused = client.get(f"{base}/workflows/{workflow['id']}/check", headers=auth_headers(outsider))
     assert refused.status_code in (403, 404), refused.text
 
 
-def test_save_and_activate_follows_the_content_rule(client, admin_token):
-    org, project, token = setup(client, admin_token, "WF Check Create Co")
-    base = project_base(project["id"])
-    headers = auth_headers(token)
-    saved = client.put(f"{base}/content-settings", json={"content_rule": "steps_required"}, headers=headers)
-    assert saved.status_code == 200, saved.text
-    refused = client.post(f"{base}/workflows", json={"title": "Held", "activate": True}, headers=headers)
-    assert refused.status_code == 409 and refused.json()["detail"]["code"] == "workflow_invalid", refused.text
-    assert client.get(f"{base}/workflows", headers=headers).json() == []
-
-
 def test_the_check_reads_the_version_that_is_shown(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Check View Co")
     base = project_base(project["id"])
     workflow, first, _ = built_workflow(client, token, base)
-    assert _move(client, token, base, workflow["id"], "active").status_code == 200
+    approve(client, token, base, workflow["id"])
+    start_revision(client, token, base, workflow["id"])
     assert _update(client, token, base, workflow["id"], default_failure_description="").status_code == 200
     assert _check(client, token, base, workflow["id"], view="draft")["error_count"] == 1
-    assert _check(client, token, base, workflow["id"], view="active")["error_count"] == 0
+    assert _check(client, token, base, workflow["id"], view="approved")["error_count"] == 0
 
 
-def test_an_active_workflow_a_stricter_rule_refuses_stays_active_and_is_reported(client, admin_token):
+def test_an_approved_workflow_a_stricter_rule_refuses_stays_approved_and_is_reported(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Check Later Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
-    made = create_workflow(client, token, base, "Words only", activate=True)
+    made = approve(client, token, base, create_workflow(client, token, base, "Words only")["id"])
     client.put(f"{base}/content-settings", json={"content_rule": "steps_required"}, headers=headers)
-    assert detail(client, token, base, made["id"])["status"] == "active"
+    assert detail(client, token, base, made["id"])["status"] == "approved"
     assert _check(client, token, base, made["id"])["error_count"] == 1
 
 
@@ -429,7 +421,7 @@ def test_a_bundle_carries_the_default_failure_mode_its_handler_and_the_content_r
     workflow, first, second = built_workflow(client, token, base)
     assert _update(client, token, base, workflow["id"], default_failure_step_id=second["id"]).status_code == 200
     client.put(f"{base}/content-settings", json={"content_rule": "steps_required"}, headers=headers)
-    assert _move(client, token, base, workflow["id"], "active").status_code == 200
+    approve(client, token, base, workflow["id"])
 
     copy_id, _ = _import(client, token, org["id"], _export(client, token, project["id"]), "WF Failure Copy")
     copy_base = project_base(copy_id)
@@ -440,17 +432,19 @@ def test_a_bundle_carries_the_default_failure_mode_its_handler_and_the_content_r
     assert shown["status"] == "draft"
     assert shown["default_failure_description"] == "Tell the requester."
     assert shown["default_failure_step_id"] == steps[second["name"]]
-    (version,) = client.get(f"{copy_base}/workflows/{imported['id']}/versions", headers=headers).json()
-    kept = client.get(f"{copy_base}/workflows/{imported['id']}/versions/{version['id']}", headers=headers).json()
-    assert kept["default_failure_step_id"] == steps[second["name"]]
+    versions = client.get(f"{copy_base}/workflows/{imported['id']}/versions", headers=headers).json()
+    assert versions
+    for version in versions:
+        kept = client.get(f"{copy_base}/workflows/{imported['id']}/versions/{version['id']}", headers=headers).json()
+        assert kept["default_failure_step_id"] == steps[second["name"]]
 
 
-@pytest.mark.parametrize("status", ["active", "in_review", "archived", "draft"])
+@pytest.mark.parametrize("status", ["approved", "in_review", "archived", "draft"])
 def test_every_imported_workflow_arrives_as_a_draft(client, admin_token, status):
     org, project, token = setup(client, admin_token, f"WF Import State {status} Co")
     base = project_base(project["id"])
     workflow, *_ = built_workflow(client, token, base)
-    assert _move(client, token, base, workflow["id"], "active").status_code == 200
+    approve(client, token, base, workflow["id"])
 
     def stated(data: dict) -> None:
         data["workflows"][0]["status"] = status

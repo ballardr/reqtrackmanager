@@ -81,7 +81,7 @@ class Held:
 
 def _fields_of(db: Session, workflow: Workflow) -> dict[str, Any]:
     """The text and failure default of the content a reader is shown."""
-    served = db.get(WorkflowVersion, workflow.active_version_id) if workflow.active_version_id else None
+    served = db.get(WorkflowVersion, workflow.approved_version_id) if workflow.approved_version_id else None
     if served is not None:
         content = served.content
         step_id = content["default_failure_step_id"]
@@ -100,7 +100,7 @@ def _fields_of(db: Session, workflow: Workflow) -> dict[str, Any]:
 def hold(db: Session, user: User, project: Project | None, owner: RecordOwner, workflow: Workflow) -> Held:
     """`workflow` with the content a reader is shown, ready for a report to read."""
     return Held(
-        project, owner, workflow, views.content_in_view(db, user, owner, workflow, "active")[0], _fields_of(db, workflow),
+        project, owner, workflow, views.content_in_view(db, user, owner, workflow, "approved")[0], _fields_of(db, workflow),
     )
 
 

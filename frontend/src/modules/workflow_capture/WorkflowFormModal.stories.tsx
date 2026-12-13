@@ -24,7 +24,6 @@ type Story = StoryObj<typeof WorkflowFormModal>;
 const dialog = async (name: string) => within(await within(document.body).findByRole("dialog", { name }));
 
 export const CreatingInAProject: Story = {
-  args: { canActivate: true },
   play: async ({ args }) => {
     const form = await dialog("New workflow");
     await expect(requiredCaptions(document.body)).toEqual(["Title"]);
@@ -32,17 +31,16 @@ export const CreatingInAProject: Story = {
     await userEvent.type(form.getByRole("textbox", { name: "Workflow title" }), "Order goods");
     await userEvent.selectOptions(form.getByRole("combobox", { name: "Perspective" }), "proposed");
     await userEvent.selectOptions(await form.findByRole("combobox", { name: "Derived from" }), "workflow-2");
-    await userEvent.click(form.getByRole("button", { name: "Save and activate" }));
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
     await expect(args.onSave).toHaveBeenCalledWith(
       expect.objectContaining({ title: "Order goods", perspective: "proposed", derived_from_workflow_id: "workflow-2" }),
-      [], [], true,
+      [], [],
     );
   },
 };
 
-/** Where approval is required there is no Save and activate. */
-export const CreatingWhereApprovalIsRequired: Story = {
-  args: { canActivate: false },
+/** A workflow is approved by an approver, so the form offers no Save and activate. */
+export const CreatingOffersNoSaveAndActivate: Story = {
   play: async () => {
     const form = await dialog("New workflow");
     await expect(form.queryByRole("button", { name: "Save and activate" })).not.toBeInTheDocument();
@@ -70,7 +68,7 @@ export const EditingKeepsAnUnavailableSource: Story = {
     await expect(form.queryByRole("button", { name: "Save and activate" })).not.toBeInTheDocument();
     await userEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ derived_from_workflow_id: "w-0" }), [], [], false,
+      expect.objectContaining({ derived_from_workflow_id: "w-0" }), [], [],
     ));
   },
 };

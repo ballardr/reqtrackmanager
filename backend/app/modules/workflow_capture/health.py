@@ -2,10 +2,10 @@
 Module: modules.workflow_capture.health
 
 Reports the workflows' progress to the governance health view (`modules.seams.HealthProvider`): the share of a project's
-workflows that have an active version.
+workflows that have an approved version.
 
 Design decisions:
-- A workflow being revised counts as done, because its active version is still served. An archived one is set aside, so
+- A workflow being revised counts as done, because its approved version is still served. An archived one is set aside, so
   it is left out of the total.
 
 Dependencies: `models`, `enums`, `modules.seams`.
@@ -25,18 +25,18 @@ from app.modules.workflow_capture.models import Workflow
 
 
 def measure_workflows(db: Session, project_id: uuid.UUID) -> HealthMeasure:
-    """The project's own workflows that are not archived, of which those with an active version are done.
+    """The project's own workflows that are not archived, of which those with an approved version are done.
 
     Args:
         db: An active database session (read only).
         project_id: The project.
 
     Returns:
-        The total and how many have an active version.
+        The total and how many have an approved version.
     """
-    active = or_(Workflow.status == WorkflowStatus.ACTIVE.value, Workflow.active_version_id.is_not(None))
+    approved = or_(Workflow.status == WorkflowStatus.APPROVED.value, Workflow.approved_version_id.is_not(None))
     total, done = db.execute(
-        select(func.count(), func.count().filter(active))
+        select(func.count(), func.count().filter(approved))
         .where(Workflow.project_id == project_id, Workflow.status != WorkflowStatus.ARCHIVED.value)
     ).one()
     return HealthMeasure(total=total, done=done)

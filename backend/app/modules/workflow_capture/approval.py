@@ -1,37 +1,25 @@
 """
 Module: modules.workflow_capture.approval
 
-Whether a workflow needs approval before it becomes active, and who may approve it.
+Who may approve a workflow. Approval is always required for the move into Approved.
 
 Responsibilities:
-- Resolve the setting for a project or for the organisation's own workflows (`resolve`).
-- Write the organisation's default and a project's choice.
 - Answer whether a person may approve (`may_approve`, `require_approver`).
 - Hold an approval made through the MCP server to the project's and organisation's AI approval switches (`require_ai_approval`).
 
 Design decisions:
-- Nothing chosen means no approval. Inheritance and the organisation's lock are those of every setting (`settings`).
-- A project whose approval policy names the only people who may approve a workflow requires approval whatever the
-  setting says (integrity: switching the setting off must not bypass the policy).
 - Approvers are the holders of the Workflow Approver role (a project manager or organisation administrator satisfies it),
   the type's approval permission and whoever an approval policy names. Whether the creator may approve is the platform's
   approval separation setting, applied by `transitions`.
 
-Dependencies: `settings`; core `services.approval_policy`, `rbac`.
+Dependencies: core `services.approval_policy`, `rbac`.
 """
 
 from __future__ import annotations
 
-import uuid
-from dataclasses import dataclass
-from typing import Literal
-
 from sqlalchemy.orm import Session
 
-from app.models.organization import Organization
-from app.models.project import Project
 from app.models.user import User
-from app.modules.workflow_capture import settings
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.constants import (
     ORG_WORKFLOW_APPROVER_ROLE,
@@ -41,61 +29,6 @@ from app.modules.workflow_capture.constants import (
 )
 from app.services import approval_policy
 from app.services.rbac import require_ai_approvals_enabled, user_satisfies_module_role
-
-Source = Literal["project", "parent_project", "organization", "default", "policy"]
-
-
-@dataclass(frozen=True)
-class ResolvedApproval:
-    """The setting as it applies to one owner.
-
-    Attributes:
-        required: Whether a workflow needs approval.
-        source: Where that came from.
-        own: The project's own stored choice, or `None` (always `None` for the organisation).
-        organization_default: The organisation's default, `False` when it has not chosen.
-        locked: Whether the organisation's default binds every project.
-    """
-
-    required: bool
-    source: Source
-    own: bool | None
-    organization_default: bool
-    locked: bool
-
-
-def resolve(db: Session, owner: RecordOwner) -> ResolvedApproval:
-    """The setting that applies to the owner's workflows."""
-    found = settings.resolve(db, owner, settings.APPROVAL_REQUIRED)
-    required = found.value == "true"
-    source: Source = found.source
-    own = None if found.own is None else found.own == "true"
-    default = found.organization_value == "true"
-    if (
-        owner.project is not None and not required
-        and approval_policy.restriction(db, owner.project.id, WORKFLOW_ARTEFACT_TYPE) is not None
-    ):
-        required, source = True, "policy"
-    return ResolvedApproval(required, source, own, default, found.locked)
-
-
-def set_organization_default(
-    db: Session, organization: Organization, *, required: bool, locked: bool, actor_id: uuid.UUID,
-) -> None:
-    """Sets the organisation's default and whether projects are bound by it. The caller commits."""
-    settings.set_organization(
-        db, organization, settings.APPROVAL_REQUIRED, str(required).lower(), locked=locked, actor_id=actor_id,
-    )
-
-
-def set_project_choice(db: Session, project: Project, required: bool | None, *, actor_id: uuid.UUID) -> None:
-    """Sets the project's own choice, or removes it (`None`) so the project inherits. The caller commits.
-
-    Raises:
-        HTTPException: 409 when choosing while the organisation's default is locked; removing a choice is always accepted.
-    """
-    value = None if required is None else str(required).lower()
-    settings.set_project(db, project, settings.APPROVAL_REQUIRED, value, actor_id=actor_id)
 
 
 def _holds_approver_role(db: Session, user: User, owner: RecordOwner) -> bool:

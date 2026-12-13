@@ -25,7 +25,7 @@ Design decisions:
 - A service blueprint is a grid: a step sits where its lane (the row) and its stage (the column) cross. A lane belongs to
   an area; the areas and their lines are the workflow's own.
 - `row_version` is an optimistic counter a save quotes; a workflow's counts its own fields and a step's its own.
-- `active_version_id` is set only while an active workflow is being revised: it names the version still served.
+- `approved_version_id` is set only while an approved workflow is being revised: it names the version still served.
 - A step is soft-deleted, so whatever deletes the step named by `default_failure_step_id` clears that column too.
 
 Dependencies: core `projects`, `organizations`, `users` and `file_assets`.
@@ -89,7 +89,7 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
             of a source does; a copy published separately does not.
         adopted_at: When a proposal was adopted as the current workflow (UTC), or `None`.
         status: A `WorkflowStatus` value.
-        active_version_id: While an active workflow is being revised, the version still served; otherwise `None`.
+        approved_version_id: While an approved workflow is being revised, the version still served; otherwise `None`.
         owner_type / owner_id: Optional principal (a user or a group) accountable for the workflow.
         row_version: Optimistic counter, starting at 1.
         review_editor_ids: Ids of the users who changed the workflow during the review it is in.
@@ -143,9 +143,9 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
     takes_republish: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
     adopted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
-    active_version_id: Mapped[uuid.UUID | None] = mapped_column(
+    approved_version_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
-        ForeignKey("workflow_versions.id", ondelete="SET NULL", use_alter=True, name="fk_workflows_active_version"),
+        ForeignKey("workflow_versions.id", ondelete="SET NULL", use_alter=True, name="fk_workflows_approved_version"),
         nullable=True,
     )
     owner_type: Mapped[str | None] = principal_type_column(nullable=True)

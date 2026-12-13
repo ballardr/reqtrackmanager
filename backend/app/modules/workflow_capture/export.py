@@ -13,8 +13,8 @@ Responsibilities:
 Design decisions:
 - Deleted steps travel only inside versions.
 - Every imported workflow arrives as a draft with no version served, whatever its state in the file: it is submitted or
-  activated where it arrives, through that place's flow check and approval gate. Its versions travel as history; where
-  the organisation does not keep imported approval state they no longer record an activation.
+  approved where it arrives, through that place's flow check and approval gate. Its versions travel as history; where
+  the organisation does not keep imported approval state they no longer record an approval.
 - Cross-references travel as bundle-local refs; codes are information only. A "derived from" source outside the bundle is
   re-resolved to the organisation's workflow of the same title when exactly one exists, and otherwise left empty with a
   warning. A source in another project travels with no title or code: the person exporting may not be able to open it.
@@ -541,7 +541,7 @@ class _Importer:
         if self.returned:
             subject = "1 workflow was" if self.returned == 1 else f"{self.returned} workflows were"
             self.warnings.add(
-                f"{subject} imported as a draft: an imported workflow is submitted or activated again where it arrives."
+                f"{subject} imported as a draft: an imported workflow is submitted or approved again where it arrives."
             )
 
     def sources(self, entries: Sequence[dict[str, Any]]) -> None:

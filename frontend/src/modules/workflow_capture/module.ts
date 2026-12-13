@@ -22,8 +22,6 @@ import type { TierAModuleDefinition } from "../types";
 import { ORG_WORKFLOWS_SECTION_KEY } from "./sections";
 import { WORKFLOW_STATUS_LABEL } from "./types";
 
-const OrgWorkflowApprovalPanel = lazyComponent(() => import("./WorkflowApprovalPanel"), "OrgWorkflowApprovalPanel");
-const ProjectWorkflowApprovalPanel = lazyComponent(() => import("./WorkflowApprovalPanel"), "ProjectWorkflowApprovalPanel");
 const OrgWorkflowReviewPanel = lazyComponent(() => import("./WorkflowReviewPanel"), "OrgWorkflowReviewPanel");
 const ProjectWorkflowReviewPanel = lazyComponent(() => import("./WorkflowReviewPanel"), "ProjectWorkflowReviewPanel");
 const OrgWorkflowContentPanel = lazyComponent(() => import("./WorkflowContentPanel"), "OrgWorkflowContentPanel");
@@ -57,7 +55,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     stage_updated: "updated a stage",
     stage_deleted: "deleted a stage",
     changed_in_review: "changed it during review",
-    reopened: "started a revision",
+    revision_started: "started a revision",
     returned_to_draft: "returned to draft",
     reinstated: "reinstated",
     revision_discarded: "discarded a revision",
@@ -96,7 +94,7 @@ export const moduleDefinition: TierAModuleDefinition = {
       label: "Workflow Settings",
       render: ({ orgId }) => createElement(
         "div", { className: "stack" },
-        createElement(OrgWorkflowApprovalPanel, { orgId }), createElement(OrgWorkflowReviewPanel, { orgId }),
+        createElement(OrgWorkflowReviewPanel, { orgId }),
         createElement(OrgWorkflowContentPanel, { orgId }),
       ),
     },
@@ -108,7 +106,7 @@ export const moduleDefinition: TierAModuleDefinition = {
       subComponent: "workflow",
       render: ({ projectId }) => createElement(
         "div", { className: "stack" },
-        createElement(ProjectWorkflowApprovalPanel, { projectId }), createElement(ProjectWorkflowReviewPanel, { projectId }),
+        createElement(ProjectWorkflowReviewPanel, { projectId }),
         createElement(ProjectWorkflowContentPanel, { projectId }),
       ),
     },

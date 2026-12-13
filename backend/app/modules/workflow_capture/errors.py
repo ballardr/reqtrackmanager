@@ -33,7 +33,7 @@ class VersionConflict(RuleError):
 
 
 class WorkflowInvalid(RuleError):
-    """The workflow's content has errors, so it cannot be submitted or activated.
+    """The workflow's content has errors, so it cannot be submitted or approved.
 
     Attributes:
         problems: Everything the flow check found (`validation.Problem`).
@@ -44,6 +44,13 @@ class WorkflowInvalid(RuleError):
         noun = "error" if errors == 1 else "errors"
         super().__init__(f"The flow check found {errors} {noun}. Check the workflow and correct them first.", 409)
         self.problems = list(problems)
+
+
+class WorkflowLocked(RuleError):
+    """A change to an Approved workflow, which is read-only until a revision is started."""
+
+    def __init__(self) -> None:
+        super().__init__("This workflow is approved. Start a revision to change it.", 409)
 
 
 class WorkflowCalled(RuleError):

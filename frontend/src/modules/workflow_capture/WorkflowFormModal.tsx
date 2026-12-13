@@ -5,7 +5,7 @@
  * tag fields. Edit when `initial` is passed.
  *
  * Design decisions:
- * - Save and activate is offered only when creating where no approval is required; the server checks again.
+ * - There is no Save and activate: a workflow is approved by an approver, never by its creator's convenience button.
  * - An organisation's workflow takes no links or tags: both belong to a project.
  */
 import { useState } from "react";
@@ -46,19 +46,17 @@ function valuesOf(workflow: WorkflowDetail): WorkflowValues {
  * @param initial The workflow being edited; omit to create.
  * @param error A save error to show.
  * @param onCancel Closes the dialog.
- * @param onSave Called with the values, and when creating with the chosen links, tags and whether to activate.
- * @param canActivate Offers Save and activate (a create where no approval is required).
+ * @param onSave Called with the values, and when creating with the chosen links and tags.
  */
 export function WorkflowFormModal({
-  client, scope, initial, error, onCancel, onSave, canActivate = false,
+  client, scope, initial, error, onCancel, onSave,
 }: {
   client: WorkflowApi;
   scope: WorkflowScope;
   initial?: WorkflowDetail;
   error?: string | null;
   onCancel: () => void;
-  onSave: (values: WorkflowValues, quickLinks: CollectedLink[], tags: string[], activate: boolean) => void;
-  canActivate?: boolean;
+  onSave: (values: WorkflowValues, quickLinks: CollectedLink[], tags: string[]) => void;
 }) {
   const [values, setValues] = useState<WorkflowValues>(() => (initial ? valuesOf(initial) : BLANK));
   const [quickLinks, setQuickLinks] = useState<CollectedLink[]>([]);
@@ -83,8 +81,7 @@ export function WorkflowFormModal({
         )}
         <FormActions
           error={error} onCancel={onCancel} saveDisabled={!valid}
-          onSave={() => onSave(sent, quickLinks, tags, false)}
-          onSaveAndActivate={!initial && canActivate ? () => onSave(sent, quickLinks, tags, true) : undefined}
+          onSave={() => onSave(sent, quickLinks, tags)}
         />
       </div>
     </Modal>

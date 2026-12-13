@@ -14,6 +14,7 @@ from app.database import SessionLocal
 from app.modules.workflow_capture.models import Workflow
 from app.modules.workflow_capture.tests._helpers import (
     add_member,
+    approve,
     audit_events,
     built_workflow,
     create_workflow,
@@ -27,6 +28,7 @@ from app.modules.workflow_capture.tests._helpers import (
     pain_point,
     project_base,
     requirement,
+    revising_workflow,
     setup,
 )
 from app.services.lookups import get_or_404
@@ -197,8 +199,9 @@ def _perspective(client, token, base: str, workflow_id: str, perspective: str):
 def test_a_current_workflow_cannot_call_a_proposed_one_but_a_proposal_can_call_either(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Reuse Rule Co")
     base = project_base(project["id"])
-    current, _, _ = built_workflow(client, token, base, "Check credit")
+    current = revising_workflow(client, token, base, "Check credit")
     proposal = _derived(client, token, base, current["id"], title="Check credit, proposed")
+    approve(client, token, base, proposal["id"])
     caller = create_workflow(client, token, base, "Take an order")
 
     refused = _call(client, token, base, caller, proposal)
@@ -215,7 +218,7 @@ def test_a_current_workflow_cannot_call_a_proposed_one_but_a_proposal_can_call_e
 def test_a_change_of_perspective_cannot_break_the_rule(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Reuse Perspective Co")
     base = project_base(project["id"])
-    callee, _, _ = built_workflow(client, token, base, "Check credit")
+    callee = revising_workflow(client, token, base, "Check credit")
     caller = create_workflow(client, token, base, "Take an order")
     assert _call(client, token, base, caller, callee).status_code == 201
 
@@ -224,7 +227,7 @@ def test_a_change_of_perspective_cannot_break_the_rule(client, admin_token):
     assert detail(client, token, base, callee["id"])["perspective"] == "current"
 
     sketch = create_workflow(client, token, base, "Take an order, proposed", perspective="proposed")
-    other, _, _ = built_workflow(client, token, base, "Pack goods")
+    other = revising_workflow(client, token, base, "Pack goods")
     assert _perspective(client, token, base, other["id"], "proposed").status_code == 200
     assert _call(client, token, base, sketch, other).status_code == 201
     blocked = _perspective(client, token, base, sketch["id"], "current")
@@ -236,7 +239,7 @@ def test_a_change_of_perspective_cannot_break_the_rule(client, admin_token):
 def test_the_flow_check_reports_a_current_workflow_that_calls_a_proposed_one(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Reuse Check Co")
     base = project_base(project["id"])
-    callee, _, _ = built_workflow(client, token, base, "Check credit")
+    callee = revising_workflow(client, token, base, "Check credit")
     caller = create_workflow(client, token, base, "Take an order")
     assert _call(client, token, base, caller, callee).status_code == 201
     make_valid(client, token, base, caller["id"])
@@ -248,7 +251,7 @@ def test_the_flow_check_reports_a_current_workflow_that_calls_a_proposed_one(cli
     assert [p["severity"] for p in problems if p["code"] == "call_proposed"] == ["error"]
     refused = client.post(
         f"{base}/workflows/{caller['id']}/transition",
-        json={"to": "active", "row_version": detail(client, token, base, caller["id"])["row_version"]},
+        json={"to": "in_review", "row_version": detail(client, token, base, caller["id"])["row_version"]},
         headers=auth_headers(token),
     )
     assert refused.status_code == 409 and refused.json()["detail"]["code"] == "workflow_invalid"

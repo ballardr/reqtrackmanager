@@ -12,7 +12,7 @@ import { PROJECT_ID, WORKFLOWS } from "./workflowFixtures";
 function mockApis(workflows: Workflow[] = WORKFLOWS) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path.endsWith("/modules/workflow_capture/capabilities")) {
-      return { manage_workflows: true, manage_steps: true, approve_workflows: false, approval_required: false };
+      return { manage_workflows: true, manage_steps: true, approve_workflows: false };
     }
     if (path.endsWith("/records/workflow/columns")) return buildRecordColumns({ label: "Workflows" });
     if (path.split("?")[0].endsWith("/modules/workflow_capture/workflows")) return workflows;
@@ -66,7 +66,7 @@ export const AReaderHasNoBpmnImport: Story = {
   beforeEach: () => {
     spyOn(api, "get").mockImplementation(async (path: string) => {
       if (path.endsWith("/modules/workflow_capture/capabilities")) {
-        return { manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false };
+        return { manage_workflows: false, manage_steps: false, approve_workflows: false };
       }
       if (path.endsWith("/records/workflow/columns")) return buildRecordColumns({ label: "Workflows" });
       if (path.split("?")[0].endsWith("/modules/workflow_capture/workflows")) return WORKFLOWS;

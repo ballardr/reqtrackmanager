@@ -36,7 +36,7 @@ export function FlowCheckButton({
     <IssuesButton
       label="Flow check" help={WORKFLOW_HELP.flowCheck} groupLabel="Problems found" issues={rows}
       open={open} onOpenChange={onOpenChange} onSelect={onOpenStep} onCheck={onCheck} checkLabel="Check workflow"
-      blockingNote="Errors stop the workflow being activated." emptyText="No problems found."
+      blockingNote="Errors stop the workflow being approved." emptyText="No problems found."
     />
   );
 }

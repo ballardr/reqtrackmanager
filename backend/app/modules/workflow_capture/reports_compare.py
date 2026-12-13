@@ -271,7 +271,7 @@ def collect_current_vs_proposed(db: Session, req: ReportContext) -> ReportResult
                 if view.value in held.content.hidden_views:
                     continue
                 try:
-                    picture = drawings.picture_of(db, user, held.owner, held.workflow, view, "active", override)
+                    picture = drawings.picture_of(db, user, held.owner, held.workflow, view, "approved", override)
                 except RuleError:
                     continue
                 pictures += 1

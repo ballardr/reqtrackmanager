@@ -12,8 +12,8 @@ import type { FileAsset } from "../../api/types";
 import type { DrawingPlace } from "./drawingPlaces";
 import type {
   ActorType, AdoptPreview, AdoptValues, Area, AreaValues, BpmnFileFormat, BpmnImportPreview, CallTarget, Capabilities,
-  ContentRule, DeriveValues, Flow, FlowCheck, FlowValues, Lane, LaneActor, LaneValues, Marker, OrgApprovalSettings,
-  OrgContentSettings, OrgReviewSettings, Perspective, ProjectApprovalSettings, ProjectContentSettings,
+  ContentRule, DeriveValues, Flow, FlowCheck, FlowValues, Lane, LaneActor, LaneValues, Marker,
+  OrgContentSettings, OrgReviewSettings, Perspective, ProjectContentSettings,
   ProjectReviewSettings, PublishPreview, PublishSource, PublishValues, RelatedRecords, RevisionView, Stage, Step,
   SettingChanges, StepPlace, StepValues, ViewKind, Workflow, WorkflowDetail, WorkflowRef, WorkflowStatus, WorkflowValues,
   WorkflowVersion, WorkflowVersionDetail,
@@ -49,8 +49,8 @@ export const workflowApi = {
   get(scope: WorkflowScope, workflowId: string, view?: RevisionView) {
     return api.get<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}${view ? `?view=${view}` : ""}`);
   },
-  create(scope: WorkflowScope, values: WorkflowValues, activate = false) {
-    return api.post<WorkflowDetail>(`${base(scope)}/workflows`, { ...values, activate });
+  create(scope: WorkflowScope, values: WorkflowValues) {
+    return api.post<WorkflowDetail>(`${base(scope)}/workflows`, values);
   },
   update(scope: WorkflowScope, workflowId: string, rowVersion: number, values: WorkflowValues) {
     return api.put<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}`, { ...values, row_version: rowVersion });
@@ -156,6 +156,10 @@ export const workflowApi = {
   transition(scope: WorkflowScope, workflowId: string, to: WorkflowStatus, rowVersion: number, comment: string) {
     return api.post<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}/transition`, { to, row_version: rowVersion, comment });
   },
+  /** Starts a draft revision of an Approved workflow; the approved version stays in use until the revision is approved. */
+  startRevision(scope: WorkflowScope, workflowId: string, rowVersion: number) {
+    return api.post<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}/start-revision`, { row_version: rowVersion });
+  },
   check(scope: WorkflowScope, workflowId: string, view?: RevisionView) {
     return api.get<FlowCheck>(`${base(scope)}/workflows/${workflowId}/check${view ? `?view=${view}` : ""}`);
   },
@@ -226,25 +230,6 @@ export const workflowApi = {
 };
 
 export type WorkflowApi = typeof workflowApi;
-
-export const workflowSettingsApi = {
-  project(projectId: string) {
-    return api.get<ProjectApprovalSettings>(`${base({ kind: "project", projectId })}/approval-settings`);
-  },
-  setProject(projectId: string, approvalRequired: boolean | null) {
-    return api.put<ProjectApprovalSettings>(`${base({ kind: "project", projectId })}/approval-settings`, {
-      approval_required: approvalRequired,
-    });
-  },
-  organization(organizationId: string) {
-    return api.get<OrgApprovalSettings>(`${base({ kind: "org", organizationId })}/approval-settings`);
-  },
-  setOrganization(organizationId: string, settings: OrgApprovalSettings) {
-    return api.put<OrgApprovalSettings>(`${base({ kind: "org", organizationId })}/approval-settings`, settings);
-  },
-};
-
-export type WorkflowSettingsApi = typeof workflowSettingsApi;
 
 export const workflowContentSettingsApi = {
   project(projectId: string) {

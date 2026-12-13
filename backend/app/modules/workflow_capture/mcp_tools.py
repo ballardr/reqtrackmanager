@@ -3,16 +3,18 @@ Module: modules.workflow_capture.mcp_tools
 
 Declares Workflow Capture's MCP tools: read workflows, steps, versions and the records linked to them; check a workflow;
 write a workflow's lanes, areas, stages, steps and flows as an outline; set a lane's actor; move a workflow between
-states; derive, adopt and publish; and link what a proposal addresses. The report tools (`report_mcp_tools`) are added in
-`module.py`.
+states and start a revision of an approved one; derive, adopt and publish; and link what a proposal addresses. The
+report tools (`report_mcp_tools`) are added in `module.py`.
 
 Design decisions:
 - A tool is a plain proxy to the endpoint the screen calls, so the route's Workflow Author or Approver rights, module and
   sub-component gates and audit event always apply. Tools are project-scoped: the organisation's own workflows have no
   MCP-safe path.
-- **Approval stays a person's decision unless the project says otherwise.** Approving a workflow (in review to active) and
-  adopting a proposal where approval is required go through `transition_workflow` and `adopt_workflow`; through MCP they
-  also need the project's and organisation's AI approval switches, and the audit event is marked "via MCP".
+- **Approval stays a person's decision unless the project says otherwise.** Approving a workflow and adopting a proposal
+  go through `transition_workflow` and `adopt_workflow`; through MCP they also need the project's and organisation's AI
+  approval switches, and the audit event is marked "via MCP".
+- **An Approved workflow is read-only.** Every writing tool of a workflow, its steps, lanes, areas, stages and flows is
+  refused (409) until `start_revision` makes a draft revision; the message names it.
 - A workflow has one set of steps. An AI writes it as an outline (steps nested under steps, lanes, areas, stages and
   explicit flows) and the BPMN and service blueprint views draw the same steps; a person arranges the drawing on screen.
 - An update quotes the record's `row_version` (409 when another change came first); an omitted field is unchanged.
@@ -65,7 +67,7 @@ _INCLUDE_ARCHIVED = _query("include_archived", "boolean", "Also list archived wo
 _SEARCH = _query("search", "string", "Text matched against the code, name and description.")
 _VIEW = _query(
     "view", "string",
-    "While a revision of an active workflow is pending: `draft` for the revision, `active` for the version still served.",
+    "While a revision of an approved workflow is pending: `draft` for the revision, `approved` for the version still served.",
 )
 _DELETE_LINKS = _query(
     "delete_links", "boolean", "Delete the record even when it has links or comments (they are deleted with it).",
@@ -152,7 +154,7 @@ def _reads() -> list[McpToolDefinition]:
             "GET", "/workflows",
             [
                 _INCLUDE_ARCHIVED, _SEARCH,
-                _query("status", "string", "Only workflows in this state: draft, in_review, active or archived."),
+                _query("status", "string", "Only workflows in this state: draft, in_review, approved or archived."),
                 _query("perspective", "string", "Only `current` workflows or only `proposed` ones."),
             ],
         ),
@@ -174,7 +176,7 @@ def _reads() -> list[McpToolDefinition]:
         _tool("get_step", "One step with where it sits and what it calls.", "GET", "/steps/{step_id}", [_STEP]),
         _tool(
             "check_workflow",
-            "The flow check of a workflow: the errors that would stop it being submitted or activated (a step with no way out, "
+            "The flow check of a workflow: the errors that would stop it being submitted or approved (a step with no way out, "
             "an activity with no failure path and no default failure mode, an unreachable step) and the warnings. Changes nothing.",
             "GET", "/workflows/{workflow_id}/check", [_WORKFLOW, _VIEW],
         ),
@@ -210,7 +212,7 @@ def _reads() -> list[McpToolDefinition]:
             "What publishing a project workflow to the organisation would copy and need a choice for (calls to project "
             "workflows, project actors, an earlier copy). Writes nothing.",
             "GET", "/workflows/{workflow_id}/publish",
-            [_WORKFLOW, _query("source", "string", "Which content to publish: `active` (the approved version) or `draft`.")],
+            [_WORKFLOW, _query("source", "string", "Which content to publish: `approved` (the approved version) or `draft`.")],
         ),
     ]
 
@@ -228,13 +230,12 @@ def _writes() -> list[McpToolDefinition]:
                     "derived_from_workflow_id", "uuid",
                     "The current workflow a proposal is drawn up from; to copy its content use `workflow_capture_derive_proposal`.",
                 ),
-                _body("activate", "boolean", "Also activate it, only where the project needs no approval."),
             ],
         ),
         _tool(
             "update_workflow",
-            "Edits a workflow's text, perspective, lane labels, default failure mode or owner. Editing an active workflow "
-            "starts a revision that is served only after it is activated again.",
+            "Edits a workflow's text, perspective, lane labels, default failure mode or owner. An approved workflow is "
+            "refused: call `workflow_capture_start_revision` first, and the revision is served only after it is approved.",
             "PUT", "/workflows/{workflow_id}",
             [_WORKFLOW, _ROW_VERSION, *_WORKFLOW_FIELDS, _body(
                 "default_failure_step_id", "uuid", "The step that handles failures not handled otherwise.",
@@ -242,7 +243,7 @@ def _writes() -> list[McpToolDefinition]:
         ),
         _tool(
             "delete_workflow",
-            "Deletes a draft workflow with its steps. Archive an active one with `workflow_capture_transition_workflow`.",
+            "Deletes a draft workflow with its steps. Archive an approved one with `workflow_capture_transition_workflow`.",
             "DELETE", "/workflows/{workflow_id}", [_WORKFLOW, _DELETE_LINKS],
         ),
         _tool(
@@ -406,13 +407,20 @@ def _process() -> list[McpToolDefinition]:
     return [
         _tool(
             "transition_workflow",
-            "Moves a workflow to `draft`, `in_review`, `active` or `archived`; `get_workflow` lists the moves you may make. "
-            "Submitting and activating run the flow check and refuse errors. Where the project requires approval, a draft is "
-            "submitted for review and only an approver may activate it; through MCP, approving also needs the project's and "
-            "organisation's AI approval switches (otherwise ask a person to approve on screen).",
+            "Moves a workflow to `draft`, `in_review`, `approved` or `archived`; `get_workflow` lists the moves you may make. "
+            "Submitting and approving run the flow check and refuse errors. Only an approver may approve; a project may skip "
+            "the review step, so a draft can be approved directly. Through MCP, approving also needs the project's and "
+            "organisation's AI approval switches (otherwise ask a person to approve on screen). To change an approved "
+            "workflow use `workflow_capture_start_revision`.",
             "POST", "/workflows/{workflow_id}/transition",
             [_WORKFLOW, _body("to", "string", "The state to move to.", required=True), _ROW_VERSION,
              _body("comment", "string", "Why; required when returning someone else's submission to draft.")],
+        ),
+        _tool(
+            "start_revision",
+            "Starts a draft revision of an approved workflow, which is read-only until then. The approved version keeps "
+            "being served until the revision is approved. Refused (409) for a workflow that is not approved.",
+            "POST", "/workflows/{workflow_id}/start-revision", [_WORKFLOW, _ROW_VERSION],
         ),
         _tool(
             "save_version", "Keeps a version of the workflow as it stands.", "POST", "/workflows/{workflow_id}/versions",
@@ -425,7 +433,7 @@ def _process() -> list[McpToolDefinition]:
             "POST", "/workflows/derive",
             [_body("source_workflow_id", "uuid", "The workflow to copy.", required=True),
              _body("title", "string", "The proposal's title; by default the source's with \" (proposed)\"."),
-             _body("source", "string", "Which content to copy: `active` (the approved version, the default) or `draft`.")],
+             _body("source", "string", "Which content to copy: `approved` (the approved version, the default) or `draft`.")],
         ),
         _tool(
             "link_addresses",
@@ -442,8 +450,8 @@ def _process() -> list[McpToolDefinition]:
         ),
         _tool(
             "adopt_workflow",
-            "Makes an active proposal the current workflow, optionally archiving the current workflow it replaces. Read "
-            "`workflow_capture_preview_adopt` first. Where approval is required, adopting is an approval: through MCP it needs "
+            "Makes an approved proposal the current workflow, optionally archiving the current workflow it replaces. Read "
+            "`workflow_capture_preview_adopt` first. Adopting is an approval: through MCP it needs "
             "the project's and organisation's AI approval switches.",
             "POST", "/workflows/{workflow_id}/adopt",
             [_WORKFLOW, _ROW_VERSION, _body("archive_previous", "boolean", "Also archive the current workflow it replaces."),
@@ -454,7 +462,7 @@ def _process() -> list[McpToolDefinition]:
             "Publishes a project workflow to the organisation as a draft copy, or as a new version of an earlier copy. Read "
             "`workflow_capture_preview_publish` first and quote its `row_version`, `source` and any choices.",
             "POST", "/workflows/{workflow_id}/publish",
-            [_WORKFLOW, _body("source", "string", "`active` or `draft`, as the preview offered.", required=True),
+            [_WORKFLOW, _body("source", "string", "`approved` or `draft`, as the preview offered.", required=True),
              _body("mode", "string", "`update` replaces the content of the earlier organisation copy; `new` makes a separate copy.", required=True),
              _body("row_version", "integer", "The source workflow's `row_version` from the preview.", required=True),
              _body("target_row_version", "integer", "The earlier organisation copy's `row_version`, for `update`."),

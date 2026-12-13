@@ -23,7 +23,6 @@ import type { LinkedRecordCreatorProps } from "../types";
 import { useWorkflowCapabilities } from "./useWorkflowCapabilities";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { workflowApi, type WorkflowApi, type WorkflowScope } from "./api";
-import { withProblems } from "./flowProblems";
 import type { WorkflowValues } from "./types";
 import { WorkflowFormModal } from "./WorkflowFormModal";
 
@@ -45,10 +44,10 @@ export function NewWorkflowButton({
   const { showToast } = useToast();
   const code = useWorkflowCode(scope.kind === "org" ? scope.organizationId : null);
 
-  async function create(values: WorkflowValues, quickLinks: CollectedLink[], tags: string[], activate: boolean) {
+  async function create(values: WorkflowValues, quickLinks: CollectedLink[], tags: string[]) {
     setError(null);
     try {
-      const created = await client.create(scope, values, activate).catch(withProblems);
+      const created = await client.create(scope, values);
       setOpen(false);
       if (scope.kind === "project") {
         announceCreated("Workflow", created);
@@ -71,7 +70,7 @@ export function NewWorkflowButton({
       </button>
       {open && (
         <WorkflowFormModal
-          client={client} scope={scope} error={error} canActivate={!capabilities.approval_required}
+          client={client} scope={scope} error={error}
           onCancel={() => setOpen(false)} onSave={(...args) => void create(...args)}
         />
       )}
@@ -84,14 +83,12 @@ export function CreateWorkflowDialog({
   projectId, onCreated, onCancel, client = workflowApi,
 }: LinkedRecordCreatorProps & { client?: WorkflowApi }) {
   const scope: WorkflowScope = { kind: "project", projectId };
-  const capabilities = useWorkflowCapabilities(client, scope);
   const { error, save } = useLinkedRecordSave(projectId, "workflow", "Workflow", onCreated);
   return (
     <WorkflowFormModal
       client={client} scope={scope} error={error} onCancel={onCancel}
-      canActivate={capabilities ? !capabilities.approval_required : false}
-      onSave={(values, quickLinks, tags, activate) => save(
-        () => client.create(scope, values, activate).catch(withProblems), quickLinks, tags,
+      onSave={(values, quickLinks, tags) => save(
+        () => client.create(scope, values), quickLinks, tags,
       )}
     />
   );

@@ -1,7 +1,7 @@
 """
 Module: modules.workflow_capture.adopt
 
-Adopting a proposal: an active proposal becomes the current workflow, optionally archiving the one it replaces.
+Adopting a proposal: an approved proposal becomes the current workflow, optionally archiving the one it replaces.
 
 Responsibilities:
 - `preview`: what an adoption would do, and what stops it or the archive that can go with it.
@@ -9,10 +9,10 @@ Responsibilities:
 - `may_adopt`: whether a person is offered the move.
 
 Design decisions:
-- Adoption changes the workflow's perspective and records when; it is not a state, so the proposal stays active and
+- Adoption changes the workflow's perspective and records when; it is not a state, so the proposal stays approved and
   keeps its history, links and code. The move is kept as a version, because the perspective is part of a version's content.
-- Where approval is required the person needs the approver permission and the platform's approval separation applies, as
-  to an activation, because adopting makes the design the way work is done. Otherwise an author may adopt.
+- The person needs the approver permission and the platform's approval separation applies, as to an approval, because
+  adopting makes the design the way work is done.
 - A current workflow does not call a proposed one (`calls`), so a proposal that calls an unadopted proposal is not adopted
   until those calls go.
 - Archiving the previous current workflow is the person's choice and is unchecked by default. It runs through the ordinary
@@ -34,8 +34,8 @@ from sqlalchemy.orm import Session
 
 from app.models.user import User
 from app.modules.workflow_capture import approval, calls, derive, records, shapes, transitions, versions
-from app.modules.workflow_capture._shared import RecordOwner, may_author, require_author
-from app.modules.workflow_capture.constants import COMMENT_MAX, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_MANAGE_PERMISSION
+from app.modules.workflow_capture._shared import RecordOwner
+from app.modules.workflow_capture.constants import COMMENT_MAX, WORKFLOW_ARTEFACT_TYPE
 from app.modules.workflow_capture.enums import Perspective, VersionEvent, WorkflowStatus
 from app.modules.workflow_capture.errors import RuleError, VersionConflict
 from app.modules.workflow_capture.models import Workflow
@@ -45,16 +45,15 @@ from app.services.audit import log_event
 
 _PROPOSED = Perspective.PROPOSED.value
 _CURRENT = Perspective.CURRENT.value
-_ACTIVE = WorkflowStatus.ACTIVE.value
+_APPROVED = WorkflowStatus.APPROVED.value
 _ARCHIVED = WorkflowStatus.ARCHIVED.value
 
 
-def may_adopt(db: Session, user: User, owner: RecordOwner, workflow: Workflow, resolved: approval.ResolvedApproval) -> bool:
-    """Whether `user` is offered the adoption of `workflow`: an active proposal, and the right to approve (where approval is
-    required) or to manage workflows."""
-    if workflow.perspective != _PROPOSED or workflow.status != _ACTIVE:
+def may_adopt(db: Session, user: User, owner: RecordOwner, workflow: Workflow) -> bool:
+    """Whether `user` is offered the adoption of `workflow`: an approved proposal, and the right to approve."""
+    if workflow.perspective != _PROPOSED or workflow.status != _APPROVED:
         return False
-    return approval.may_approve(db, user, owner) if resolved.required else may_author(db, user, owner, WORKFLOW_MANAGE_PERMISSION)
+    return approval.may_approve(db, user, owner)
 
 
 def _previous(db: Session, owner: RecordOwner, workflow: Workflow) -> Workflow | None:
@@ -94,7 +93,7 @@ def preview(db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID
 def adopt(
     db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, request: AdoptRequest, *, via: str | None = None,
 ) -> Workflow:
-    """Makes an active proposal the current workflow. The caller commits. `via` (`"mcp"`) marks the audit event of an
+    """Makes an approved proposal the current workflow. The caller commits. `via` (`"mcp"`) marks the audit event of an
     adoption made through the MCP server.
 
     Args:
@@ -108,7 +107,7 @@ def adopt(
         The workflow, now current.
 
     Raises:
-        RuleError: 404 if absent; 409 for a stale `row_version`, a workflow that is not an active proposal, a proposal that
+        RuleError: 404 if absent; 409 for a stale `row_version`, a workflow that is not an approved proposal, a proposal that
             calls proposed workflows, or an archive of a workflow that cannot be archived; 400 for an overlong comment.
         WorkflowCalled: The previous workflow is called, so it cannot be archived.
         HTTPException: 403 without the right to adopt, or where approval separation refuses.
@@ -121,16 +120,12 @@ def adopt(
         raise VersionConflict()
     if workflow.perspective != _PROPOSED:
         raise RuleError("Only a proposal can be adopted.", 409)
-    if workflow.status != _ACTIVE:
-        raise RuleError("Only an active proposal can be adopted. Activate it first.", 409)
-    resolved = approval.resolve(db, owner)
-    if resolved.required:
-        approval.require_approver(db, actor, owner)
-        enforce_record_approval(
-            db, user=actor, artefact_type=WORKFLOW_ARTEFACT_TYPE, record=workflow, comment=comment or None,
-        )
-    else:
-        require_author(db, actor, owner, WORKFLOW_MANAGE_PERMISSION)
+    if workflow.status != _APPROVED:
+        raise RuleError("Only an approved proposal can be adopted. Approve it first.", 409)
+    approval.require_approver(db, actor, owner)
+    enforce_record_approval(
+        db, user=actor, artefact_type=WORKFLOW_ARTEFACT_TYPE, record=workflow, comment=comment or None,
+    )
     callees = calls.proposed_callees(db, [versions.content_of(db, workflow)])
     if callees:
         named = ", ".join(w.unique_code for w in callees)

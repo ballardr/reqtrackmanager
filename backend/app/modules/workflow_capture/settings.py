@@ -40,16 +40,13 @@ from app.modules.workflow_capture.models import WorkflowSetting
 from app.services.audit import change_detail, log_event
 from app.services.project_hierarchy import get_project_chain_ids
 
-#: Whether a workflow needs approval before it becomes active.
-APPROVAL_REQUIRED = "approval_required"
-#: What steps a workflow needs before it may be submitted or activated.
+#: What steps a workflow needs before it may be submitted or approved.
 CONTENT_RULE = "content_rule"
 #: Whether a change made during a review is flagged and counts its editor as a submitter.
 REVIEW_GUARD = "review_guard"
-_FLAGS = (APPROVAL_REQUIRED, REVIEW_GUARD)
+_FLAGS = (REVIEW_GUARD,)
 
 VALUES: dict[str, frozenset[str]] = {
-    APPROVAL_REQUIRED: frozenset({"true", "false"}),
     CONTENT_RULE: frozenset(rule.value for rule in ContentRule),
     REVIEW_GUARD: frozenset({"true", "false"}),
 }

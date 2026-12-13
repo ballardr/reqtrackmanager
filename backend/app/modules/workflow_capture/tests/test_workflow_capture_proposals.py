@@ -14,6 +14,7 @@ from app.modules.workflow_capture.models import Workflow
 from app.modules.workflow_capture.tests._helpers import (
     add_member,
     add_step,
+    approve,
     audit_events,
     built_workflow,
     create_workflow,
@@ -26,6 +27,7 @@ from app.modules.workflow_capture.tests._helpers import (
     pain_point,
     project_base,
     setup,
+    start_revision,
 )
 from app.services.lookups import get_or_404
 from app.services.relationships import get_all_links
@@ -41,10 +43,9 @@ def _move(client, token, base: str, workflow_id: str, to: str, comment: str = ""
 
 
 def _activate(client, token, base: str, workflow_id: str) -> dict:
+    """Approves the workflow after giving it what the flow check asks for; returns the approved workflow."""
     make_valid(client, token, base, workflow_id)
-    resp = _move(client, token, base, workflow_id, "active")
-    assert resp.status_code == 200, resp.text
-    return resp.json()
+    return approve(client, token, base, workflow_id)
 
 
 def _derive(client, token, base: str, source_id: str, **fields):
@@ -142,7 +143,7 @@ def test_deriving_copies_the_content_with_records_of_its_own_and_none_of_the_lin
     assert tags.status_code == 200 and tags.json()["tags"] == []
 
     after = detail(client, token, base, current["id"])
-    assert (after["row_version"], after["status"], after["perspective"]) == (before["row_version"], "active", "current")
+    assert (after["row_version"], after["status"], after["perspective"]) == (before["row_version"], "approved", "current")
     assert _links_of("workflow_step", first["id"]) == 1
     kept = _versions(client, token, base, proposal["id"])
     assert [v["event"] for v in kept] == ["derived"] and kept[0]["source"]["id"] == current["id"]
@@ -157,6 +158,7 @@ def test_a_title_is_taken_and_the_draft_revision_is_copied_only_when_asked(clien
     base, headers = project_base(project["id"]), auth_headers(token)
     current, first, _ = built_workflow(client, token, base, "Order goods")
     _activate(client, token, base, current["id"])
+    start_revision(client, token, base, current["id"])
     renamed = client.put(
         f"{base}/steps/{first['id']}", json={"row_version": first["row_version"], "name": "Raise the request"},
         headers=headers,
@@ -250,7 +252,7 @@ def test_a_workflow_lists_the_proposals_the_viewer_may_open_in_code_order(client
 # --- Adopting ----------------------------------------------------------------
 
 
-def test_adopting_makes_an_active_proposal_current_and_leaves_the_previous_workflow_alone(client, admin_token):
+def test_adopting_makes_an_approved_proposal_current_and_leaves_the_previous_workflow_alone(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Adopt Co")
     base = project_base(project["id"])
     current, _, _ = built_workflow(client, token, base, "Order goods")
@@ -268,12 +270,12 @@ def test_adopting_makes_an_active_proposal_current_and_leaves_the_previous_workf
     adopted = _adopt(client, token, base, proposal["id"])
     assert adopted.status_code == 200, adopted.text
     shown = adopted.json()
-    assert (shown["perspective"], shown["status"], shown["can_adopt"]) == ("current", "active", False)
+    assert (shown["perspective"], shown["status"], shown["can_adopt"]) == ("current", "approved", False)
     assert shown["adopted_at"] is not None
     assert shown["derived_from"]["id"] == current["id"]
     assert shown["unique_code"] == proposal["unique_code"]
     previous = detail(client, token, base, current["id"])
-    assert (previous["status"], previous["perspective"], previous["adopted_at"]) == ("active", "current", None)
+    assert (previous["status"], previous["perspective"], previous["adopted_at"]) == ("approved", "current", None)
     assert detail(client, token, base, sibling["id"])["perspective"] == "proposed"
     assert _versions(client, token, base, proposal["id"])[0]["event"] == "adopted"
     event = next(e for e in audit_events(proposal["id"]) if e.action == "adopted")
@@ -321,7 +323,7 @@ def test_an_archive_that_is_refused_stops_the_whole_adoption(client, admin_token
     refused = _adopt(client, token, base, proposal["id"], archive=True)
     assert refused.status_code == 409 and refused.json()["detail"]["code"] == "workflow_called"
     assert detail(client, token, base, proposal["id"])["perspective"] == "proposed"
-    assert detail(client, token, base, current["id"])["status"] == "active"
+    assert detail(client, token, base, current["id"])["status"] == "approved"
     assert _adopt(client, token, base, proposal["id"]).status_code == 200
 
 
@@ -339,7 +341,7 @@ def test_the_previous_workflow_of_another_owner_is_not_archived_by_an_adoption(c
     assert _adopt(client, token, base, proposal["id"], archive=True).status_code == 409
     assert _adopt(client, token, base, proposal["id"]).status_code == 200
     with SessionLocal() as db:
-        assert get_or_404(db, Workflow, uuid.UUID(above["id"]), "Workflow").status == "active"
+        assert get_or_404(db, Workflow, uuid.UUID(above["id"]), "Workflow").status == "approved"
 
 
 def test_a_proposal_that_calls_another_proposal_waits_until_the_call_goes(client, admin_token):
@@ -368,22 +370,19 @@ def test_a_proposal_that_calls_another_proposal_waits_until_the_call_goes(client
     assert _adopt(client, token, base, proposal["id"]).status_code == 200
 
 
-def test_with_approval_required_only_an_approver_adopts_and_separation_applies(client, admin_token):
+def test_only_an_approver_adopts_and_separation_applies(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Adopt Approval Co")
     base, headers = project_base(project["id"]), auth_headers(token)
-    assert client.put(
-        f"{base}/approval-settings", json={"approval_required": True}, headers=headers,
-    ).status_code == 200
     author = _person(client, token, org, project, "wf.adopt.author@example.com", "workflow_author")
     approver = _person(client, token, org, project, "wf.adopt.approver@example.com", "workflow_approver")
     both = _person(client, token, org, project, "wf.adopt.both@example.com", "workflow_author", "workflow_approver")
     current, _, _ = built_workflow(client, author, base, "Order goods")
     make_valid(client, author, base, current["id"])
-    for who, to in ((author, "in_review"), (approver, "active")):
+    for who, to in ((author, "in_review"), (approver, "approved")):
         assert _move(client, who, base, current["id"], to).status_code == 200
     proposal = _derived(client, both, base, current["id"])
     assert _move(client, both, base, proposal["id"], "in_review").status_code == 200
-    assert _move(client, approver, base, proposal["id"], "active").status_code == 200
+    assert _move(client, approver, base, proposal["id"], "approved").status_code == 200
 
     assert detail(client, author, base, proposal["id"])["can_adopt"] is False
     assert _adopt(client, author, base, proposal["id"]).status_code == 403

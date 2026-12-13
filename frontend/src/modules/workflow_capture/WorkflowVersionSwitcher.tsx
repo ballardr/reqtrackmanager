@@ -6,14 +6,14 @@
  * who may change the workflow, restoring a version as the draft.
  *
  * Responsibilities:
- * - Read the version the page shows: the served active version while the page shows the active version of a pending
+ * - Read the version the page shows: the served approved version while the page shows the approved version of a pending
  *   revision, otherwise the newest kept version (the content shown continues from it).
  * - List the kept versions (`EntitySwitcher`), marking the one still in use.
- * - While a revision is pending, choose whether the page shows the draft revision or the active version, and discard the
+ * - While a revision is pending, choose whether the page shows the draft revision or the approved version, and discard the
  *   revision (the same move as the header menu's).
  * - Show one version in a dialog with what is known of it, and restore it from there.
  *
- * Design decisions: a version row opens the viewer and nothing else; the choice of draft or active content is a separate
+ * Design decisions: a version row opens the viewer and nothing else; the choice of draft or approved content is a separate
  * control above the list, because the page's content is not one of the kept versions. Where a restore would remove
  * steps that have links or comments, the person chooses whether to keep or delete them before it runs.
  *
@@ -55,7 +55,7 @@ function VersionViewer({
         <div className="row" style={{ gap: "var(--space-4)", flexWrap: "wrap", alignItems: "flex-start" }}>
           <RecordFieldGroup label="Event" helpNotNeeded>
             {VERSION_EVENT_LABEL[version.event]}
-            {version.is_active && <Badge tone="accent">Active</Badge>}
+            {version.is_served && <Badge tone="accent">Approved</Badge>}
           </RecordFieldGroup>
           <RecordFieldGroup label="By" helpNotNeeded><PrincipalBadge principal={version.created_by} lines={2} /></RecordFieldGroup>
           <RecordFieldGroup label="Date" helpNotNeeded>{new Date(version.created_at).toLocaleString()}</RecordFieldGroup>
@@ -127,7 +127,7 @@ function RestoreDialog({
  * @param canRestore Whether the viewer may restore.
  * @param refreshKey Changes when a version may have been added.
  * @param revision The pending revision and which content the page shows; null when none is pending.
- * @param onShow Chooses whether the page shows the draft revision or the active version.
+ * @param onShow Chooses whether the page shows the draft revision or the approved version.
  * @param onDiscard Starts discarding the pending revision; omitted for someone who may not change the workflow.
  * @param onRestored Reloads the page after a restore.
  */
@@ -182,17 +182,17 @@ export function WorkflowVersionSwitcher({
       id: version.id,
       label: `Version ${version.version_no}`,
       detail: `${VERSION_EVENT_LABEL[version.event]}${version.event === "approved" ? ` by ${version.created_by.label}` : ""}, ${new Date(version.created_at).toLocaleDateString()}`,
-      badge: version.is_active ? <Badge tone="accent">Active</Badge> : undefined,
+      badge: version.is_served ? <Badge tone="accent">Approved</Badge> : undefined,
       onSelect: () => void view(version),
     }));
   };
 
-  const showingActive = revision?.showing === "active";
-  const shown = showingActive ? revision.active_version_no : newest;
+  const showingApproved = revision?.showing === "approved";
+  const shown = showingApproved ? revision.approved_version_no : newest;
   const pill = shown ? {
     text: `Version ${shown}`,
     label: `Version ${shown}, all versions`,
-    help: showingActive
+    help: showingApproved
       ? `The page shows version ${shown}, the version in use. Open to see every kept version.`
       : revision
         ? `The page shows the draft revision, which continues from version ${shown}. Open to see every kept version.`
@@ -212,8 +212,8 @@ export function WorkflowVersionSwitcher({
             help={WORKFLOW_HELP.revisionView}
             placeholder={null}
             value={revision.showing}
-            onChange={(value) => { close(); onShow(value === "active" ? "active" : "draft"); }}
-            options={[{ value: "draft", label: "Draft revision" }, { value: "active", label: `Active version ${revision.active_version_no}` }]}
+            onChange={(value) => { close(); onShow(value === "approved" ? "approved" : "draft"); }}
+            options={[{ value: "draft", label: "Draft revision" }, { value: "approved", label: `Approved version ${revision.approved_version_no}` }]}
           />
         ) : undefined}
         footer={revision && onDiscard ? (close) => (

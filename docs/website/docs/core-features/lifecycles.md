@@ -74,7 +74,7 @@ flowchart LR
 
 ## Who may approve: the creator or another person
 
-Some steps need an approval: a change request, a requirement, a Decision, a Risk acceptance, a Compliance requirement assessment, a Pain Point acceptance, a Strategy, Future State or Guiding Principle, and a workflow where approval is required. By default the person who created a record may approve it if they hold the approval permission, so a team of one can work. The record then shows a **Self-approved** badge, and the history records the approval as made by its creator.
+Some steps need an approval: a change request, a requirement, a Decision, a Risk acceptance, a Compliance requirement assessment, a Pain Point acceptance, a Strategy, Future State or Guiding Principle, and a workflow. By default the person who created a record may approve it if they hold the approval permission, so a team of one can work. The record then shows a **Self-approved** badge, and the history records the approval as made by its creator.
 
 A **traceability exception** is stricter, because it waives a rule. Of the people who raised or requested it, only an organisation administrator may approve it, and always with a comment. The same settings can require another person even of an administrator.
 
@@ -92,27 +92,31 @@ An organisation administrator can select **Required for every project** under **
 - Turning on a separate approver does not change approvals that were already given.
 - Approving several requirements together through a stage baseline applies the rule to each requirement. If one was created by the person baselining and a separate approver is required, the baseline is refused.
 
-## Workflows: approval is a setting
+## Workflows: Approved is read-only
 
-A workflow (Workflow Capture) is Draft, In review, Active or Archived. Whether it needs approval is chosen under **Organisation administration, Workflow Settings**, with an option that stops projects from changing it, and under **Project administration, Workflow Settings**. A project with no choice of its own follows its parent project, then the organisation; with nothing chosen, an author activates a workflow directly.
+A workflow (Workflow Capture) is Draft, In review, Approved or Archived. Approved always needs an approver. **In review** is optional: a project can turn the step off under its lifecycle settings, and a workflow then moves from Draft straight to Approved.
 
 ```mermaid
 flowchart LR
-    D["Draft"] -->|"approval required"| R["In review"] -->|"approver"| A["Active"]
+    D["Draft"] -->|"submit"| R["In review"] -->|"approver"| A["Approved<br/>(read-only)"]
+    D -->|"In review turned off, approver"| A
     R -->|"edit"| R
-    D -->|"approval not required"| A
-    A -->|"edit"| V["Draft revision<br/>(active version still in use)"]
+    A -->|"Start revision"| V["Draft revision<br/>(approved version still in use)"]
     V -->|"discard revision"| A
 ```
 
-- Submitting and activating run the **flow check** and are refused while it reports an error. Each activity needs a failure connection, or the workflow needs a **default failure mode**; a connected process needs one start event, an end event and no unreachable or unfinished step. The **Flow check** button in the page toolbar counts the errors (else the warnings) and, with **Check workflow**, lists the problems at any time; choosing a problem opens its step. A refused submission or activation opens the list. Editing is never refused.
-- **Diagrams needed to activate**, on the same **Workflow Settings** pages, decides whether a missing or empty diagram is a warning or an error.
-- An active workflow that a later rule refuses stays Active and is marked **No longer valid**.
+- An Approved workflow cannot be changed. The page shows it read-only with one action, **Start revision**; the server refuses every other change (content, settings, files, restore, publish, import) with a message that names it. Its owner, tags, places, links, comments and attachments can still be changed, and it can be archived.
+- Starting a revision returns the workflow to Draft while the approved version stays in use, and approving the revision replaces it. **Restore** and **Publish to organisation** into an Approved workflow start a revision themselves.
+- A workflow can call only a workflow that has been approved.
+
+- Submitting and approving run the **flow check** and are refused while it reports an error. Each activity needs a failure connection, or the workflow needs a **default failure mode**; a connected process needs one start event, an end event and no unreachable or unfinished step. The **Flow check** button in the page toolbar counts the errors (else the warnings) and, with **Check workflow**, lists the problems at any time; choosing a problem opens its step. A refused submission or approval opens the list. Editing is never refused.
+- **Diagrams needed to approve**, under **Workflow Settings**, decides whether a missing or empty diagram is a warning or an error.
+- An Approved workflow that a later rule refuses stays Approved and is marked **No longer valid**.
 - A workflow that is In review can still be changed and stays In review, so it is approved as it then stands. An approval made from a page opened before the change is refused until the page is reloaded.
-- **Changes during review**, on the same **Workflow Settings** pages, can guard this. With the guard, a changed workflow shows **Changed since submission**, and where a separate approver is required, nobody who changed it during the review may approve it. The copy made at submission is on the **Versions** card. A project with no choice of its own follows its parent project, then the organisation, which may stop projects choosing; the guard is off until chosen.
+- **Changes during review**, under **Workflow Settings**, can guard this. With the guard, a changed workflow shows **Changed since submission**, and where a separate approver is required, nobody who changed it during the review may approve it. The copy made at submission is on the **Versions** card. A project with no choice of its own follows its parent project, then the organisation, which may stop projects choosing; the guard is off until chosen.
 - An imported workflow always arrives as Draft.
-- **Publish to organisation** copies a project's workflow into an organisation workflow, which arrives as Draft, so the organisation's flow check and approval setting apply to it. Where a separate approver is required, the person who published it may not approve it.
-- A call activity, or a step of a service blueprint, can call a diagram of another workflow. A called diagram cannot be removed, and its workflow cannot be archived or deleted, until the calls are removed. Where approval is required, only approved content can be called from another workflow.
+- **Publish to organisation** copies a project's workflow into an organisation workflow, which arrives as Draft, so the organisation's flow check and approval apply to it. Where a separate approver is required, the person who published it may not approve it.
+- A call activity, or a step of a service blueprint, can call a diagram of another workflow. A called diagram cannot be removed, and its workflow cannot be archived or deleted, until the calls are removed.
 - While an active workflow is revised, authors and approvers see the draft and other readers the active version; both can be chosen on the page. A project viewing an organisation workflow sees the active version.
 - The **Versions** card keeps a copy for each move and each **Save version**. **Restore** returns the content to a copy as a draft.
 

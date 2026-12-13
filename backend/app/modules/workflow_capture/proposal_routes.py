@@ -55,11 +55,9 @@ def add_proposal_routes(router: APIRouter, context: Callable[..., Context]) -> N
         workflow_id: uuid.UUID, payload: AdoptRequest, ctx: Context = Depends(context), db: Session = Depends(get_db),
         channel: str = Depends(get_request_channel),
     ):
-        """Makes an active proposal the current workflow, archiving the previous one when asked. Where approval is
-        required, an adoption made through the MCP server also needs the project and its organisation to allow AI
-        approval."""
-        if channel == "mcp" and approval.resolve(db, ctx.owner).required:
-            approval.require_ai_approval(db, ctx.owner, channel)
+        """Makes an approved proposal the current workflow, archiving the previous one when asked. An adoption made
+        through the MCP server also needs the project and its organisation to allow AI approval."""
+        approval.require_ai_approval(db, ctx.owner, channel)
         workflow = as_http(lambda: adopt.adopt(
             db, ctx.owner, ctx.user, workflow_id, payload, via="mcp" if channel == "mcp" else None,
         ))

@@ -90,6 +90,7 @@ import { WorkflowOutline } from "./WorkflowOutline";
 import { WorkflowSettingsPanel } from "./WorkflowSettingsPanel";
 import { WorkflowRefLink } from "./WorkflowRefLink";
 import { WorkflowVersionSwitcher } from "./WorkflowVersionSwitcher";
+import { ApprovedNotice } from "./ApprovedNotice";
 
 /** A tab of the page: Details, one of the views, or Configuration. */
 type PageTab = "details" | ViewKind | "configuration";
@@ -113,7 +114,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
   const { projectId, organizationId, workflowId = "" } = useParams<{ projectId: string; organizationId: string; workflowId: string }>();
   const [params, setParams] = useSearchParams();
   const requested = params.get("view");
-  const view: RevisionView | undefined = requested === "draft" || requested === "active" ? requested : undefined;
+  const view: RevisionView | undefined = requested === "draft" || requested === "approved" ? requested : undefined;
   const { user } = useAuth();
   const scope = useMemo<WorkflowScope>(
     () => (projectId ? { kind: "project", projectId } : { kind: "org", organizationId: organizationId ?? "" }),
@@ -140,9 +141,11 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
   const own = workflow !== null && (scope.kind === "org" || workflow.project_id !== null);
   const canManage = capabilities.manage_workflows;
   const writable = own && canManage;
-  // The served version shown during a revision is a kept copy, so nothing of it is changed.
-  const showingDraft = workflow?.revision?.showing !== "active";
-  const editsStructure = writable && showingDraft;
+  // The served version shown during a revision is a kept copy, and an Approved workflow is read-only until a revision is
+  // started, so nothing of either is changed.
+  const showingDraft = workflow?.revision?.showing !== "approved";
+  const locked = workflow?.status === "approved";
+  const editsStructure = writable && showingDraft && !locked;
   const editsContent = workflow !== null && mayEditContent(scope, workflow, capabilities);
   const approval = useApprovalStatus(
     own ? (projectId ? { projectId } : { organizationId: organizationId ?? "" }) : null, "workflow", workflow?.id,
@@ -280,13 +283,10 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
     run: (deleteLinks) => client.remove(scope, workflow.id, deleteLinks),
     after: () => navigate(back.to),
   });
-  const changeNotice = !editsContent ? null
-    : workflow.status === "active" ? "A change to the content starts a draft revision; the active version stays in use until the revision is activated."
-      : workflow.status === "in_review"
-        ? workflow.review_guarded
-          ? "This workflow is in review. A change is part of the review and marks it as changed since submission; where a separate approver is required, whoever changes it cannot approve it."
-          : "This workflow is in review. A change is part of the review: it is approved as changed."
-        : null;
+  const changeNotice = !editsContent || workflow.status !== "in_review" ? null
+    : workflow.review_guarded
+      ? "This workflow is in review. A change is part of the review and marks it as changed since submission; where a separate approver is required, whoever changes it cannot approve it."
+      : "This workflow is in review. A change is part of the review: it is approved as changed.";
   const exportView = (view: "bpmn" | "blueprint") => (format: ExportFormat) =>
     void download(view, code(workflow.unique_code), workflow.title, format);
   const editing = editsContent ? { editor, client, workflowId: workflow.id } : undefined;
@@ -328,9 +328,9 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         badges={
           <>
             {workflow.revision && <Badge tone="warning">Revision pending</Badge>}
-            {workflow.revision?.showing === "active" && <Badge tone="muted">{`Showing version ${workflow.revision.active_version_no}`}</Badge>}
+            {workflow.revision?.showing === "approved" && <Badge tone="muted">{`Showing version ${workflow.revision.approved_version_no}`}</Badge>}
             {workflow.changed_since_submission && <Badge tone="warning">Changed since submission</Badge>}
-            {workflow.status === "active" && (flow.result?.error_count ?? 0) > 0 && <Badge tone="danger">No longer valid</Badge>}
+            {workflow.status === "approved" && (flow.result?.error_count ?? 0) > 0 && <Badge tone="danger">No longer valid</Badge>}
             <Badge tone="muted">{PERSPECTIVE_LABEL[workflow.perspective]}</Badge>
             {projectId && workflow.organization_id && <Badge tone="muted">Organisation workflow</Badge>}
           </>
@@ -383,6 +383,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
           canLink={writable} onClose={() => setForm(null)}
         />
       )}
+      {own && locked && <ApprovedNotice onStartRevision={canManage ? states.startRevision : undefined} />}
       {changeNotice && <InlineMessage tone="warning">{changeNotice}</InlineMessage>}
 
       <ContentSaveNotices saving={saving} codeOf={code} onReload={() => setSelection(null)} />

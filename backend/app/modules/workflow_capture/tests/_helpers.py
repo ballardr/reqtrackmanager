@@ -106,6 +106,54 @@ def detail(client, token, base: str, workflow_id: str) -> dict:
     return resp.json()
 
 
+def move_to(client, token, base: str, workflow_id: str, to: str, comment: str = ""):
+    """Requests a move of the workflow at its current `row_version`; returns the response."""
+    current = detail(client, token, base, workflow_id)
+    return client.post(
+        f"{base}/workflows/{workflow_id}/transition",
+        json={"to": to, "row_version": current["row_version"], "comment": comment}, headers=auth_headers(token),
+    )
+
+
+def approve(client, token, base: str, workflow_id: str, comment: str = "") -> dict:
+    """Approves a draft workflow: through In review where the project uses that step, directly where it does not. The
+    person needs the approver role; returns the approved workflow."""
+    if "in_review" in detail(client, token, base, workflow_id)["allowed_next_statuses"]:
+        submitted = move_to(client, token, base, workflow_id, "in_review")
+        assert submitted.status_code == 200, submitted.text
+    resp = move_to(client, token, base, workflow_id, "approved", comment)
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def start_revision(client, token, base: str, workflow_id: str) -> dict:
+    """Starts a revision of an Approved workflow; returns the draft revision."""
+    current = detail(client, token, base, workflow_id)
+    resp = client.post(
+        f"{base}/workflows/{workflow_id}/start-revision", json={"row_version": current["row_version"]},
+        headers=auth_headers(token),
+    )
+    assert resp.status_code == 200, resp.text
+    return resp.json()
+
+
+def revising_workflow(client, token, base: str, title: str = "Order goods") -> dict:
+    """A workflow that was approved and now holds a draft revision: a step may call it (its approved version is in use)
+    and it accepts edits."""
+    workflow = built_workflow(client, token, base, title)[0]
+    approve(client, token, base, workflow["id"])
+    return start_revision(client, token, base, workflow["id"])
+
+
+def skip_review(client, token, project_id: str) -> None:
+    """Turns the optional In review step off for a project, so a draft is approved directly."""
+    resp = client.put(
+        f"/api/v1/projects/{project_id}/lifecycles/workflow", json={"disabled_states": ["in_review"]},
+        headers=auth_headers(token),
+    )
+    assert resp.status_code == 200, resp.text
+
+
 def make_valid(client, token, base: str, workflow_id: str) -> None:
     """Gives a workflow what the flow check asks of it: a default failure mode and an event at each end, which the
     outline connects to the steps between them."""

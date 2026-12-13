@@ -41,7 +41,7 @@ export const ChoosingForAProjectSaves: Story = {
   args: { client: fakeSettings() },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    const select = await canvas.findByRole("combobox", { name: "Content needed to activate" });
+    const select = await canvas.findByRole("combobox", { name: "Content needed to approve" });
     await expect(canvas.getByTestId("workflow-content-effective")).toHaveTextContent("Not required, from the default");
     await userEvent.selectOptions(select, "steps_required");
     await waitFor(() => expect(args.client?.setProject).toHaveBeenCalledWith(PROJECT_ID, "steps_required"));
@@ -58,7 +58,7 @@ export const LockedByTheOrganisation: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("combobox", { name: "Content needed to activate" })).toBeDisabled();
+    await expect(await canvas.findByRole("combobox", { name: "Content needed to approve" })).toBeDisabled();
     await expect(canvas.getByText("The organisation does not let projects change the content rule.")).toBeInTheDocument();
   },
 };
@@ -68,7 +68,7 @@ export const OrganisationRuleAndLock: StoryObj<typeof OrgWorkflowContentPanel> =
   args: { orgId: ORG_ID, client: fakeSettings() },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Content needed to activate" }), "steps_required");
+    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Content needed to approve" }), "steps_required");
     await waitFor(() => expect(args.client?.setOrganization).toHaveBeenCalledWith(ORG_ID, { content_rule: "steps_required", locked: false }));
     await userEvent.click(canvas.getByRole("checkbox", { name: "Projects cannot change the content rule" }));
     await waitFor(() => expect(args.client?.setOrganization).toHaveBeenLastCalledWith(ORG_ID, { content_rule: "steps_required", locked: true }));

@@ -11,8 +11,7 @@ import { stepsInUse } from "./stepsInUse";
 import type { Capabilities, RevisionView, WorkflowDetail } from "./types";
 
 export const NO_RIGHTS: Capabilities = {
-  manage_workflows: false, manage_steps: false, approve_workflows: false, approval_required: false,
-  publish_workflows: false,
+  manage_workflows: false, manage_steps: false, approve_workflows: false, publish_workflows: false,
 };
 
 export type SaveOutcome =
@@ -46,11 +45,12 @@ export const workflowDraftKey = (workflowId: string) => `workflow-content.${work
 
 /**
  * Whether the viewer may change the workflow's content in the BPMN and Blueprint views: only through the workflow's own
- * owner, with the right to change workflows and steps, and never on the version still served.
+ * owner, with the right to change workflows and steps, and never on an Approved workflow or the version still served.
  */
 export function mayEditContent(scope: WorkflowScope, workflow: WorkflowDetail, capabilities: Capabilities): boolean {
   const own = scope.kind === "org" || workflow.project_id !== null;
-  return own && capabilities.manage_workflows && capabilities.manage_steps && workflow.revision?.showing !== "active";
+  return own && workflow.status !== "approved" && capabilities.manage_workflows && capabilities.manage_steps
+    && workflow.revision?.showing !== "approved";
 }
 
 /** The address of a workflow within the scope the page is in. */
@@ -66,7 +66,7 @@ export function ownedWorkflowPath(scope: WorkflowScope, projectId: string | null
 }
 
 export const revisionViewOf = (requested: string | null): RevisionView | undefined =>
-  requested === "draft" || requested === "active" ? requested : undefined;
+  requested === "draft" || requested === "approved" ? requested : undefined;
 
 /** What a refused save means. */
 export function saveRefusal(error: unknown): SaveOutcome {

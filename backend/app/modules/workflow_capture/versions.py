@@ -5,8 +5,8 @@ The immutable copies of a workflow: building one from the live rows, keeping it,
 
 Responsibilities:
 - `content_of`: a workflow's fields, lanes, areas, stages, steps and explicit connections as plain values.
-- `keep`: stores a copy with the next number; `activation_version`: the copy of the content now active;
-  `publishers_since_activation`: who published into a workflow.
+- `keep`: stores a copy with the next number; `approval_version`: the copy of the content now approved;
+  `publishers_since_approval`: who published into a workflow.
 - `shape`: a copy as the API shapes the live workflow has, so a page draws either the same way.
 
 Design decisions:
@@ -32,7 +32,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.workflow_capture import outline
 from app.modules.workflow_capture.enums import (
-    ACTIVATION_EVENTS,
+    APPROVAL_EVENTS,
     BoundaryPosition,
     BoundarySymbol,
     ConnectionRouting,
@@ -177,24 +177,24 @@ def latest_of(db: Session, workflow_id: uuid.UUID, *events: VersionEvent) -> Wor
     )
 
 
-def publishers_since_activation(db: Session, workflow_id: uuid.UUID) -> set[uuid.UUID]:
-    """Who published content into the workflow since it was last activated."""
-    activated = latest_of(db, workflow_id, *ACTIVATION_EVENTS)
+def publishers_since_approval(db: Session, workflow_id: uuid.UUID) -> set[uuid.UUID]:
+    """Who published content into the workflow since it was last approved."""
+    approved = latest_of(db, workflow_id, *APPROVAL_EVENTS)
     return set(db.scalars(select(WorkflowVersion.created_by).where(
         WorkflowVersion.workflow_id == workflow_id,
         WorkflowVersion.event == VersionEvent.PUBLISHED_FROM_PROJECT.value,
-        WorkflowVersion.version_no > (activated.version_no if activated else 0),
+        WorkflowVersion.version_no > (approved.version_no if approved else 0),
     ).order_by(WorkflowVersion.created_by)))
 
 
-def activation_version(db: Session, workflow: Workflow, actor_id: uuid.UUID) -> WorkflowVersion:
-    """The copy of an active workflow's content: the one taken when it was activated, or a new one when none matches (an
+def approval_version(db: Session, workflow: Workflow, actor_id: uuid.UUID) -> WorkflowVersion:
+    """The copy of an approved workflow's content: the one taken when it was approved, or a new one when none matches (an
     imported workflow whose history does not hold its content)."""
     content = content_of(db, workflow)
-    found = latest_of(db, workflow.id, *ACTIVATION_EVENTS)
+    found = latest_of(db, workflow.id, *APPROVAL_EVENTS)
     if found is not None and found.content == content:
         return found
-    return keep(db, workflow, actor_id, VersionEvent.ACTIVATED, content=content)
+    return keep(db, workflow, actor_id, VersionEvent.APPROVED, content=content)
 
 
 def list_of(db: Session, workflow_id: uuid.UUID) -> list[WorkflowVersion]:

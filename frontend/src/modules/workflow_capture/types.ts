@@ -8,7 +8,7 @@ import type { ProjectScopedRow } from "../../api/projectScope";
 import type { Principal, PrincipalRef } from "../../api/types";
 import type { DrawingPlace } from "./drawingPlaces";
 
-export type WorkflowStatus = "draft" | "in_review" | "active" | "archived";
+export type WorkflowStatus = "draft" | "in_review" | "approved" | "archived";
 export type Perspective = "current" | "proposed";
 /** The three ways of looking at a workflow's one set of steps. */
 export type ViewKind = "outline" | "bpmn" | "blueprint";
@@ -83,41 +83,39 @@ export interface LaneActor {
 export type FlowKind = "sequence" | "message" | "association" | "failure";
 
 export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
-  draft: "Draft", in_review: "In review", active: "Active", archived: "Archived",
+  draft: "Draft", in_review: "In review", approved: "Approved", archived: "Archived",
 };
 
 export const WORKFLOW_STATUS_DESCRIPTION: Record<WorkflowStatus, string> = {
   draft: "Being written.",
   in_review: "Submitted and waiting for an approver.",
-  active: "Agreed and in use. A change to it starts a draft revision.",
+  approved: "Approved by an approver and in use. It is read-only until a revision is started.",
   archived: "Kept for the record and no longer used.",
 };
 
 export type VersionEvent =
-  | "saved" | "submitted" | "withdrawn" | "returned" | "activated" | "approved" | "archived" | "reinstated" | "before_restore"
+  | "saved" | "submitted" | "withdrawn" | "returned" | "approved" | "archived" | "reinstated" | "before_restore"
   | "discarded" | "imported" | "published" | "published_from_project" | "before_republish" | "derived"
   | "adopted";
 
 export const VERSION_EVENT_LABEL: Record<VersionEvent, string> = {
   saved: "Saved", submitted: "Submitted for review", withdrawn: "Withdrawn", returned: "Returned to draft",
-  activated: "Activated", approved: "Approved", archived: "Archived", reinstated: "Reinstated", before_restore: "Before a restore",
+  approved: "Approved", archived: "Archived", reinstated: "Reinstated", before_restore: "Before a restore",
   discarded: "Discarded revision", imported: "Imported from a BPMN file",
   published: "Published to organisation", published_from_project: "Published from a project",
   before_republish: "Before publishing again", derived: "Derived from a workflow", adopted: "Adopted as current",
 };
 
-/** Where a project's approval setting comes from. */
-export type ApprovalSource = "project" | "parent_project" | "organization" | "default" | "policy";
+/** Where a project's setting comes from. */
+export type ApprovalSource = "project" | "parent_project" | "organization" | "default";
 
 export const APPROVAL_SOURCE_LABEL: Record<ApprovalSource, string> = {
   project: "this project", parent_project: "the parent project", organization: "the organisation",
-  default: "the default", policy: "the approval policy",
+  default: "the default",
 };
 
-export const APPROVAL_REQUIRED_LABEL = { required: "Approval required", not_required: "Approval not required" } as const;
-
 export const WORKFLOW_STATUS_TONE: Record<WorkflowStatus, "info" | "accent" | "muted"> = {
-  draft: "info", in_review: "info", active: "accent", archived: "muted",
+  draft: "info", in_review: "info", approved: "accent", archived: "muted",
 };
 
 export const PERSPECTIVE_LABEL: Record<Perspective, string> = { current: "Current", proposed: "Proposed" };
@@ -147,7 +145,7 @@ export const FLOW_REASON_LABEL: Record<FlowKind, string> = {
   sequence: "On completion", failure: "On failure", message: "On message", association: "Associated with",
 };
 
-/** What steps a workflow needs before it may be submitted or activated. */
+/** What steps a workflow needs before it may be submitted or approved. */
 export type ContentRule = "optional" | "steps_required";
 
 export const CONTENT_RULE_LABEL: Record<ContentRule, string> = { optional: "Not required", steps_required: "Steps required" };
@@ -326,7 +324,7 @@ export interface Workflow extends ProjectScopedRow {
   hidden_views: ViewKind[];
   derived_from: WorkflowRef | null;
   status: WorkflowStatus;
-  /** An active version is still served while a draft revision of it is being written. */
+  /** An approved version is still served while a draft revision of it is being written. */
   has_pending_revision: boolean;
   owner: Principal | null;
   step_count: number;
@@ -463,7 +461,7 @@ export interface Marker {
   tags: string[];
 }
 
-export type RevisionView = "draft" | "active";
+export type RevisionView = "draft" | "approved";
 
 /** What reading a BPMN file would create and leave out. */
 export interface BpmnImportPreview {
@@ -562,12 +560,13 @@ export interface WorkflowDetail extends Workflow {
   proposals: Proposal[];
   /** The viewer may adopt this workflow as the current one. */
   can_adopt: boolean;
-  approval_required: boolean;
+  /** Whether the project uses the optional In review step (always true for an organisation workflow). */
+  review_step: boolean;
   /** The states the viewer may move the workflow to. */
   allowed_next_statuses: WorkflowStatus[];
   /** Returning the workflow to draft needs a comment: someone else submitted it. */
   return_needs_comment: boolean;
-  revision: { active_version_no: number; showing: RevisionView } | null;
+  revision: { approved_version_no: number; showing: RevisionView } | null;
   /** The review it is in is guarded, and (guarded reviews only) it changed since it was submitted. */
   review_guarded: boolean;
   changed_since_submission: boolean;
@@ -585,7 +584,7 @@ export interface WorkflowVersion {
   created_by: Principal;
   created_at: string;
   /** The version still served while a revision is pending. */
-  is_active: boolean;
+  is_served: boolean;
   /** For a version a publish made: the project workflow and the version of it that was published. */
   source: WorkflowRef | null;
   source_version_no: number | null;
@@ -680,22 +679,8 @@ export interface Capabilities {
   manage_workflows: boolean;
   manage_steps: boolean;
   approve_workflows: boolean;
-  approval_required: boolean;
   /** The viewer may publish a project workflow to the organisation. */
   publish_workflows: boolean;
-}
-
-export interface ProjectApprovalSettings {
-  approval_required: boolean;
-  source: ApprovalSource;
-  own_approval_required: boolean | null;
-  organization_default: boolean;
-  locked: boolean;
-}
-
-export interface OrgApprovalSettings {
-  approval_required: boolean;
-  locked: boolean;
 }
 
 export interface ProjectReviewSettings {

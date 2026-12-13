@@ -18,8 +18,8 @@ Design decisions:
   recorded link is evidence that must not disappear as a side effect of tidying). Deleting a step that has children asks
   what becomes of them: they move up one level, or go with it.
 - A workflow is deleted only while it is a draft with no version being served.
-- A change to a workflow's content first calls `transitions.reopen_for_change`; its accountable owner, tags, links,
-  comments and attachments are not content.
+- A change to a workflow's settings or content first calls `transitions.begin_change`, which refuses an Approved
+  workflow; its accountable owner, tags, links, comments and attachments are not content.
 - A step has children or a call, not both, and only a task, transaction or ad-hoc sub-process has children (BPMN has no
   element that is both a sub-process and a call activity). Steps nest to `MAX_DEPTH` levels.
 - A failure path starts at an activity and leads to another step. A step with one keeps a type that may have it.
@@ -497,7 +497,7 @@ def update_workflow(
     ):
         raise RuleError("Describe the default failure mode, or choose no step to handle it.", 400)
     if payload.perspective is not None and payload.perspective.value != workflow.perspective:
-        served = db.get(WorkflowVersion, workflow.active_version_id) if workflow.active_version_id else None
+        served = db.get(WorkflowVersion, workflow.approved_version_id) if workflow.approved_version_id else None
         calls.check_perspective_change(
             db, actor, owner, workflow, payload.perspective.value,
             [versions.content_of(db, workflow), *([served.content] if served is not None else [])],
@@ -524,7 +524,7 @@ def update_workflow(
             _validate_owner(db, owner, payload.owner)
             changes.update(columns)
     if any(name not in _OWNER_FIELDS for name in _differing(workflow, changes)):
-        transitions.reopen_for_change(db, owner, actor, workflow)
+        transitions.begin_change(db, owner, actor, workflow)
     changed = _changed(workflow, changes)
     if changed:
         workflow.row_version += 1
@@ -546,7 +546,7 @@ def set_views(
         raise RuleError("At least one view must stay visible.", 400)
     workflow = get_workflow(db, owner, workflow_id, lock=True)
     if sorted(workflow.hidden_views) != wanted:
-        transitions.reopen_for_change(db, owner, actor, workflow)
+        transitions.begin_change(db, owner, actor, workflow)
         workflow.hidden_views = wanted
         workflow.row_version += 1
         touch(workflow)
@@ -574,7 +574,7 @@ def set_drawing_places(
     ids = {str(step.id) for step in held.steps} | {str(lane.id) for lane in held.lanes}
     wanted = drawing_places.clean(places, ids)
     if wanted != dict(workflow.drawing_places or {}):
-        transitions.reopen_for_change(db, owner, actor, workflow)
+        transitions.begin_change(db, owner, actor, workflow)
         workflow.drawing_places = wanted
         workflow.row_version += 1
         touch(workflow)
@@ -645,8 +645,8 @@ def delete_workflow(
     workflow = get_workflow(db, owner, workflow_id, lock=True)
     if workflow.status != WorkflowStatus.DRAFT.value:
         raise RuleError("Only a draft workflow can be deleted.", 409)
-    if workflow.active_version_id is not None:
-        raise RuleError("An active version is still in use: discard the revision or archive the workflow first.", 409)
+    if workflow.approved_version_id is not None:
+        raise RuleError("An approved version is still in use: discard the revision or archive the workflow first.", 409)
     calls.require_not_called(db, actor, owner, [workflow.id], remedy="deleting the workflow", within_workflow=workflow.id)
     step_count = _forget_steps(db, workflow.id, delete_links=delete_links)
     forget_record(db, WORKFLOW_ARTEFACT_TYPE, workflow.id)
@@ -741,7 +741,7 @@ def add_lane(
     _check_pool_and_area(held, kind, payload.pool_id, payload.area_id)
     if len(held.lanes) >= MAX_LANES:
         raise RuleError(f"A workflow holds at most {MAX_LANES} pools and lanes.", 400)
-    transitions.reopen_for_change(db, owner, actor, workflow)
+    transitions.begin_change(db, owner, actor, workflow)
     lane = WorkflowLane(
         workflow_id=workflow.id, name=name, kind=kind, pool_id=payload.pool_id, area_id=payload.area_id,
         position=len(_scope_of(held.lanes, WorkflowLane(kind=kind, pool_id=payload.pool_id))),
@@ -778,7 +778,7 @@ def update_lane(
     changes["name"] = _check_lane_name(held.lanes, changes.get("name", lane.name), lane.kind, pool_id, lane.id)
     moving = payload.position is not None and payload.position != lane.position
     if _differing(lane, changes) or moving:
-        transitions.reopen_for_change(db, owner, actor, workflow)
+        transitions.begin_change(db, owner, actor, workflow)
     before = _saved_pools(db, workflow) if "pool_id" in _differing(lane, changes) else None
     changed = _changed(lane, changes)
     if "pool_id" in changed:
@@ -813,7 +813,7 @@ def set_lane_actor(
         return lane
     if wanted is not None:
         actors.require_nameable(db, actor, owner, wanted)
-    transitions.reopen_for_change(db, owner, actor, workflow)
+    transitions.begin_change(db, owner, actor, workflow)
     lane.actor_type, lane.actor_id = wanted if wanted is not None else (None, None)
     touch(workflow)
     audit_workflow(db, workflow, "lane_updated", actor, owner, lane_id=str(lane.id), fields=["actor"])
@@ -831,7 +831,7 @@ def delete_lane(db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.
     workflow = get_workflow(db, owner, workflow_id, lock=True)
     held = shapes.load(db, workflow, with_flows=False)
     lane = _get_lane(held, lane_id)
-    transitions.reopen_for_change(db, owner, actor, workflow)
+    transitions.begin_change(db, owner, actor, workflow)
     before = _saved_pools(db, workflow)
     gone = [lane] if lane.kind == LaneKind.LANE.value else [lane, *(o for o in held.lanes if o.pool_id == lane.id)]
     named = any(item.actor_id is not None for item in gone)
@@ -898,7 +898,7 @@ def add_area(
     name = _check_area_name(held.areas, payload.name, None)
     if len(held.areas) >= MAX_AREAS:
         raise RuleError(f"A workflow holds at most {MAX_AREAS} areas.", 400)
-    transitions.reopen_for_change(db, owner, actor, workflow)
+    transitions.begin_change(db, owner, actor, workflow)
     area = WorkflowArea(
         workflow_id=workflow.id, name=name, position=len(held.areas), line_above=payload.line_above,
         line_label=payload.line_label.strip(),
@@ -927,7 +927,7 @@ def add_standard_areas(
         raise RuleError(f"A workflow holds at most {MAX_AREAS} areas.", 400)
     if not missing:
         return list(held.areas)
-    transitions.reopen_for_change(db, owner, actor, workflow)
+    transitions.begin_change(db, owner, actor, workflow)
     added = [
         WorkflowArea(
             workflow_id=workflow.id, name=name, position=len(held.areas) + offset, line_above=bool(line), line_label=line,
@@ -961,7 +961,7 @@ def update_area(
         changes["line_label"] = payload.line_label.strip()
     moving = payload.position is not None and payload.position != area.position
     if _differing(area, changes) or moving:
-        transitions.reopen_for_change(db, owner, actor, workflow)
+        transitions.begin_change(db, owner, actor, workflow)
     changed = _changed(area, changes)
     if moving:
         assert payload.position is not None
@@ -983,7 +983,7 @@ def delete_area(db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.
     workflow = get_workflow(db, owner, workflow_id, lock=True)
     held = shapes.load(db, workflow, with_flows=False)
     area = _get_area(held, area_id)
-    transitions.reopen_for_change(db, owner, actor, workflow)
+    transitions.begin_change(db, owner, actor, workflow)
     audit_workflow(db, workflow, "area_deleted", actor, owner, area_id=str(area.id))
     for lane in held.lanes:
         if lane.area_id == area.id:
@@ -1025,7 +1025,7 @@ def add_stage(
     held = shapes.load(db, workflow, with_flows=False)
     if len(held.stages) >= MAX_STAGES:
         raise RuleError(f"A workflow holds at most {MAX_STAGES} stages.", 400)
-    transitions.reopen_for_change(db, owner, actor, workflow)
+    transitions.begin_change(db, owner, actor, workflow)
     stage = WorkflowStage(workflow_id=workflow.id, name=name, position=len(held.stages))
     db.add(stage)
     db.flush()
@@ -1052,7 +1052,7 @@ def update_stage(
         changes["name"] = payload.name.strip()
     moving = payload.position is not None and payload.position != stage.position
     if _differing(stage, changes) or moving:
-        transitions.reopen_for_change(db, owner, actor, workflow)
+        transitions.begin_change(db, owner, actor, workflow)
     changed = _changed(stage, changes)
     if moving:
         assert payload.position is not None
@@ -1074,7 +1074,7 @@ def delete_stage(db: Session, owner: RecordOwner, actor: User, workflow_id: uuid
     workflow = get_workflow(db, owner, workflow_id, lock=True)
     held = shapes.load(db, workflow, with_flows=False)
     stage = _get_stage(held, stage_id)
-    transitions.reopen_for_change(db, owner, actor, workflow)
+    transitions.begin_change(db, owner, actor, workflow)
     audit_workflow(db, workflow, "stage_deleted", actor, owner, stage_id=str(stage.id))
     for step in held.steps:
         if step.stage_id == stage.id:
@@ -1199,7 +1199,7 @@ def add_step(
     _check_parent(held, parent_id)
     if payload.called_workflow_id is not None:
         calls.check_call(db, owner, actor, workflow, payload.step_type.value, payload.called_workflow_id)
-    transitions.reopen_for_change(db, owner, actor, workflow)
+    transitions.begin_change(db, owner, actor, workflow)
     before = _saved_pools(db, workflow) if payload.lane_id is not None else None
     siblings = _siblings(held, parent_id)
     step = WorkflowStep(
@@ -1353,7 +1353,7 @@ def update_step(
         changes.update(bpmn_x=x, bpmn_y=y)
     # A saved position is not part of the workflow's content, so placing a shape is not a change to review.
     if any(name not in ("bpmn_x", "bpmn_y") for name in _differing(step, changes)):
-        transitions.reopen_for_change(db, owner, actor, workflow)
+        transitions.begin_change(db, owner, actor, workflow)
     before = _saved_pools(db, workflow) if {"lane_id"} & set(_differing(step, changes)) else None
     changed = _changed(step, changes)
     if "step_type" in changed:
@@ -1391,7 +1391,7 @@ def move_step(
     current = next((i for i, s in enumerate(_siblings(held, parent_id)) if s.id == step.id), None)
     if parent_id == step.parent_step_id and current == index:
         return step
-    transitions.reopen_for_change(db, owner, actor, workflow)
+    transitions.begin_change(db, owner, actor, workflow)
     before = _saved_pools(db, workflow)
     old_parent = step.parent_step_id
     old_siblings = _siblings(held, old_parent, step.id)
@@ -1456,7 +1456,7 @@ def delete_step(
         used = steps_in_use(db, doomed)
         if used:
             raise StepsInUse(used)
-    transitions.reopen_for_change(db, owner, actor, workflow)
+    transitions.begin_change(db, owner, actor, workflow)
     before = _saved_pools(db, workflow)
     parent_id = step.parent_step_id
     siblings = _siblings(held, parent_id)
@@ -1538,7 +1538,7 @@ def add_flow(
     )
     if problem is not None:
         raise RuleError(problem, 400)
-    transitions.reopen_for_change(db, owner, actor, workflow)
+    transitions.begin_change(db, owner, actor, workflow)
     flow = WorkflowFlow(
         workflow_id=workflow.id, source_step_id=payload.source_step_id, target_step_id=payload.target_step_id,
         flow_kind=payload.flow_kind.value, label=label,
@@ -1577,7 +1577,7 @@ def update_flow(
         )
         if problem is not None:
             raise RuleError(problem, 400)
-        transitions.reopen_for_change(db, owner, actor, workflow)
+        transitions.begin_change(db, owner, actor, workflow)
     changed = _changed(flow, changes)
     if changed:
         touch(workflow)
@@ -1594,7 +1594,7 @@ def delete_flow(db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.
     """
     workflow = get_workflow(db, owner, workflow_id, lock=True)
     flow = _get_flow(shapes.load(db, workflow), flow_id)
-    transitions.reopen_for_change(db, owner, actor, workflow)
+    transitions.begin_change(db, owner, actor, workflow)
     audit_workflow(db, workflow, "flow_deleted", actor, owner, flow_id=str(flow.id))
     db.delete(flow)
     touch(workflow)

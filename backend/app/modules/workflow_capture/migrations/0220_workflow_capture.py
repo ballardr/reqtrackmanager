@@ -56,7 +56,7 @@ def upgrade() -> None:
             takes_republish BOOLEAN NOT NULL DEFAULT FALSE,
             adopted_at TIMESTAMPTZ,
             status VARCHAR(16) NOT NULL DEFAULT 'draft',
-            active_version_id UUID,
+            approved_version_id UUID,
             owner_type VARCHAR(20),
             owner_id UUID,
             row_version INTEGER NOT NULL DEFAULT 1,
@@ -190,9 +190,9 @@ def upgrade() -> None:
         )
         """
     )
-    op.execute("ALTER TABLE workflows DROP CONSTRAINT IF EXISTS fk_workflows_active_version")
+    op.execute("ALTER TABLE workflows DROP CONSTRAINT IF EXISTS fk_workflows_approved_version")
     op.execute(
-        "ALTER TABLE workflows ADD CONSTRAINT fk_workflows_active_version FOREIGN KEY (active_version_id) "
+        "ALTER TABLE workflows ADD CONSTRAINT fk_workflows_approved_version FOREIGN KEY (approved_version_id) "
         "REFERENCES workflow_versions(id) ON DELETE SET NULL"
     )
     op.execute("ALTER TABLE workflows DROP CONSTRAINT IF EXISTS fk_workflows_default_failure_step")
@@ -244,7 +244,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("ALTER TABLE IF EXISTS workflows DROP CONSTRAINT IF EXISTS fk_workflows_active_version")
+    op.execute("ALTER TABLE IF EXISTS workflows DROP CONSTRAINT IF EXISTS fk_workflows_approved_version")
     op.execute("ALTER TABLE IF EXISTS workflows DROP CONSTRAINT IF EXISTS fk_workflows_default_failure_step")
     for table in _TABLES:
         op.execute(f"DROP TABLE IF EXISTS {table}")

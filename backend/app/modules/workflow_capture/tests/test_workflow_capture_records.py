@@ -172,8 +172,7 @@ def test_reading_follows_membership_and_changing_needs_the_author_role(client, a
     headers = auth_headers(member)
     assert client.get(f"{base}/workflows/{workflow['id']}", headers=headers).status_code == 200
     assert client.get(f"{base}/capabilities", headers=headers).json() == {
-        "manage_workflows": False, "manage_steps": False, "approve_workflows": False, "approval_required": False,
-        "publish_workflows": False,
+        "manage_workflows": False, "manage_steps": False, "approve_workflows": False, "publish_workflows": False,
     }
     attempts = [
         client.post(f"{base}/workflows", json={"title": "No"}, headers=headers),
@@ -187,8 +186,7 @@ def test_reading_follows_membership_and_changing_needs_the_author_role(client, a
     assert [r.status_code for r in attempts] == [403] * len(attempts)
     grant_project_role(client, token, project["id"], user_id, "workflow_author")
     assert client.get(f"{base}/capabilities", headers=headers).json() == {
-        "manage_workflows": True, "manage_steps": True, "approve_workflows": False, "approval_required": False,
-        "publish_workflows": False,
+        "manage_workflows": True, "manage_steps": True, "approve_workflows": False, "publish_workflows": False,
     }
     assert client.post(f"{base}/workflows", json={"title": "Yes"}, headers=headers).status_code == 201
 

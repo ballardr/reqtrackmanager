@@ -12,9 +12,10 @@ import {
  * one set of steps is written in the Outline tab (lanes, steps with child steps, their order and connections), reordered,
  * linked and deleted on its page; a project's workflows are listed, opened, given an attachment and added from a file; a
  * step's address opens its workflow with the step marked; the organisation's own workflows are listed on Org Resources.
- * With approval required a workflow is submitted and approved; a workflow submitted by one person and approved by a second shows
- * no self-approval, lists both versions, and a revision of it shows the approved version read-only (no Save, no change notice);
- * a revision of an active one keeps the active version in use until it is discarded; a kept version restores deleted steps.
+ * A workflow is submitted and approved, and no setting turns approval off; a workflow submitted by one person and approved by a
+ * second shows no self-approval, lists both versions, and a revision of it shows the approved version read-only (no Save);
+ * an Approved workflow is read-only with one action, Start revision, and the server refuses any other change; a revision keeps
+ * the approved version in use until it is discarded; a kept version restores deleted steps.
  * A step is moved by dragging its grip with a mouse (up, down, into a parent and out of one), by lifting it with the keyboard,
  * by holding it on a touch screen, or from the grip's menu; the order is kept after a reload, a drag near the window's edge
  * scrolls the page, a move saved after another session renamed the step keeps the rename, and the grip is unavailable while the outline is sorted by another column.
@@ -48,8 +49,8 @@ import {
  * reload and are removed by signing out.
  * The workflow page opens on Details and reopens on the tab last used; its versions are listed beside the title and a revision's
  * content is chosen there. A workflow in review can be changed and stays in review; with the review guard it says it was changed.
- * The flow check names what stops an activation, which succeeds once a default failure mode is recorded; a project's
- * content rule marks an active workflow it refuses.
+ * The flow check names what stops a submission, which succeeds once a default failure mode is recorded; a project's
+ * content rule marks an approved workflow it refuses.
  * A call activity calls another workflow, which names its caller, leads back to it and cannot be deleted while called. A
  * project's workflow is published to the organisation after a preview, and published again into the same copy.
  * A lane is given a Persona as its actor: the link shows on both records with the lane's name, drawings write the actor
@@ -103,7 +104,7 @@ async function buildWorld(request: APIRequestContext): Promise<World> {
   const base = `/projects/${project.id}/modules/workflow_capture`;
   const workflow = await post<{ id: string }>(request, headers, `${base}/workflows`, {
     title: "Inspect a turbine", purpose: "Record the condition of the blades.",
-    // Lets the tests of other behaviour activate the workflow, whose outline holds activities.
+    // Lets the tests of other behaviour approve the workflow, whose outline holds activities.
     default_failure_description: "Stop the inspection and tell the site lead.",
   });
   const steps = `${base}/workflows/${workflow.id}/steps`;
@@ -192,9 +193,27 @@ interface Found { id: string; row_version: number; unique_code: string }
 async function moveTo(request: APIRequestContext, world: World, workflowId: string, to: string): Promise<void> {
   const headers = await apiHeaders(request, world.email);
   const base = `${API}/projects/${world.projectId}/modules/workflow_capture/workflows/${workflowId}`;
-  const found = await (await request.get(base, { headers })).json() as Found;
+  const read = async () => await (await request.get(base, { headers })).json() as Found & { allowed_next_statuses: string[] };
+  let found = await read();
+  // A draft is approved by way of In review, which a project may turn off.
+  if (to === "approved" && !found.allowed_next_statuses.includes("approved")) {
+    const submitted = await request.post(`${base}/transition`, {
+      headers, data: { to: "in_review", row_version: found.row_version, comment: "" },
+    });
+    expect(submitted.ok(), `POST transition: ${submitted.status()}`).toBeTruthy();
+    found = await read();
+  }
   const moved = await request.post(`${base}/transition`, { headers, data: { to, row_version: found.row_version, comment: "" } });
   expect(moved.ok(), `POST transition: ${moved.status()}`).toBeTruthy();
+}
+
+/** Starts a revision of an Approved workflow, as the page's Start revision action does. */
+async function startRevision(request: APIRequestContext, world: World, workflowId: string): Promise<void> {
+  const headers = await apiHeaders(request, world.email);
+  const base = `${API}/projects/${world.projectId}/modules/workflow_capture/workflows/${workflowId}`;
+  const found = await (await request.get(base, { headers })).json() as Found;
+  const started = await request.post(`${base}/start-revision`, { headers, data: { row_version: found.row_version } });
+  expect(started.ok(), `POST start-revision: ${started.status()}`).toBeTruthy();
 }
 
 /** The Pain Points linked to a workflow or its steps, as the API lists them. */
@@ -311,7 +330,7 @@ test.describe("Workflow Capture", () => {
     await expect(row.getByText("Selected step")).toBeVisible();
   });
 
-  test("creates a workflow from the list, saved and activated or as a draft", async ({ page, request }) => {
+  test("creates a workflow from the list as a draft, with no way to approve it on creation", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
     await page.goto(`/projects/${world.projectId}/modules/workflow_capture`);
@@ -322,11 +341,12 @@ test.describe("Workflow Capture", () => {
     await form.getByRole("textbox", { name: "Workflow title" }).fill("Order spare blades");
     await form.getByRole("combobox", { name: "Perspective" }).selectOption("proposed");
     await form.getByRole("combobox", { name: "Derived from" }).selectOption(world.workflowId);
-    await form.getByRole("button", { name: "Save and activate" }).click();
+    await expect(form.getByRole("button", { name: "Save and activate" })).toHaveCount(0);
+    await form.getByRole("button", { name: "Save", exact: true }).click();
 
     await expect(page.getByText(/Workflow .*WFL-002 created/)).toBeVisible();
     const row = table.getByRole("row").filter({ hasText: "Order spare blades" });
-    await expect(row.getByText("Active")).toBeVisible();
+    await expect(row.getByText("Draft")).toBeVisible();
     await row.getByRole("link").first().click();
     await expect(page.locator(".record-header h1")).toContainText("Order spare blades");
     await expect(page.getByRole("link", { name: /Inspect a turbine/ })).toBeVisible();
@@ -721,15 +741,13 @@ test.describe("Workflow Capture", () => {
     await expect(links.getByRole("link", { name: /Send the daily report/ })).toBeVisible();
   });
 
-  test("requires approval where a project chooses it, from submission to approval", async ({ page, request }) => {
+  test("approves a workflow from submission to approval, with no setting that turns approval off", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
     await page.goto(`/orgs/${world.organizationId}/admin/workflow-capture-settings`);
-    await expect(page.getByRole("checkbox", { name: "Require approval" })).not.toBeChecked();
-
+    await expect(page.getByRole("checkbox", { name: "Require approval" })).toHaveCount(0);
     await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
-    await page.getByRole("combobox", { name: "Approval of workflows" }).selectOption("required");
-    await expect(page.getByTestId("workflow-approval-effective")).toContainText("Approval required, from this project");
+    await expect(page.getByRole("combobox", { name: "Approval of workflows" })).toHaveCount(0);
 
     await page.goto(`/projects/${world.projectId}/modules/workflow_capture/${world.workflowId}`);
     const promote = async (to: string, title: string, confirm: string) => {
@@ -739,7 +757,9 @@ test.describe("Workflow Capture", () => {
     };
     await promote("In review", "Submit this workflow for review?", "Submit");
     await expect(page.getByText("Workflow submitted for review.")).toBeVisible();
-    await promote("Active", "Approve this workflow?", "Approve");
+    await promote("Approved", "Approve this workflow?", "Approve");
+    await expect(page.getByText("Workflow approved.")).toBeVisible();
+    await expectCurrentStep(page, "Approved");
 
     await expect(page.locator(".record-header").getByText("Self-approved")).toBeVisible();
     await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
@@ -748,18 +768,31 @@ test.describe("Workflow Capture", () => {
     await expect(versions).toContainText("Approved");
   });
 
-  test("keeps the active version in use while a revision is written, until it is discarded", async ({ page, request }) => {
+  test("shows an approved workflow read-only, starts a revision from the notice and keeps the approved version in use until it is discarded", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
     const headers = await apiHeaders(request, world.email);
     const base = `/projects/${world.projectId}/modules/workflow_capture`;
-    await openTab(page, world, "outline");
-    await page.getByRole("button", { name: "Workflow actions" }).click();
-    await page.getByRole("menuitem", { name: "Promote to Active" }).click();
-    await page.getByRole("dialog", { name: "Activate this workflow?" }).getByRole("button", { name: "Activate" }).click();
-    await expect(page.getByText("Workflow activated.")).toBeVisible();
+    await moveTo(request, world, world.workflowId, "approved");
 
+    // An Approved workflow is read-only: its page has one action, Start revision, and the server refuses any other change.
+    await openTab(page, world, "outline");
+    const notice = page.getByRole("note", { name: "Approved workflow" });
+    await expect(notice).toContainText("approved and read-only");
+    await expect(page.getByRole("button", { name: "New step" })).toHaveCount(0);
     const step = await (await request.get(`${API}${base}/steps/${world.stepId}`, { headers })).json();
+    const refused = await request.put(`${API}${base}/steps/${world.stepId}`, {
+      headers, data: { row_version: step.row_version, name: "Fly the new pattern" },
+    });
+    expect(refused.status()).toBe(409);
+    expect(await refused.text()).toContain("Start a revision");
+
+    await notice.getByRole("button", { name: "Start revision" }).click();
+    await page.getByRole("dialog", { name: "Start a revision?" }).getByRole("button", { name: "Start revision" }).click();
+    await expect(page.getByText("Revision started.")).toBeVisible();
+    await expect(notice).toBeHidden();
+    await expect(page.getByText("Revision pending")).toBeVisible();
+
     const renamed = await request.put(`${API}${base}/steps/${world.stepId}`, {
       headers, data: { row_version: step.row_version, name: "Fly the new pattern" },
     });
@@ -767,13 +800,12 @@ test.describe("Workflow Capture", () => {
     await page.reload();
 
     const outline = page.getByRole("table", { name: "Steps" });
-    await expect(page.getByText("Revision pending")).toBeVisible();
     await expect(outline.getByText("Fly the new pattern")).toBeVisible();
     await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
-    await page.getByRole("combobox", { name: "Content shown" }).selectOption("active");
+    await page.getByRole("combobox", { name: "Content shown" }).selectOption("approved");
     await expect(outline.getByText("Fly the pattern")).toBeVisible();
-    await expect(page.getByText("Showing version 1", { exact: true })).toBeVisible();
-    await expect(page.getByRole("button", { name: "Version 1, all versions" })).toHaveText("Version 1");
+    await expect(page.getByText("Showing version 2", { exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Version 2, all versions" })).toHaveText("Version 2");
 
     await page.getByRole("button", { name: "Workflow actions" }).click();
     await page.getByRole("menuitem", { name: "Discard revision" }).click();
@@ -783,7 +815,7 @@ test.describe("Workflow Capture", () => {
     await expect(outline.getByText("Fly the pattern")).toBeVisible();
   });
 
-  test("shows a workflow approved by a second person, a revision of it, and what the version in use locks", async ({ page, request }) => {
+  test("shows a workflow approved by a second person, a revision of it, and what the approved version locks", async ({ page, request }) => {
     const world = await buildWorld(request);
     const admin = await apiHeaders(request, world.email);
     const serverAdmin = await apiHeaders(request, SERVER_ADMIN_LOGIN.email, SERVER_ADMIN_LOGIN.password);
@@ -797,35 +829,34 @@ test.describe("Workflow Capture", () => {
       module_key: "workflow_capture", role_key: "workflow_approver",
     });
     const base = `${project}/modules/workflow_capture`;
-    for (const [url, data] of [
-      [`${base}/approval-settings`, { approval_required: true }],
-      [`${project}/approval-separation/workflow`, { separate_approver: true }],
-    ] as const) {
-      expect((await request.put(`${API}${url}`, { headers: admin, data })).ok(), `PUT ${url}`).toBeTruthy();
-    }
+    const separate = await request.put(`${API}${project}/approval-separation/workflow`, {
+      headers: admin, data: { separate_approver: true },
+    });
+    expect(separate.ok(), "PUT approval-separation").toBeTruthy();
 
     // The author submits; a second person approves, so the approval is not a self-approval.
     await moveTo(request, world, world.workflowId, "in_review");
     const approver = await apiHeaders(request, colleagueEmail);
     const submitted = await (await request.get(`${API}${base}/workflows/${world.workflowId}`, { headers: approver })).json() as Found;
     await post(request, approver, `${base}/workflows/${world.workflowId}/transition`, {
-      to: "active", row_version: submitted.row_version, comment: "Checked against the flight manual.",
+      to: "approved", row_version: submitted.row_version, comment: "Checked against the flight manual.",
     });
 
     await loginAs(page, world.email);
     await openTab(page, world, "details");
-    await expectCurrentStep(page, "Active");
+    await expectCurrentStep(page, "Approved");
     await expect(page.locator(".record-header").getByText("Self-approved")).toBeHidden();
     const save = page.getByRole("button", { name: "Save", exact: true });
-    await expect(save).toBeVisible();
-    await expect(page.getByText("A change to the content starts a draft revision")).toBeVisible();
+    await expect(save).toBeHidden();
+    await expect(page.getByRole("note", { name: "Approved workflow" })).toBeVisible();
     await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
     const versions = page.getByRole("dialog", { name: "Versions" });
     await expect(versions).toContainText("Submitted for review");
     await expect(versions).toContainText("Approved by E2E Workflow Approver");
     await page.keyboard.press("Escape");
 
-    // A change starts a revision over the approved version; the approved version is shown read-only beside it.
+    // A revision is started on purpose; the approved version is then shown read-only beside it.
+    await startRevision(request, world, world.workflowId);
     const step = await (await request.get(`${API}${base}/steps/${world.stepId}`, { headers: admin })).json();
     const renamed = await request.put(`${API}${base}/steps/${world.stepId}`, {
       headers: admin, data: { row_version: step.row_version, name: "Fly the new pattern" },
@@ -836,10 +867,9 @@ test.describe("Workflow Capture", () => {
     await expect(save).toBeVisible();
     await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
     await expect(page.getByRole("dialog", { name: "Versions" })).toContainText("Approved by E2E Workflow Approver");
-    await page.getByRole("combobox", { name: "Content shown" }).selectOption("active");
+    await page.getByRole("combobox", { name: "Content shown" }).selectOption("approved");
     await expect(page.getByText("Showing version 2", { exact: true })).toBeVisible();
     await expect(save).toBeHidden();
-    await expect(page.getByText("A change to the content starts a draft revision")).toBeHidden();
   });
 
   test("restores a saved version, bringing back a deleted step with its code", async ({ page, request }) => {
@@ -2366,8 +2396,6 @@ test.describe("Workflow Capture", () => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
     await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
-    await page.getByRole("combobox", { name: "Approval of workflows" }).selectOption("required");
-    await expect(page.getByTestId("workflow-approval-effective")).toContainText("Approval required, from this project");
     await page.getByRole("combobox", { name: "Changes during review" }).selectOption("guarded");
     await expect(page.getByTestId("workflow-review-effective")).toContainText("Guarded, from this project");
 
@@ -2388,7 +2416,7 @@ test.describe("Workflow Capture", () => {
     await expectCurrentStep(page, "In review");
   });
 
-  test("stops an activation until the flow check passes", async ({ page, request }) => {
+  test("stops a submission until the flow check passes", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
     const headers = await apiHeaders(request, world.email);
@@ -2412,12 +2440,12 @@ test.describe("Workflow Capture", () => {
     await page.keyboard.press("Escape");
     await expect(panel).toBeHidden();
 
-    const activate = async () => {
+    const submit = async () => {
       await page.getByRole("button", { name: "Workflow actions" }).click();
-      await page.getByRole("menuitem", { name: "Promote to Active" }).click();
-      await page.getByRole("dialog", { name: "Activate this workflow?" }).getByRole("button", { name: "Activate" }).click();
+      await page.getByRole("menuitem", { name: "Promote to In review" }).click();
+      await page.getByRole("dialog", { name: "Submit this workflow for review?" }).getByRole("button", { name: "Submit" }).click();
     };
-    await activate();
+    await submit();
     // The refusal opens the list, so what stopped the move is shown without another click.
     await expect(problems).toContainText("has no failure path");
     await page.keyboard.press("Escape");
@@ -2437,23 +2465,24 @@ test.describe("Workflow Capture", () => {
     await problems.getByRole("button", { name: "Check workflow" }).click();
     await expect(problems.getByText("No problems found.")).toBeVisible();
     await page.keyboard.press("Escape");
-    await activate();
-    await expect(page.getByText("Workflow activated.")).toBeVisible();
+    await submit();
+    await expect(page.getByText("Workflow submitted for review.")).toBeVisible();
   });
 
-  test("marks an active workflow that the project's content rule refuses", async ({ page, request }) => {
+  test("marks an approved workflow that the project's content rule refuses", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
     const headers = await apiHeaders(request, world.email);
     const base = `/projects/${world.projectId}/modules/workflow_capture`;
-    const empty = await post<{ id: string }>(request, headers, `${base}/workflows`, { title: "Nothing drawn", activate: true });
+    const empty = await post<{ id: string }>(request, headers, `${base}/workflows`, { title: "Nothing drawn" });
+    await moveTo(request, world, empty.id, "approved");
     await page.goto(`${base}/${empty.id}`);
     await expect(page.locator(".record-header h1")).toContainText("Nothing drawn");
     await expect(page.getByRole("button", { name: "Flow check: 1 warning" })).toBeVisible();
     await expect(page.getByText("No longer valid")).toBeHidden();
 
     await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
-    await page.getByRole("combobox", { name: "Content needed to activate" }).selectOption("steps_required");
+    await page.getByRole("combobox", { name: "Content needed to approve" }).selectOption("steps_required");
     await expect(page.getByTestId("workflow-content-effective")).toContainText("Steps required, from this project");
 
     await page.goto(`${base}/${empty.id}`);
@@ -2502,12 +2531,16 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("table", { name: "Steps" })).toContainText("Choose the supplier");
   });
 
-  test("calls another workflow, which names its caller, leads back to it and cannot be deleted while called", async ({ page, request }) => {
+  test("calls another workflow, which names its caller, leads back to it and cannot be archived while called", async ({ page, request }) => {
     const world = await buildWorld(request);
     const headers = await apiHeaders(request, world.email);
     const base = `/projects/${world.projectId}/modules/workflow_capture`;
-    const checks = await post<{ id: string }>(request, headers, `${base}/workflows`, { title: "Check the aircraft" });
+    const checks = await post<{ id: string }>(request, headers, `${base}/workflows`, {
+      title: "Check the aircraft", default_failure_description: "Stop and tell the site lead.",
+    });
     await post(request, headers, `${base}/workflows/${checks.id}/steps`, { name: "Inspect the rotors", step_type: "manual_task" });
+    // Only an Approved workflow can be called.
+    await moveTo(request, world, checks.id, "approved");
     await loginAs(page, world.email);
     await openTab(page, world, "outline");
 
@@ -2531,8 +2564,8 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("list", { name: "Callers of this workflow" })).toContainText("Run the checks");
 
     await page.getByRole("button", { name: "Workflow actions" }).click();
-    await page.getByRole("menuitem", { name: "Delete workflow" }).click();
-    await page.getByRole("dialog", { name: "Delete this workflow?" }).getByRole("button", { name: "Delete workflow" }).click();
+    await page.getByRole("menuitem", { name: "Archive" }).click();
+    await page.getByRole("dialog", { name: "Archive this workflow?" }).getByRole("button", { name: "Archive" }).click();
     await expect(page.getByText(/1 step calls a workflow this would remove/)).toBeVisible();
 
     await page.getByRole("link", { name: /^Return to .*Inspect a turbine/ }).click();
@@ -2669,7 +2702,7 @@ test.describe("Workflow Capture", () => {
       link_type_id: linkTypes.find((type) => type.forward_name === "Occurs at")?.id, direction: "outgoing",
       other_type: "workflow_step", other_id: world.stepId,
     });
-    await moveTo(request, world, world.workflowId, "active");
+    await moveTo(request, world, world.workflowId, "approved");
     await loginAs(page, world.email);
     const base = `/projects/${world.projectId}/modules/workflow_capture`;
     await page.goto(`${base}/${world.workflowId}`);
@@ -2734,12 +2767,12 @@ test.describe("Workflow Capture", () => {
     const world = await buildWorld(request);
     const headers = await apiHeaders(request, world.email);
     const base = `/projects/${world.projectId}/modules/workflow_capture`;
-    await moveTo(request, world, world.workflowId, "active");
+    await moveTo(request, world, world.workflowId, "approved");
     const derive = async (title: string) => {
       const made = await post<{ id: string }>(request, headers, `${base}/workflows/derive`, {
         source_workflow_id: world.workflowId, title,
       });
-      await moveTo(request, world, made.id, "active");
+      await moveTo(request, world, made.id, "approved");
       return made.id;
     };
     const first = await derive("Inspect with a drone");
@@ -2765,11 +2798,11 @@ test.describe("Workflow Capture", () => {
     };
 
     await adopt(first, false);
-    expect(await statusOf(first)).toEqual(["active", "current", true]);
-    expect(await statusOf(world.workflowId)).toEqual(["active", "current", false]);
+    expect(await statusOf(first)).toEqual(["approved", "current", true]);
+    expect(await statusOf(world.workflowId)).toEqual(["approved", "current", false]);
 
     await adopt(second, true);
-    expect(await statusOf(second)).toEqual(["active", "current", true]);
+    expect(await statusOf(second)).toEqual(["approved", "current", true]);
     expect(await statusOf(world.workflowId)).toEqual(["archived", "current", false]);
   });
   test("offers a search in the Links panel only when its links run past the window", async ({ page, request }) => {

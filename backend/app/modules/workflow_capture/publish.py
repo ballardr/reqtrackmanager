@@ -138,9 +138,9 @@ def copy_for_republish(db: Session, organization_id: uuid.UUID, source_id: uuid.
 def contents_of(db: Session, source: Workflow) -> dict[PublishSource, dict[str, Any]]:
     """The content a publish may take, the default first: the approved version, and the draft where it differs."""
     live = versions.content_of(db, source)
-    if source.status == WorkflowStatus.ACTIVE.value:
+    if source.status == WorkflowStatus.APPROVED.value:
         return {PublishSource.APPROVED: live}
-    served = db.get(WorkflowVersion, source.active_version_id) if source.active_version_id else None
+    served = db.get(WorkflowVersion, source.approved_version_id) if source.approved_version_id else None
     if served is None:
         return {PublishSource.DRAFT: live}
     return {PublishSource.APPROVED: served.content, PublishSource.DRAFT: live}
@@ -448,7 +448,8 @@ def publish(
         if request.removed_steps == "keep":
             keep = {step_id for step_id, _ in used}
         versions.keep(db, target, actor.id, VersionEvent.BEFORE_REPUBLISH)
-        transitions.reopen_for_change(db, organization, actor, target)
+        transitions.revise(db, organization, actor, target)
+        transitions.begin_change(db, organization, actor, target)
         target.status = WorkflowStatus.DRAFT.value
         target.row_version += 1
     else:
