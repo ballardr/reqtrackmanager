@@ -137,6 +137,12 @@ async function openTab(page: Page, world: World, tab: "details" | "outline" | "b
 }
 
 /** Shows hidden columns of the outline through its column chooser, then closes the chooser. */
+/** Opens the Advanced options section of a workflow dialog, which is closed until a person opens it. */
+async function openAdvancedOptions(form: Locator): Promise<void> {
+  const toggle = form.getByRole("button", { name: /^Advanced options.* section$/ });
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
+
 async function showOutlineColumns(page: Page, ...names: string[]) {
   await page.getByRole("button", { name: "Choose columns" }).click();
   for (const name of names) await page.getByRole("checkbox", { name, exact: true }).check();
@@ -1288,6 +1294,7 @@ test.describe("Workflow Capture", () => {
     await openTab(page, world, "details");
     await page.locator(".record-header").getByRole("button", { name: /^Edit/ }).click();
     const form = page.getByRole("dialog", { name: named("Edit", "WFL-001") });
+    await openAdvancedOptions(form);
     await form.getByRole("combobox", { name: "Boundary event symbol" }).selectOption("bolt");
     await form.getByRole("combobox", { name: "Boundary event position" }).selectOption("outside");
     await form.getByRole("button", { name: "Save" }).click();
@@ -2038,6 +2045,7 @@ test.describe("Workflow Capture", () => {
       await page.getByRole("tab", { name: "Details" }).click();
       await page.locator(".record-header").getByRole("button", { name: /^Edit/ }).click();
       const form = page.getByRole("dialog", { name: named("Edit", "WFL-001") });
+      await openAdvancedOptions(form);
       await form.getByRole("combobox", { name: "Line names" }).selectOption(value);
       await form.getByRole("button", { name: "Save" }).click();
       await expect(form).toBeHidden();
@@ -2124,6 +2132,7 @@ test.describe("Workflow Capture", () => {
       await openTab(page, world, "details");
       await page.locator(".record-header").getByRole("button", { name: /^Edit/ }).click();
       const form = page.getByRole("dialog", { name: named("Edit", "WFL-001") });
+      await openAdvancedOptions(form);
       await form.getByRole("combobox", { name: "Connection routing" }).selectOption(routing);
       await form.getByRole("button", { name: "Save" }).click();
       await expect(form).toBeHidden();
@@ -2495,6 +2504,7 @@ test.describe("Workflow Capture", () => {
 
     await page.locator(".record-header").getByRole("button", { name: /^Edit/ }).click();
     const form = page.getByRole("dialog", { name: named("Edit", "WFL-001") });
+    await openAdvancedOptions(form);
     await form.getByRole("textbox", { name: "Default failure mode" }).fill("Stop and tell the site lead.");
     await form.getByRole("combobox", { name: "Failure handled by" }).selectOption(world.stepId);
     await form.getByRole("button", { name: "Save" }).click();
@@ -2552,6 +2562,38 @@ test.describe("Workflow Capture", () => {
     await expect(page.locator(".record-header h1")).toContainText("Report an occurrence");
     await page.locator(".record-header").getByRole("link", { name: "Workflows" }).click();
     await expect(table).toBeVisible();
+  });
+
+  test("shows the core fields first and the settings in a closed Advanced options section, marking a changed setting", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await page.goto(`/projects/${world.projectId}/modules/workflow_capture`);
+
+    await page.getByRole("button", { name: "New workflow" }).click();
+    const form = page.getByRole("dialog", { name: "New workflow" });
+    const toggle = form.getByRole("button", { name: /^Advanced options.* section$/ });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(form.getByRole("combobox", { name: "Lane labels" })).toHaveCount(0);
+    for (const name of ["Workflow title", "Purpose", "Description"]) {
+      await expect(form.getByRole("textbox", { name }).first()).toBeVisible();
+    }
+    await expect(form.getByText("Owner", { exact: true })).toBeVisible();
+    await expect(toggle).toHaveAccessibleName("Advanced options section");
+
+    // A changed setting is marked on the closed bar and is saved with the workflow.
+    await form.getByRole("textbox", { name: "Workflow title" }).fill("Order with a bolt");
+    await openAdvancedOptions(form);
+    await form.getByRole("combobox", { name: "Boundary event symbol" }).selectOption("bolt");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(toggle).toHaveAccessibleName("Advanced options (1 changed) section");
+    await form.getByRole("button", { name: "Save", exact: true }).click();
+    await expect(page.getByText(/Workflow .*created/)).toBeVisible();
+
+    await page.getByRole("table", { name: "Workflows" }).getByRole("row").filter({ hasText: "Order with a bolt" })
+      .getByRole("link").first().click();
+    await page.getByRole("tab", { name: "Configuration" }).click();
+    await expect(page.getByRole("combobox", { name: "Boundary event symbol" })).toHaveValue("bolt");
   });
 
   test("creates an organisation workflow on Org Resources and writes its first step", async ({ page, request }) => {
@@ -2709,6 +2751,7 @@ test.describe("Workflow Capture", () => {
 
     await page.locator(".record-header").getByRole("button", { name: /^Edit/ }).click();
     const form = page.getByRole("dialog", { name: named("Edit", "WFL-001") });
+    await openAdvancedOptions(form);
     await form.getByRole("combobox", { name: "Lane labels" }).selectOption("name_and_actor");
     await form.getByRole("button", { name: "Save" }).click();
     await expect(form).toBeHidden();

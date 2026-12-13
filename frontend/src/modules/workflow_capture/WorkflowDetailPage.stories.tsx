@@ -640,6 +640,7 @@ export const DefaultFailureMode: Story = {
     await expect(document.documentElement.scrollWidth).toBeLessThanOrEqual(document.documentElement.clientWidth);
     await userEvent.click(canvas.getByRole("button", { name: "Edit" }));
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Edit WFL-001" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Advanced options (2 changed) section" }));
     await expect(dialog.getByRole("combobox", { name: "Failure handled by" })).toHaveValue("step-2");
     await userEvent.clear(dialog.getByRole("textbox", { name: "Default failure mode" }));
     await expect(dialog.getByRole("combobox", { name: "Failure handled by" })).toBeDisabled();

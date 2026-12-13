@@ -2,7 +2,7 @@
  * Module: modules/workflow_capture/WorkflowFormModal
  *
  * The create and edit dialog of a workflow: `WorkflowFields`, and when creating in a project also the quick-link and
- * tag fields. Edit when `initial` is passed.
+ * tag fields (between the core fields and the Advanced options). Edit when `initial` is passed.
  *
  * Design decisions:
  * - There is no Save and activate: a workflow is approved by an approver, never by its creator's convenience button.
@@ -18,14 +18,10 @@ import { QuickLinkField } from "../../components/QuickLinkField";
 import { TagField } from "../../components/TagField";
 import { useWorkflowCode } from "./useWorkflowCode";
 import type { WorkflowScope } from "./api";
-import type { WorkflowDetail, WorkflowValues } from "./types";
+import { DEFAULT_SETTINGS, type WorkflowDetail, type WorkflowValues } from "./types";
 import { WorkflowFields } from "./WorkflowFields";
 
-const BLANK: WorkflowValues = {
-  title: "", purpose: "", description: "", default_failure_description: "", default_failure_step_id: null,
-  lane_label: "name", line_names: "header", connection_routing: "merge",
-  boundary_symbol: "cross", boundary_position: "on_edge", owner: null,
-};
+const BLANK: WorkflowValues = { title: "", purpose: "", description: "", ...DEFAULT_SETTINGS, owner: null };
 
 function valuesOf(workflow: WorkflowDetail): WorkflowValues {
   return {
@@ -69,13 +65,15 @@ export function WorkflowFormModal({
   return (
     <Modal title={heading} onClose={onCancel} size="lg">
       <div className="stack">
-        <WorkflowFields scope={scope} values={values} onChange={setValues} saved={initial} />
-        {!initial && scope.kind === "project" && (
-          <div className="stack">
-            <QuickLinkField projectId={scope.projectId} artefactType="workflow" value={quickLinks} onChange={setQuickLinks} />
-            <TagField projectId={scope.projectId} artefactType="workflow" value={tags} onChange={setTags} />
-          </div>
-        )}
+        <WorkflowFields
+          scope={scope} values={values} onChange={setValues} saved={initial} error={error}
+          beforeAdvanced={!initial && scope.kind === "project" ? (
+            <div className="stack">
+              <QuickLinkField projectId={scope.projectId} artefactType="workflow" value={quickLinks} onChange={setQuickLinks} />
+              <TagField projectId={scope.projectId} artefactType="workflow" value={tags} onChange={setTags} />
+            </div>
+          ) : undefined}
+        />
         <FormActions
           error={error} onCancel={onCancel} saveDisabled={!valid}
           onSave={() => onSave(sent, quickLinks, tags)}

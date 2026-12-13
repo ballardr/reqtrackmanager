@@ -20,7 +20,7 @@
 
 ## Status / Resume Here
 
-53 / 59 phases complete (Phase 0, the sign-off, is not counted). 387 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47"). Phases 22 to 47 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 47"). Next is Phase 48 (the rest of the review of 2026-12-13), then Phase 49 (docs), 50 (MCP), 51 (security) and 52 (local CI); the user starts each (see the phase notes for what Phases 49 and 50 inherit).
+54 / 59 phases complete (Phase 0, the sign-off, is not counted). 391 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48"). Phases 22 to 48 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 48"). Next is Phase 49 (docs), then 50 (MCP), 51 (security) and 52 (local CI); the user starts each (see the phase notes for what Phases 49 and 50 inherit).
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -79,7 +79,7 @@
 | 45 | Version selector: one control beside the code; choosing a version changes what the page shows, with no preview | [x] Complete (2026-12-13), see Phase 45 notes |
 | 46 | Flow check on approved workflows: not offered where the content cannot change; the No longer valid badge keeps the way to the reasons | [x] Complete (2026-12-13), see Phase 46 notes |
 | 47 | Workflows list versions: expand a workflow to open a version, Steps hidden by default, Status and Perspective tidied | [x] Complete (2026-12-13), see Phase 47 notes |
-| 48 | New workflow Advanced options: the core fields first, the rest in a closed section | [ ] |
+| 48 | New workflow Advanced options: the core fields first, the rest in a closed section | [x] Complete (2026-12-13), see Phase 48 notes |
 | 49 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
 | 50 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [ ] |
 | 51 | Security review: dependency, code-scanning and image findings, and identify, verify, remediate for every area the plan touched | [ ] |
@@ -656,6 +656,15 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
 - **For 49:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
+## Phase 48 notes (2026-12-13)
+
+- Account, decisions D388 to D391 and the security review: `docs/decisions.md`, "Phase 48". Frontend only; no migration, seed or tool change.
+- **User input (asked interactively):** the shared bar's pill fails axe's label-in-name rule, so the section has no pill: the changed count is in its title and the bar takes the accent border (D390).
+- **Built:** `WorkflowFields` draws Title, Owner, Purpose, Description, `beforeAdvanced` (a create form's links and tags), then a closed `CollapsibleSection` named Advanced options holding the five choices and the default failure fields; `DEFAULT_SETTINGS` in `types.ts` is the one set of defaults.
+- **Open for the user:** the shared `CollapsibleSection` pill and the label-in-name rule (about 40 stories at "todo").
+- **Traps:** `QuickLinkField` renders nothing without link options, so a story cannot assert its position; Owner is not a textbox; `--project=default` needs `--no-deps` or the `global-state-mutators` project (Keycloak cases) also runs; e2e stack as in Phase 47 (override.yml, DB `reqtrack_wc_44b`, `build frontend`, `up -d --no-deps frontend`).
+- **For 49:** screenshots of the dialog with the section closed, open and with a changed value. **For 50:** nothing new.
 
 ## Phase 47 notes (2026-12-13)
 

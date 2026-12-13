@@ -37,6 +37,27 @@ export const CreatingInAProject: Story = {
   },
 };
 
+/** A new workflow shows the core fields, then the closed Advanced options, whose changed value is saved. */
+export const CreatingShowsAdvancedOptionsLast: Story = {
+  play: async ({ args }) => {
+    const form = await dialog("New workflow");
+    const toggle = form.getByRole("button", { name: /^Advanced options.* section$/ });
+    await expect(toggle).toHaveAttribute("aria-expanded", "false");
+    await expect(form.queryByRole("combobox", { name: "Lane labels" })).not.toBeInTheDocument();
+    for (const name of ["Workflow title", "Purpose", "Description"]) {
+      await expect(form.getByRole("textbox", { name }).compareDocumentPosition(toggle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+    await userEvent.type(form.getByRole("textbox", { name: "Workflow title" }), "Order goods");
+    await userEvent.click(toggle);
+    await userEvent.selectOptions(form.getByRole("combobox", { name: "Boundary event symbol" }), "bolt");
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await expect(args.onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Order goods", boundary_symbol: "bolt" }),
+      [], [],
+    );
+  },
+};
+
 /** A workflow is approved by an approver, so the form offers no Save and activate. */
 export const CreatingOffersNoSaveAndActivate: Story = {
   play: async () => {

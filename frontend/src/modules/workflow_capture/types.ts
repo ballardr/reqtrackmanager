@@ -606,6 +606,13 @@ export interface FailureSettings {
   default_failure_step_id: string | null;
 }
 
+/** The settings of a new workflow; the Advanced options section marks any value that differs. */
+export const DEFAULT_SETTINGS: SettingChoices & FailureSettings = {
+  lane_label: "name", line_names: "header", connection_routing: "merge",
+  boundary_symbol: "cross", boundary_position: "on_edge",
+  default_failure_description: "", default_failure_step_id: null,
+};
+
 /** Settings stored without the rest of the workflow's values; an omitted setting is unchanged. */
 export type SettingChanges = Partial<SettingChoices & FailureSettings>;
 

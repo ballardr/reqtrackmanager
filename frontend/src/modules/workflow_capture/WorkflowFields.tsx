@@ -1,21 +1,28 @@
 /**
  * Module: modules/workflow_capture/WorkflowFields
  *
- * The fields of a workflow, shared by its create and edit forms: title, the settings (`WorkflowSettingFields`), owner,
- * purpose and description.
+ * The fields of a workflow, shared by its create and edit forms: title, owner, purpose and description, then a closed
+ * Advanced options section holding the settings (`WorkflowSettingFields`).
  *
  * Responsibilities:
  * - Read the people an owner may be.
  *
  * Design decisions:
+ * - Most workflows keep the default settings, so they sit in a closed section after the core fields. The bar says when
+ *   it holds changed values (a count in its title and an accent border) and the section stays open while a save error
+ *   is shown beside a changed value, so neither a change nor its cause is hidden. The count is in the title, not a pill,
+ *   so it is part of the bar's accessible name.
  * - The step that handles failures is offered when editing, since a new workflow has no steps.
  *
  * Dependencies: the module's API, `PrincipalFormField`, the organisation's member list.
  */
 import { useEffect, useState } from "react";
 
+import type { ReactNode } from "react";
+
 import { api } from "../../api/client";
 import { savedPrincipalDisplay, type OrgUser, type Project } from "../../api/types";
+import { CollapsibleSection } from "../../components/CollapsibleSection";
 import { TextAreaField, TextField } from "../../components/FormFields";
 import { FormGrid, FormGridFull } from "../../components/FormGrid";
 import { PrincipalFormField } from "../../components/PrincipalFormField";
@@ -24,7 +31,7 @@ import { useRecordCode } from "../../hooks/useRecordCode";
 import type { WorkflowScope } from "./api";
 import { failureHandlerOptions } from "./failureHandlers";
 import { WORKFLOW_HELP } from "./help";
-import { NAME_MAX, TEXT_MAX, type WorkflowDetail, type WorkflowValues } from "./types";
+import { DEFAULT_SETTINGS, NAME_MAX, TEXT_MAX, type WorkflowDetail, type WorkflowValues } from "./types";
 import { WorkflowFailureFields, WorkflowSettingChoices } from "./WorkflowSettingFields";
 
 interface People {
@@ -53,19 +60,29 @@ function usePeople(scope: WorkflowScope): People {
   return people;
 }
 
+/** How many settings in the Advanced options section differ from a new workflow's default. */
+function changedSettingCount(values: WorkflowValues): number {
+  return (Object.keys(DEFAULT_SETTINGS) as (keyof typeof DEFAULT_SETTINGS)[])
+    .filter((key) => values[key] !== DEFAULT_SETTINGS[key]).length;
+}
+
 /**
  * @param scope The project or organisation the workflow belongs to.
  * @param values The form's values.
  * @param onChange Called with the changed values.
  * @param saved The workflow being edited, for the name of its saved owner and its steps; omit when creating.
+ * @param error A save error being shown; it keeps the Advanced options open while a setting there differs from its default.
+ * @param beforeAdvanced Fields drawn between the core fields and the Advanced options (a create form's links and tags).
  */
 export function WorkflowFields({
-  scope, values, onChange, saved,
+  scope, values, onChange, saved, error, beforeAdvanced,
 }: {
   scope: WorkflowScope;
   values: WorkflowValues;
   onChange: (values: WorkflowValues) => void;
   saved?: WorkflowDetail;
+  error?: string | null;
+  beforeAdvanced?: ReactNode;
 }) {
   const { organizationId, orgUsers } = usePeople(scope);
   const { code } = useRecordCode();
@@ -77,6 +94,8 @@ export function WorkflowFields({
     (stepCode) => code(stepCode, saved?.organization_id ? organizationCode : saved?.from_project_code),
   );
 
+  const changed = changedSettingCount(values);
+
   return (
     <FormGrid minColumn="18rem">
       <FormGridFull>
@@ -85,7 +104,6 @@ export function WorkflowFields({
           onChange={(title) => set("title", title)} inputProps={{ maxLength: NAME_MAX }}
         />
       </FormGridFull>
-      <WorkflowSettingChoices values={values} onChange={(key, value) => onChange({ ...values, [key]: value })} />
       <PrincipalFormField
         label="Owner" help={WORKFLOW_HELP.owner} ariaLabel="Owner" orgUsers={orgUsers} organizationId={organizationId}
         projectId={scope.kind === "project" ? scope.projectId : undefined} value={values.owner}
@@ -104,10 +122,22 @@ export function WorkflowFields({
           onChange={(description) => set("description", description)} inputProps={{ maxLength: TEXT_MAX }}
         />
       </FormGridFull>
-      <WorkflowFailureFields
-        values={values} onChange={(failure) => onChange({ ...values, ...failure })}
-        handlers={saved ? handlers : undefined}
-      />
+      {beforeAdvanced && <FormGridFull>{beforeAdvanced}</FormGridFull>}
+      <FormGridFull>
+        <CollapsibleSection
+          sectionKey="workflowAdvancedOptions" variant="plain" defaultCollapsed
+          title={changed > 0 ? `Advanced options (${changed} changed)` : "Advanced options"}
+          marked={changed > 0} forceOpen={changed > 0 && Boolean(error)}
+        >
+          <FormGrid minColumn="18rem">
+            <WorkflowSettingChoices values={values} onChange={(key, value) => onChange({ ...values, [key]: value })} />
+            <WorkflowFailureFields
+              values={values} onChange={(failure) => onChange({ ...values, ...failure })}
+              handlers={saved ? handlers : undefined}
+            />
+          </FormGrid>
+        </CollapsibleSection>
+      </FormGridFull>
     </FormGrid>
   );
 }

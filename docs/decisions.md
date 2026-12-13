@@ -24959,3 +24959,30 @@ A workflow with a pending revision has the status Draft and still serves its App
 **Found on the way.** The page's version control describes an Approved workflow with no revision as showing a "current version" through `is_served`, which the server sets only during a revision; with no revision no row is marked, which is harmless (a version opens as a kept copy with a way back). Not changed.
 
 **For Phase 49 (docs).** The workflow list page: the chevron, the versions panel, Steps in the column chooser; a screenshot of an opened row. **For Phase 50.** Nothing new for the tools.
+
+## Module 16 (Workflow Capture) Phase 48: New workflow Advanced options (2026-12-13)
+
+**Status.** Built. Frontend only: no migration, seed, API or tool change. D388 to D391 are **Decided by: Agent** except D390's choice of a bar without a pill, which is **Decided by: User** (answered interactively).
+
+**What changed.** The create and edit dialog of a workflow shows Title, Owner, Purpose and Description first. The settings (Lane labels, Line names, Connection routing, Boundary event symbol and position, Default failure mode and, when editing, Failure handled by) are in a closed *Advanced options* section after them, and after the quick-link and tag fields of a create form.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D388 | The section is the shared `CollapsibleSection` (plain variant, closed until the person opens it, the choice remembered per person under `workflowAdvancedOptions`), inside the one `WorkflowFields` group, so the create and edit dialogs are identical (style guide, "create and edit share one field group"). `WorkflowFields` takes `beforeAdvanced` so a create form's links and tags sit between the core fields and the section. | Agent |
+| D389 | The defaults a new workflow starts with are one constant (`DEFAULT_SETTINGS` in `types.ts`), used by the blank form and by the check for a changed value, so the two cannot differ. | Agent |
+| D390 | A closed section holding values that differ from `DEFAULT_SETTINGS` says so in its title ("Advanced options (2 changed)") and takes the bar's accent border; it has no pill. The pill of the shared bar is read as a description, not as part of the bar's accessible name, and axe reports that as a label-in-name violation (about 40 stories show it at the default "todo" level); the user chose a bar without a pill over changing the shared bar or lowering the check. Because the count is in the title it is part of the accessible name, and text carries the signal as well as the border. | User |
+| D391 | A save error keeps the section open (`forceOpen`) while any setting in it differs from its default, because the section is the likely place of the cause; with every setting at its default the error is shown as before and the section stays as the person left it. The server returns no per-field error for these settings, so nothing finer is possible. | Agent |
+
+**Tests.** Stories: closed by default with the core fields in the dialog and the settings behind the bar; a changed value marked on the closed bar (accessible name and accent class); a save error holding the section open; the create dialog saves a changed setting; the edit story opens the section to reach the failure handler. Playwright: a new case for the closed section, the changed marker and the saved setting on the Configuration tab; the cases that edit settings in the dialog open the section first (`openAdvancedOptions`).
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a layout change that hides settings; a hidden setting that is still sent.
+- *Verify:* the values sent are the same object whether the section is open or closed, and the create and update routes, their validation and the approved-workflow lock are unchanged.
+- *Remediate:* nothing outstanding; Phase 51 repeats the review.
+
+**Found on the way.**
+- `QuickLinkField` renders nothing when it has no link options, so the story that asserted "Link to" is absent for an organisation workflow proves nothing; the ordering of the links and the section is checked by structure, not by that field.
+- The shared bar's pill and the label-in-name rule (D390) is an open gap in `CollapsibleSection`/`SettingGroup` for the user to decide: include the summary in the name (and update the exact-name lookups of the stories that use the bar) or move the pill out of the button.
+- Running Playwright with `--project=default` without `--no-deps` also runs the `global-state-mutators` project (its Keycloak cases fail with no Keycloak in the stack); `logo-band.spec.ts:41` timed out at 30 s once in the first of two such runs and passed in the second, with no change to code it touches. Cause not found: it is a candidate for a root-cause pass in Phase 52.
+
+**For Phase 49 (docs).** Screenshots of the New workflow dialog with Advanced options closed and open (and one with a changed value). **For Phase 50.** Nothing new for the tools.
