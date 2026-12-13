@@ -31,7 +31,7 @@ export function NotesOutlineSection({
   if (notes.length === 0) return null;
   const isSelected = (kind: GraphCanvasSelection["kind"], id: string) => selection?.kind === kind && selection.id === id;
   return (
-    <CollapsibleSection sectionKey={sectionKey} title="Notes" help={help} variant="plain" summary={String(notes.length)}>
+    <CollapsibleSection sectionKey={sectionKey} title="Notes" help={help} variant="plain">
       <ul style={{ listStyle: "none", margin: 0, padding: 0 }}>
         {notes.map((n) => (
           <li key={n.key}>

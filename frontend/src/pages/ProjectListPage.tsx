@@ -516,8 +516,6 @@ export function ProjectListPage() {
                       variant="plain"
                       defaultCollapsed
                       title={strings.projects.nesting}
-                      summary={selectedParent?.name}
-                      marked={!!selectedParent}
                     >
                       <ProjectNestingFields
                         parentProjectId={parentProjectId}

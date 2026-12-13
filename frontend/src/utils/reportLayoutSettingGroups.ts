@@ -6,16 +6,13 @@
  * - `LAYOUT_SETTING_GROUPS`: groups, order and whether each starts open;
  *   `groupOfField` places a field (by key) in one, with an "other" group for a
  *   field the table does not know, so a server-added field is never lost.
- * - `treeSettingChanges` / `pageSetupChanges`: how many settings per group
- *   differ from defaults, so a closed group can say it is not plain.
- * - `layoutGroupSummary`, `pageGroupSummary`, `marginsGroupSummary`: the pill
- *   text of a closed group ("2 changed") and the effective Page and Margins value.
+ * - `pageSetupChanges` / `anySettingChanged`: how many page setup settings per group
+ *   differ from defaults, which marks the page setup button.
  * Design: arrangement only; the server's field catalogue stays the source of
  * which settings exist, this table says where each one sits.
  */
 import type { BlockField } from "../api/reportLayouts";
-import { effectiveMargins, type PageMargins, type PageOrientation, type PageSetup, type PageSize } from "./reportPageSetup";
-import type { Tree } from "./reportLayoutTree";
+import type { PageSetup } from "./reportPageSetup";
 
 export const LAYOUT_SETTING_GROUP_KEYS = ["page", "margins", "header", "footer", "look", "variables", "tables", "styles", "other"] as const;
 export type LayoutSettingGroupKey = (typeof LAYOUT_SETTING_GROUP_KEYS)[number];
@@ -59,29 +56,6 @@ export function groupLayoutFields(fields: readonly BlockField[]): { key: LayoutS
     .filter((group) => group.fields.length > 0);
 }
 
-/** Whether a stored value differs from what the layout or block does without it. */
-export function settingIsSet(field: BlockField, value: unknown): boolean {
-  if (value === undefined || value === null) return false;
-  // A band of `{}` is a choice: it prints nothing.
-  if (field.kind === "running_band") return true;
-  if (typeof value === "string") return value !== "" && value !== field.default;
-  if (Array.isArray(value)) return value.length > 0;
-  if (typeof value === "object") return Object.keys(value as object).length > 0;
-  return value !== field.default;
-}
-
-/** How many settings of each group the tree sets away from their default. */
-export function treeSettingChanges(tree: Tree, fields: readonly BlockField[]): Partial<Record<LayoutSettingGroupKey, number>> {
-  const counts: Partial<Record<LayoutSettingGroupKey, number>> = {};
-  for (const field of fields) {
-    if (!settingIsSet(field, tree[field.key])) continue;
-    const group = groupOfField(field.key);
-    // A list of page styles counts its items, so the pill reads as a noun count.
-    counts[group] = (counts[group] ?? 0) + (field.key === "page_styles" ? (tree[field.key] as unknown[]).length : 1);
-  }
-  return counts;
-}
-
 /** How many settings of each group a page setup (read from the text) sets away from their default. */
 export function pageSetupChanges(setup: PageSetup): Partial<Record<LayoutSettingGroupKey, number>> {
   const count = (flags: boolean[]) => flags.filter(Boolean).length;
@@ -97,54 +71,7 @@ export function pageSetupChanges(setup: PageSetup): Partial<Record<LayoutSetting
   return Object.fromEntries(Object.entries(counts).filter(([, n]) => n > 0));
 }
 
-/**
- * The pill text for a group holding `changed` non-default settings: a noun count for the page styles list, "N
- * changed" for the rest, and nothing when the group is plain.
- *
- * @param group The group.
- * @param changed How many settings differ from their defaults.
- * @param words The wording: `changed(n)` and `pageStyles(n)`.
- * @returns The pill text, or `undefined` when nothing differs.
- */
-export function layoutGroupSummary(
-  group: LayoutSettingGroupKey, changed: number | undefined, words: { changed: (n: number) => string; pageStyles: (n: number) => string },
-): string | undefined {
-  if (!changed) return undefined;
-  return group === "styles" ? words.pageStyles(changed) : words.changed(changed);
-}
-
 /** Whether any group differs from its defaults (the page setup button's mark). */
 export function anySettingChanged(changes: Partial<Record<LayoutSettingGroupKey, number>>): boolean {
   return Object.values(changes).some((n) => (n ?? 0) > 0);
-}
-
-/**
- * The Page group's pill: the effective size and orientation, with "mirrored" when the margins are mirrored.
- *
- * @param size The page size.
- * @param orientation The page orientation.
- * @param mirror Whether the margins are mirrored.
- * @param words The wording: `orientation(o)` ("portrait") and `mirrored`.
- * @returns For example "A4 portrait" or "A3 landscape, mirrored".
- */
-export function pageGroupSummary(
-  size: PageSize, orientation: PageOrientation, mirror: boolean, words: { orientation: (o: PageOrientation) => string; mirrored: string },
-): string {
-  return `${size} ${words.orientation(orientation)}${mirror ? `, ${words.mirrored}` : ""}`;
-}
-
-/**
- * The Margins group's pill: one figure when the four sides agree (and there is no gutter), else each side.
- *
- * @param margins The margins as set (an unset side takes the default).
- * @param words The wording: `all(cm)` ("1.5 cm") and `sides(top, right, bottom, left, gutter)`.
- * @returns The effective margins in words.
- */
-export function marginsGroupSummary(
-  margins: PageMargins | undefined,
-  words: { all: (cm: number) => string; sides: (top: number, right: number, bottom: number, left: number, gutter: number) => string },
-): string {
-  const m = effectiveMargins(margins);
-  if (m.top === m.bottom && m.top === m.left && m.top === m.right && m.gutter === 0) return words.all(m.top);
-  return words.sides(m.top, m.right, m.bottom, m.left, m.gutter);
 }

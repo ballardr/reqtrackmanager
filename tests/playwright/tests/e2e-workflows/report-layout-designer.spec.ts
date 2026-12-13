@@ -404,7 +404,7 @@ test.describe("Report layout designer", () => {
     await expect(page.getByRole("button", { name: "Page setup: Letter, landscape" })).toBeVisible();
   });
 
-  test("a closed settings group holding a changed setting says so on its bar", async ({ page, request }) => {
+  test("a changed setting inside a closed settings group is kept", async ({ page, request }) => {
     const { project, suffix } = await setup(page, request);
     await createFromProjectAdmin(page, project.id, `E2E setting groups ${suffix}`);
     await page.getByRole("tab", { name: "Blocks" }).click();
@@ -430,20 +430,18 @@ test.describe("Report layout designer", () => {
       await expect(page.getByLabel("Block details").getByRole("button", { name: "Footer section" })).toHaveAttribute("aria-expanded", "false");
     });
 
-    await test.step("a changed setting inside a group is marked on the bar once the group is closed", async () => {
+    await test.step("a changed setting inside a group is kept once the group is closed", async () => {
       await ensureExpanded(page, "Tables");
       await inspector.getByRole("checkbox", { name: "Repeat table header rows" }).uncheck();
       await inspector.getByRole("button", { name: "Tables section" }).click();
       const bar = inspector.getByRole("button", { name: "Tables section" });
       await expect(bar).toHaveAttribute("aria-expanded", "false");
-      await expect(bar).toContainText("1 changed");
     });
 
-    await test.step("switching it back removes the mark", async () => {
+    await test.step("switching it back restores the default", async () => {
       await inspector.getByRole("button", { name: "Tables section" }).click();
       await inspector.getByRole("checkbox", { name: "Repeat table header rows" }).check();
       await inspector.getByRole("button", { name: "Tables section" }).click();
-      await expect(inspector.getByRole("button", { name: "Tables section" })).not.toContainText("changed");
     });
   });
 

@@ -660,10 +660,9 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 ## Phase 48 notes (2026-12-13)
 
 - Account, decisions D388 to D391 and the security review: `docs/decisions.md`, "Phase 48". Frontend only; no migration, seed or tool change.
-- **User input (asked interactively):** the shared bar's pill fails axe's label-in-name rule, so the section has no pill: the changed count is in its title and the bar takes the accent border (D390).
-- **Built:** `WorkflowFields` draws Title, Owner, Purpose, Description, `beforeAdvanced` (a create form's links and tags), then a closed `CollapsibleSection` named Advanced options holding the five choices and the default failure fields; `DEFAULT_SETTINGS` in `types.ts` is the one set of defaults.
-- **Open for the user:** the shared `CollapsibleSection` pill and the label-in-name rule (about 40 stories at "todo").
-- **Traps:** `QuickLinkField` renders nothing without link options, so a story cannot assert its position; Owner is not a textbox; `--project=default` needs `--no-deps` or the `global-state-mutators` project (Keycloak cases) also runs; e2e stack as in Phase 47 (override.yml, DB `reqtrack_wc_44b`, `build frontend`, `up -d --no-deps frontend`).
+- **User input (asked interactively):** axe fails the shared bar's pill (label-in-name) on 45 bars, so the user had the pills removed everywhere: no count, summary, "N changed" or accent border on a `CollapsibleSection`/`SettingGroup` bar; only the danger `problem` pill stays, in the bar's name (D390, D391).
+- **Built:** `WorkflowFields` draws Title, Owner, Purpose, Description, `beforeAdvanced` (a create form's links and tags), then a closed `CollapsibleSection` named Advanced options holding the five choices and the default failure fields; `DEFAULT_SETTINGS` in `types.ts` holds the defaults. The pill removal touched the layout setting groups, the running band editor, the architecture outlines, the code prefix panel, scoring sections and levels, the request form and the new project nesting group (and their stories, specs and docs).
+- **Traps:** `QuickLinkField` renders nothing without link options, so a story cannot assert its position; Owner is not a textbox; `--project=default` needs `--no-deps` or the `global-state-mutators` project (Keycloak cases) also runs; e2e stack as in Phase 47 (override.yml, DB `reqtrack_wc_44b`, `build frontend`, `up -d --no-deps frontend`); to measure accessibility across stories raise `test: "todo"` to `"error"` in `.storybook/preview.tsx` temporarily.
 - **For 49:** screenshots of the dialog with the section closed, open and with a changed value. **For 50:** nothing new.
 
 ## Phase 47 notes (2026-12-13)

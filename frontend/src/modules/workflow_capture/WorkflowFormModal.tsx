@@ -66,7 +66,7 @@ export function WorkflowFormModal({
     <Modal title={heading} onClose={onCancel} size="lg">
       <div className="stack">
         <WorkflowFields
-          scope={scope} values={values} onChange={setValues} saved={initial} error={error}
+          scope={scope} values={values} onChange={setValues} saved={initial}
           beforeAdvanced={!initial && scope.kind === "project" ? (
             <div className="stack">
               <QuickLinkField projectId={scope.projectId} artefactType="workflow" value={quickLinks} onChange={setQuickLinks} />

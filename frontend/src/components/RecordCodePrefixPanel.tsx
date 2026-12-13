@@ -178,12 +178,10 @@ export function RecordCodePrefixPanel({ scope, canEdit = true }: { scope: CodePr
         <div className="definition-grid__head" />
       </div>
       {sections.map((section) => {
-        const custom = section.rows.filter((r) => r.own_prefix !== null).length;
         return (
           <CollapsibleSection
             key={section.key} sectionKey={`codePrefixes.${scope.kind}.${section.key}`} title={section.title} variant="plain"
-            defaultCollapsed={section.key !== "core"} marked={custom > 0}
-            summary={custom > 0 ? strings.codePrefixes.customCount(custom) : strings.codePrefixes.typeCount(section.rows.length)}
+            defaultCollapsed={section.key !== "core"}
           >
             <div
               className="definition-grid" role="group" aria-label={section.title}

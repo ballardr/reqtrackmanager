@@ -366,14 +366,13 @@ export const ACellsSettingsPopoverClosesOnEscapeAndIsSummarised: Story = {
   },
 };
 
-/** "More" starts closed; its bar counts what is set, and the fit message stays outside it. */
-export const MoreStartsClosedAndCountsWhatIsSet: Story = {
+/** "More" starts closed and its bar carries no count; the fit message stays outside it. */
+export const MoreStartsClosed: Story = {
   render: () => <Host initial={{ left: "A", font: "serif", size: 10, first_page: "none" }} kind="footer" />,
   play: async ({ canvasElement }) => {
     const view = within(canvasElement);
     const bar = view.getByRole("button", { name: "More footer options section" });
     await expect(bar).toHaveAttribute("aria-expanded", "false");
-    await expect(view.getByText("3 changed")).toBeInTheDocument();
     await expect(view.queryByRole("combobox", { name: "Footer: font" })).toBeNull();
     await expect(view.getByText(/^The footer takes [\d.]+ cm of the margin\.$/)).toBeInTheDocument();
     await userEvent.click(bar);

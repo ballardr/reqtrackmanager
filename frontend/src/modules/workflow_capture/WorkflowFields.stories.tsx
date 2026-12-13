@@ -19,25 +19,25 @@ export default meta;
 
 type Story = StoryObj<typeof WorkflowFields>;
 
-function Held({ start, error }: { start?: Partial<WorkflowValues>; error?: string }) {
+function Held({ start }: { start?: Partial<WorkflowValues> }) {
   const [values, setValues] = useState<WorkflowValues>({
     title: "Inspect", purpose: "", description: "", ...DEFAULT_SETTINGS, owner: null, ...start,
   });
   return (
     <WorkflowFields
-      scope={{ kind: "project", projectId: PROJECT_ID }} values={values} onChange={setValues} error={error}
+      scope={{ kind: "project", projectId: PROJECT_ID }} values={values} onChange={setValues}
     />
   );
 }
 
-const TOGGLE = { name: /^Advanced options.* section$/ };
+const TOGGLE = { name: "Advanced options section" };
 const SETTING_NAMES = [
   "Lane labels", "Line names", "Connection routing", "Boundary event symbol", "Boundary event position", "Default failure mode",
 ];
 
-/** The core fields are drawn first and the settings are behind a closed section. */
+/** The core fields are drawn first and the settings are behind a closed section, even when one differs from its default. */
 export const AdvancedOptionsClosedByDefault: Story = {
-  render: () => <Held />,
+  render: () => <Held start={{ boundary_symbol: "bolt" }} />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     for (const name of ["Workflow title", "Purpose", "Description"]) {
@@ -46,32 +46,9 @@ export const AdvancedOptionsClosedByDefault: Story = {
     await expect(canvas.getByText("Owner")).toBeInTheDocument();
     await expect(canvas.getByRole("button", TOGGLE)).toHaveAttribute("aria-expanded", "false");
     for (const name of SETTING_NAMES) await expect(canvas.queryByRole("combobox", { name })).not.toBeInTheDocument();
-    await expect(canvas.getByRole("button", TOGGLE)).toHaveAccessibleName("Advanced options section");
-    await expect(canvas.getByRole("button", TOGGLE)).not.toHaveClass("collapsible-bar--marked");
     await userEvent.click(canvas.getByRole("button", TOGGLE));
     await expect(canvas.getByRole("combobox", { name: "Lane labels" })).toBeInTheDocument();
     await expect(canvas.getByRole("button", TOGGLE)).toHaveAttribute("aria-expanded", "true");
-  },
-};
-
-/** A changed setting is marked on the closed bar, so a closed section is not read as holding defaults. */
-export const ChangedSettingIsMarkedWhileClosed: Story = {
-  render: () => <Held start={{ boundary_symbol: "bolt" }} />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button", TOGGLE)).toHaveAttribute("aria-expanded", "false");
-    await expect(canvas.getByRole("button", TOGGLE)).toHaveAccessibleName("Advanced options (1 changed) section");
-    await expect(canvas.getByRole("button", TOGGLE)).toHaveClass("collapsible-bar--marked");
-  },
-};
-
-/** A save error keeps the section open when a setting in it was changed. */
-export const SaveErrorOpensChangedSettings: Story = {
-  render: () => <Held start={{ default_failure_description: "Stop the line." }} error="The workflow could not be saved." />,
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByRole("combobox", { name: "Lane labels" })).toBeInTheDocument();
-    await expect(canvas.getByRole("button", TOGGLE)).toHaveAttribute("aria-disabled", "true");
   },
 };
 

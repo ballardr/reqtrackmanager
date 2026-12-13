@@ -4506,12 +4506,6 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
   max-width: 100%;
 }
 
-/* A closed collapsible bar that holds non-default content: an accent edge beside the "N changed" pill (text plus edge, never colour alone). */
-.collapsible-bar--marked {
-  border-left: 3px solid var(--color-accent);
-  padding-left: var(--space-2);
-}
-
 /* Tile view (`TileGrid`, `TileCard`): the one grid and card of every list's tiles. The title is the link; badges follow
    it on the row and an actions control sits at the right, so a long title is cut with an ellipsis, not the actions. */
 .tile-grid {

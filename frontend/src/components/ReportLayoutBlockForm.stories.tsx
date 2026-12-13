@@ -79,27 +79,6 @@ export const OpeningAGroupShowsItsControlsAndAChangeIsSaved: Story = {
   },
 };
 
-/** A hidden non-default value says so on the closed bar, so a plain-looking block is not misread. */
-export const AClosedGroupCountsItsNonDefaultSettings: Story = {
-  args: { initial: { type: "grid", columns: [{}], rows: [], borders: "none", align: "right", bold: true, size: 11 } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button", { name: "Borders section" })).toHaveAccessibleDescription("1 changed");
-    await expect(canvas.getByRole("button", { name: "Cell style section" })).toHaveAccessibleDescription("2 changed");
-    await expect(canvas.getByRole("button", { name: "Look section" })).toHaveAccessibleDescription("1 changed");
-  },
-};
-
-export const AValueAtItsDefaultIsNotCounted: Story = {
-  args: { initial: { type: "grid", columns: [{}], rows: [], borders: "all", align: "left", bold: false } },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    for (const name of ["Borders", "Cell style", "Look"]) {
-      await expect(canvas.getByRole("button", { name: `${name} section` })).not.toHaveAccessibleDescription(/changed/);
-    }
-  },
-};
-
 export const AGroupStaysOpenForTheNextBlockOfTheSameType: Story = {
   render: (args) => <NextBlock {...args} />,
   play: async ({ canvasElement }) => {
@@ -116,7 +95,7 @@ export const AServerProblemOpensItsGroupAndSaysSo: Story = {
   args: { problems: { border_color: ["Border colour is not a colour."] } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button", { name: "Borders section" })).toHaveAccessibleDescription("1 problem");
+    await expect(canvas.getByRole("button", { name: "Borders 1 problem section" })).toHaveAttribute("aria-expanded", "true");
     await expect(canvas.getByText("Border colour is not a colour.")).toBeVisible();
   },
 };
@@ -164,7 +143,7 @@ export const AModuleBlockWithGroupsIsArrangedByItsOwnSchema: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("textbox", { name: "Note" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Style section" })).toHaveAccessibleDescription("1 changed");
+    await expect(canvas.getByRole("button", { name: "Style section" })).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(canvas.getByRole("button", { name: "Style section" }));
     await expect(canvas.getByRole("textbox", { name: "Tone" })).toHaveValue("calm");
   },
@@ -196,19 +175,6 @@ export const AnImageShowsItsBasicFieldsAndClosedGroups: Story = {
     }
     await expect(canvas.queryByRole("spinbutton", { name: "Width" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("combobox", { name: "Placement" })).not.toBeInTheDocument();
-  },
-};
-
-export const AnImagesHiddenSettingsAreCountedOnTheirBars: Story = {
-  args: {
-    type: typeOf("image"),
-    initial: { type: "image", file: "image-1", width: 85, width_unit: "mm", placement: "behind", caption: "A logo", caption_position: "above" },
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await expect(canvas.getByRole("button", { name: "Size section" })).toHaveAccessibleDescription("2 changed");
-    await expect(canvas.getByRole("button", { name: "Position section" })).toHaveAccessibleDescription("1 changed");
-    await expect(canvas.getByRole("button", { name: "Caption section" })).toHaveAccessibleDescription("2 changed");
   },
 };
 

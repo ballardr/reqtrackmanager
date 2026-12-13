@@ -12,9 +12,9 @@ import { FieldHelp } from "./FieldHelp";
  * `variant="card"` (default) draws its own `.card`, for top-level sections; `"plain"` draws only header and
  * children, for a subsection nested in a card (a card inside a card reads as heavy).
  *
- * A closed section can say what it holds: `summary` is a pill on the bar, `marked` adds an accent border so a bar
- * with non-default content is not read as empty (text plus border, never colour alone), and `forceOpen` keeps it
- * open (toggle inert) while it holds something the person must see, the pill turning to the danger tone.
+ * The bar carries no summary, count or "changed" pill: what a section holds is read by opening it. The one exception is
+ * `problem`, a danger pill that keeps the section open (toggle inert) while it holds something the person must see; its
+ * text is part of the bar's accessible name, so the visible words are in the name.
  *
  * `collapsible={false}` draws a headed card with no toggle, for the only or every section of a page (style guide
  * Principle 1). `help` puts a `(?)` beside the heading, in the open and collapsed forms alike.
@@ -24,9 +24,7 @@ export function CollapsibleSection({
   title,
   variant = "card",
   defaultCollapsed = false,
-  summary,
-  marked = false,
-  forceOpen = false,
+  problem,
   collapsible = true,
   help,
   children,
@@ -35,12 +33,8 @@ export function CollapsibleSection({
   title: ReactNode;
   variant?: "card" | "plain";
   defaultCollapsed?: boolean;
-  /** Short text for a pill on the bar (what the section holds); absent: no pill. */
-  summary?: string;
-  /** Accent border on the bar, for a section that holds non-default content. */
-  marked?: boolean;
-  /** Keep the section open and its toggle inert (a problem inside it); the pill takes the danger tone. */
-  forceOpen?: boolean;
+  /** Danger pill text for a problem inside the section; present: the section stays open and its toggle is inert. */
+  problem?: string;
   /** False: a headed card with no toggle (default true). */
   collapsible?: boolean;
   /** Help text for a `(?)` beside the heading; `title` must then be a string. */
@@ -48,13 +42,14 @@ export function CollapsibleSection({
   children: ReactNode;
 }) {
   const [stored, setCollapsed] = useUiPreference<boolean>(`section_collapsed:${sectionKey}`, defaultCollapsed);
-  const collapsed = forceOpen ? false : stored;
-  const toggle = () => { if (!forceOpen) setCollapsed(!stored); };
+  const locked = problem !== undefined;
+  const collapsed = locked ? false : stored;
+  const toggle = () => { if (!locked) setCollapsed(!stored); };
   const contentId = useId();
-  const pillId = useId();
   // Distinguishes this toggle's accessible name from a same-named control in its content (a "Change password"
-  // section holding a "Change password" button), for assistive technology and role+name locators.
-  const label = typeof title === "string" ? `${title} section` : undefined;
+  // section holding a "Change password" button), for assistive technology and role+name locators. A problem pill's
+  // words are in the name because they are visible on the bar.
+  const label = typeof title === "string" ? `${title}${problem ? ` ${problem}` : ""} section` : undefined;
 
   const heading =
     variant === "card" ? (
@@ -68,11 +63,11 @@ export function CollapsibleSection({
       <FieldHelp label={title} help={help} />
     </span>
   ) : null;
-  const header = summary || helpButton ? (
+  const header = problem || helpButton ? (
     <span className="row" style={{ gap: "var(--space-2)" }}>
       {heading}
       {helpButton}
-      {summary && <Badge id={pillId} tone={forceOpen ? "danger" : marked ? "accent" : "muted"}>{summary}</Badge>}
+      {problem && <Badge tone="danger">{problem}</Badge>}
     </span>
   ) : heading;
 
@@ -84,7 +79,6 @@ export function CollapsibleSection({
       </div>
     );
   }
-  const barClass = marked && !forceOpen ? " collapsible-bar--marked" : "";
 
   if (collapsed) {
     // The whole collapsed bar is the click target (not just the title/arrow
@@ -92,9 +86,8 @@ export function CollapsibleSection({
     // included, since a collapsed section visually reads as one solid bar.
     return (
       <div
-        className={`${variant === "card" ? "card row" : "row"}${barClass}`}
+        className={variant === "card" ? "card row" : "row"}
         style={{ justifyContent: "space-between", cursor: "pointer" }}
-        aria-describedby={summary ? pillId : undefined}
         role="button"
         tabIndex={0}
         onClick={toggle}
@@ -137,8 +130,7 @@ export function CollapsibleSection({
         }}
         aria-expanded={true}
         aria-controls={contentId}
-        aria-disabled={forceOpen || undefined}
-        aria-describedby={summary ? pillId : undefined}
+        aria-disabled={locked || undefined}
         aria-label={label}
       >
         {header}

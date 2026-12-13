@@ -41,7 +41,7 @@ export const CreatingInAProject: Story = {
 export const CreatingShowsAdvancedOptionsLast: Story = {
   play: async ({ args }) => {
     const form = await dialog("New workflow");
-    const toggle = form.getByRole("button", { name: /^Advanced options.* section$/ });
+    const toggle = form.getByRole("button", { name: "Advanced options section" });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(form.queryByRole("combobox", { name: "Lane labels" })).not.toBeInTheDocument();
     for (const name of ["Workflow title", "Purpose", "Description"]) {

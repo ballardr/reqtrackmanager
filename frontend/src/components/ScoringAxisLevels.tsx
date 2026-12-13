@@ -78,7 +78,6 @@ export function ScoringAxisLevels({
           <CollapsibleSection
             key={axis.key} variant="plain" defaultCollapsed sectionKey={`sc_lv:${scheme.key}:${projectId ? "p" : "o"}:${axis.key}`}
             title={<span className="row" style={{ gap: "var(--space-2)" }}>{axis.label}{origin && <Badge>{origin}</Badge>}{projectId && axis.thresholds_source === "project" && <Badge>Own thresholds</Badge>}</span>}
-            summary={`${axis.levels.length} levels`}
           >
             {axis.description && <span className="text-muted">{axis.description}</span>}
             {axis.derived_source && (

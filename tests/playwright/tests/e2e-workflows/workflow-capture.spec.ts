@@ -139,7 +139,7 @@ async function openTab(page: Page, world: World, tab: "details" | "outline" | "b
 /** Shows hidden columns of the outline through its column chooser, then closes the chooser. */
 /** Opens the Advanced options section of a workflow dialog, which is closed until a person opens it. */
 async function openAdvancedOptions(form: Locator): Promise<void> {
-  const toggle = form.getByRole("button", { name: /^Advanced options.* section$/ });
+  const toggle = form.getByRole("button", { name: "Advanced options section" });
   if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
 }
 
@@ -2564,29 +2564,27 @@ test.describe("Workflow Capture", () => {
     await expect(table).toBeVisible();
   });
 
-  test("shows the core fields first and the settings in a closed Advanced options section, marking a changed setting", async ({ page, request }) => {
+  test("shows the core fields first and the settings in a closed Advanced options section, saving a changed setting", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
     await page.goto(`/projects/${world.projectId}/modules/workflow_capture`);
 
     await page.getByRole("button", { name: "New workflow" }).click();
     const form = page.getByRole("dialog", { name: "New workflow" });
-    const toggle = form.getByRole("button", { name: /^Advanced options.* section$/ });
+    const toggle = form.getByRole("button", { name: "Advanced options section" });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
     await expect(form.getByRole("combobox", { name: "Lane labels" })).toHaveCount(0);
     for (const name of ["Workflow title", "Purpose", "Description"]) {
       await expect(form.getByRole("textbox", { name }).first()).toBeVisible();
     }
     await expect(form.getByText("Owner", { exact: true })).toBeVisible();
-    await expect(toggle).toHaveAccessibleName("Advanced options section");
 
-    // A changed setting is marked on the closed bar and is saved with the workflow.
+    // A setting changed in the section is saved with the workflow.
     await form.getByRole("textbox", { name: "Workflow title" }).fill("Order with a bolt");
     await openAdvancedOptions(form);
     await form.getByRole("combobox", { name: "Boundary event symbol" }).selectOption("bolt");
     await toggle.click();
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(toggle).toHaveAccessibleName("Advanced options (1 changed) section");
     await form.getByRole("button", { name: "Save", exact: true }).click();
     await expect(page.getByText(/Workflow .*created/)).toBeVisible();
 

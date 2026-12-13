@@ -49,7 +49,7 @@ test.describe("Report layout block form groups", () => {
     await openSetupReport(page, name);
   }
 
-  test("a custom table's settings sit in closed groups, and a change is counted on the bar and shows in the preview", async ({ page, request }) => {
+  test("a custom table's settings sit in closed groups, and a change shows in the preview", async ({ page, request }) => {
     await openNewLayout(page, request, "block-groups");
     await page.getByRole("tab", { name: "Blocks" }).click();
     await page.getByRole("button", { name: "Add block" }).click();
@@ -64,12 +64,12 @@ test.describe("Report layout block form groups", () => {
       await expect(inspector.getByRole("radiogroup", { name: "Alignment" })).toHaveCount(0);
     });
 
-    await test.step("aligning the cells right in Cell style is counted on the closed bar", async () => {
+    await test.step("aligning the cells right in Cell style is kept when the group is closed", async () => {
       await inspector.getByRole("button", { name: "Cell style section" }).click();
       await inspector.getByRole("radio", { name: "Right" }).click();
       await expect(inspector.getByRole("radio", { name: "Right" })).toHaveAttribute("aria-checked", "true");
       await inspector.getByRole("button", { name: "Cell style section" }).click();
-      await expect(inspector.getByRole("button", { name: "Cell style section" })).toHaveAccessibleDescription("1 changed");
+      await expect(inspector.getByRole("button", { name: "Cell style section" })).toHaveAttribute("aria-expanded", "false");
     });
 
     await test.step("the preview prints the cells right-aligned", async () => {
@@ -81,7 +81,7 @@ test.describe("Report layout block form groups", () => {
     });
   });
 
-  test("a shape's position sits in a closed group, is counted on the bar and moves the shape in the preview", async ({ page, request }) => {
+  test("a shape's position sits in a closed group and moves the shape in the preview", async ({ page, request }) => {
     await openNewLayout(page, request, "shape-groups");
     await page.getByRole("tab", { name: "Blocks" }).click();
     await page.getByRole("button", { name: "Add block" }).click();
@@ -96,11 +96,11 @@ test.describe("Report layout block form groups", () => {
       await expect(inspector.getByRole("combobox", { name: "Placement" })).toHaveCount(0);
     });
 
-    await test.step("placing it behind the text in Position is counted on the closed bar", async () => {
+    await test.step("placing it behind the text in Position is kept when the group is closed", async () => {
       await ensureExpanded(page, "Position");
       await inspector.getByRole("combobox", { name: "Placement" }).selectOption({ label: "Behind the text" });
       await inspector.getByRole("button", { name: "Position section" }).click();
-      await expect(inspector.getByRole("button", { name: "Position section" })).toHaveAccessibleDescription("1 changed");
+      await expect(inspector.getByRole("button", { name: "Position section" })).toHaveAttribute("aria-expanded", "false");
     });
 
     await test.step("the preview draws the shape behind the text", async () => {

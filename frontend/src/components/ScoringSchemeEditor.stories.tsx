@@ -53,7 +53,6 @@ export const ShowsAxesAndDefaults: Story = {
     await canvas.findByRole("heading", { name: "Levels" });
     // Each axis's levels are folded until opened.
     await expect(canvas.queryByDisplayValue("Blocker")).not.toBeInTheDocument();
-    await expect(canvas.getByText("5 levels")).toBeInTheDocument();
     await expandScoringLevels(canvas);
     await waitFor(() => expect(canvas.getByDisplayValue("Blocker")).toBeInTheDocument());
     await expect(canvas.getByText("Severity")).toBeInTheDocument();

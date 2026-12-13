@@ -229,7 +229,6 @@ export const TableHeadingColoursAreWrittenOnATableheadingsLineAndKept: Story = {
   render: () => <Host initial={"@layout document\n@tableheadings fill=primary text=white\n\n@heading Hello\n"} />,
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement, "Page setup: A4, portrait");
-    await expect(dialog.getByRole("button", { name: "Look section" })).toHaveAccessibleDescription("2 changed");
     await openGroup(dialog, "Look");
     await expect(dialog.getByRole("button", { name: /^Table heading fill: (?!Default)/ })).toBeInTheDocument();
     await openGroup(dialog, "Page");
@@ -244,8 +243,8 @@ export const TableHeadingColoursAreWrittenOnATableheadingsLineAndKept: Story = {
   },
 };
 
-/** On a saved layout every group starts closed; a closed group holding a change says so on its bar, and Page and Margins say their value. */
-export const ClosedGroupsMarkWhatTheyHold: Story = {
+/** On a saved layout every group starts closed, and a closed bar carries no pill. */
+export const GroupsStartClosedWithNoPill: Story = {
   render: () => <Host initial={'@layout document norepeatheader\n@pagestyle "Wide" A3\n@pagestyle "Narrow"\n\n@heading Hello\n'} />,
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement, "Page setup: A4, portrait");
@@ -253,27 +252,10 @@ export const ClosedGroupsMarkWhatTheyHold: Story = {
       await expect(dialog.getByRole("button", { name: `${name} section` })).toHaveAttribute("aria-expanded", "false");
     }
     await expect(dialog.queryByRole("combobox", { name: "Page size" })).not.toBeInTheDocument();
-    await expect(dialog.getByRole("button", { name: "Page section" })).toHaveAccessibleDescription("A4 portrait");
-    await expect(dialog.getByRole("button", { name: "Margins section" })).toHaveAccessibleDescription("1.5 cm");
-    await expect(dialog.getByRole("button", { name: "Header section" })).not.toHaveAccessibleDescription(/changed/);
-    await expect(dialog.getByRole("button", { name: "Tables section" })).toHaveAccessibleDescription("1 changed");
-    await expect(dialog.getByRole("button", { name: "Page styles section" })).toHaveAccessibleDescription("2 page styles");
+    for (const name of ["Page", "Margins", "Tables", "Page styles"]) {
+      await expect(dialog.getByRole("button", { name: `${name} section` })).toHaveTextContent(new RegExp(`^${name}$`));
+    }
     await expect(dialog.queryByRole("checkbox", { name: "Repeat table header rows" })).not.toBeInTheDocument();
-  },
-};
-
-/** The Page and Margins bars say the effective value, and mark it when it is not the default. */
-export const PageAndMarginsBarsSayTheirValue: Story = {
-  render: () => <Host initial={"@layout document landscape A3 mirror margins top=2 gutter=1\n\n@heading Hello\n"} />,
-  play: async ({ canvasElement }) => {
-    const dialog = await openDialog(canvasElement, "Page setup: A3, landscape");
-    const page = dialog.getByRole("button", { name: "Page section" });
-    await expect(page).toHaveAccessibleDescription("A3 landscape, mirrored");
-    await expect(page).toHaveClass("collapsible-bar--marked");
-    const margins = dialog.getByRole("button", { name: "Margins section" });
-    await expect(margins).toHaveAccessibleDescription("top 2, right 1.5, bottom 1.5, left 1.5, gutter 1 cm");
-    await expect(margins).toHaveClass("collapsible-bar--marked");
-    await expect(dialog.getByRole("button", { name: "Header section" })).not.toHaveClass("collapsible-bar--marked");
   },
 };
 
@@ -290,18 +272,16 @@ export const ANewLayoutOpensPageAndMargins: Story = {
   },
 };
 
-/** Header and Footer are separate groups: opening, marking and remembering one leaves the other alone. */
+/** Header and Footer are separate groups: opening and remembering one leaves the other alone. */
 export const HeaderAndFooterOpenAndMarkIndependently: Story = {
   render: () => <Host initial={'@layout document\n@footer left "Confidential"\n\n@heading Hello\n'} />,
   play: async ({ canvasElement }) => {
     const dialog = await openDialog(canvasElement, "Page setup: A4, portrait", "Footer");
     const footer = dialog.getByRole("button", { name: "Footer section" });
     await expect(footer).toHaveAttribute("aria-expanded", "true");
-    await expect(footer).toHaveAccessibleDescription("1 changed");
     await expect(dialog.getByRole("textbox", { name: "Footer, left cell" })).toHaveValue("Confidential");
     const header = dialog.getByRole("button", { name: "Header section" });
     await expect(header).toHaveAttribute("aria-expanded", "false");
-    await expect(header).not.toHaveAccessibleDescription(/changed/);
     await expect(dialog.queryByRole("combobox", { name: "Header: print" })).not.toBeInTheDocument();
     await userEvent.click(footer);
     await expect(dialog.getByRole("button", { name: "Footer section" })).toHaveAttribute("aria-expanded", "false");

@@ -9,7 +9,7 @@ import { CollapsibleSection } from "./CollapsibleSection";
 
 /** `useUiPreference` (which CollapsibleSection uses to remember collapsed state) reads and writes through
  * `useAuth()`, so stories sit in a stateful `AuthContext.Provider` and toggling is observable across a re-render. */
-function Interactive({ variant = "card" as "card" | "plain", defaultCollapsed = false, summary = undefined as string | undefined, marked = false, forceOpen = false, collapsible = true, help = undefined as string | undefined }) {
+function Interactive({ variant = "card" as "card" | "plain", defaultCollapsed = false, problem = undefined as string | undefined, collapsible = true, help = undefined as string | undefined }) {
   const [user, setUser] = useState(buildUser({ ui_preferences: {} }));
   return (
     <AuthContext.Provider
@@ -34,7 +34,7 @@ function Interactive({ variant = "card" as "card" | "plain", defaultCollapsed = 
       }}
     >
       <CollapsibleSection sectionKey="storyExample" title="Personal Access Tokens" variant={variant} defaultCollapsed={defaultCollapsed}
-        summary={summary} marked={marked} forceOpen={forceOpen} collapsible={collapsible} help={help}>
+        problem={problem} collapsible={collapsible} help={help}>
         <p style={{ margin: 0 }}>Section content goes here.</p>
       </CollapsibleSection>
     </AuthContext.Provider>
@@ -101,22 +101,22 @@ export const HelpBesideTheHeading: Story = {
   },
 };
 
-/** A closed bar can say what it holds: a pill the bar is described by, and an accent edge. */
-export const ClosedBarShowsItsSummary: Story = {
-  args: { variant: "plain", defaultCollapsed: true, summary: "2 changed", marked: true },
+/** A closed bar carries no pill: it is the title and a chevron. */
+export const ClosedBarCarriesNoPill: Story = {
+  args: { variant: "plain", defaultCollapsed: true },
   play: async ({ canvasElement }) => {
     const bar = within(canvasElement).getByRole("button", { name: "Personal Access Tokens section" });
-    await expect(bar).toHaveAccessibleDescription("2 changed");
-    await expect(bar).toHaveClass("collapsible-bar--marked");
+    await expect(bar).toHaveTextContent(/^Personal Access Tokens$/);
+    await expect(bar).not.toHaveAccessibleDescription();
   },
 };
 
-/** A section held open stays open, whatever was stored, and its toggle is inert. */
-export const ForcedOpenIgnoresTheStoredChoice: Story = {
-  args: { variant: "plain", defaultCollapsed: true, summary: "1 problem", forceOpen: true },
+/** A section with a problem stays open, whatever was stored, and its toggle is inert; the problem is in the bar's name. */
+export const AProblemHoldsTheSectionOpen: Story = {
+  args: { variant: "plain", defaultCollapsed: true, problem: "1 problem" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const bar = canvas.getByRole("button", { name: "Personal Access Tokens section" });
+    const bar = canvas.getByRole("button", { name: "Personal Access Tokens 1 problem section" });
     await expect(bar).toHaveAttribute("aria-expanded", "true");
     await expect(bar).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(bar);

@@ -695,11 +695,12 @@ export function withThemeProvider(): Decorator {
 }
 
 /**
- * Opens every folded axis block of a scoring editor's Levels section (`ScoringAxisLevels` folds each axis to
- * "<axis> · N levels"), so a story can reach the level fields. Safe to call when none are folded.
+ * Opens every folded axis block of a scoring editor's Levels section (`ScoringAxisLevels` folds each axis to its name),
+ * so a story can reach the level fields. Folded bars are `CollapsibleSection` bars (a `div` with `role="button"`).
+ * Safe to call when none are folded.
  */
 export async function expandScoringLevels(canvas: ReturnType<typeof within>): Promise<void> {
-  const folded = canvas.queryAllByRole("button", { expanded: false }).filter((b: HTMLElement) => /\d+ levels/.test(b.textContent ?? ""));
+  const folded = canvas.queryAllByRole("button", { expanded: false }).filter((b: HTMLElement) => b.tagName === "DIV");
   for (const bar of folded) await userEvent.click(bar);
 }
 

@@ -118,7 +118,7 @@ test.describe("record code prefixes", () => {
     expect(await newActionCode(page.request, world, "Still default")).toBe("ACT-001");
   });
 
-  test("a module's record types are in a section of their own that shows how many prefixes it holds", async ({ page }) => {
+  test("a module's record types are in a section of their own that opens to its prefixes", async ({ page }) => {
     test.setTimeout(60_000);
     const world = await createWorld(page.request, "module");
     await loginAs(page, world.adminEmail);
@@ -141,7 +141,7 @@ test.describe("record code prefixes", () => {
       await page.getByRole("button", { name: `Save the prefix for ${moduleRow.label}` }).click();
       await expect(page.getByText("Record code prefix saved.")).toBeVisible();
       await page.getByRole("button", { name: `${moduleRow.module_name} section` }).click();
-      await expect(page.getByRole("button", { name: `${moduleRow.module_name} section` })).toContainText("1 custom");
+      await expect(page.getByRole("button", { name: `${moduleRow.module_name} section` })).toHaveAttribute("aria-expanded", "false");
     });
   });
 });

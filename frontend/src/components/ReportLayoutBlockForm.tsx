@@ -14,7 +14,6 @@
 import type { BlockType } from "../api/reportLayouts";
 import { useStrings } from "../context/TerminologyContext";
 import { arrangeBlockFields, blockGroupKey } from "../utils/reportBlockForm";
-import { settingIsSet } from "../utils/reportLayoutSettingGroups";
 import type { NameInScope, TreeNode } from "../utils/reportLayoutTree";
 import { ReportLayoutBlockField, type BlockEnv } from "./ReportLayoutBlockField";
 import { SettingGroup } from "./SettingGroup";
@@ -64,7 +63,6 @@ export function ReportLayoutBlockForm({
       {arranged.groups.map(({ group, fields }) => (
         <SettingGroup
           key={group.key} sectionKey={blockGroupKey(type.type, group.key)} title={group.label} defaultOpen={group.open}
-          changed={fields.filter((f) => settingIsSet(f, node[f.key])).length}
           problems={fields.reduce((n, f) => n + (problemsByKey.get(f.key)?.length ?? 0), 0)}
         >
           {drawAll(fields)}

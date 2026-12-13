@@ -77,18 +77,6 @@ export interface RunningBand {
   colour?: string;
 }
 
-/**
- * How many of a band's "More" options differ from their defaults (font, size, colour, logo, the band's vertical
- * alignment and skipping the first page), for the closed group's pill.
- *
- * @param band The band, or `undefined` when it inherits.
- * @returns The count; the cells' text, widths and per-cell alignments are not part of it.
- */
-export function bandMoreChanges(band: RunningBand | undefined): number {
-  if (!band) return 0;
-  return [band.font, band.size, band.colour, band.logo, band.valign, band.first_page === "none" ? "none" : undefined].filter((v) => v !== undefined && v !== "").length;
-}
-
 /** A named page style a section can use; what it leaves out is the layout's own. */
 export interface PageStyleSetup {
   name: string;
