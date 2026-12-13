@@ -2,10 +2,9 @@
 
 The seed function runs against the real API: the current workflow has its written outline with a described step and a
 labelled failure connection, a pool of two lanes, three stages and a step with child steps; the
-proposed one names it as its source and calls an organisation workflow, and the current one has an organisation copy; the
-linked step shows both of its links; the project guards changes made during a review; and the flow check passes for the
-active workflow and not for the proposal; the Current vs proposed report shows the Pain Point's score and which proposal
-records addressing it.
+second workflow calls an organisation workflow, and the current one has an organisation copy; the linked step shows
+both of its links; the project guards changes made during a review; and the flow check passes for the approved workflow
+and not for the draft one.
 """
 
 from __future__ import annotations
@@ -90,7 +89,6 @@ def _get(seeded, path: str):
 def test_the_current_workflow_has_one_step_set_with_a_pool_stages_and_child_steps(seeded):
     workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
     current = _get(seeded, f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine']['id']}")
-    proposed = _get(seeded, f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine with automatic upload']['id']}")
 
     content = current["content"]
     assert [(lane["kind"], lane["name"]) for lane in content["lanes"]] == [
@@ -116,26 +114,10 @@ def test_the_current_workflow_has_one_step_set_with_a_pool_stages_and_child_step
         "Check each blade", "Mark the damage",
     }
     assert [(f["flow_kind"], f["label"]) for f in content["flows"] if f["label"]] == [("failure", "Pictures unusable")]
-    assert proposed["derived_from"]["id"] == current["id"]
-    assert seeded["counts"] == {"workflows": 4, "organization_workflows": 2, "steps": 18 + current["step_count"]}
+    assert seeded["counts"] == {"workflows": 3, "organization_workflows": 2, "steps": 18}
 
 
-def test_a_second_proposal_made_with_derive_has_one_link_to_the_pain_point_it_addresses(seeded):
-    workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
-    current = workflows["Inspect a wind turbine"]
-    derived = _get(seeded, f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine with a second aircraft']['id']}")
-
-    assert (derived["perspective"], derived["status"], derived["derived_from"]["id"]) == ("proposed", "draft", current["id"])
-    assert derived["step_count"] == current["step_count"]
-    linked = _get(seeded, f"{seeded['base']}/workflows/{derived['id']}/linked-records?record_type=pain_point")
-    assert [(r["type"], r["title"], r["link_label"]) for r in linked["records"]] == [
-        ("pain_point", "Reports arrive late", "Is addressed by"),
-    ]
-    source = _get(seeded, f"{seeded['base']}/workflows/{current['id']}")
-    assert {p["id"] for p in source["proposals"]} >= {derived["id"]}
-
-
-def test_the_proposal_calls_an_organisation_workflow_and_the_current_workflow_is_published(seeded):
+def test_the_second_workflow_calls_an_organisation_workflow_and_the_current_workflow_is_published(seeded):
     workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
     proposed = _get(seeded, f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine with automatic upload']['id']}")
     current = _get(seeded, f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine']['id']}")
@@ -172,7 +154,7 @@ def test_the_project_guards_changes_made_during_a_review(seeded):
     assert (settings["review_guard"], settings["source"]) == (True, "project")
 
 
-def test_the_flow_check_passes_for_the_active_workflow_and_not_for_the_proposal(seeded):
+def test_the_flow_check_passes_for_the_approved_workflow_and_not_for_the_draft_one(seeded):
     workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
 
     def errors(title: str) -> set[str]:
@@ -181,23 +163,6 @@ def test_the_flow_check_passes_for_the_active_workflow_and_not_for_the_proposal(
 
     assert errors("Inspect a wind turbine") == set()
     assert errors("Inspect a wind turbine with automatic upload") == {"no_failure_path"}
-
-
-def test_the_current_vs_proposed_report_shows_the_score_and_where_a_proposal_addresses_the_pain_point(seeded):
-    workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
-    current = workflows["Inspect a wind turbine"]
-    report = seeded["client"].get(
-        f"{seeded['base']}/reports/current-vs-proposed-workflow",
-        params={"format": "json", "workflow": current["unique_code"]}, headers=seeded["headers"],
-    )
-    assert report.status_code == 200, report.text
-    matrix = next(s for s in report.json()["sections"] if s["key"] == "pain_points")
-    assert matrix["columns"][:4] == ["Pain point", "Title", "Score", "Linked to the current workflow at"]
-    row = next(r for r in matrix["rows"] if r[1] == "Reports arrive late")
-    assert "(" in row[2]
-    # The second proposal, made with Derive, records addressing the Pain Point; the other states nothing.
-    cells = row[4:]
-    assert sum(cell != "No addressing link recorded" for cell in cells) == 1
 
 
 def _versions(seeded, workflow_id: str) -> list[dict]:
@@ -247,6 +212,5 @@ def test_the_demonstration_workflows_keep_the_states_the_other_phases_show(seede
     assert states == {
         "Inspect a wind turbine": "draft",
         "Inspect a wind turbine with automatic upload": "draft",
-        "Inspect a wind turbine with a second aircraft": "draft",
         "Respond to a lost control link": "approved",
     }

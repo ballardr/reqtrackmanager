@@ -4,8 +4,7 @@
  * The Workflow Capture module's frontend registration, the mirror of `backend/app/modules/workflow_capture/module.py`'s
  * `MODULE_DEFINITION`. `frontend/src/modules/registry.ts` discovers this file.
  *
- * - `routes` (project): the workflow list (the backend's navigation entry), the comparison of a current workflow with a
- *   proposal, a workflow's page (with its outline, BPMN and Service blueprint tabs), and a step's address, which opens its workflow.
+ * - `routes` (project): the workflow list (the backend's navigation entry), a workflow's page (with its outline, BPMN and Service blueprint tabs), and a step's address, which opens its workflow.
  * - `globalRoutes`: the organisation's workflow and step addresses, which no single project's modules could gate.
  * - `artefactPaths` / `orgArtefactPaths` / `artefactListPaths`: where links and search results open.
  * - `orgResourceSections`: the organisation's own workflows.
@@ -29,7 +28,6 @@ const ProjectWorkflowContentPanel = lazyComponent(() => import("./WorkflowConten
 const OrgWorkflowsPanel = lazyComponent(() => import("./OrgWorkflowsPanel"), "OrgWorkflowsPanel");
 const ProjectWorkflowsPage = lazyComponent(() => import("./ProjectWorkflowsPage"), "ProjectWorkflowsPage");
 const StepRedirect = lazyComponent(() => import("./StepRedirect"), "StepRedirect");
-const WorkflowComparePage = lazyComponent(() => import("./WorkflowComparePage"), "WorkflowComparePage");
 const WorkflowDetailPage = lazyComponent(() => import("./WorkflowDetailPage"), "WorkflowDetailPage");
 const CreateWorkflowDialog = lazyComponent(() => import("./NewWorkflow"), "CreateWorkflowDialog");
 
@@ -80,7 +78,6 @@ export const moduleDefinition: TierAModuleDefinition = {
   artefactInactiveStatuses: { workflow: ["archived"], workflow_step: ["archived"] },
   routes: [
     { path: "/projects/:projectId/modules/workflow_capture", element: createElement(ProjectWorkflowsPage) },
-    { path: "/projects/:projectId/modules/workflow_capture/compare", element: createElement(WorkflowComparePage) },
     { path: "/projects/:projectId/modules/workflow_capture/:workflowId", element: createElement(WorkflowDetailPage) },
     { path: "/projects/:projectId/modules/workflow_capture/steps/:stepId", element: createElement(StepRedirect) },
   ],

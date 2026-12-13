@@ -5,7 +5,7 @@ import { expect, userEvent, within } from "storybook/test";
 import { buildUser, withRouter, withStatefulAuth } from "../../testing/storybook-helpers";
 import type { WorkflowValues } from "./types";
 import { WorkflowFields } from "./WorkflowFields";
-import { fakeWorkflowApi, mockSharedReads, PROJECT_ID } from "./workflowFixtures";
+import { mockSharedReads, PROJECT_ID } from "./workflowFixtures";
 
 /** The field group the create and edit forms of a workflow share. */
 const meta: Meta<typeof WorkflowFields> = {
@@ -21,13 +21,13 @@ type Story = StoryObj<typeof WorkflowFields>;
 
 function Held() {
   const [values, setValues] = useState<WorkflowValues>({
-    title: "Inspect", purpose: "", description: "", perspective: "current", lane_label: "name", line_names: "header", connection_routing: "merge", boundary_symbol: "cross", boundary_position: "on_edge",
-    derived_from_workflow_id: null, owner: null,
+    title: "Inspect", purpose: "", description: "", lane_label: "name", line_names: "header", connection_routing: "merge", boundary_symbol: "cross", boundary_position: "on_edge",
+    owner: null,
     default_failure_description: "", default_failure_step_id: null,
   });
   return (
     <WorkflowFields
-      client={fakeWorkflowApi()} scope={{ kind: "project", projectId: PROJECT_ID }} values={values} onChange={setValues}
+      scope={{ kind: "project", projectId: PROJECT_ID }} values={values} onChange={setValues}
     />
   );
 }
@@ -36,11 +36,9 @@ export const EveryField: Story = {
   render: () => <Held />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    for (const name of ["Perspective", "Derived from", "Lane labels", "Connection routing"]) {
+    for (const name of ["Lane labels", "Connection routing"]) {
       await expect(canvas.getByRole("combobox", { name })).toBeInTheDocument();
     }
-    const source = within(canvas.getByRole("combobox", { name: "Derived from" }));
-    await expect(await source.findByRole("option", { name: /WFL-100 .*\(organisation\)/ })).toBeInTheDocument();
     const labels = canvas.getByRole("combobox", { name: "Lane labels" });
     await expect(within(labels).getAllByRole("option").map((o) => o.textContent)).toEqual(["Lane name", "Lane name and actor", "Actor"]);
     await userEvent.selectOptions(labels, "name_and_actor");

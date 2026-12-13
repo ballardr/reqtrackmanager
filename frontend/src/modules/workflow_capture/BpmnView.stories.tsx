@@ -57,6 +57,7 @@ const meta: Meta<typeof Host> = {
   title: "Modules/WorkflowCapture/BpmnView",
   component: Host,
   decorators: [withStatefulAuth(buildUser()), withRouter("/"), withToast()],
+  loaders: [async () => { await import("../../components/GraphCanvasView"); return {}; }],
   beforeEach: mockSharedReads,
   args: { content: buildBpmnContent(), editable: true, dirty: false, onExport: fn(), selection: null, onRequestClosed: fn() },
   parameters: { a11y: { test: "error" }, layout: "fullscreen" },

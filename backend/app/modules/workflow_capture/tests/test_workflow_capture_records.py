@@ -37,7 +37,7 @@ def test_a_workflow_gets_a_code_and_starts_as_a_current_draft(client, admin_toke
     first = create_workflow(client, token, base, "First", purpose="To order", description="**How** it runs")
     second = create_workflow(client, token, base, "Second")
     assert (first["unique_code"], second["unique_code"]) == ("WFL-001", "WFL-002")
-    assert first["status"] == "draft" and first["perspective"] == "current" and first["row_version"] == 1
+    assert first["status"] == "draft" and first["row_version"] == 1
     assert first["project_id"] == project["id"] and first["organization_id"] is None
     listed = client.get(f"{base}/workflows", headers=auth_headers(token)).json()
     assert [w["unique_code"] for w in listed] == ["WFL-001", "WFL-002"]
@@ -262,55 +262,6 @@ def test_organisation_workflows_are_read_by_every_member_and_changed_only_by_an_
             assert provider.list_for_organization(db, uuid.UUID(org["id"])) == []
     finally:
         db.close()
-
-
-def test_a_workflow_is_derived_from_its_own_scope_a_related_project_or_the_organisation(client, admin_token):
-    org, project, token = setup(client, admin_token, "WF Derive Co")
-    base = project_base(project["id"])
-    headers = auth_headers(token)
-    current = create_workflow(client, token, base, "Today")
-    child = create_project(client, token, org["id"], "WF Derive Child", parent_project_id=project["id"])
-    unrelated = create_project(client, token, org["id"], "WF Derive Unrelated")
-    company = create_workflow(client, token, org_base(org["id"]), "Company standard")
-    elsewhere = create_workflow(client, token, project_base(unrelated["id"]), "Elsewhere")
-
-    same = create_workflow(client, token, base, "Tomorrow", perspective="proposed", derived_from_workflow_id=current["id"])
-    assert same["derived_from"]["unique_code"] == current["unique_code"] and same["derived_from"]["locked"] is False
-    from_child_base = project_base(child["id"])
-    create_workflow(client, token, from_child_base, "Child proposal", derived_from_workflow_id=current["id"])
-    create_workflow(client, token, base, "From company", derived_from_workflow_id=company["id"])
-
-    refused = [
-        client.post(f"{base}/workflows", json={"title": "x", "derived_from_workflow_id": elsewhere["id"]}, headers=headers),
-        client.post(
-            f"{org_base(org['id'])}/workflows", json={"title": "x", "derived_from_workflow_id": current["id"]},
-            headers=headers,
-        ),
-        client.put(
-            f"{base}/workflows/{current['id']}", json={"row_version": 1, "derived_from_workflow_id": current["id"]},
-            headers=headers,
-        ),
-        client.put(
-            f"{base}/workflows/{current['id']}", json={"row_version": 1, "derived_from_workflow_id": same["id"]},
-            headers=headers,
-        ),
-    ]
-    assert [r.status_code for r in refused] == [400] * len(refused), [r.text for r in refused]
-
-    # Someone who can open the child but not its parent sees a locked reference, and cannot derive from it.
-    user_id, member = add_member(client, token, org["id"], child["id"], "wf.child@example.com")
-    grant_project_role(client, token, child["id"], user_id, "workflow_author")
-    listed = client.get(f"{from_child_base}/workflows", headers=auth_headers(member)).json()
-    reference = next(w for w in listed if w["title"] == "Child proposal")["derived_from"]
-    assert reference == {
-        "id": current["id"], "locked": True, "unique_code": None, "title": None, "project_id": None,
-        "organization_id": None, "from_project_code": None,
-    }
-    denied = client.post(
-        f"{from_child_base}/workflows", json={"title": "x", "derived_from_workflow_id": current["id"]},
-        headers=auth_headers(member),
-    )
-    assert denied.status_code == 400
 
 
 def test_the_owner_may_be_a_person_or_a_group_of_the_organisation(client, admin_token):

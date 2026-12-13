@@ -9,7 +9,6 @@ Design decisions:
   say where each row came from.
 - A step is shown with its own place (`lane_id`, `stage_id`) and its effective one (`outline`), so a screen never
   re-derives the inheritance from stored rows alone.
-- `derived_from` is a reference that is `locked` when the caller cannot open its owner: it then carries no title.
 - While an approved workflow is being revised, the detail holds either the draft or the version still served
   (`revision.showing`).
 
@@ -42,7 +41,6 @@ from app.modules.workflow_capture.enums import (
     LaneKind,
     LaneLabel,
     LineNames,
-    Perspective,
     PublishSource,
     StepType,
     ViewKind,
@@ -61,14 +59,12 @@ class WorkflowCreate(BaseModel):
     title: str = _NAME
     purpose: str = Field(default="", max_length=TEXT_MAX)
     description: str = Field(default="", max_length=TEXT_MAX)
-    perspective: Perspective = Perspective.CURRENT
     lane_label: LaneLabel = LaneLabel.NAME
     line_names: LineNames = LineNames.HEADER
     connection_routing: ConnectionRouting = ConnectionRouting.MERGE
     boundary_symbol: BoundarySymbol = BoundarySymbol.CROSS
     boundary_position: BoundaryPosition = BoundaryPosition.ON_EDGE
     default_failure_description: str = Field(default="", max_length=TEXT_MAX)
-    derived_from_workflow_id: uuid.UUID | None = None
     owner: PrincipalRef | None = None
 
 
@@ -79,7 +75,6 @@ class WorkflowUpdate(BaseModel):
     title: str | None = _OPTIONAL_NAME
     purpose: str | None = Field(default=None, max_length=TEXT_MAX)
     description: str | None = Field(default=None, max_length=TEXT_MAX)
-    perspective: Perspective | None = None
     lane_label: LaneLabel | None = None
     line_names: LineNames | None = None
     connection_routing: ConnectionRouting | None = None
@@ -87,7 +82,6 @@ class WorkflowUpdate(BaseModel):
     boundary_position: BoundaryPosition | None = None
     default_failure_description: str | None = Field(default=None, max_length=TEXT_MAX)
     default_failure_step_id: uuid.UUID | None = None
-    derived_from_workflow_id: uuid.UUID | None = None
     owner: PrincipalRef | None = None
 
 
@@ -238,14 +232,6 @@ class WorkflowRef(BaseModel):
     from_project_code: str | None = None
 
 
-class ProposalOut(WorkflowRef):
-    """A workflow drawn up from another one, with where it stands."""
-
-    status: str | None = None
-    perspective: str | None = None
-    adopted_at: datetime | None = None
-
-
 class CallRef(BaseModel):
     """The workflow a step calls. `locked` means the caller cannot open it, so nothing about it is given."""
 
@@ -303,7 +289,6 @@ class WorkflowOut(ProjectScopedRow):
     title: str
     purpose: str
     description: str
-    perspective: str
     lane_label: str = "name"
     line_names: str = "header"
     connection_routing: str = "merge"
@@ -312,8 +297,6 @@ class WorkflowOut(ProjectScopedRow):
     hidden_views: list[str] = Field(default_factory=list)
     default_failure_description: str = ""
     default_failure_step_id: uuid.UUID | None = None
-    derived_from: WorkflowRef | None = None
-    adopted_at: datetime | None = None
     status: str
     has_pending_revision: bool = False
     owner: PrincipalOut | None = None
@@ -536,10 +519,6 @@ class WorkflowDetailOut(WorkflowOut):
     #: organisation copies.
     published_from: WorkflowRef | None = None
     published_copies: list[WorkflowRef] = Field(default_factory=list)
-    #: The proposals drawn up from this workflow that the caller may open, in code order.
-    proposals: list[ProposalOut] = Field(default_factory=list)
-    #: Whether the caller is offered the adoption of this workflow (an approved proposal they may adopt).
-    can_adopt: bool = False
 
 
 class TransitionRequest(BaseModel):
@@ -583,7 +562,6 @@ class VersionDetailOut(VersionOut):
     title: str
     purpose: str
     description: str
-    perspective: str
     default_failure_description: str = ""
     default_failure_step_id: uuid.UUID | None = None
     content: ContentOut
@@ -754,16 +732,6 @@ class CapabilitiesOut(BaseModel):
     publish_workflows: bool = False
 
 
-class DeriveRequest(BaseModel):
-    """A proposal to draw up from a workflow. The proposal belongs to where the request is made."""
-
-    source_workflow_id: uuid.UUID
-    #: The proposal's title; omitted, it is the source's title with " (proposed)".
-    title: str | None = _OPTIONAL_NAME
-    #: Which content of the source to copy: the approved version (the default) or the draft revision.
-    source: PublishSource | None = None
-
-
 class BpmnImportRequest(BaseModel):
     """A BPMN 2.0 file to read (a preview) or to make into a new draft workflow."""
 
@@ -795,46 +763,12 @@ class BpmnImportPreview(BaseModel):
     warnings: list[str] = Field(default_factory=list)
 
 
-class AdoptPreviewOut(BaseModel):
-    """What adopting a proposal would do and what stops it."""
-
-    row_version: int
-    #: The current workflow the proposal was derived from, when there is one the caller may open.
-    previous: WorkflowRef | None = None
-    previous_status: str | None = None
-    #: Whether the previous current workflow can be archived with the adoption: it is current, belongs to the same
-    #: project or organisation and is not archived already.
-    can_archive_previous: bool = False
-    #: What stops the previous workflow being archived: the steps that call it.
-    archive_blocked_by: UsedByOut | None = None
-    #: Proposed workflows the proposal calls; a current workflow cannot call one, so each stops the adoption.
-    proposed_calls: list[WorkflowRef] = Field(default_factory=list)
-
-
-class AdoptRequest(BaseModel):
-    """An adoption, quoting the version of the proposal the preview was made from."""
-
-    row_version: int
-    #: Archive the previous current workflow in the same change.
-    archive_previous: bool = False
-    comment: str = Field(default="", max_length=COMMENT_MAX)
-
-
 class RelatedStepRef(BaseModel):
     """A step of a workflow, named by a row of related records."""
 
     id: uuid.UUID
     unique_code: str
     name: str
-
-
-class AddressedByOut(BaseModel):
-    """What a proposal already has an Addresses link to a record from: the proposal itself, or one of its steps."""
-
-    kind: Literal["workflow", "step"]
-    id: uuid.UUID
-    unique_code: str
-    name: str | None = None
 
 
 class RelatedRecordOut(BaseModel):
@@ -852,8 +786,6 @@ class RelatedRecordOut(BaseModel):
     link_label: str
     #: The step the link is on, or `None` for a link to the whole workflow.
     on_step: RelatedStepRef | None = None
-    #: Where the proposal already addresses the record (always empty when listing a workflow's own links).
-    addressed_by: list[AddressedByOut] = Field(default_factory=list)
 
 
 class RelatedTypeOut(BaseModel):
@@ -865,19 +797,10 @@ class RelatedTypeOut(BaseModel):
 
 
 class RelatedRecordsOut(BaseModel):
-    """The records linked to a workflow (a proposal's source) and its steps that the caller may open."""
+    """The records linked to a workflow and its steps that the caller may open."""
 
-    source: WorkflowRef | None = None
     types: list[RelatedTypeOut] = Field(default_factory=list)
     records: list[RelatedRecordOut] = Field(default_factory=list)
-
-
-class AddressesRequest(BaseModel):
-    """A link, made on request, from a proposal or one of its steps to a Pain Point or Risk it addresses."""
-
-    record_type: str = Field(min_length=1, max_length=40)
-    record_id: uuid.UUID
-    step_id: uuid.UUID | None = None
 
 
 OutlineNode.model_rebuild()

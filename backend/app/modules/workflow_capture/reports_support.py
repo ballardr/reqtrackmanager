@@ -6,7 +6,6 @@ workflow is named.
 
 Responsibilities:
 - `held_workflows`: the project workflows a report covers, each with the content a reader is shown, in the report's order.
-- `hold_proposal` / `lane_words`: a proposal of the project or organisation, and the words on a workflow's lanes.
 - `reader`: the person a report runs for.
 - `counted_steps`: the steps a coverage report judges (activities).
 - `record_text` / `workflow_text` / `step_text`: names written through the report's code rule.
@@ -35,8 +34,8 @@ from app.code_rules import leading_code
 from app.models.project import Project
 from app.models.user import User
 from app.modules.registry import ArtefactSummary
-from app.modules.workflow_capture import actors, records, views
-from app.modules.workflow_capture._shared import RecordOwner, organization_owner, project_owner
+from app.modules.workflow_capture import records, views
+from app.modules.workflow_capture._shared import RecordOwner, project_owner
 from app.modules.workflow_capture.bpmn_notation import ACTIVITIES
 from app.modules.workflow_capture.constants import WORKFLOW_SUBCOMPONENT_KEY
 from app.modules.workflow_capture.enums import WorkflowStatus
@@ -57,11 +56,11 @@ class Held:
     """A workflow a report covers.
 
     Attributes:
-        project: The project that owns it, or `None` for a workflow of the organisation (a proposal may be one).
+        project: The project that owns it, or `None` for a workflow of the organisation .
         owner: The owner as the module's services take it.
         workflow: The workflow row.
         content: Its steps, lanes, areas, stages and connections as a reader is shown them.
-        fields: The content a reader is shown: `title`, `purpose`, `description`, `perspective`,
+        fields: The content a reader is shown: `title`, `purpose`, `description`,
             `default_failure_description` and `default_failure_step_id`; the version still served while a revision is
             pending, else the row.
     """
@@ -87,12 +86,12 @@ def _fields_of(db: Session, workflow: Workflow) -> dict[str, Any]:
         step_id = content["default_failure_step_id"]
         return {
             "title": content["title"], "purpose": content["purpose"], "description": content["description"],
-            "perspective": content["perspective"], "default_failure_description": content["default_failure_description"],
+            "default_failure_description": content["default_failure_description"],
             "default_failure_step_id": uuid.UUID(step_id) if step_id else None,
         }
     return {
         "title": workflow.title, "purpose": workflow.purpose, "description": workflow.description,
-        "perspective": workflow.perspective, "default_failure_description": workflow.default_failure_description,
+        "default_failure_description": workflow.default_failure_description,
         "default_failure_step_id": workflow.default_failure_step_id,
     }
 
@@ -142,25 +141,6 @@ def held_workflows(
         found, code=lambda f: f[2].unique_code, title=lambda f: f[2].title, group=lambda f: f[0].name,
     )
     return [hold(db, user, project, owner, workflow) for project, owner, workflow in ordered]
-
-
-def hold_proposal(db: Session, user: User, workflow: Workflow) -> Held:
-    """A workflow of the project or the organisation, read for a report (a proposal may belong to either)."""
-    if workflow.project_id is not None:
-        project = db.get(Project, workflow.project_id)
-        assert project is not None
-        return hold(db, user, project, project_owner(db, project.id), workflow)
-    assert workflow.organization_id is not None
-    return hold(db, user, None, organization_owner(db, workflow.organization_id), workflow)
-
-
-def lane_words(db: Session, user: User, held: Held, override: str | None) -> dict[uuid.UUID, str]:
-    """What each lane of the workflow is called in a report: its name, with or without its actor as the workflow's *Lane
-    labels* setting or `override` says, and a person's name only where the personal-data policy allows it."""
-    views.for_reader(db, user, held.owner, held.content)
-    if override is not None:
-        held.content.lane_label = override
-    return dict(actors.drawing_labels(db, user, held.owner, held.content).by_lane)
 
 
 def counted_steps(held: Held) -> list[StepOut]:

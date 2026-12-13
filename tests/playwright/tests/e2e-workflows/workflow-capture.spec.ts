@@ -1,7 +1,6 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 
 import { openAddLinkDialog } from "../modules/linksPanel";
-import { reportDownloadButton } from "../reportDownload";
 import {
   apiHeaders, deleteOrgOnCleanup, expectCurrentStep, installCleanupHook, loginAs, logout, PASSWORD, recordCodeText,
   SERVER_ADMIN_LOGIN,
@@ -55,10 +54,6 @@ import {
  * project's workflow is published to the organisation after a preview, and published again into the same copy.
  * A lane is given a Persona as its actor: the link shows on both records with the lane's name, drawings write the actor
  * as the workflow's "Lane labels" setting says, and removing the actor removes the link.
- * A proposal is derived from a workflow, linked to a Pain Point from the related-records panel only on request, compared
- * with its source, and adopted as the current workflow with and without archiving the workflow it replaces.
- * The Reports page runs "Current vs proposed workflow" for a workflow: its matrix shows a scored Pain Point's score, the
- * proposal step that records addressing it, and says "No addressing link recorded" for a Pain Point no proposal links.
  * The Links panel of a workflow with more links than fit the window offers a search that narrows them; a workflow with a
  * few links offers none.
  * Each test builds its own organisation through the API and deletes it afterwards, so it runs alone, repeated or in any
@@ -216,17 +211,6 @@ async function startRevision(request: APIRequestContext, world: World, workflowI
   expect(started.ok(), `POST start-revision: ${started.status()}`).toBeTruthy();
 }
 
-/** The Pain Points linked to a workflow or its steps, as the API lists them. */
-async function linkedPainPoints(request: APIRequestContext, world: World, workflowId: string): Promise<string[]> {
-  const headers = await apiHeaders(request, world.email);
-  const response = await request.get(
-    `${API}/projects/${world.projectId}/modules/workflow_capture/workflows/${workflowId}/linked-records?record_type=pain_point`,
-    { headers },
-  );
-  expect(response.ok(), `GET linked-records: ${response.status()}`).toBeTruthy();
-  return ((await response.json()).records as { title: string }[]).map((record) => record.title);
-}
-
 test.describe("Workflow Capture", () => {
   installCleanupHook();
 
@@ -282,7 +266,7 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("dialog", { name: "List actions" }).getByRole("menuitem", { name: "Import from CSV" }).click();
     await (await chooser).setFiles({
       name: "workflows.csv", mimeType: "text/csv",
-      buffer: Buffer.from("code,title,perspective\n,Inspect with automatic upload,Proposed\n"),
+      buffer: Buffer.from("code,title\n,Inspect with automatic upload\n"),
     });
     const dialog = page.getByRole("dialog", { name: /Import/ });
     await dialog.getByRole("button", { name: "Preview" }).click();
@@ -339,8 +323,6 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("button", { name: "New workflow" }).click();
     const form = page.getByRole("dialog", { name: "New workflow" });
     await form.getByRole("textbox", { name: "Workflow title" }).fill("Order spare blades");
-    await form.getByRole("combobox", { name: "Perspective" }).selectOption("proposed");
-    await form.getByRole("combobox", { name: "Derived from" }).selectOption(world.workflowId);
     await expect(form.getByRole("button", { name: "Save and activate" })).toHaveCount(0);
     await form.getByRole("button", { name: "Save", exact: true }).click();
 
@@ -349,7 +331,6 @@ test.describe("Workflow Capture", () => {
     await expect(row.getByText("Draft")).toBeVisible();
     await row.getByRole("link").first().click();
     await expect(page.locator(".record-header h1")).toContainText("Order spare blades");
-    await expect(page.getByRole("link", { name: /Inspect a turbine/ })).toBeVisible();
   });
 
   test("writes an outline on the workflow's page: lanes, steps, child steps, their order and connections", async ({ page, request }) => {
@@ -2684,127 +2665,6 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("button", { name: "Lane Customer actions", exact: true })).toBeVisible();
   });
 
-  test("derives a proposal, links a Pain Point from the related records only on request, and compares the two", async ({ page, request }) => {
-    const world = await buildWorld(request);
-    const headers = await apiHeaders(request, world.email);
-    const enabled = await request.put(`${API}/orgs/${world.organizationId}/modules/context_strategy`, {
-      headers, data: { enabled: true },
-    });
-    expect(enabled.ok()).toBeTruthy();
-    const context = `/projects/${world.projectId}/modules/context_strategy`;
-    const types = await (await request.get(`${API}${context}/pain-point-types`, { headers })).json() as { id: string }[];
-    const pain = await post<{ id: string }>(request, headers, `${context}/pain-points`, {
-      pain_point_type_id: types[0].id, title: "Reports arrive late",
-    });
-    const linkTypes = await (await request.get(`${API}/orgs/${world.organizationId}/link-types`, { headers })).json() as
-      { id: string; forward_name: string }[];
-    await post(request, headers, `/projects/${world.projectId}/artefacts/pain_point/${pain.id}/links`, {
-      link_type_id: linkTypes.find((type) => type.forward_name === "Occurs at")?.id, direction: "outgoing",
-      other_type: "workflow_step", other_id: world.stepId,
-    });
-    await moveTo(request, world, world.workflowId, "approved");
-    await loginAs(page, world.email);
-    const base = `/projects/${world.projectId}/modules/workflow_capture`;
-    await page.goto(`${base}/${world.workflowId}`);
-
-    // A workflow with no proposals has no Proposals tab beside Links.
-    await expect(page.getByRole("tab", { name: "Links" })).toBeVisible();
-    await expect(page.getByRole("tab", { name: /^Proposals/ })).toHaveCount(0);
-
-    await page.getByRole("button", { name: "Workflow actions" }).click();
-    await page.getByRole("menuitem", { name: "Derive proposal" }).click();
-    const derive = page.getByRole("dialog", { name: /^Derive a proposal from / });
-    await derive.getByRole("button", { name: "Derive", exact: true }).click();
-
-    await expect(page.getByText(/^Proposal (\S+-)?WFL-002 created as a draft\.$/)).toBeVisible();
-    await expect(page.getByRole("heading", { level: 1, name: /Inspect a turbine \(proposed\)/ })).toBeVisible();
-    await expect(page.locator(".record-header").getByText("Proposed", { exact: true })).toBeVisible();
-    await expect(page.getByText("Derived from", { exact: true })).toBeVisible();
-    const proposalId = new URL(page.url()).pathname.split("/").pop() as string;
-    expect(await linkedPainPoints(request, world, proposalId)).toEqual([]);
-
-    await page.getByRole("button", { name: "Workflow actions" }).click();
-    await page.getByRole("menuitem", { name: "Related records" }).click();
-    const panel = page.getByRole("dialog", { name: /^Related records of / });
-    const row = panel.getByRole("listitem").filter({ hasText: "Reports arrive late" });
-    await expect(row).toContainText("Occurs at");
-    // Opening the panel wrote nothing.
-    expect(await linkedPainPoints(request, world, proposalId)).toEqual([]);
-
-    await row.getByRole("button", { name: /^Actions for / }).click();
-    await page.getByRole("menuitem", { name: "Link to proposal" }).click();
-    await expect(row).toContainText("Addressed by the proposal");
-    await expect.poll(() => linkedPainPoints(request, world, proposalId)).toEqual(["Reports arrive late"]);
-    await row.getByRole("button", { name: /^Actions for / }).count().then((count) => expect(count).toBe(0));
-    await page.keyboard.press("Escape");
-    await expect(panel).toBeHidden();
-
-    await page.getByRole("button", { name: "Workflow actions" }).click();
-    await page.getByRole("menuitem", { name: "Compare with current" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Compare workflows" })).toBeVisible();
-    const current = page.getByRole("group", { name: /^Current: / });
-    const proposal = page.getByRole("group", { name: /^Proposal: / });
-    await expect(current).toContainText("Inspect a turbine");
-    await expect(proposal).toContainText("Inspect a turbine (proposed)");
-    await expect(current.getByRole("list", { name: "Linked Pain Points" })).toContainText("Reports arrive late");
-    await expect(proposal.getByRole("list", { name: "Linked Pain Points" })).toContainText("Reports arrive late");
-    await expect(proposal.getByRole("list", { name: "Steps" })).toContainText("Fly the pattern");
-
-    // The source lists its proposal in a tab beside Links, and the tab opens the comparison and Derive proposal.
-    await page.goto(`${base}/${world.workflowId}`);
-    await page.getByRole("tab", { name: "Proposals (1)" }).click();
-    await expect(page.getByRole("list", { name: "Proposals" })).toContainText("Inspect a turbine (proposed)");
-    await page.getByRole("button", { name: "Proposal actions" }).click();
-    await page.getByRole("menuitem", { name: "Derive proposal" }).click();
-    await expect(page.getByRole("dialog", { name: /^Derive a proposal from / })).toBeVisible();
-    await page.keyboard.press("Escape");
-    await page.getByRole("button", { name: "Proposal actions" }).click();
-    await page.getByRole("menuitem", { name: "Compare with proposals" }).click();
-    await expect(page.getByRole("heading", { level: 1, name: "Compare workflows" })).toBeVisible();
-  });
-
-  test("adopts a proposal as the current workflow, leaving the previous one unless it is archived with it", async ({ page, request }) => {
-    const world = await buildWorld(request);
-    const headers = await apiHeaders(request, world.email);
-    const base = `/projects/${world.projectId}/modules/workflow_capture`;
-    await moveTo(request, world, world.workflowId, "approved");
-    const derive = async (title: string) => {
-      const made = await post<{ id: string }>(request, headers, `${base}/workflows/derive`, {
-        source_workflow_id: world.workflowId, title,
-      });
-      await moveTo(request, world, made.id, "approved");
-      return made.id;
-    };
-    const first = await derive("Inspect with a drone");
-    const second = await derive("Inspect with a robot");
-    const statusOf = async (id: string) => {
-      const found = await (await request.get(`${API}${base}/workflows/${id}`, { headers })).json() as
-        { status: string; perspective: string; adopted_at: string | null };
-      return [found.status, found.perspective, found.adopted_at !== null];
-    };
-    await loginAs(page, world.email);
-
-    const adopt = async (id: string, archive: boolean) => {
-      await page.goto(`${base}/${id}`);
-      await page.getByRole("button", { name: "Workflow actions" }).click();
-      await page.getByRole("menuitem", { name: "Adopt as current" }).click();
-      const dialog = page.getByRole("dialog", { name: /^Adopt .* as the current workflow$/ });
-      const box = dialog.getByRole("checkbox", { name: /^Archive .* with this change$/ });
-      await expect(box).not.toBeChecked();
-      if (archive) await box.check();
-      await dialog.getByRole("button", { name: "Adopt", exact: true }).click();
-      await expect(page.getByText("Adopted as the current workflow.")).toBeVisible();
-      await expect(page.getByText("Adopted", { exact: true })).toBeVisible();
-    };
-
-    await adopt(first, false);
-    expect(await statusOf(first)).toEqual(["approved", "current", true]);
-    expect(await statusOf(world.workflowId)).toEqual(["approved", "current", false]);
-
-    await adopt(second, true);
-    expect(await statusOf(second)).toEqual(["approved", "current", true]);
-    expect(await statusOf(world.workflowId)).toEqual(["archived", "current", false]);
-  });
   test("offers a search in the Links panel only when its links run past the window", async ({ page, request }) => {
     const world = await buildWorld(request);
     const headers = await apiHeaders(request, world.email);
@@ -2845,71 +2705,5 @@ test.describe("Workflow Capture", () => {
     await expect(links.getByText("No links match the search.")).toBeVisible();
     await search.fill("");
     await expect(links.getByRole("link", { name: /Reports arrive late/ })).toBeVisible();
-  });
-
-  test("runs Current vs proposed workflow from the Reports page, stating only what links record", async ({ page, request }) => {
-    const world = await buildWorld(request);
-    const headers = await apiHeaders(request, world.email);
-    const enabled = await request.put(`${API}/orgs/${world.organizationId}/modules/context_strategy`, {
-      headers, data: { enabled: true },
-    });
-    expect(enabled.ok()).toBeTruthy();
-    const context = `/projects/${world.projectId}/modules/context_strategy`;
-    const types = await (await request.get(`${API}${context}/pain-point-types`, { headers })).json() as { id: string }[];
-    const linkTypes = await (await request.get(`${API}/orgs/${world.organizationId}/link-types`, { headers })).json() as
-      { id: string; forward_name: string }[];
-    const occursAt = linkTypes.find((type) => type.forward_name === "Occurs at")?.id;
-    const painPoint = async (title: string, other: { type: string; id: string }) => {
-      const made = await post<{ id: string }>(request, headers, `${context}/pain-points`, {
-        pain_point_type_id: types[0].id, title,
-      });
-      await post(request, headers, `/projects/${world.projectId}/artefacts/pain_point/${made.id}/links`, {
-        link_type_id: occursAt, direction: "outgoing", other_type: other.type, other_id: other.id,
-      });
-      return made;
-    };
-    const addressed = await painPoint("Reports arrive late", { type: "workflow_step", id: world.stepId });
-    await painPoint("Pictures are lost", { type: "workflow", id: world.workflowId });
-
-    // A score makes the matrix show its Score column.
-    const scheme = await (await request.get(`${API}/projects/${world.projectId}/scoring-schemes/pain_point`, { headers })).json() as
-      { axes: { key: string; levels: { id: string }[] }[] };
-    const levels = Object.fromEntries(scheme.axes
-      .filter((axis) => ["severity", "frequency", "confidence"].includes(axis.key))
-      .map((axis) => [axis.key, axis.levels[axis.levels.length - 1].id]));
-    const scored = await request.put(`${API}${context}/pain-points/${addressed.id}/scores`, {
-      headers, data: { scores: [{ target_id: null, levels }] },
-    });
-    expect(scored.ok(), `PUT scores: ${scored.status()}`).toBeTruthy();
-
-    const base = `/projects/${world.projectId}/modules/workflow_capture`;
-    const proposal = await post<{ id: string; unique_code: string }>(request, headers, `${base}/workflows/derive`, {
-      source_workflow_id: world.workflowId,
-    });
-    const proposalSteps = await (await request.get(`${API}${base}/workflows/${proposal.id}`, { headers })).json() as
-      { content: { steps: { id: string; name: string }[] } };
-    const fly = proposalSteps.content.steps.find((step) => step.name === "Fly the pattern");
-    await post(request, headers, `${base}/workflows/${proposal.id}/addresses`, {
-      record_type: "pain_point", record_id: addressed.id, step_id: fly?.id ?? null,
-    });
-    const current = await (await request.get(`${API}${base}/workflows/${world.workflowId}`, { headers })).json() as
-      { unique_code: string };
-
-    await loginAs(page, world.email);
-    const catalogue = page.waitForResponse((r) => r.url().includes("/report-catalogue") && r.request().method() === "GET");
-    await page.goto(`/projects/${world.projectId}?reports=choose&report=current-vs-proposed-workflow`);
-    await catalogue;
-    const dialog = page.getByRole("dialog", { name: "Reports" });
-    await dialog.getByLabel("Current workflow").fill(current.unique_code);
-
-    const matrix = page.getByRole("region", { name: "Pain points and the proposals that record addressing them" });
-    await expect(matrix.getByRole("columnheader", { name: "Score" })).toBeVisible();
-    const late = matrix.getByRole("row").filter({ hasText: "Reports arrive late" });
-    await expect(late).toContainText(/\(/);
-    await expect(late).toContainText(/STP-\d+/);
-    const lost = matrix.getByRole("row").filter({ hasText: "Pictures are lost" });
-    await expect(lost).toContainText("Whole workflow");
-    await expect(lost).toContainText("No addressing link recorded");
-    await expect(reportDownloadButton(dialog)).toBeVisible();
   });
 });

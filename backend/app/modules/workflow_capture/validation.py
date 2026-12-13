@@ -88,7 +88,6 @@ _CALL_PROBLEMS = {
     calls.ARCHIVED: "calls an archived workflow.",
     calls.NOT_APPROVED: "calls a workflow that has not been approved.",
     calls.CYCLE: "calls a workflow that leads back to this one.",
-    calls.PROPOSED: "calls a proposed workflow, which a current workflow cannot do.",
     calls.CANNOT_CALL: "calls a workflow, which only a task without child steps can do.",
 }
 

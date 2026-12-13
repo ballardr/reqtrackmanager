@@ -7,7 +7,7 @@ Responsibilities:
 - `load` and `load_many`: a workflow's live steps, lanes, areas, stages and explicit connections with the outline read
   (`outline.resolve`), in a fixed number of statements however many workflows are asked for.
 - `content_out`, `outline_out`, `step_outs`, `workflow_outs`, `lane_out`, `area_out`, `stage_out`, `flow_out`: the API shapes.
-- `workflow_refs`, `source_refs` and `proposals_of`: references to other workflows as a reader may see them.
+- `workflow_refs`: references to other workflows as a reader may see them.
 
 Design decisions:
 - A step is always shown with its effective place, so a list, a detail and a version read the same rules.
@@ -27,10 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.models.user import User
-from app.modules.registry import is_module_subcomponent_enabled
 from app.modules.workflow_capture import outline
-from app.modules.workflow_capture._shared import organization_workflows_enabled
-from app.modules.workflow_capture.constants import WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY
 from app.modules.workflow_capture.models import (
     Workflow,
     WorkflowArea,
@@ -47,7 +44,6 @@ from app.modules.workflow_capture.schemas import (
     LaneOut,
     OutlineNode,
     OutlineOut,
-    ProposalOut,
     StageOut,
     StepOut,
     WorkflowOut,
@@ -286,52 +282,6 @@ def workflow_refs(db: Session, user: User, workflow_ids: Iterable[uuid.UUID]) ->
     }
 
 
-def _proposal_openable(
-    workflow: Workflow, projects: Mapping[uuid.UUID, bool], organisations: Mapping[uuid.UUID, bool],
-) -> bool:
-    """Whether a derived workflow's owner is open to the viewer (project or organisation level)."""
-    if workflow.project_id is not None:
-        return projects[workflow.project_id]
-    return workflow.organization_id is not None and organisations[workflow.organization_id]
-
-
-def proposals_of(db: Session, user: User, workflow: Workflow) -> list[ProposalOut]:
-    """The workflows drawn up from `workflow` that `user` may open, in code order: those of a project the person can open
-    where the module is on, and the organisation's while its workflows are on."""
-    found = list(db.scalars(
-        select(Workflow).where(Workflow.derived_from_workflow_id == workflow.id).order_by(Workflow.unique_code, Workflow.id)
-    ))
-    if not found:
-        return []
-    projects = {w.project_id: w for w in found if w.project_id is not None}
-    # query-order-ok: collected into a mapping keyed by project
-    codes = {
-        project_id: code for project_id, code in db.execute(select(Project.id, Project.code).where(Project.id.in_(projects)))
-    } if projects else {}
-    openable = {
-        project_id: can_open_project(db, user.id, project_id)
-        and is_module_subcomponent_enabled(db, project_id, WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY)
-        for project_id in sorted(projects)
-    }
-    organisation_on = {
-        w.organization_id: organization_workflows_enabled(db, w.organization_id) for w in found if w.organization_id
-    }
-    return [
-        ProposalOut(
-            id=w.id, unique_code=w.unique_code, title=w.title, project_id=w.project_id,
-            organization_id=w.organization_id, from_project_code=codes.get(w.project_id) if w.project_id else None,
-            status=w.status, perspective=w.perspective, adopted_at=w.adopted_at,
-        )
-        for w in found
-        if _proposal_openable(w, openable, organisation_on)
-    ]
-
-
-def source_refs(db: Session, user: User, workflows: Sequence[Workflow]) -> dict[uuid.UUID, WorkflowRef]:
-    """`{source id: reference}` for the workflows' sources."""
-    return workflow_refs(db, user, [w.derived_from_workflow_id for w in workflows if w.derived_from_workflow_id])
-
-
 def step_counts(db: Session, workflow_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, int]:
     """Live steps per workflow."""
     ids = list(workflow_ids)
@@ -351,18 +301,16 @@ def workflow_outs(db: Session, user: User, workflows: Sequence[Workflow]) -> lis
         return []
     owners = principal_labels(db, [principal_ref(w.owner_type, w.owner_id) for w in workflows])
     steps = step_counts(db, (w.id for w in workflows))
-    sources = source_refs(db, user, workflows)
     return [
         WorkflowOut(
             id=w.id, project_id=w.project_id, organization_id=w.organization_id, unique_code=w.unique_code, title=w.title,
-            purpose=w.purpose, description=w.description, perspective=w.perspective,
+            purpose=w.purpose, description=w.description,
             default_failure_description=w.default_failure_description,
             default_failure_step_id=w.default_failure_step_id, lane_label=w.lane_label, line_names=w.line_names,
             connection_routing=w.connection_routing, boundary_symbol=w.boundary_symbol,
             boundary_position=w.boundary_position,
             hidden_views=sorted(w.hidden_views),
-            derived_from=sources.get(w.derived_from_workflow_id) if w.derived_from_workflow_id else None,
-            adopted_at=w.adopted_at, status=w.status, has_pending_revision=w.approved_version_id is not None,
+            status=w.status, has_pending_revision=w.approved_version_id is not None,
             owner=label_of(owners, w.owner_type, w.owner_id), step_count=steps.get(w.id, 0), row_version=w.row_version,
             created_at=w.created_at, updated_at=w.updated_at,
         )

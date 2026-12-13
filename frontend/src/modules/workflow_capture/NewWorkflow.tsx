@@ -70,7 +70,7 @@ export function NewWorkflowButton({
       </button>
       {open && (
         <WorkflowFormModal
-          client={client} scope={scope} error={error}
+          scope={scope} error={error}
           onCancel={() => setOpen(false)} onSave={(...args) => void create(...args)}
         />
       )}
@@ -86,7 +86,7 @@ export function CreateWorkflowDialog({
   const { error, save } = useLinkedRecordSave(projectId, "workflow", "Workflow", onCreated);
   return (
     <WorkflowFormModal
-      client={client} scope={scope} error={error} onCancel={onCancel}
+      scope={scope} error={error} onCancel={onCancel}
       onSave={(values, quickLinks, tags) => save(
         () => client.create(scope, values), quickLinks, tags,
       )}

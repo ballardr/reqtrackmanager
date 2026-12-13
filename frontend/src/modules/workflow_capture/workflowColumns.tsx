@@ -11,16 +11,8 @@ import { PrincipalBadge } from "../../components/PrincipalBadge";
 import { ProjectScopeLabel } from "../../components/ProjectScopeLabel";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import {
-  PERSPECTIVE_LABEL, WORKFLOW_STATUS_LABEL, WORKFLOW_STATUS_TONE, codeRecord, type Workflow,
+  WORKFLOW_STATUS_LABEL, WORKFLOW_STATUS_TONE, codeRecord, type Workflow,
 } from "./types";
-import { sourceText } from "./workflowSort";
-
-/** The "derived from" cell: the source's code as the viewer sees it, with its title. */
-function sourceCell(workflow: Workflow) {
-  const source = workflow.derived_from;
-  if (!source || source.locked) return sourceText(workflow) ?? "—";
-  return <><ScopedRecordCode record={codeRecord({ ...source, unique_code: source.unique_code ?? "" })} /> {source.title}</>;
-}
 
 export function workflowColumns(): DirectoryColumn<Workflow>[] {
   return [
@@ -29,7 +21,6 @@ export function workflowColumns(): DirectoryColumn<Workflow>[] {
       key: "title", label: "Title", sortable: true,
       render: (w) => <><CellText lines={2}>{w.title}</CellText><ProjectScopeLabel row={w} /></>,
     },
-    { key: "perspective", label: "Perspective", sortable: true, optional: true, render: (w) => PERSPECTIVE_LABEL[w.perspective] },
     {
       key: "status", label: "Status", sortable: true,
       render: (w) => (
@@ -43,9 +34,5 @@ export function workflowColumns(): DirectoryColumn<Workflow>[] {
     },
     { key: "owner", label: "Owner", sortable: true, optional: true, render: (w) => <PrincipalBadge principal={w.owner} lines={2} /> },
     { key: "steps", label: "Steps", sortable: true, optional: true, render: (w) => w.step_count },
-    {
-      key: "derived_from", label: "Derived from", sortable: true, optional: true, defaultHidden: true,
-      render: (w) => <CellText lines={2}>{sourceCell(w)}</CellText>,
-    },
   ];
 }

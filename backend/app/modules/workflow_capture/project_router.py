@@ -16,8 +16,8 @@ from fastapi import APIRouter
 from app.modules.workflow_capture.comments import add_comment_routes
 from app.modules.workflow_capture.constants import WORKFLOW_CAPTURE_MODULE_KEY
 from app.modules.workflow_capture.drawing_routes import add_drawing_routes
-from app.modules.workflow_capture.proposal_routes import add_proposal_routes, add_related_routes
 from app.modules.workflow_capture.record_routes import (
+    add_linked_records_route,
     add_project_list_routes,
     add_publish_routes,
     add_record_routes,
@@ -34,8 +34,7 @@ add_project_list_routes(router)
 add_record_routes(router, project_context)
 add_drawing_routes(router, project_context)
 add_publish_routes(router)
-add_proposal_routes(router, project_context)
-add_related_routes(router)
+add_linked_records_route(router)
 add_comment_routes(router)
 add_project_settings_routes(router)
 router.include_router(REPORT_ROUTERS.project)

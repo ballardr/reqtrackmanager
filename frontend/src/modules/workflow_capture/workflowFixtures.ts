@@ -11,7 +11,7 @@ import type { WorkflowApi, WorkflowScope } from "./api";
 import { STANDARD_AREAS } from "./contentModel";
 import { resolveContent } from "./outline";
 import {
-  type AdoptPreview, type Area, type CallRef, type CallTarget, type Flow, type Lane, type LaneActor, type Marker,
+  type Area, type CallRef, type CallTarget, type Flow, type Lane, type LaneActor, type Marker,
   type PublishPreview, type RelatedRecord, type RelatedRecords, type Stage, type Step, type UsedBy, type Workflow,
   type WorkflowContent, type WorkflowDetail, type WorkflowVersion, type WorkflowVersionDetail,
 } from "./types";
@@ -25,7 +25,7 @@ export function buildWorkflow(overrides: Partial<Workflow> = {}): Workflow {
     id: WORKFLOW_ID, project_id: PROJECT_ID, organization_id: null, unique_code: "WFL-001", title: "Inspect a wind turbine",
     purpose: "Record the condition of the blades.", description: "The **pilot** flies a fixed pattern.",
     default_failure_description: "", default_failure_step_id: null,
-    perspective: "current", adopted_at: null, lane_label: "name", line_names: "header", connection_routing: "merge", boundary_symbol: "cross", boundary_position: "on_edge", derived_from: null, status: "draft",
+    lane_label: "name", line_names: "header", connection_routing: "merge", boundary_symbol: "cross", boundary_position: "on_edge", status: "draft",
     has_pending_revision: false,
     owner: { type: "org_group", id: "group-1", label: "Field team", member_count: 3, exists: true },
     hidden_views: [], step_count: 2, row_version: 1, created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-02T09:00:00Z",
@@ -255,7 +255,7 @@ export function buildDetail(overrides: Partial<WorkflowDetail> = {}): WorkflowDe
   return {
     ...buildWorkflow(), content: buildContent(), allowed_next_statuses: ["in_review", "archived"], review_step: true,
     return_needs_comment: false, revision: null, review_guarded: false, changed_since_submission: false,
-    published_from: null, published_copies: [], proposals: [], can_adopt: false, ...overrides,
+    published_from: null, published_copies: [], ...overrides,
   };
 }
 
@@ -270,7 +270,7 @@ export function buildVersion(overrides: Partial<WorkflowVersion> = {}): Workflow
 export function buildVersionDetail(overrides: Partial<WorkflowVersionDetail> = {}): WorkflowVersionDetail {
   return {
     ...buildVersion(), title: "Inspect a wind turbine", purpose: "Record the condition of the blades.", description: "",
-    default_failure_description: "", default_failure_step_id: null, perspective: "current", content: buildContent(),
+    default_failure_description: "", default_failure_step_id: null, content: buildContent(),
     ...overrides,
   };
 }
@@ -280,17 +280,16 @@ export function buildRelatedRecord(overrides: Partial<RelatedRecord> = {}): Rela
   return {
     type: "pain_point", type_label: "Pain Point", id: "pain-1", code: "PNP-001", title: "Blades are photographed twice",
     project_id: PROJECT_ID, organization_id: null, from_project_code: null, link_label: "Occurs at",
-    on_step: { id: "step-1", unique_code: "STP-001", name: "Fly the pattern" }, addressed_by: [], ...overrides,
+    on_step: { id: "step-1", unique_code: "STP-001", name: "Fly the pattern" }, ...overrides,
   };
 }
 
-/** The records linked to a workflow: two Pain Points, one already addressed by the proposal, and a Risk. */
+/** The records linked to a workflow: two Pain Points and a Risk. */
 export function buildRelatedRecords(overrides: Partial<RelatedRecords> = {}): RelatedRecords {
   const records = [
     buildRelatedRecord(),
     buildRelatedRecord({
       id: "pain-2", code: "PNP-002", title: "Reports are retyped", on_step: null, link_label: "Occurs at",
-      addressed_by: [{ kind: "workflow", id: "workflow-9", unique_code: "WFL-009", name: null }],
     }),
     buildRelatedRecord({
       type: "risk", type_label: "Risk", id: "risk-1", code: "RSK-001", title: "A pilot misses a blade",
@@ -298,27 +297,16 @@ export function buildRelatedRecords(overrides: Partial<RelatedRecords> = {}): Re
     }),
   ];
   return {
-    source: { id: WORKFLOW_ID, locked: false, unique_code: "WFL-001", title: "Inspect a wind turbine", project_id: PROJECT_ID, organization_id: null },
     types: [{ type: "pain_point", label: "Pain Points", count: 2 }, { type: "risk", label: "Risks", count: 1 }],
     records, ...overrides,
-  };
-}
-
-/** What adopting a proposal derived from the project's current workflow would do. */
-export function buildAdoptPreview(overrides: Partial<AdoptPreview> = {}): AdoptPreview {
-  return {
-    row_version: 3,
-    previous: { id: WORKFLOW_ID, locked: false, unique_code: "WFL-001", title: "Inspect a wind turbine", project_id: PROJECT_ID, organization_id: null },
-    previous_status: "approved", can_archive_previous: true, archive_blocked_by: null, proposed_calls: [], ...overrides,
   };
 }
 
 export const WORKFLOWS: Workflow[] = [
   buildWorkflow(),
   buildWorkflow({
-    id: "workflow-2", unique_code: "WFL-002", title: "Inspect with automatic upload", perspective: "proposed",
+    id: "workflow-2", unique_code: "WFL-002", title: "Inspect with automatic upload",
     status: "approved", owner: null, step_count: 5,
-    derived_from: { id: WORKFLOW_ID, locked: false, unique_code: "WFL-001", title: "Inspect a wind turbine", project_id: PROJECT_ID, organization_id: null },
   }),
 ];
 
@@ -380,12 +368,7 @@ export function fakeWorkflowApi(overrides: Partial<WorkflowApi> = {}): WorkflowA
     addFlow: fn(async () => buildContent().flows[0]),
     updateFlow: fn(async () => buildContent().flows[0]),
     removeFlow: fn(async () => undefined),
-    derive: fn(async () => buildDetail({ id: "workflow-9", unique_code: "WFL-009", perspective: "proposed", title: "Inspect a wind turbine (proposed)" })),
-    adoptPreview: fn(async () => buildAdoptPreview()),
-    adopt: fn(async () => buildDetail({ id: "workflow-9", unique_code: "WFL-009", perspective: "current", status: "approved" })),
     linkedRecords: fn(async () => buildRelatedRecords()),
-    relatedRecords: fn(async () => buildRelatedRecords()),
-    addresses: fn(async () => undefined),
     transition: fn(async () => buildDetail()),
     startRevision: fn(async () => buildDetail({ has_pending_revision: true })),
     check: fn(async () => ({ error_count: 0, warning_count: 0, problems: [] })),

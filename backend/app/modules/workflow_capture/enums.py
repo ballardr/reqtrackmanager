@@ -1,7 +1,7 @@
 """
 Module: modules.workflow_capture.enums
 
-The module's closed vocabularies and the labels a person sees for them: a workflow's status and perspective, the views
+The module's closed vocabularies and the labels a person sees for them: a workflow's status, the views
 of its one set of steps, a step's type, a lane's kind, the standard areas of a service blueprint, a flow's kind, what
 caused a version and what content a workflow needs.
 
@@ -28,13 +28,6 @@ class WorkflowStatus(str, enum.Enum):
     IN_REVIEW = "in_review"
     APPROVED = "approved"
     ARCHIVED = "archived"
-
-
-class Perspective(str, enum.Enum):
-    """Whether a workflow describes how work is done or how it is proposed to be done."""
-
-    CURRENT = "current"
-    PROPOSED = "proposed"
 
 
 class ViewKind(str, enum.Enum):
@@ -137,8 +130,6 @@ class VersionEvent(str, enum.Enum):
     IMPORTED = "imported"
     DISCARDED = "discarded"
     PUBLISHED = "published"
-    DERIVED = "derived"
-    ADOPTED = "adopted"
     PUBLISHED_FROM_PROJECT = "published_from_project"
     BEFORE_REPUBLISH = "before_republish"
 
@@ -158,8 +149,10 @@ VERSION_EVENT_LABEL: dict[str, str] = {
     "approved": "Approved", "archived": "Archived", "reinstated": "Reinstated", "before_restore": "Before a restore",
     "imported": "Imported from a BPMN file", "discarded": "Discarded revision",
     "published": "Published to organisation", "published_from_project": "Published from a project",
-    "before_republish": "Before publishing again", "derived": "Derived from a workflow", "adopted": "Adopted as current",
+    "before_republish": "Before publishing again",
 }
+
+
 class ConnectionRouting(str, enum.Enum):
     """How connections that arrive at or leave from one side of a shape are drawn."""
 
@@ -185,7 +178,6 @@ class BoundaryPosition(str, enum.Enum):
 WORKFLOW_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft", "in_review": "In review", "approved": "Approved", "archived": "Archived",
 }
-PERSPECTIVE_LABEL: dict[str, str] = {"current": "Current", "proposed": "Proposed"}
 LANE_LABEL_LABEL: dict[str, str] = {"name": "Lane name", "name_and_actor": "Lane name and actor", "actor": "Actor"}
 LINE_NAMES_LABEL: dict[str, str] = {"header": "Header column", "right": "Right edge", "hidden": "Hidden"}
 CONNECTION_ROUTING_LABEL: dict[str, str] = {"merge": "Merge", "separate": "Separate"}

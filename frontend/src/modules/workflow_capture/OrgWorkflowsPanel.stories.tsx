@@ -25,11 +25,10 @@ export const ListsTheOrganisationsWorkflows: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const table = await canvas.findByRole("table", { name: "Organisation workflows" });
-    for (const name of ["Code", "Title", "Perspective", "Status", "Owner", "Steps"]) {
+    for (const name of ["Code", "Title", "Status", "Owner", "Steps"]) {
       await expect(within(table).getByRole("columnheader", { name })).toBeInTheDocument();
     }
     await expect(within(table).getByText("Inspect with automatic upload")).toBeInTheDocument();
-    await expect(within(table).getByText("Proposed")).toBeInTheDocument();
     await expect(within(table).getByText("Approved")).toBeInTheDocument();
     await expect(within(table).getByText("Inspect a wind turbine").closest("tr")!.querySelector("a")).toHaveAttribute(
       "href", `/orgs/${ORG_ID}/modules/workflow_capture/workflows/workflow-1`,

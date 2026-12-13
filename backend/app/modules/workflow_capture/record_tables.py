@@ -64,7 +64,6 @@ from app.modules.workflow_capture.enums import (
     FLOW_ROLE_LABEL,
     LANE_LABEL_LABEL,
     LINE_NAMES_LABEL,
-    PERSPECTIVE_LABEL,
     STEP_TYPE_LABEL,
     WORKFLOW_STATUS_LABEL,
     BoundaryPosition,
@@ -73,7 +72,6 @@ from app.modules.workflow_capture.enums import (
     FlowRole,
     LaneLabel,
     LineNames,
-    Perspective,
     StepType,
     WorkflowStatus,
 )
@@ -96,12 +94,14 @@ from app.services.record_tables_core import (
     uuid_filter,
 )
 
-WORKFLOW_FILTERS = frozenset({"include_archived", "status", "perspective", "search"})
+WORKFLOW_FILTERS = frozenset({"include_archived", "status", "search"})
 STEP_FILTERS = frozenset({"include_archived", "workflow_id", "step_type", "search"})
 
 _STATUS_TONES = {"Draft": "info", "In review": "info", "Approved": "accent", "Archived": "muted"}
 #: What a file shows for a call to another project's workflow: the file may be read by someone who cannot open it.
 _ELSEWHERE = "A workflow in another project"
+#: The answer for a workflow that does not exist and for one that may not be used, which must read the same.
+WORKFLOW_REFUSED = "The workflow does not exist or cannot be used here."
 
 Scope = Project | Organization
 
@@ -181,16 +181,12 @@ def _workflow_by_code(ctx: RecordImportContext, text: str) -> Workflow:
         else:
             organization = ctx.db.get(Organization, owner.organization_id)
             if organization is None or (organization.code or "").upper() != qualifier:
-                raise RecordCellError(records.SOURCE_REFUSED)
+                raise RecordCellError(WORKFLOW_REFUSED)
             condition = Workflow.organization_id == owner.organization_id
     found = ctx.db.scalar(select(Workflow).where(condition, Workflow.unique_code == code.upper()))
     if found is None:
-        raise RecordCellError(records.SOURCE_REFUSED)
+        raise RecordCellError(WORKFLOW_REFUSED)
     return found
-
-
-def _source_parser(ctx: RecordImportContext, text: str) -> uuid.UUID | None:
-    return None if not text else _workflow_by_code(ctx, text).id
 
 
 def _handler_parser(ctx: RecordImportContext, text: str) -> uuid.UUID | None:
@@ -216,7 +212,6 @@ class _WorkflowPrepared:
 
     tags: dict[uuid.UUID, list[str]]
     people: PrincipalCells
-    sources: dict[uuid.UUID, str]
     handlers: dict[uuid.UUID, str]
     steps: dict[uuid.UUID, int]
 
@@ -235,16 +230,14 @@ def _prepare_workflows(db: Session, scope: Scope, rows: list[Workflow]) -> _Work
         handlers=handlers,
         tags=tag_service.tag_names_for_records(db, WORKFLOW_ARTEFACT_TYPE, ids) if ids else {},
         people=PrincipalCells.load(db, [principal_ref(r.owner_type, r.owner_id) for r in rows]),
-        sources=_qualified_codes(db, scope, {r.derived_from_workflow_id for r in rows if r.derived_from_workflow_id}),
         steps=steps,
     )
 
 
 def _filtered_workflows(rows: list[Workflow], filters: RecordFilters) -> list[Workflow]:
     status = enum_filter(filters, "status", WorkflowStatus)
-    perspective = enum_filter(filters, "perspective", Perspective)
     return filter_workflows(
-        rows, status_=status.value if status else None, perspective=perspective.value if perspective else None,
+        rows, status_=status.value if status else None,
         include_archived=bool(filters.flag("include_archived")), search=filters.one("search"),
     )
 
@@ -343,10 +336,6 @@ def _workflow_columns(db: Session, scope: Scope) -> list[RecordColumn]:
             _handler_parser,
         ),
         RecordColumn(
-            "perspective", "Perspective", lambda t, r: PERSPECTIVE_LABEL[r.perspective],
-            enum_parser(Perspective, "Perspective"), kind="enum", editable=True, choices=tuple(PERSPECTIVE_LABEL.values()),
-        ),
-        RecordColumn(
             "lane_label", "Lane labels", lambda t, r: LANE_LABEL_LABEL[r.lane_label],
             _lane_label_parser, kind="enum", editable=True,
             choices=tuple(LANE_LABEL_LABEL.values()),
@@ -372,10 +361,6 @@ def _workflow_columns(db: Session, scope: Scope) -> list[RecordColumn]:
             choices=tuple(BOUNDARY_POSITION_LABEL.values()),
         ),
         RecordColumn(
-            "derived_from", "Derived from",
-            lambda t, r: t.sources.get(r.derived_from_workflow_id, "") if r.derived_from_workflow_id else "", _source_parser,
-        ),
-        RecordColumn(
             "owner", "Owner", lambda t, r: t.people.text(r.owner_type, r.owner_id), person_parser("owner"), kind="principal",
         ),
         RecordColumn(
@@ -391,14 +376,14 @@ def _create_workflow(ctx: RecordImportContext, values: Mapping[str, Any]) -> Wor
         raise RecordCellError("A new workflow has no steps, so none can handle failures yet.")
     payload = _payload(WorkflowCreate, {
         "title": values.get("title", ""), "purpose": values.get("purpose", ""),
-        "description": values.get("description", ""), "perspective": values.get("perspective") or Perspective.CURRENT,
+        "description": values.get("description", ""),
         "lane_label": values.get("lane_label") or LaneLabel.NAME,
         "line_names": values.get("line_names") or LineNames.HEADER,
         "connection_routing": values.get("connection_routing") or ConnectionRouting.MERGE,
         "boundary_symbol": values.get("boundary_symbol") or BoundarySymbol.CROSS,
         "boundary_position": values.get("boundary_position") or BoundaryPosition.ON_EDGE,
         "default_failure_description": values.get("default_failure", ""),
-        "derived_from_workflow_id": values.get("derived_from"), "owner": values.get("owner"),
+        "owner": values.get("owner"),
     })
     return _rule(lambda: records.create_workflow(ctx.db, _owner_of(ctx), ctx.user, payload))
 
@@ -406,10 +391,10 @@ def _create_workflow(ctx: RecordImportContext, values: Mapping[str, Any]) -> Wor
 def _update_workflow(ctx: RecordImportContext, workflow: Workflow, values: Mapping[str, Any]) -> None:
     fields: dict[str, Any] = {}
     for key, name in (
-        ("title", "title"), ("purpose", "purpose"), ("description", "description"), ("perspective", "perspective"),
+        ("title", "title"), ("purpose", "purpose"), ("description", "description"),
         ("lane_label", "lane_label"), ("line_names", "line_names"), ("connection_routing", "connection_routing"),
         ("boundary_symbol", "boundary_symbol"), ("boundary_position", "boundary_position"),
-        ("derived_from", "derived_from_workflow_id"), ("owner", "owner"),
+        ("owner", "owner"),
         ("default_failure", "default_failure_description"), ("default_failure_step", "default_failure_step_id"),
     ):
         if key in values:
@@ -698,7 +683,10 @@ def _create_step(ctx: RecordImportContext, values: Mapping[str, Any]) -> Workflo
     if not values.get("workflow"):
         raise RecordCellError("A workflow code is required.")
     workflow = _workflow_by_code(ctx, values["workflow"])
-    _rule(lambda: records.get_workflow(ctx.db, _owner_of(ctx), workflow.id))
+    try:
+        records.get_workflow(ctx.db, _owner_of(ctx), workflow.id)
+    except RuleError:
+        raise RecordCellError(WORKFLOW_REFUSED) from None
     position = values.get("position")
     payload = _payload(StepCreate, {
         "name": values.get("name", ""), "description": values.get("description", ""),

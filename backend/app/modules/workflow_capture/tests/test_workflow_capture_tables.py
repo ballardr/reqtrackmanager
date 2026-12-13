@@ -50,30 +50,23 @@ def test_workflows_export_and_a_file_creates_and_updates_but_never_changes_statu
     org, project, token = setup(client, admin_token, "WF Table Co")
     base = project_base(project["id"])
     current = create_workflow(client, token, base, "Today", purpose="Buy things")
-    company = create_workflow(client, token, org_base(org["id"]), "Company standard")
-    proposal = create_workflow(
-        client, token, base, "Tomorrow", perspective="proposed", derived_from_workflow_id=company["id"],
-    )
+    other = create_workflow(client, token, base, "Tomorrow")
     tier = _tier("projects", project["id"], "workflow")
     rows = {r["code"]: r for r in _rows(client, token, tier)}
     assert rows[current["unique_code"]]["status"] == "Draft"
-    assert rows[proposal["unique_code"]]["perspective"] == "Proposed"
-    # A source owned by the organisation is written qualified by the organisation's code.
-    source = rows[proposal["unique_code"]]["derived_from"]
-    assert source.endswith(company["unique_code"]) and source != company["unique_code"]
-    assert [r["code"] for r in _rows(client, token, tier, perspective="proposed")] == [proposal["unique_code"]]
+    assert "perspective" not in rows[other["unique_code"]] and "derived_from" not in rows[other["unique_code"]]
 
     edited = [
         {**rows[current["unique_code"]], "purpose": "Buy goods", "status": "Active"},
-        rows[proposal["unique_code"]],
-        {**rows[current["unique_code"]], "code": "", "title": "Imported", "derived_from": current["unique_code"]},
+        rows[other["unique_code"]],
+        {**rows[current["unique_code"]], "code": "", "title": "Imported"},
     ]
     resp = _import(client, token, tier, edited)
     assert resp.status_code == 200, resp.text
     shown = detail(client, token, base, current["id"])
     assert shown["purpose"] == "Buy goods" and shown["status"] == "draft"
     created = next(w for w in client.get(f"{base}/workflows", headers=auth_headers(token)).json() if w["title"] == "Imported")
-    assert created["derived_from"]["id"] == current["id"] and created["status"] == "draft"
+    assert created["status"] == "draft"
 
 
 def test_steps_are_created_in_the_named_workflow_and_cannot_change_workflow(client, admin_token):
@@ -152,16 +145,16 @@ def test_importing_needs_the_authoring_role(client, admin_token):
     assert resp.status_code == 403, resp.text
 
 
-def test_a_source_that_does_not_exist_and_one_that_may_not_be_used_give_the_same_row_error(client, admin_token):
+def test_a_workflow_that_does_not_exist_and_one_that_may_not_be_used_give_the_same_row_error(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Table Oracle Co")
     other = create_project(client, token, org["id"], "WF Table Oracle Other")
     create_workflow(client, token, project_base(other["id"]), "Theirs")
-    create_workflow(client, token, project_base(project["id"]), "Mine")
-    tier = _tier("projects", project["id"], "workflow")
+    built_workflow(client, token, project_base(project["id"]), "Mine")
+    tier = _tier("projects", project["id"], "workflow_step")
     row = _rows(client, token, tier)[0]
     messages = []
     for code in (f"{other['code']}-WFL-001", f"{other['code']}-WFL-999"):
-        resp = _import(client, token, tier, [{**row, "derived_from": code}], apply=False)
+        resp = _import(client, token, tier, [{**row, "code": "", "workflow": code}], apply=False)
         assert resp.status_code == 200, resp.text
         messages.append(next(r["message"] for r in resp.json()["rows"] if r["action"] == "error"))
     assert messages[0] == messages[1]

@@ -24830,3 +24830,30 @@ A workflow with a pending revision has the status Draft and still serves its App
 
 **For Phase 49 (docs).** The workflow pages of the website describe the states, the lock, Start revision and the review step (the lifecycles page already does); the glossary gains *Approved* and *Start revision* and loses *Active*; screenshots of an Approved workflow with its notice and Start revision.
 **For Phase 50.** Exercise `workflow_capture_start_revision`, and each writing tool on an Approved workflow expecting the refusal that names Start revision.
+
+## Module 16 (Workflow Capture) Phase 44a: Perspective and the proposal mechanisms removed (2026-12-13)
+
+**Status.** Built; the signed-off design of Phase 43 (D340, D343, D347). **Decided by: User** for the removal (Phase 43); the choices below are **Decided by: Agent** and the user may object.
+
+**What changed.** The `perspective`, `derived_from_workflow_id` and `adopted_at` columns, the `ck_workflows_not_derived_from_self` constraint and their index entry are removed from the unreleased migration `0220_workflow_capture` (edited in place; no alias). Removed with them: the schema fields, the list column, filter and sort, the form fields (*Perspective*, *Derived from*), the report and record-table columns, the bundle and export fields, the version events `derived` and `adopted`, the call rule on perspective, `adopt.py`, `derive.py`, `proposal_routes.py`, `reports_compare.py`, the MCP tools `derive_proposal`, `preview_adopt`, `adopt_workflow`, `link_addresses` and `get_related_records`, the *Current vs proposed workflow* report, and on the frontend `AdoptDialog`, `DeriveProposalDialog`, `ProposalsPanel`, `proposalsTab`, `RelatedRecordsPanel` and `WorkflowComparePage` with their stories and Playwright specs. The seeds, the scaling probe and the dataset generator populate only the final columns. The MCP tool count is 41.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D359 | The records linked to a workflow stay readable: `GET /workflows/{id}/linked-records` and the MCP tool `get_linked_records` remain (the types and records only, no addressing information), because the Related records panel of Phase 44b reads them for any workflow. | Agent |
+| D360 | The compare page, its report and the Related records panel are deleted now and rebuilt in Phase 44b from commit `14f25fd9` (the last commit holding them), generalised to any two workflows or versions. This leaves no page that reads a removed column. | Agent |
+| D361 | The version events `derived` and `adopted` are removed with the columns; no stored version row carries them because the migration is unreleased. | Agent |
+| D362 | A step import that names a workflow of another project answers with the same row error as one that does not exist ("The workflow does not exist or cannot be used here."); the earlier test of this property covered the removed *Derived from* column and now covers the step file's *workflow* column, where a different message was an existence oracle. | Agent |
+
+**Tests.** Backend: the module's tests rewritten where they used derive as setup (related, reports, bundles, lock, MCP, records, tables, publish, line names, boundary events, connection routing, places) and the proposal tests deleted; the demo seed test (3 workflows); the MCP skill reference regenerated. Frontend: stories of the removed screens deleted and the others updated; the list and form stories no longer name *Perspective*. Playwright: the derive, adopt, compare and report specs deleted; the list import and create specs no longer use the removed fields.
+
+**Flaky story found and fixed.** The first story of `BpmnView.stories.tsx` failed once in a full module run: the diagram library is a lazily loaded chunk, so the canvas still read "Loading diagram…" when the first lookup gave up. The file now preloads the chunk in a story `loader`, as the other canvas stories do; the module's 377 stories then passed together.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* removing the proposal routes removes write paths (derive, adopt, addresses); the risk is a route left behind or an existence oracle in the step import now that the removed column's test no longer covers it.
+- *Verify:* the route walker test classifies every remaining write route; the removed names were searched for in the whole repository; `linked-records` keeps the owner and module gates and lists only records the viewer may open.
+- *Remediate:* the step import's cross-project workflow message differed from the not-found message (D362) and was made identical, with the test pinning it. Nothing outstanding; Phase 51 repeats the review.
+
+**Local database.** An unreleased migration was edited: a local database that has applied `0220_workflow_capture` must be reset before the module is used.
+
+**For Phase 44b.** Restore the compare page, the Related records panel and the report from `14f25fd9`, drop their perspective and addressing parts and add the general Compare.
+**For Phase 49.** The workflow pages of the website and the glossary never describe *Perspective*, *Proposal* or *Adopt*.

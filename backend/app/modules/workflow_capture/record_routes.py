@@ -31,7 +31,18 @@ from app.database import get_db
 from app.deps import get_request_channel
 from app.models.file import FileAsset
 from app.models.user import User
-from app.modules.workflow_capture import actors, approval, calls, publish, records, restore, shapes, transitions, views
+from app.modules.workflow_capture import (
+    actors,
+    approval,
+    calls,
+    publish,
+    records,
+    related,
+    restore,
+    shapes,
+    transitions,
+    views,
+)
 from app.modules.workflow_capture._shared import (
     RecordOwner,
     may_author,
@@ -49,7 +60,7 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_MANAGE_PERMISSION,
     WORKFLOW_SUBCOMPONENT_KEY,
 )
-from app.modules.workflow_capture.enums import Perspective, PublishSource, StepType, WorkflowStatus
+from app.modules.workflow_capture.enums import PublishSource, StepType, WorkflowStatus
 from app.modules.workflow_capture.errors import RuleError, StepsInUse, WorkflowCalled, WorkflowInvalid
 from app.modules.workflow_capture.models import Workflow, WorkflowLane, WorkflowStep
 from app.modules.workflow_capture.schemas import (
@@ -72,6 +83,7 @@ from app.modules.workflow_capture.schemas import (
     PlacesUpdate,
     PublishPreviewOut,
     PublishRequest,
+    RelatedRecordsOut,
     RestoreRequest,
     StageCreate,
     StageOut,
@@ -159,8 +171,7 @@ def _matches(text: str | None, *haystack: str) -> bool:
 
 
 def filter_workflows(
-    rows: list[Workflow], *, status_: str | None = None, perspective: str | None = None, include_archived: bool = False,
-    search: str | None = None,
+    rows: list[Workflow], *, status_: str | None = None, include_archived: bool = False, search: str | None = None,
 ) -> list[Workflow]:
     """The workflows the list's filters keep. Archived ones are left out unless asked for, by `include_archived` or by
     filtering on that status."""
@@ -168,7 +179,6 @@ def filter_workflows(
     return [
         w for w in rows
         if (status_ is None or w.status == status_)
-        and (perspective is None or w.perspective == perspective)
         and (include_archived or status_ == archived or w.status != archived)
         and _matches(search, w.unique_code, w.title, w.purpose, w.description)
     ]
@@ -206,6 +216,19 @@ def add_publish_routes(router: APIRouter) -> None:
         )
         db.commit()
         return published
+
+
+def add_linked_records_route(router: APIRouter) -> None:
+    """Adds the records linked to a workflow, for a project's router (links belong to projects)."""
+
+    @router.get("/workflows/{workflow_id}/linked-records", response_model=RelatedRecordsOut)
+    def get_linked_records(
+        workflow_id: uuid.UUID, record_type: str | None = Query(default=None, max_length=40),
+        ctx: Context = Depends(project_context), db: Session = Depends(get_db),
+    ):
+        """The records linked to the workflow or its steps that the caller may open."""
+        workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
+        return as_http(lambda: related.linked_records(db, ctx.user, ctx.owner, workflow, record_type))
 
 
 def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> None:
@@ -644,9 +667,8 @@ def add_project_list_routes(router: APIRouter) -> None:
     @router.get("/workflows", response_model=list[WorkflowOut])
     def list_workflows(
         project_id: uuid.UUID, status_filter: WorkflowStatus | None = Query(None, alias="status"),
-        perspective: Perspective | None = None, include_archived: bool = False, search: str | None = None,
-        tag_filter: TagFilter = Depends(), current_user: User = Depends(gate), db: Session = Depends(get_db),
-        project_scope: ProjectScope = Depends(),
+        include_archived: bool = False, search: str | None = None, tag_filter: TagFilter = Depends(),
+        current_user: User = Depends(gate), db: Session = Depends(get_db), project_scope: ProjectScope = Depends(),
     ):
         """The project's workflows; archived ones only when asked for."""
 
@@ -654,7 +676,7 @@ def add_project_list_routes(router: APIRouter) -> None:
             found = filter_workflows(
                 records.list_workflows(db, project_owner(db, pid)),
                 status_=status_filter.value if status_filter else None,
-                perspective=perspective.value if perspective else None, include_archived=include_archived, search=search,
+                include_archived=include_archived, search=search,
             )
             return shapes.workflow_outs(db, current_user, tag_filter.keep(db, pid, WORKFLOW_ARTEFACT_TYPE, found))
 
@@ -691,14 +713,14 @@ def add_organization_list_routes(router: APIRouter) -> None:
 
     @router.get("/workflows", response_model=list[WorkflowOut])
     def list_org_workflows(
-        status_filter: WorkflowStatus | None = Query(None, alias="status"), perspective: Perspective | None = None,
-        include_archived: bool = False, search: str | None = None, ctx: Context = Depends(organization_context),
+        status_filter: WorkflowStatus | None = Query(None, alias="status"), include_archived: bool = False,
+        search: str | None = None, ctx: Context = Depends(organization_context),
         db: Session = Depends(get_db),
     ):
         """The organisation's own workflows."""
         found = filter_workflows(
             records.list_workflows(db, ctx.owner), status_=status_filter.value if status_filter else None,
-            perspective=perspective.value if perspective else None, include_archived=include_archived, search=search,
+            include_archived=include_archived, search=search,
         )
         return shapes.workflow_outs(db, ctx.user, found)
 

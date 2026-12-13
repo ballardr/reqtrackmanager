@@ -3306,11 +3306,10 @@ def seed_workflows(
     colleague_headers: dict, colleague_user_id: str,
 ) -> dict[str, int]:
     """Seeds Workflow Capture: a current Falcon-3 inspection workflow whose one step set has a pool of two lanes, three
-    stages and a step with child steps; a proposed workflow derived from it and a second proposal made with Derive and
-    linked to the Pain Point it addresses; an organisation workflow, which a step of the proposed one calls; the current
+    stages and a step with child steps; a second, draft workflow whose step calls an organisation workflow; the current
     workflow published to the organisation; and links from a step to a Pain Point and a requirement, with a step
     description, a labelled failure connection, an attachment and a comment. The current workflow has a default failure
-    mode handled by one of its steps; the organisation's is active; the proposed one stays a draft whose flow check finds
+    mode handled by one of its steps; the organisation's is Approved; the second one stays a draft whose flow check finds
     failure paths missing. The project guards changes made during a review.
     Lanes name Personas, a Stakeholder group and an architecture element as their actors, written with the lane name on
     the current workflow, and the standard blueprint areas hold its two lanes.
@@ -3396,8 +3395,7 @@ def seed_workflows(
     ]
     proposed = post(f"{base}/workflows", {
         "title": "Inspect a wind turbine with automatic upload",
-        "purpose": "Give the analyst the pictures during the flight.", "perspective": "proposed",
-        "derived_from_workflow_id": current["id"], "connection_routing": "separate",
+        "purpose": "Give the analyst the pictures during the flight.", "connection_routing": "separate",
     })
     proposed_steps = outline(
         base, proposed["id"], ("Pilot", "Analyst"),
@@ -3506,15 +3504,6 @@ def seed_workflows(
     post(f"{base}/workflows/{current['id']}/publish", {
         "source": "approved", "mode": "new", "row_version": published.json()["row_version"],
     })
-    # A second proposal made with Derive: a copy of the current workflow with no links, then linked on request to the
-    # Pain Point it is meant to resolve.
-    derived = post(f"{base}/workflows/derive", {
-        "source_workflow_id": current["id"], "title": "Inspect a wind turbine with a second aircraft",
-    })
-    web.post(
-        f"{base}/workflows/{derived['id']}/addresses", json={"record_type": "pain_point", "record_id": pain_point_id},
-        headers=headers, timeout=30,
-    ).raise_for_status()
     web.put(f"{base}/review-settings", headers=headers, timeout=30, json={"review_guard": True}).raise_for_status()
     # An approved workflow is read-only, so the change to it is made in a revision that is started first.
     approved = web.get(f"{base}/workflows/{current['id']}", headers=headers, timeout=30)
@@ -3544,7 +3533,7 @@ def seed_workflows(
     move(base, lost_link["id"], "in_review", colleague_headers, "Follows the lost link procedure of the flight manual.")
     move(base, lost_link["id"], "approved", headers, "Reviewed with the safety manager.")
     own_steps = len(steps) + len(children) + len(proposed_steps) + len(lost_link_steps) + 1
-    return {"workflows": 4, "organization_workflows": 2, "steps": own_steps + derived["step_count"]}
+    return {"workflows": 3, "organization_workflows": 2, "steps": own_steps}
 
 
 def seed_optional_examples(

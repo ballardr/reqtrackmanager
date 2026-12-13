@@ -9,7 +9,6 @@ import type { Principal, PrincipalRef } from "../../api/types";
 import type { DrawingPlace } from "./drawingPlaces";
 
 export type WorkflowStatus = "draft" | "in_review" | "approved" | "archived";
-export type Perspective = "current" | "proposed";
 /** The three ways of looking at a workflow's one set of steps. */
 export type ViewKind = "outline" | "bpmn" | "blueprint";
 export const VIEW_KINDS: readonly ViewKind[] = ["outline", "bpmn", "blueprint"];
@@ -95,15 +94,14 @@ export const WORKFLOW_STATUS_DESCRIPTION: Record<WorkflowStatus, string> = {
 
 export type VersionEvent =
   | "saved" | "submitted" | "withdrawn" | "returned" | "approved" | "archived" | "reinstated" | "before_restore"
-  | "discarded" | "imported" | "published" | "published_from_project" | "before_republish" | "derived"
-  | "adopted";
+  | "discarded" | "imported" | "published" | "published_from_project" | "before_republish";
 
 export const VERSION_EVENT_LABEL: Record<VersionEvent, string> = {
   saved: "Saved", submitted: "Submitted for review", withdrawn: "Withdrawn", returned: "Returned to draft",
   approved: "Approved", archived: "Archived", reinstated: "Reinstated", before_restore: "Before a restore",
   discarded: "Discarded revision", imported: "Imported from a BPMN file",
   published: "Published to organisation", published_from_project: "Published from a project",
-  before_republish: "Before publishing again", derived: "Derived from a workflow", adopted: "Adopted as current",
+  before_republish: "Before publishing again",
 };
 
 /** Where a project's setting comes from. */
@@ -117,8 +115,6 @@ export const APPROVAL_SOURCE_LABEL: Record<ApprovalSource, string> = {
 export const WORKFLOW_STATUS_TONE: Record<WorkflowStatus, "info" | "accent" | "muted"> = {
   draft: "info", in_review: "info", approved: "accent", archived: "muted",
 };
-
-export const PERSPECTIVE_LABEL: Record<Perspective, string> = { current: "Current", proposed: "Proposed" };
 
 export const STEP_TYPE_LABEL: Record<StepType, string> = {
   task: "Task", user_task: "User task", service_task: "Service task", manual_task: "Manual task", send_task: "Send task",
@@ -312,9 +308,6 @@ export interface Workflow extends ProjectScopedRow {
   default_failure_description: string;
   /** The step that handles such a failure. */
   default_failure_step_id: string | null;
-  perspective: Perspective;
-  /** When a proposal was adopted as the current workflow (UTC instant), otherwise null. */
-  adopted_at: string | null;
   lane_label: LaneLabel;
   line_names: LineNames;
   connection_routing: ConnectionRouting;
@@ -322,7 +315,6 @@ export interface Workflow extends ProjectScopedRow {
   boundary_position: BoundaryPosition;
   /** The views the page hides; their data is kept. */
   hidden_views: ViewKind[];
-  derived_from: WorkflowRef | null;
   status: WorkflowStatus;
   /** An approved version is still served while a draft revision of it is being written. */
   has_pending_revision: boolean;
@@ -479,51 +471,6 @@ export interface BpmnImportPreview {
 /** The files the BPMN view downloads as from the server. */
 export type BpmnFileFormat = "bpmn" | "svg";
 
-/** A workflow drawn up from another one, with where it stands. */
-export interface Proposal extends WorkflowRef {
-  status: WorkflowStatus | null;
-  perspective: Perspective | null;
-  adopted_at: string | null;
-}
-
-/** What adopting a proposal would do and what stops it. */
-export interface AdoptPreview {
-  row_version: number;
-  previous: WorkflowRef | null;
-  previous_status: WorkflowStatus | null;
-  /** The previous current workflow may be archived with the adoption. */
-  can_archive_previous: boolean;
-  /** The steps that call the previous workflow, which stop it being archived. */
-  archive_blocked_by: UsedBy | null;
-  /** Proposed workflows the proposal calls; each stops the adoption. */
-  proposed_calls: WorkflowRef[];
-}
-
-export interface AdoptValues {
-  row_version: number;
-  archive_previous: boolean;
-  comment: string;
-}
-
-export interface DeriveValues {
-  source_workflow_id: string;
-  title?: string;
-  source?: PublishSource;
-}
-
-/** The kinds of record a proposal can be marked as addressing. */
-export type AddressedType = "pain_point" | "risk";
-
-export const ADDRESSABLE_TYPES: readonly AddressedType[] = ["pain_point", "risk"];
-
-/** Where a proposal already addresses a record: the proposal itself or one of its steps. */
-export interface AddressedBy {
-  kind: "workflow" | "step";
-  id: string;
-  unique_code: string;
-  name: string | null;
-}
-
 /** A record linked to a workflow or to one of its steps. */
 export interface RelatedRecord {
   type: string;
@@ -538,7 +485,6 @@ export interface RelatedRecord {
   link_label: string;
   /** The step the link is on; null for a link to the whole workflow. */
   on_step: { id: string; unique_code: string; name: string } | null;
-  addressed_by: AddressedBy[];
 }
 
 export interface RelatedType {
@@ -548,18 +494,12 @@ export interface RelatedType {
 }
 
 export interface RelatedRecords {
-  /** The workflow whose links are listed; null when it is not available to the viewer. */
-  source: WorkflowRef | null;
   types: RelatedType[];
   records: RelatedRecord[];
 }
 
 export interface WorkflowDetail extends Workflow {
   content: WorkflowContent;
-  /** The proposals drawn up from this workflow that the viewer may open. */
-  proposals: Proposal[];
-  /** The viewer may adopt this workflow as the current one. */
-  can_adopt: boolean;
   /** Whether the project uses the optional In review step (always true for an organisation workflow). */
   review_step: boolean;
   /** The states the viewer may move the workflow to. */
@@ -596,7 +536,6 @@ export interface WorkflowVersionDetail extends WorkflowVersion {
   description: string;
   default_failure_description: string;
   default_failure_step_id: string | null;
-  perspective: Perspective;
   content: WorkflowContent;
 }
 
@@ -624,13 +563,11 @@ export interface WorkflowValues {
   description: string;
   default_failure_description: string;
   default_failure_step_id: string | null;
-  perspective: Perspective;
   lane_label: LaneLabel;
   line_names: LineNames;
   connection_routing: ConnectionRouting;
   boundary_symbol: BoundarySymbol;
   boundary_position: BoundaryPosition;
-  derived_from_workflow_id: string | null;
   owner: PrincipalRef | null;
 }
 

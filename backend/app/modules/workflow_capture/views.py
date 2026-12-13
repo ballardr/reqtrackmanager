@@ -33,7 +33,6 @@ from app.models.principal import PrincipalType
 from app.models.user import User
 from app.modules.workflow_capture import (
     actors,
-    adopt,
     approval,
     calls,
     publish,
@@ -159,8 +158,7 @@ def workflow_detail(
             shown = versions.shape(workflow, served)
             changes = {
                 key: content[key] for key in (
-                    "title", "purpose", "description", "perspective", "default_failure_description",
-                    "default_failure_step_id",
+                    "title", "purpose", "description", "default_failure_description", "default_failure_step_id",
                 )
             }
             changes["lane_label"] = content.get("lane_label", LaneLabel.NAME.value)
@@ -168,7 +166,6 @@ def workflow_detail(
             changes["connection_routing"] = content.get("connection_routing", ConnectionRouting.MERGE.value)
             changes["boundary_symbol"] = content.get("boundary_symbol", BoundarySymbol.CROSS.value)
             changes["boundary_position"] = content.get("boundary_position", BoundaryPosition.ON_EDGE.value)
-            changes["derived_from"] = _source_of(db, user, content["derived_from_workflow_id"])
             changes["hidden_views"] = content.get("hidden_views", [])
             changes["step_count"] = len(shown.steps)
         if not own:
@@ -185,8 +182,6 @@ def workflow_detail(
                 for c in found
             ]
     return WorkflowDetailOut(
-        proposals=shapes.proposals_of(db, user, workflow),
-        can_adopt=own and adopt.may_adopt(db, user, owner, workflow),
         published_from=shapes.workflow_refs(db, user, [published_from]).get(published_from) if published_from else None,
         published_copies=copies,
         **{**base.model_dump(), **changes},
@@ -216,14 +211,6 @@ def flow_check(
         error_count=errors, warning_count=len(problems) - errors,
         problems=[FlowProblemOut(**asdict(p)) for p in problems],
     )
-
-
-def _source_of(db: Session, user: User, source_id: str | None) -> WorkflowRef | None:
-    """The reference to the source a kept copy names, or `None`."""
-    source = db.get(Workflow, uuid.UUID(source_id)) if source_id else None
-    if source is None:
-        return None
-    return shapes.source_refs(db, user, [Workflow(derived_from_workflow_id=source.id)]).get(source.id)
 
 
 def step_view(db: Session, user: User, owner: RecordOwner, step: WorkflowStep) -> StepOut:
@@ -282,7 +269,7 @@ def version_detail(
     fill_calls(db, user, owner, shown.steps)
     return VersionDetailOut(
         **_rows(db, user, workflow, [version])[0].model_dump(), title=content["title"], purpose=content["purpose"],
-        description=content["description"], perspective=content["perspective"],
+        description=content["description"],
         default_failure_description=content["default_failure_description"],
         default_failure_step_id=content["default_failure_step_id"], content=shown,
     )

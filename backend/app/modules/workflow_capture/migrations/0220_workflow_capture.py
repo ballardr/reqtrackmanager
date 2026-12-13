@@ -41,7 +41,6 @@ def upgrade() -> None:
             title VARCHAR(200) NOT NULL,
             purpose TEXT NOT NULL DEFAULT '',
             description TEXT NOT NULL DEFAULT '',
-            perspective VARCHAR(16) NOT NULL DEFAULT 'current',
             lane_label VARCHAR(16) NOT NULL DEFAULT 'name',
             line_names VARCHAR(16) NOT NULL DEFAULT 'header',
             connection_routing VARCHAR(16) NOT NULL DEFAULT 'merge',
@@ -51,10 +50,8 @@ def upgrade() -> None:
             drawing_places JSONB NOT NULL DEFAULT '{{}}'::jsonb,
             default_failure_description TEXT NOT NULL DEFAULT '',
             default_failure_step_id UUID,
-            derived_from_workflow_id UUID REFERENCES workflows(id) ON DELETE SET NULL,
             published_from_workflow_id UUID REFERENCES workflows(id) ON DELETE SET NULL,
             takes_republish BOOLEAN NOT NULL DEFAULT FALSE,
-            adopted_at TIMESTAMPTZ,
             status VARCHAR(16) NOT NULL DEFAULT 'draft',
             approved_version_id UUID,
             owner_type VARCHAR(20),
@@ -65,8 +62,6 @@ def upgrade() -> None:
             CONSTRAINT uq_workflows_project_unique_code UNIQUE (project_id, unique_code),
             CONSTRAINT uq_workflows_org_unique_code UNIQUE (organization_id, unique_code),
             CONSTRAINT ck_workflows_one_owner CHECK ({_ONE_OWNER}),
-            CONSTRAINT ck_workflows_not_derived_from_self
-                CHECK (derived_from_workflow_id IS NULL OR derived_from_workflow_id <> id),
             CONSTRAINT ck_owner_principal CHECK (
                 (owner_type IS NULL OR owner_type IN ('user', 'org_group', 'project_group'))
                 AND (owner_type IS NULL) = (owner_id IS NULL)
@@ -220,7 +215,7 @@ def upgrade() -> None:
     op.execute("CREATE UNIQUE INDEX IF NOT EXISTS uq_workflow_settings_project ON workflow_settings (project_id, key)")
     for table, column in (
         ("workflow_versions", "workflow_id"), ("workflow_settings", "organization_id"),
-        ("workflows", "project_id"), ("workflows", "organization_id"), ("workflows", "derived_from_workflow_id"),
+        ("workflows", "project_id"), ("workflows", "organization_id"),
         ("workflows", "default_failure_step_id"), ("workflows", "published_from_workflow_id"),
         ("workflow_steps", "called_workflow_id"), ("workflow_versions", "source_workflow_id"),
         ("workflow_areas", "workflow_id"), ("workflow_lanes", "workflow_id"), ("workflow_lanes", "pool_id"),

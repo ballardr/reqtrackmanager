@@ -3,15 +3,15 @@ Module: modules.workflow_capture.mcp_tools
 
 Declares Workflow Capture's MCP tools: read workflows, steps, versions and the records linked to them; check a workflow;
 write a workflow's lanes, areas, stages, steps and flows as an outline; set a lane's actor; move a workflow between
-states and start a revision of an approved one; derive, adopt and publish; and link what a proposal addresses. The
+states and start a revision of an approved one; and publish. The
 report tools (`report_mcp_tools`) are added in `module.py`.
 
 Design decisions:
 - A tool is a plain proxy to the endpoint the screen calls, so the route's Workflow Author or Approver rights, module and
   sub-component gates and audit event always apply. Tools are project-scoped: the organisation's own workflows have no
   MCP-safe path.
-- **Approval stays a person's decision unless the project says otherwise.** Approving a workflow and adopting a proposal
-  go through `transition_workflow` and `adopt_workflow`; through MCP they also need the project's and organisation's AI
+- **Approval stays a person's decision unless the project says otherwise.** Approving a workflow goes through
+  `transition_workflow`; through MCP it also needs the project's and organisation's AI
   approval switches, and the audit event is marked "via MCP".
 - **An Approved workflow is read-only.** Every writing tool of a workflow, its steps, lanes, areas, stages and flows is
   refused (409) until `start_revision` makes a draft revision; the message names it.
@@ -78,7 +78,6 @@ _WORKFLOW_FIELDS = [
     _body("title", "string", "The workflow's title."),
     _body("purpose", "string", "What the workflow is for, in Markdown."),
     _body("description", "string", "How the work is done, in Markdown."),
-    _body("perspective", "string", "`current` (how work is done today) or `proposed` (a design that aims to improve it)."),
     _body("lane_label", "string", "What drawings write on a lane: `name`, `name_and_actor` or `actor`."),
     _body(
         "line_names", "string",
@@ -150,18 +149,17 @@ def _reads() -> list[McpToolDefinition]:
     return [
         _tool(
             "list_workflows",
-            "Lists the project's workflows (code, title, perspective, status, owner, counts). Archived ones only on request.",
+            "Lists the project's workflows (code, title, status, owner, counts). Archived ones only on request.",
             "GET", "/workflows",
             [
                 _INCLUDE_ARCHIVED, _SEARCH,
                 _query("status", "string", "Only workflows in this state: draft, in_review, approved or archived."),
-                _query("perspective", "string", "Only `current` workflows or only `proposed` ones."),
             ],
         ),
         _tool(
             "get_workflow",
             "One workflow with its lanes, areas, stages, steps (in outline order, each with where it sits) and flows, its state and the "
-            "moves you may make, and the proposals drawn up from it.",
+            "moves you may make.",
             "GET", "/workflows/{workflow_id}", [_WORKFLOW, _VIEW],
         ),
         _tool(
@@ -191,21 +189,9 @@ def _reads() -> list[McpToolDefinition]:
             "GET", "/workflows/{workflow_id}/linked-records", [_WORKFLOW, _RECORD_TYPE],
         ),
         _tool(
-            "get_related_records",
-            "For a proposal: the records linked to the workflow it was derived from and its steps, each marked with where the "
-            "proposal already has an Addresses link to it. Nothing is linked on your behalf.",
-            "GET", "/workflows/{workflow_id}/related-records", [_WORKFLOW, _RECORD_TYPE],
-        ),
-        _tool(
             "get_actor_options",
             "The records a lane may name as its actor: Personas, Stakeholders, Stakeholder Groups and architecture elements.",
             "GET", "/workflows/{workflow_id}/actor-options", [_WORKFLOW],
-        ),
-        _tool(
-            "preview_adopt",
-            "What adopting a proposal would do and what stops it: the current workflow it replaces, whether that one can be "
-            "archived with it and the proposed workflows it calls. Writes nothing.",
-            "GET", "/workflows/{workflow_id}/adopt", [_WORKFLOW],
         ),
         _tool(
             "preview_publish",
@@ -224,17 +210,11 @@ def _writes() -> list[McpToolDefinition]:
             "create_workflow",
             "Creates a workflow in Draft. Add its lanes next, then its steps and flows.",
             "POST", "/workflows",
-            [
-                {**_WORKFLOW_FIELDS[0], "required": True}, *_WORKFLOW_FIELDS[1:],
-                _body(
-                    "derived_from_workflow_id", "uuid",
-                    "The current workflow a proposal is drawn up from; to copy its content use `workflow_capture_derive_proposal`.",
-                ),
-            ],
+            [{**_WORKFLOW_FIELDS[0], "required": True}, *_WORKFLOW_FIELDS[1:]],
         ),
         _tool(
             "update_workflow",
-            "Edits a workflow's text, perspective, lane labels, default failure mode or owner. An approved workflow is "
+            "Edits a workflow's text, lane labels, default failure mode or owner. An approved workflow is "
             "refused: call `workflow_capture_start_revision` first, and the revision is served only after it is approved.",
             "PUT", "/workflows/{workflow_id}",
             [_WORKFLOW, _ROW_VERSION, *_WORKFLOW_FIELDS, _body(
@@ -403,7 +383,7 @@ def _writes() -> list[McpToolDefinition]:
 
 
 def _process() -> list[McpToolDefinition]:
-    """The tools that move a workflow between states, make a proposal and publish."""
+    """The tools that move a workflow between states and publish."""
     return [
         _tool(
             "transition_workflow",
@@ -427,37 +407,6 @@ def _process() -> list[McpToolDefinition]:
             [_WORKFLOW, _body("comment", "string", "What this version records.")],
         ),
         _tool(
-            "derive_proposal",
-            "Makes a draft proposal that starts as a copy of a workflow's lanes, areas, stages and steps (fresh step codes; links, "
-            "comments and tags are not copied). Then link what it addresses with `workflow_capture_link_addresses`.",
-            "POST", "/workflows/derive",
-            [_body("source_workflow_id", "uuid", "The workflow to copy.", required=True),
-             _body("title", "string", "The proposal's title; by default the source's with \" (proposed)\"."),
-             _body("source", "string", "Which content to copy: `approved` (the approved version, the default) or `draft`.")],
-        ),
-        _tool(
-            "link_addresses",
-            "Records that a proposal, or one of its steps, addresses a Pain Point or a Risk. Only link what the proposal "
-            "really addresses; the report states what was recorded and no more.",
-            "POST", "/workflows/{workflow_id}/addresses",
-            [_WORKFLOW, _body("record_type", "string", "`pain_point` or `risk`.", required=True),
-             _body(
-                 "record_id", "uuid",
-                 "The Pain Point (find it with `context_strategy_list_pain_points`) or Risk (`risk_management_list_risks`).",
-                 required=True,
-             ),
-             _body("step_id", "uuid", "A step of the proposal; left out, the link is to the whole proposal.")],
-        ),
-        _tool(
-            "adopt_workflow",
-            "Makes an approved proposal the current workflow, optionally archiving the current workflow it replaces. Read "
-            "`workflow_capture_preview_adopt` first. Adopting is an approval: through MCP it needs "
-            "the project's and organisation's AI approval switches.",
-            "POST", "/workflows/{workflow_id}/adopt",
-            [_WORKFLOW, _ROW_VERSION, _body("archive_previous", "boolean", "Also archive the current workflow it replaces."),
-             _body("comment", "string", "Why.")],
-        ),
-        _tool(
             "publish_workflow",
             "Publishes a project workflow to the organisation as a draft copy, or as a new version of an earlier copy. Read "
             "`workflow_capture_preview_publish` first and quote its `row_version`, `source` and any choices.",
@@ -479,7 +428,7 @@ def build_mcp_tools(project_router_prefix: str) -> tuple[McpToolDefinition, ...]
         project_router_prefix: The project router's mount prefix, e.g. `/api/v1/projects/{project_id}/modules/<key>`.
 
     Returns:
-        The read tools first, then the writing, state and proposal tools, in declaration order.
+        The read tools first, then the writing and state tools, in declaration order.
     """
     relative = [*_reads(), *_writes(), *_process()]
     return tuple(replace(t, path_template=f"{project_router_prefix}{t.path_template}") for t in relative)

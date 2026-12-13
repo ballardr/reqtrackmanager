@@ -21,7 +21,6 @@ from app.modules.workflow_capture.tests._helpers import (
     create_workflow,
     detail,
     link,
-    make_valid,
     org_base,
     project_base,
     setup,
@@ -111,9 +110,6 @@ def test_a_project_bundle_carries_workflows_with_everything_they_hold(client, ad
     headers = auth_headers(token)
     workflow, first = _build(client, token, base, "Order goods")
     file_id = _with_picture(client, token, base, workflow["id"])
-    company = create_workflow(client, token, org_base(org["id"]), "Company standard")
-    create_workflow(client, token, base, "Proposal", perspective="proposed", derived_from_workflow_id=workflow["id"])
-    create_workflow(client, token, base, "From company", derived_from_workflow_id=company["id"])
     for path in (f"workflows/{workflow['id']}", f"steps/{first['id']}"):
         assert client.post(f"{base}/{path}/comments", json={"body": "Discuss"}, headers=headers).status_code == 201
     tagged = client.put(
@@ -137,12 +133,10 @@ def test_a_project_bundle_carries_workflows_with_everything_they_hold(client, ad
     copy = _import_project(client, token, org["id"], export.content, "WF Bundle Copy")
     copy_base = project_base(copy["id"])
     listed = {w["title"]: w for w in client.get(f"{copy_base}/workflows", headers=headers).json()}
-    assert set(listed) == {"Order goods", "Proposal", "From company"}
+    assert set(listed) == {"Order goods"}
     imported = detail(client, token, copy_base, listed["Order goods"]["id"])
     assert _shape(imported) == before
     assert imported["unique_code"] == "WFL-001"
-    assert listed["Proposal"]["derived_from"]["id"] == imported["id"]
-    assert listed["From company"]["derived_from"]["id"] == company["id"]
 
     files = client.get(f"{copy_base}/workflows/{imported['id']}/files", headers=headers).json()
     assert [f["filename"] for f in files] == ["board.png"] and files[0]["id"] != file_id
@@ -162,7 +156,6 @@ def test_an_organisation_bundle_carries_its_workflows_with_attachments_and_pictu
     headers = auth_headers(token)
     workflow, first = _build(client, token, shared, "Company onboarding")
     file_id = _with_picture(client, token, shared, workflow["id"])
-    create_workflow(client, token, shared, "Next", perspective="proposed", derived_from_workflow_id=workflow["id"])
     before = _shape(detail(client, token, shared, workflow["id"]))
     export = client.get(f"/api/v1/orgs/{org['id']}/export", headers=headers)
     assert export.status_code == 200, export.text
@@ -181,9 +174,8 @@ def test_an_organisation_bundle_carries_its_workflows_with_attachments_and_pictu
     db = SessionLocal()
     try:
         rows = {w.title: w for w in db.query(Workflow).filter(Workflow.organization_id == copy_id)}
-        assert set(rows) == {"Company onboarding", "Next"}
+        assert set(rows) == {"Company onboarding"}
         copied = rows["Company onboarding"]
-        assert rows["Next"].derived_from_workflow_id == copied.id
         assert _shape({"content": content_out(db, copied).model_dump(mode="json")}) == before
         attached = db.query(WorkflowFile).filter(WorkflowFile.workflow_id == copied.id).one()
         asset = db.get(FileAsset, attached.file_id)
@@ -191,48 +183,6 @@ def test_an_organisation_bundle_carries_its_workflows_with_attachments_and_pictu
         assert copied.description == f"![The board](attachment:{asset.id})" and str(asset.id) != file_id
     finally:
         db.close()
-
-
-def test_a_bundle_carries_when_a_proposal_was_adopted_and_a_template_starts_without_it(client, admin_token):
-    org, project, token = setup(client, admin_token, "WF Adopted Bundle Co")
-    base = project_base(project["id"])
-    headers = auth_headers(token)
-    current, _, _ = built_workflow(client, token, base, "Order goods")
-    derived = client.post(
-        f"{base}/workflows/derive", json={"source_workflow_id": current["id"], "title": "Order goods, faster"},
-        headers=headers,
-    )
-    assert derived.status_code == 201, derived.text
-    proposal = derived.json()
-    make_valid(client, token, base, proposal["id"])
-    approve(client, token, base, proposal["id"])
-    resp = client.post(
-        f"{base}/workflows/{proposal['id']}/adopt",
-        json={"row_version": detail(client, token, base, proposal["id"])["row_version"], "archive_previous": False},
-        headers=headers,
-    )
-    assert resp.status_code == 200, resp.text
-    adopted = detail(client, token, base, proposal["id"])
-    assert adopted["adopted_at"] is not None
-
-    export = client.get(f"/api/v1/projects/{project['id']}/export", headers=headers)
-    copy = _import_project(client, token, org["id"], export.content, "WF Adopted Bundle Copy")
-    listed = {w["title"]: w for w in client.get(f"{project_base(copy['id'])}/workflows", headers=headers).json()}
-    assert listed["Order goods, faster"]["adopted_at"] == adopted["adopted_at"]
-    assert listed["Order goods, faster"]["perspective"] == "current"
-    assert listed["Order goods, faster"]["derived_from"]["id"] == listed["Order goods"]["id"]
-    assert listed["Order goods"]["adopted_at"] is None
-
-    marked = client.patch(f"/api/v1/projects/{project['id']}", json={"is_template": True}, headers=headers)
-    assert marked.status_code == 200, marked.text
-    made = client.post(
-        "/api/v1/projects",
-        json={"organization_id": org["id"], "name": "WF Adopted Template", "summary": "", "template_project_id": project["id"]},
-        headers=headers,
-    )
-    assert made.status_code == 201, made.text
-    starter = client.get(f"{project_base(made.json()['id'])}/workflows", headers=headers).json()
-    assert {w["adopted_at"] for w in starter} == {None}
 
 
 def test_a_project_made_from_a_template_gets_fresh_drafts_without_comments(client, admin_token):
@@ -259,22 +209,6 @@ def test_a_project_made_from_a_template_gets_fresh_drafts_without_comments(clien
     assert thread["comments"] == []
 
 
-def test_a_bundle_does_not_describe_a_source_workflow_of_another_project(client, admin_token):
-    org, parent, token = setup(client, admin_token, "WF Bundle Source Co")
-    child = client.post(
-        "/api/v1/projects",
-        json={"organization_id": org["id"], "name": "WF Bundle Child", "summary": "", "parent_project_id": parent["id"]},
-        headers=auth_headers(token),
-    )
-    assert child.status_code == 201, child.text
-    source = create_workflow(client, token, project_base(parent["id"]), "Confidential parent process")
-    create_workflow(client, token, project_base(child.json()["id"]), "Child copy", derived_from_workflow_id=source["id"])
-    export = client.get(f"/api/v1/projects/{child.json()['id']}/export", headers=auth_headers(token))
-    assert export.status_code == 200, export.text
-    data = zipfile.ZipFile(io.BytesIO(export.content)).read("project.json").decode()
-    assert "Child copy" in data and "Confidential parent process" not in data
-
-
 def _rewritten(content: bytes, change) -> bytes:
     """The bundle with `project.json` changed by `change(data)`."""
     source = zipfile.ZipFile(io.BytesIO(content))
@@ -298,7 +232,7 @@ def test_a_hand_edited_bundle_is_read_as_untrusted_input(client, admin_token):
 
     def damage(data: dict) -> None:
         entry = data["workflows"][0]
-        entry.update(title="x" * 5000, perspective="imaginary", status="signed_off")
+        entry.update(title="x" * 5000, status="signed_off")
         entry["steps"][0].update(
             step_type="teleport", lane_ref="lane-that-does-not-exist", parent="STP-999", call={"workflow_ref": "nowhere"},
         )
@@ -311,7 +245,7 @@ def test_a_hand_edited_bundle_is_read_as_untrusted_input(client, admin_token):
     listed = client.get(f"{base}/workflows", headers=auth_headers(token)).json()
     imported = detail(client, token, base, listed[0]["id"])
     assert imported["title"] == "x" * 200
-    assert (imported["perspective"], imported["status"]) == ("current", "draft")
+    assert imported["status"] == "draft"
     content = imported["content"]
     assert (content["steps"][0]["step_type"], content["steps"][0]["lane_id"]) == ("task", None)
     assert [s["parent_step_id"] for s in content["steps"]] == [None, None]

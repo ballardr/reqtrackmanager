@@ -2,8 +2,8 @@
 Module: modules.workflow_capture.tests.test_workflow_capture_places
 
 The places a person gave the automatic start and end events and the error boundary events of the BPMN view: the key and
-validation rules, the drawing built from them, and their storage through the endpoint, a kept version, a derived
-workflow and a project bundle. Each test builds its own organisation.
+validation rules, the drawing built from them, and their storage through the endpoint, a kept version and a project
+bundle. Each test builds its own organisation.
 """
 
 from __future__ import annotations
@@ -192,7 +192,7 @@ def test_places_need_the_right_to_change_the_workflow_and_a_workflow_that_exists
     ).status_code == 422
 
 
-def test_places_are_kept_by_a_version_a_derived_workflow_and_a_project_bundle(client, admin_token):
+def test_places_are_kept_by_a_version_and_a_project_bundle(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Places Carry Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
@@ -213,18 +213,6 @@ def test_places_are_kept_by_a_version_a_derived_workflow_and_a_project_bundle(cl
             *(next(s["id"] for s in shown["steps"] if s["name"] == name) for name in (first["name"], second["name"])),
         ): {"side": "top", "offset": 25},
     }
-
-    derived = client.post(
-        f"{base}/workflows/derive", json={"source_workflow_id": workflow["id"], "title": "Proposal"}, headers=headers,
-    )
-    assert derived.status_code == 201, derived.text
-    copy = derived.json()["content"]
-    new_ids = {s["name"]: s["id"] for s in copy["steps"]}
-    assert copy["drawing_places"] == {
-        drawing_places.auto_key("start", None, None): {"x": 240, "y": 40},
-        drawing_places.boundary_key(new_ids[first["name"]], new_ids[second["name"]]): {"side": "top", "offset": 25},
-    }
-    assert new_ids[first["name"]] != first["id"]
 
     export = client.get(f"/api/v1/projects/{project['id']}/export", headers=headers)
     assert export.status_code == 200, export.text

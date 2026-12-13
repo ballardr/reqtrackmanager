@@ -11,9 +11,9 @@ import { appendTagParams, type TagListFilters } from "../../api/tags";
 import type { FileAsset } from "../../api/types";
 import type { DrawingPlace } from "./drawingPlaces";
 import type {
-  ActorType, AdoptPreview, AdoptValues, Area, AreaValues, BpmnFileFormat, BpmnImportPreview, CallTarget, Capabilities,
-  ContentRule, DeriveValues, Flow, FlowCheck, FlowValues, Lane, LaneActor, LaneValues, Marker,
-  OrgContentSettings, OrgReviewSettings, Perspective, ProjectContentSettings,
+  ActorType, Area, AreaValues, BpmnFileFormat, BpmnImportPreview, CallTarget, Capabilities,
+  ContentRule, Flow, FlowCheck, FlowValues, Lane, LaneActor, LaneValues, Marker,
+  OrgContentSettings, OrgReviewSettings, ProjectContentSettings,
   ProjectReviewSettings, PublishPreview, PublishSource, PublishValues, RelatedRecords, RevisionView, Stage, Step,
   SettingChanges, StepPlace, StepValues, ViewKind, Workflow, WorkflowDetail, WorkflowRef, WorkflowStatus, WorkflowValues,
   WorkflowVersion, WorkflowVersionDetail,
@@ -24,7 +24,6 @@ export type WorkflowScope = { kind: "project"; projectId: string } | { kind: "or
 export interface WorkflowListFilters extends TagListFilters, ScopeListFilters {
   search?: string;
   status?: WorkflowStatus;
-  perspective?: Perspective;
   include_archived?: boolean;
 }
 
@@ -39,7 +38,6 @@ export const workflowApi = {
     const params = new URLSearchParams();
     if (filters.search) params.set("search", filters.search);
     if (filters.status) params.set("status", filters.status);
-    if (filters.perspective) params.set("perspective", filters.perspective);
     if (filters.include_archived) params.set("include_archived", "true");
     appendTagParams(params, filters);
     appendScopeParam(params, filters);
@@ -192,25 +190,9 @@ export const workflowApi = {
   publish(projectId: string, workflowId: string, values: PublishValues) {
     return api.post<WorkflowRef>(`${base({ kind: "project", projectId })}/workflows/${workflowId}/publish`, values);
   },
-  derive(scope: WorkflowScope, values: DeriveValues) {
-    return api.post<WorkflowDetail>(`${base(scope)}/workflows/derive`, values);
-  },
-  adoptPreview(scope: WorkflowScope, workflowId: string) {
-    return api.get<AdoptPreview>(`${base(scope)}/workflows/${workflowId}/adopt`);
-  },
-  adopt(scope: WorkflowScope, workflowId: string, values: AdoptValues) {
-    return api.post<WorkflowDetail>(`${base(scope)}/workflows/${workflowId}/adopt`, values);
-  },
   linkedRecords(projectId: string, workflowId: string, recordType?: string) {
     const query = recordType ? `?record_type=${encodeURIComponent(recordType)}` : "";
     return api.get<RelatedRecords>(`${base({ kind: "project", projectId })}/workflows/${workflowId}/linked-records${query}`);
-  },
-  relatedRecords(projectId: string, proposalId: string, recordType?: string) {
-    const query = recordType ? `?record_type=${encodeURIComponent(recordType)}` : "";
-    return api.get<RelatedRecords>(`${base({ kind: "project", projectId })}/workflows/${proposalId}/related-records${query}`);
-  },
-  addresses(projectId: string, proposalId: string, values: { record_type: string; record_id: string; step_id?: string }) {
-    return api.post<void>(`${base({ kind: "project", projectId })}/workflows/${proposalId}/addresses`, values);
   },
   step(scope: WorkflowScope, stepId: string) {
     return api.get<Step>(`${base(scope)}/steps/${stepId}`);

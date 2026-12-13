@@ -1,16 +1,13 @@
 /**
  * Module: modules/workflow_capture/WorkflowFields
  *
- * The fields of a workflow, shared by its create and edit forms: title, perspective, the settings (`WorkflowSettingFields`),
- * owner, source ("Derived from"), purpose and description.
+ * The fields of a workflow, shared by its create and edit forms: title, the settings (`WorkflowSettingFields`), owner,
+ * purpose and description.
  *
  * Responsibilities:
- * - Read the people an owner may be and the workflows this one may name as its source.
+ * - Read the people an owner may be.
  *
  * Design decisions:
- * - The sources offered follow the server's rule (the owner's workflows, those of parent and child projects the viewer
- *   can open, and for a project the organisation's); the server checks the choice again.
- * - A source that is not in the offered list (one the viewer cannot open) stays selected, so a save does not clear it.
  * - The step that handles failures is offered when editing, since a new workflow has no steps.
  *
  * Dependencies: the module's API, `PrincipalFormField`, the organisation's member list.
@@ -21,15 +18,13 @@ import { api } from "../../api/client";
 import { savedPrincipalDisplay, type OrgUser, type Project } from "../../api/types";
 import { TextAreaField, TextField } from "../../components/FormFields";
 import { FormGrid, FormGridFull } from "../../components/FormGrid";
-import { LabeledSelect } from "../../components/LabeledSelect";
 import { PrincipalFormField } from "../../components/PrincipalFormField";
 import { useOrganizationCode } from "../../hooks/useOrganizationCode";
 import { useRecordCode } from "../../hooks/useRecordCode";
-import { labelOptions } from "../../utils/labelOptions";
-import type { WorkflowApi, WorkflowScope } from "./api";
+import type { WorkflowScope } from "./api";
 import { failureHandlerOptions } from "./failureHandlers";
 import { WORKFLOW_HELP } from "./help";
-import { NAME_MAX, PERSPECTIVE_LABEL, TEXT_MAX, type Perspective, type Workflow, type WorkflowDetail, type WorkflowValues } from "./types";
+import { NAME_MAX, TEXT_MAX, type WorkflowDetail, type WorkflowValues } from "./types";
 import { WorkflowFailureFields, WorkflowSettingChoices } from "./WorkflowSettingFields";
 
 interface People {
@@ -58,62 +53,24 @@ function usePeople(scope: WorkflowScope): People {
   return people;
 }
 
-/** The workflows that may be named as the source of one in `scope`. */
-function useSources(client: WorkflowApi, scope: WorkflowScope, organizationId: string | undefined, selfId?: string): Workflow[] {
-  const [sources, setSources] = useState<Workflow[]>([]);
-  const id = scope.kind === "project" ? scope.projectId : scope.organizationId;
-  useEffect(() => {
-    let live = true;
-    const none = () => [] as Workflow[];
-    const own = scope.kind === "project"
-      ? client.list({ kind: "project", projectId: id }, { include_archived: true, project_scope: "both" }).catch(none)
-      : client.list({ kind: "org", organizationId: id }, { include_archived: true }).catch(none);
-    const shared = scope.kind === "project" && organizationId
-      ? client.list({ kind: "org", organizationId }, { include_archived: true }).catch(none)
-      : Promise.resolve(none());
-    void Promise.all([own, shared]).then(([mine, theirs]) => {
-      if (live) setSources([...mine, ...theirs].filter((w) => w.id !== selfId));
-    });
-    return () => { live = false; };
-  }, [client, scope.kind, id, organizationId, selfId]);
-  return sources;
-}
-
 /**
- * @param client The module's API.
  * @param scope The project or organisation the workflow belongs to.
  * @param values The form's values.
  * @param onChange Called with the changed values.
- * @param saved The workflow being edited, for the names of its saved owner and source and its steps; omit when creating.
+ * @param saved The workflow being edited, for the name of its saved owner and its steps; omit when creating.
  */
 export function WorkflowFields({
-  client, scope, values, onChange, saved,
+  scope, values, onChange, saved,
 }: {
-  client: WorkflowApi;
   scope: WorkflowScope;
   values: WorkflowValues;
   onChange: (values: WorkflowValues) => void;
   saved?: WorkflowDetail;
 }) {
   const { organizationId, orgUsers } = usePeople(scope);
-  const sources = useSources(client, scope, organizationId, saved?.id);
   const { code } = useRecordCode();
   const organizationCode = useOrganizationCode(organizationId);
   const set = <K extends keyof WorkflowValues>(key: K, value: WorkflowValues[K]) => onChange({ ...values, [key]: value });
-
-  const sourceName = (w: Workflow) =>
-    `${code(w.unique_code, w.organization_id ? organizationCode : w.from_project_code)} ${w.title}${w.organization_id ? " (organisation)" : ""}`;
-  const options = sources.map((w) => ({ value: w.id, label: sourceName(w) }));
-  const chosen = values.derived_from_workflow_id;
-  if (chosen && !options.some((o) => o.value === chosen)) {
-    const ref = saved?.derived_from?.id === chosen ? saved.derived_from : null;
-    options.unshift({
-      value: chosen,
-      label: ref && !ref.locked
-        ? `${code(ref.unique_code ?? "", ref.organization_id ? organizationCode : null)} ${ref.title}`
-        : "A workflow that is not available to you",
-    });
-  }
 
   const handlers = failureHandlerOptions(
     saved?.content.steps ?? [],
@@ -128,10 +85,6 @@ export function WorkflowFields({
           onChange={(title) => set("title", title)} inputProps={{ maxLength: NAME_MAX }}
         />
       </FormGridFull>
-      <LabeledSelect
-        label="Perspective" help={WORKFLOW_HELP.perspective} placeholder={null} value={values.perspective}
-        onChange={(value) => set("perspective", value as Perspective)} options={labelOptions(PERSPECTIVE_LABEL)}
-      />
       <WorkflowSettingChoices values={values} onChange={(key, value) => onChange({ ...values, [key]: value })} />
       <PrincipalFormField
         label="Owner" help={WORKFLOW_HELP.owner} ariaLabel="Owner" orgUsers={orgUsers} organizationId={organizationId}
@@ -139,12 +92,6 @@ export function WorkflowFields({
         display={savedPrincipalDisplay(values.owner, saved?.owner)} onChange={(owner) => set("owner", owner)}
         kinds={scope.kind === "project" ? undefined : ["user", "org_group"]}
       />
-      <FormGridFull>
-        <LabeledSelect
-          label="Derived from" help={WORKFLOW_HELP.derivedFrom} placeholder="Not derived from another workflow"
-          value={chosen ?? ""} onChange={(value) => set("derived_from_workflow_id", value || null)} options={options}
-        />
-      </FormGridFull>
       <FormGridFull>
         <TextAreaField
           markdown label="Purpose" help={WORKFLOW_HELP.purpose} value={values.purpose}

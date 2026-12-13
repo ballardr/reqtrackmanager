@@ -30,7 +30,6 @@ from app.modules.workflow_capture.enums import (
     ConnectionRouting,
     LaneLabel,
     LineNames,
-    Perspective,
     StepType,
     WorkflowStatus,
 )
@@ -69,19 +68,16 @@ def generate_workflows(ctx: PerfProjectContext) -> dict[str, int]:
         return {}
     start = dict(ctx.counts)
     batch = RecordBatch.start(ctx, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_CODE_PREFIX, Workflow)
-    for number in range(count):
+    for _ in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
         title = textgen.title(rng)
-        proposed = number > 0 and rng.random() < 0.2
         owner = rng.choice(ctx.user_ids) if rng.random() < 0.6 else None
         record_id = batch.add(
             {
                 "organization_id": None, "title": title, "purpose": textgen.sentences(rng, rng.randint(1, 2)),
                 "description": textgen.paragraphs(rng, empty_chance=0.2, short_max=3),
-                "perspective": (Perspective.PROPOSED if proposed else Perspective.CURRENT).value,
                 "default_failure_description": textgen.sentences(rng, 1) if rng.random() < 0.5 else "",
                 "default_failure_step_id": None,
-                "derived_from_workflow_id": rng.choice(batch.ids) if proposed else None,
                 "lane_label": LaneLabel.NAME.value, "line_names": LineNames.HEADER.value,
                 "connection_routing": ConnectionRouting.MERGE.value, "hidden_views": [], "drawing_places": {},
                 "boundary_symbol": BoundarySymbol.CROSS.value, "boundary_position": BoundaryPosition.ON_EDGE.value,

@@ -1,27 +1,20 @@
 """
 Module: modules.workflow_capture.related
 
-The records linked to a workflow and its steps, for the related-records panel of a proposal and the compare view, and
-the link a person makes from the panel.
+The records linked to a workflow and its steps that a reader may open.
 
 Responsibilities:
-- `linked_records`: the records linked to a workflow or one of its live steps that the reader may open.
-- `related_records`: those linked to a proposal's source, each marked with where the proposal already addresses it.
-- `addressed_by`: where a proposal already has an *Addresses* link to a record, for the panel and the report matrix.
-- `link_addresses`: an *Addresses* link from a proposal or one of its steps to a Pain Point or Risk.
+- `linked_records`: the records linked to a workflow or one of its live steps that the reader may open, with a count for
+  each type.
 
 Design decisions:
-- Reading only: nothing is linked or marked on a person's behalf. A link is made only by `link_addresses`, on a click, and
-  it goes through the same authoring service as any link (permission, visibility, link type rules, duplicate check, audit).
+- Reading only: nothing is linked or marked on a person's behalf.
 - A record the reader may not open is left out, with no count, so nothing is disclosed about it. Each record is resolved
   the way the link graph resolves it: in the project, or an ancestor or descendant project the person can open, with its
   module on and the view permission of its type held there.
-- A source the reader may not use is shown as a locked reference and lists nothing.
-- A step that has been deleted has no row and counts as addressing nothing; deleting a step removes its links.
-- Links belong to a project, so the panel exists for a project's workflows only.
+- Links belong to a project, so the read exists for a project's workflows only.
 
-Dependencies: `derive` (ownership), `records`, core `services.link_graph` (`ArtefactResolver`), `link_authoring`,
-`link_types`, `relationships`, `code_rules`.
+Dependencies: core `services.link_graph` (`ArtefactResolver`), `relationships`, `code_rules`.
 """
 
 from __future__ import annotations
@@ -37,29 +30,18 @@ from app.code_rules import leading_code
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
 from app.modules.registry import get_artefact_type_label
-from app.modules.workflow_capture import records, shapes
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.constants import STEP_ARTEFACT_TYPE, WORKFLOW_ARTEFACT_TYPE
 from app.modules.workflow_capture.errors import RuleError
 from app.modules.workflow_capture.models import Workflow, WorkflowStep
 from app.modules.workflow_capture.schemas import (
-    AddressedByOut,
-    AddressesRequest,
     RelatedRecordOut,
     RelatedRecordsOut,
     RelatedStepRef,
     RelatedTypeOut,
-    WorkflowRef,
 )
-from app.services.link_authoring import create_link_for_artefact
 from app.services.link_graph import ArtefactResolver
-from app.services.link_types import ensure_org_link_type, get_org_link_type
 from app.services.relationships import LinkRow, link_rows_by_record
-
-#: The forward name of the link type a proposal uses for what it addresses.
-ADDRESSES = "Addresses"
-#: The record types an *Addresses* link may point at.
-ADDRESSABLE_TYPES = frozenset({"pain_point", "risk"})
 
 Key = tuple[str, uuid.UUID]
 
@@ -114,28 +96,8 @@ def _link_types(db: Session, ids: Iterable[uuid.UUID | None]) -> dict[uuid.UUID,
     }
 
 
-def addressed_by(db: Session, owner: RecordOwner, proposal: Workflow) -> dict[Key, list[AddressedByOut]]:
-    """Where the proposal has an Addresses link, by the record addressed: `(type, id)` to the proposal itself or the steps
-    that carry the link (a deleted step carries none)."""
-    addresses = get_org_link_type(db, owner.organization_id, ADDRESSES)
-    if addresses is None:
-        return {}
-    ends = _ends(db, proposal)
-    found: dict[Key, list[AddressedByOut]] = {}
-    for record, row, step, is_source in ends.rows:
-        if row.link_type_id != addresses.id or not is_source:
-            continue
-        by = (
-            AddressedByOut(kind="workflow", id=proposal.id, unique_code=proposal.unique_code)
-            if step is None else AddressedByOut(kind="step", id=step.id, unique_code=step.unique_code, name=step.name)
-        )
-        found.setdefault(record, []).append(by)
-    return found
-
-
 def _records(
     db: Session, user: User, owner: RecordOwner, workflow: Workflow, record_type: str | None,
-    addressed: dict[Key, list[AddressedByOut]],
 ) -> tuple[list[RelatedTypeOut], list[RelatedRecordOut]]:
     """The readable records linked to `workflow`, filtered to `record_type`, and how many of each type there are before the
     filter."""
@@ -176,7 +138,6 @@ def _records(
             from_project_code=resolver.project_code(summary.project_id) if summary.project_id != owner.project.id else None,
             link_label=("Related to" if link_type is None else link_type.reverse_name if is_source else link_type.forward_name),
             on_step=None if step is None else RelatedStepRef(id=step.id, unique_code=step.unique_code, name=step.name),
-            addressed_by=addressed.get(record, []),
         ))
     rows.sort(key=lambda r: (r.code, r.title, r.type, str(r.id), r.on_step.unique_code if r.on_step else ""))
     types = sorted(
@@ -196,60 +157,5 @@ def linked_records(
     """
     if owner.project is None:
         raise RuleError("Workflow not found.", 404)
-    types, rows = _records(db, user, owner, workflow, record_type, {})
+    types, rows = _records(db, user, owner, workflow, record_type)
     return RelatedRecordsOut(types=types, records=rows)
-
-
-def related_records(
-    db: Session, user: User, owner: RecordOwner, proposal: Workflow, record_type: str | None = None,
-) -> RelatedRecordsOut:
-    """The records linked to the proposal's source and its steps that `user` may open, each marked with where the proposal
-    already addresses it. A proposal with no source, or one the reader may not use, lists nothing.
-
-    Raises:
-        RuleError: 404 for a workflow of an organisation.
-    """
-    if owner.project is None:
-        raise RuleError("Workflow not found.", 404)
-    source_id = proposal.derived_from_workflow_id
-    source = db.get(Workflow, source_id) if source_id is not None else None
-    if source is None:
-        return RelatedRecordsOut()
-    if not records.may_derive_from(db, owner, user, source):
-        return RelatedRecordsOut(source=WorkflowRef(id=source.id, locked=True))
-    ref = shapes.workflow_refs(db, user, [source.id])[source.id]
-    types, rows = _records(db, user, owner, source, record_type, addressed_by(db, owner, proposal))
-    return RelatedRecordsOut(source=ref, types=types, records=rows)
-
-
-def link_addresses(
-    db: Session, owner: RecordOwner, user: User, proposal: Workflow, request: AddressesRequest,
-) -> None:
-    """Links the proposal, or one of its steps, to a Pain Point or Risk it addresses. The caller commits.
-
-    Raises:
-        RuleError: 400 for a record that is not a Pain Point or Risk, or a step that is not a live step of the proposal.
-        HTTPException: 403, 404, 409 as the shared link authoring answers (permission, a record the person may not open, a
-            link that exists).
-    """
-    if owner.project is None:
-        raise RuleError("Workflow not found.", 404)
-    if request.record_type not in ADDRESSABLE_TYPES:
-        raise RuleError("A proposal addresses a Pain Point or a Risk.", 400)
-    page: Key = (WORKFLOW_ARTEFACT_TYPE, proposal.id)
-    if request.step_id is not None:
-        if request.step_id not in _live_steps(db, proposal):
-            raise RuleError("That step is not a step of this proposal.", 400)
-        page = (STEP_ARTEFACT_TYPE, request.step_id)
-    resolver = ArtefactResolver(db, owner.project, user.id, include_related=True)
-    resolver.resolve({request.record_type: {request.record_id}})
-    found = resolver.visible((request.record_type, request.record_id))
-    if found is None:
-        raise RuleError("Linked record not found.", 404)
-    link_type = ensure_org_link_type(db, owner.organization_id, ADDRESSES)
-    create_link_for_artefact(
-        db, project=owner.project, user_id=user.id, artefact_type=page[0], artefact_id=page[1],
-        link_type_id=link_type.id, outgoing=True, other_type=request.record_type, other_id=request.record_id,
-        other_project_id=found.project_id if found.project_id not in (None, owner.project.id) else None,
-    )
-

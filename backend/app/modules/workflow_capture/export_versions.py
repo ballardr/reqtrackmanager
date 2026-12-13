@@ -67,7 +67,6 @@ from app.modules.workflow_capture.enums import (
     LaneKind,
     LaneLabel,
     LineNames,
-    Perspective,
     StepType,
     VersionEvent,
     ViewKind,
@@ -221,7 +220,7 @@ def bundle_sections(
 
 
 def export_versions(
-    db: Session, workflows: Sequence[Workflow], *, refs: Mapping[uuid.UUID, str], bundle_refs: Refs,
+    db: Session, workflows: Sequence[Workflow], *, bundle_refs: Refs,
     own_workflow_ids: Collection[uuid.UUID], actor_entries: Mapping[tuple[str | None, str], dict[str, Any]],
 ) -> dict[uuid.UUID, dict[str, Any]]:
     """`{workflow id: {"versions": [...]}}` in a fixed number of statements."""
@@ -242,18 +241,17 @@ def export_versions(
 
     def content(version: WorkflowVersion) -> dict[str, Any]:
         stored = version.content
-        source = stored["derived_from_workflow_id"]
         sections, step_ref_of = bundle_sections(stored, bundle_refs, calls=calls, emails=emails, actor_entries=actor_entries)
         return {
             "title": stored["title"], "purpose": stored["purpose"], "description": stored["description"],
-            "perspective": stored["perspective"], "lane_label": stored.get("lane_label"),
+            "lane_label": stored.get("lane_label"),
             "line_names": stored.get("line_names"), "connection_routing": stored.get("connection_routing"),
             "boundary_symbol": stored.get("boundary_symbol"), "boundary_position": stored.get("boundary_position"),
             "default_failure_description": stored["default_failure_description"],
             "default_failure_step": (
                 step_ref_of.get(stored["default_failure_step_id"]) if stored["default_failure_step_id"] else None
             ),
-            "derived_from_ref": refs.get(uuid.UUID(source)) if source else None, **sections,
+            **sections,
         }
 
     by_workflow: dict[uuid.UUID, list[WorkflowVersion]] = {}
@@ -580,13 +578,11 @@ def import_versions(
         """The copy in this import's terms; `named` receives the lanes whose actor is still to be set."""
         built = rebuild(stored, alloc, creator=person, called=called)
         named.extend(built.actors)
-        source = records.workflows.get(str(stored.get("derived_from_ref")))
         default_failure = _text(stored.get("default_failure_description"))
         return {
             "title": bundle_name(stored.get("title"), workflow.title),
             "purpose": carried_pictures(db, PICTURES, workflow.id, _text(stored.get("purpose"))),
             "description": carried_pictures(db, PICTURES, workflow.id, _text(stored.get("description"))),
-            "perspective": bundle_value(Perspective, stored.get("perspective"), Perspective.CURRENT.value),
             "lane_label": bundle_value(LaneLabel, stored.get("lane_label"), LaneLabel.NAME.value),
             "line_names": bundle_value(LineNames, stored.get("line_names"), LineNames.HEADER.value),
             "connection_routing": bundle_value(
@@ -598,7 +594,6 @@ def import_versions(
             "default_failure_step_id": (
                 built.handlers.get(str(stored.get("default_failure_step"))) if default_failure.strip() else None
             ),
-            "derived_from_workflow_id": str(source) if source and source != workflow.id else None,
             **built.content,
         }
 

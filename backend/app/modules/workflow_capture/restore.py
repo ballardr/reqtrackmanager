@@ -14,8 +14,7 @@ Design decisions:
 - A step the copy does not hold is deleted with its links. Where such a step has links or comments, the person chooses.
   A restore may keep those steps (they are placed after the restored ones); discarding may not, because that would put
   content nobody approved into the approved workflow.
-- `apply_content` is also how publishing puts a project workflow's content into an organisation workflow, and how
-  deriving puts a copy of a workflow into its proposal.
+- `apply_content` is also how publishing puts a project workflow's content into an organisation workflow.
 - A call that can no longer be made (its target is gone, out of reach or would make a cycle) is left out.
 - A picture that is not among the workflow's attachments is replaced by its alternative text, and a source workflow
   that may not be used is cleared.
@@ -143,16 +142,9 @@ def _new_code(db: Session, owner: RecordOwner, code: str | None) -> str:
 
 
 def _apply_fields(db: Session, owner: RecordOwner, actor: User, workflow: Workflow, content: dict[str, Any]) -> None:
-    source_id = uuid.UUID(content["derived_from_workflow_id"]) if content["derived_from_workflow_id"] else None
-    if source_id is not None and source_id != workflow.derived_from_workflow_id:
-        source = db.get(Workflow, source_id)
-        if source is None or source.id == workflow.id or not records.may_derive_from(db, owner, actor, source):
-            source_id = None
-    workflow.derived_from_workflow_id = source_id
     workflow.title = content["title"]
     workflow.purpose = carried_pictures(db, PICTURES, workflow.id, content["purpose"])
     workflow.description = carried_pictures(db, PICTURES, workflow.id, content["description"])
-    workflow.perspective = content["perspective"]
     workflow.lane_label = content.get("lane_label", LaneLabel.NAME.value)
     workflow.line_names = content.get("line_names", LineNames.HEADER.value)
     workflow.connection_routing = content.get("connection_routing", ConnectionRouting.MERGE.value)
@@ -207,7 +199,7 @@ def apply_content(
 
     Args:
         by: What is putting the content there, for the steps' audit events: `version` (a step it creates is one brought
-            back), `publish` or `derive` (it is new).
+            back), `publish` or `import` (it is new).
     """
     applied = _Applied()
     _apply_fields(db, owner, actor, workflow, content)

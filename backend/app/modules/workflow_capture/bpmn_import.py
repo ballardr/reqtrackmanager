@@ -56,7 +56,6 @@ from app.modules.workflow_capture.enums import (
     LaneKind,
     LaneLabel,
     LineNames,
-    Perspective,
     StepType,
     VersionEvent,
     WorkflowStatus,
@@ -351,19 +350,18 @@ def apply(db: Session, owner: RecordOwner, actor: User, text: str, title: str | 
     require_author(db, actor, owner, STEP_MANAGE_PERMISSION)
     found = plan(text, title)
     content = {
-        **found.content, "title": found.title, "purpose": "", "description": "", "perspective": Perspective.CURRENT.value,
+        **found.content, "title": found.title, "purpose": "", "description": "",
         "lane_label": LaneLabel.NAME.value, "line_names": LineNames.HEADER.value,
         "connection_routing": ConnectionRouting.MERGE.value, "boundary_symbol": BoundarySymbol.CROSS.value,
         "boundary_position": BoundaryPosition.ON_EDGE.value, "default_failure_description": "",
         "default_failure_step_id": None,
-        "derived_from_workflow_id": None,
     }
     for step in content["steps"]:
         step["creator_id"] = str(actor.id)
     workflow = Workflow(
         **owner.columns,
         unique_code=generate_unique_code(db, owner.code_owner, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_CODE_PREFIX),
-        title=found.title, perspective=Perspective.CURRENT.value, status=WorkflowStatus.DRAFT.value, creator_id=actor.id,
+        title=found.title, status=WorkflowStatus.DRAFT.value, creator_id=actor.id,
         **principal_columns("owner", PrincipalRef(type=PrincipalType.USER, id=actor.id)),
     )
     db.add(workflow)

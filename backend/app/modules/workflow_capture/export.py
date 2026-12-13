@@ -15,9 +15,7 @@ Design decisions:
 - Every imported workflow arrives as a draft with no version served, whatever its state in the file: it is submitted or
   approved where it arrives, through that place's flow check and approval gate. Its versions travel as history; where
   the organisation does not keep imported approval state they no longer record an approval.
-- Cross-references travel as bundle-local refs; codes are information only. A "derived from" source outside the bundle is
-  re-resolved to the organisation's workflow of the same title when exactly one exists, and otherwise left empty with a
-  warning. A source in another project travels with no title or code: the person exporting may not be able to open it.
+- Cross-references travel as bundle-local refs; codes are information only.
 - A bundle is untrusted input: names are truncated to their column, an unknown enum value takes the default, and a lane,
   step or flow end that does not resolve is dropped (`export_versions.rebuild`, shared with the versions). Long text is
   checked by the Markdown write hook.
@@ -64,7 +62,6 @@ from app.modules.workflow_capture.enums import (
     LaneKind,
     LaneLabel,
     LineNames,
-    Perspective,
     WorkflowStatus,
 )
 from app.modules.workflow_capture.export_versions import (
@@ -72,7 +69,6 @@ from app.modules.workflow_capture.export_versions import (
     ImportedRecords,
     Rebuilt,
     Refs,
-    bundle_instant,
     bundle_sections,
     export_calls,
     export_versions,
@@ -212,19 +208,6 @@ def _export_workflows(
     step_comments = export_comments(db, STEP_ARTEFACT_TYPE, step_ids, lambda kind, key: None)
     creators = {w.creator_id for w in workflows} | {s.creator_id for s in steps}
     emails = {str(u.id): u.email for u in db.scalars(select(User).where(User.id.in_(creators)).order_by(User.id))}
-    source_ids = {w.derived_from_workflow_id for w in workflows if w.derived_from_workflow_id} - set(refs)
-    # Only an organisation workflow is named: every member may read it. Another project's is marked, not described.
-    outside = {
-        w.id: {"title": w.title, "code": w.unique_code} if w.organization_id is not None else {"outside_project": True}
-        for w in db.scalars(select(Workflow).where(Workflow.id.in_(source_ids)))
-    } if source_ids else {}
-
-    def source(workflow: Workflow) -> dict[str, Any] | None:
-        source_id = workflow.derived_from_workflow_id
-        if source_id is None:
-            return None
-        return {"ref": refs[source_id]} if source_id in refs else outside.get(source_id)
-
     def common(record: Workflow | WorkflowStep, artefact_type: str) -> dict[str, Any]:
         return {
             "created_by_email": emails.get(str(record.creator_id)), "created_at": _stamp(record.created_at),
@@ -258,18 +241,18 @@ def _export_workflows(
         return found
 
     history = export_versions(
-        db, workflows, refs=refs, bundle_refs=bundle_refs, own_workflow_ids=set(ids), actor_entries=named,
+        db, workflows, bundle_refs=bundle_refs, own_workflow_ids=set(ids), actor_entries=named,
     )
     entries = [
         {
             "ref": w.unique_code, "title": w.title, "purpose": w.purpose, "description": w.description,
             "default_failure_description": w.default_failure_description,
             "default_failure_step": step_refs.get(w.default_failure_step_id) if w.default_failure_step_id else None,
-            "perspective": w.perspective, "adopted_at": _stamp(w.adopted_at), "lane_label": w.lane_label,
+            "lane_label": w.lane_label,
             "line_names": w.line_names, "connection_routing": w.connection_routing,
             "boundary_symbol": w.boundary_symbol, "boundary_position": w.boundary_position,
             "status": w.status, "is_archived": w.status == WorkflowStatus.ARCHIVED.value,
-            "derived_from": source(w), "owner": principal_to_bundle(db, w.owner_type, w.owner_id),
+            "owner": principal_to_bundle(db, w.owner_type, w.owner_id),
             "published_from_workflow_id": str(w.published_from_workflow_id) if w.published_from_workflow_id else None,
             **common(w, WORKFLOW_ARTEFACT_TYPE), **comments.get(w.id, {}),
             "attachments": export_file_links(db, WorkflowFile, "workflow_id", w.id, assets),
@@ -343,8 +326,6 @@ class _Importer:
             title=_name(entry.get("title"), "Imported workflow"), purpose=str(entry.get("purpose") or ""),
             description=str(entry.get("description") or ""),
             default_failure_description=str(entry.get("default_failure_description") or "")[:TEXT_MAX],
-            perspective=_value(Perspective, entry.get("perspective"), Perspective.CURRENT.value),
-            adopted_at=bundle_instant(entry.get("adopted_at")),
             lane_label=_value(LaneLabel, entry.get("lane_label"), LaneLabel.NAME.value),
             line_names=_value(LineNames, entry.get("line_names"), LineNames.HEADER.value),
             connection_routing=_value(ConnectionRouting, entry.get("connection_routing"), ConnectionRouting.MERGE.value),
@@ -544,31 +525,6 @@ class _Importer:
                 f"{subject} imported as a draft: an imported workflow is submitted or approved again where it arrives."
             )
 
-    def sources(self, entries: Sequence[dict[str, Any]]) -> None:
-        """Sets each imported workflow's "derived from", once every workflow of the bundle exists."""
-        for entry in entries:
-            source = entry.get("derived_from")
-            workflow_id = self.workflow_ids.get(str(entry.get("ref")))
-            if not source or workflow_id is None:
-                continue
-            source_id = self.workflow_ids.get(str(source.get("ref"))) if source.get("ref") else None
-            if source_id is None and source.get("title"):
-                found = list(self.db.scalars(
-                    select(Workflow.id)
-                    .where(Workflow.organization_id == self.owner.organization_id, Workflow.title == str(source["title"]))
-                    .order_by(Workflow.id)
-                ).all())
-                source_id = found[0] if len(found) == 1 else None
-            if source_id is None or source_id == workflow_id:
-                self.warnings.add(
-                    f"Workflow {entry.get('ref')}: the workflow it was derived from was not found, so none is recorded."
-                )
-                continue
-            workflow = self.db.get(Workflow, workflow_id)
-            assert workflow is not None
-            workflow.derived_from_workflow_id = source_id
-        self.db.flush()
-
 
 # --- Project ---------------------------------------------------------------
 
@@ -600,7 +556,6 @@ def import_project_data(
     importer = _Importer(db, RecordOwner.of_project(project), users, warnings, file_bytes_by_ref, current_user)
     for entry in entries:
         importer.workflow(entry)
-    importer.sources(entries)
     importer.calls()
     importer.versions()
     importer.name_actors()
@@ -617,7 +572,6 @@ def _to_drafts(entries: list[dict[str, Any]]) -> None:
     """Returns workflow entries to drafts with nothing approved, as `fresh_drafts` does."""
     fresh_drafts(entries, status=WorkflowStatus.DRAFT.value)
     for entry in entries:
-        entry["adopted_at"] = None
         reset_versions(entry, keep_history=keeps_history())
 
 
@@ -686,7 +640,6 @@ def import_org_records(
     importer = _Importer(db, RecordOwner.of_organization(org), users, warnings, file_bytes_by_ref, current_user)
     for entry in entries:
         importer.workflow(entry)
-    importer.sources(entries)
     importer.calls()
     importer.versions()
     importer.name_actors()

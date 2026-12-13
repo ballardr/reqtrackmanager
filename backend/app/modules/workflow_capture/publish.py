@@ -11,7 +11,7 @@ Responsibilities:
 Design decisions:
 - A copy, not a move or a share: the source is unchanged except that its history keeps what was published.
 - Content only. Links, comments, tags, places, the owner and attachments other than the pictures the text shows stay in
-  the project, and `derived_from_workflow_id` is not carried. A lane keeps an actor the organisation owns; one that
+  the project. A lane keeps an actor the organisation owns; one that
   belongs to the project is cleared, the lane keeping its name.
 - The approved content is published unless the draft is asked for; a workflow never approved publishes its draft.
 - An organisation workflow calls only organisation workflows. A call to anything else is the publisher's choice: the
@@ -273,7 +273,6 @@ def _translate(
         else:
             step["called_workflow_id"] = None
             result.plain_steps.add(uuid.UUID(step["id"]))
-    content["derived_from_workflow_id"] = None
     _clear_project_actors(db, owner, result)
     return result
 
@@ -394,7 +393,7 @@ def _new_copy(db: Session, organization: RecordOwner, actor: User, content: Mapp
     workflow = Workflow(
         **organization.columns,
         unique_code=generate_unique_code(db, organization.code_owner, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_CODE_PREFIX),
-        title=content["title"], perspective=content["perspective"], status=WorkflowStatus.DRAFT.value,
+        title=content["title"], status=WorkflowStatus.DRAFT.value,
         creator_id=actor.id, published_from_workflow_id=source.id, takes_republish=takes_republish,
         **principal_columns("owner", PrincipalRef(type=PrincipalType.USER, id=actor.id)),
     )

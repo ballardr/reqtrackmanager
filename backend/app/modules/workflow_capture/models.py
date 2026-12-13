@@ -73,7 +73,6 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         project_id / organization_id: The owner; exactly one is set.
         unique_code: Identifier unique within the owner (`WFL-001`).
         title / purpose / description: What it is called, why it exists and how it runs.
-        perspective: A `Perspective` value.
         lane_label: A `LaneLabel` value: what drawings write on a lane that has an actor.
         line_names: A `LineNames` value: where the service blueprint writes the names of its lines.
         connection_routing: A `ConnectionRouting` value: whether connections that share a side of a shape merge or are drawn apart.
@@ -83,11 +82,9 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         drawing_places: `{key: place}` for the shapes of the BPMN view that no record holds (`drawing_places`).
         default_failure_description / default_failure_step_id: What happens to a failure no step handles itself, and
             optionally the step it goes to.
-        derived_from_workflow_id: The workflow this one was drawn up from, or `None`.
         published_from_workflow_id: On an organisation workflow, the project workflow it was published from, or `None`.
         takes_republish: Whether publishing that project workflow again replaces this one's content. At most one copy
             of a source does; a copy published separately does not.
-        adopted_at: When a proposal was adopted as the current workflow (UTC), or `None`.
         status: A `WorkflowStatus` value.
         approved_version_id: While an approved workflow is being revised, the version still served; otherwise `None`.
         owner_type / owner_id: Optional principal (a user or a group) accountable for the workflow.
@@ -101,9 +98,6 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         UniqueConstraint("project_id", "unique_code", name="uq_workflows_project_unique_code"),
         UniqueConstraint("organization_id", "unique_code", name="uq_workflows_org_unique_code"),
         CheckConstraint(_ONE_OWNER, name="ck_workflows_one_owner"),
-        CheckConstraint(
-            "derived_from_workflow_id IS NULL OR derived_from_workflow_id <> id", name="ck_workflows_not_derived_from_self"
-        ),
         principal_check_constraint("owner", nullable=True),
     )
 
@@ -117,7 +111,6 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
     title: Mapped[str] = mapped_column(String(NAME_MAX))
     purpose: Mapped[str] = mapped_column(Text, default="", server_default="")
     description: Mapped[str] = mapped_column(Text, default="", server_default="")
-    perspective: Mapped[str] = mapped_column(String(16), default="current", server_default="current")
     lane_label: Mapped[str] = mapped_column(String(16), default="name", server_default="name")
     line_names: Mapped[str] = mapped_column(String(16), default="header", server_default="header")
     connection_routing: Mapped[str] = mapped_column(String(16), default="merge", server_default="merge")
@@ -134,14 +127,10 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         nullable=True,
         index=True,
     )
-    derived_from_workflow_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="SET NULL"), nullable=True, index=True
-    )
     published_from_workflow_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="SET NULL"), nullable=True, index=True
     )
     takes_republish: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
-    adopted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
     approved_version_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),

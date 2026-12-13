@@ -4,7 +4,7 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 import { requiredCaptions } from "../../testing/requiredMarkers";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { WorkflowFormModal } from "./WorkflowFormModal";
-import { buildDetail, fakeWorkflowApi, mockSharedReads, ORG_ID, PROJECT_ID } from "./workflowFixtures";
+import { buildDetail, mockSharedReads, ORG_ID, PROJECT_ID } from "./workflowFixtures";
 
 /** The create and edit dialog of a workflow. */
 const meta: Meta<typeof WorkflowFormModal> = {
@@ -13,7 +13,7 @@ const meta: Meta<typeof WorkflowFormModal> = {
   decorators: [withStatefulAuth(buildUser()), withRouter("/"), withToast()],
   beforeEach: mockSharedReads,
   args: {
-    client: fakeWorkflowApi(), scope: { kind: "project", projectId: PROJECT_ID }, onCancel: fn(), onSave: fn(),
+    scope: { kind: "project", projectId: PROJECT_ID }, onCancel: fn(), onSave: fn(),
   },
   parameters: { a11y: { test: "error" } },
 };
@@ -29,11 +29,9 @@ export const CreatingInAProject: Story = {
     await expect(requiredCaptions(document.body)).toEqual(["Title"]);
     await expect(form.getByRole("button", { name: "Save" })).toBeDisabled();
     await userEvent.type(form.getByRole("textbox", { name: "Workflow title" }), "Order goods");
-    await userEvent.selectOptions(form.getByRole("combobox", { name: "Perspective" }), "proposed");
-    await userEvent.selectOptions(await form.findByRole("combobox", { name: "Derived from" }), "workflow-2");
     await userEvent.click(form.getByRole("button", { name: "Save" }));
     await expect(args.onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Order goods", perspective: "proposed", derived_from_workflow_id: "workflow-2" }),
+      expect.objectContaining({ title: "Order goods" }),
       [], [],
     );
   },
@@ -55,27 +53,22 @@ export const CreatingForTheOrganisation: Story = {
   },
 };
 
-/** Editing keeps a source the viewer cannot open, so saving does not clear it. */
-export const EditingKeepsAnUnavailableSource: Story = {
-  args: {
-    initial: buildDetail({
-      derived_from: { id: "w-0", locked: true, unique_code: null, title: null, project_id: null, organization_id: null },
-    }),
-  },
+/** Editing opens the form of the record and offers no Save and activate. */
+export const Editing: Story = {
+  args: { initial: buildDetail() },
   play: async ({ args }) => {
     const form = await dialog("Edit WFL-001");
-    await expect(form.getByRole("combobox", { name: "Derived from" })).toHaveValue("w-0");
     await expect(form.queryByRole("button", { name: "Save and activate" })).not.toBeInTheDocument();
     await userEvent.click(form.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ derived_from_workflow_id: "w-0" }), [], [],
+      expect.objectContaining({ title: "Inspect a wind turbine" }), [], [],
     ));
   },
 };
 
 export const ServerRefusal: Story = {
-  args: { error: "The source workflow does not exist or cannot be used here." },
+  args: { error: "The workflow could not be saved." },
   play: async () => {
-    await expect(await within(document.body).findByText(/cannot be used here/)).toBeInTheDocument();
+    await expect(await within(document.body).findByText(/could not be saved/)).toBeInTheDocument();
   },
 };

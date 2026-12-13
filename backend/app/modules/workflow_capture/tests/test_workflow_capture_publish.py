@@ -124,7 +124,7 @@ def test_a_publish_copies_the_content_and_leaves_the_rest_in_the_project(client,
 
     copy = detail(client, token, shared, made["id"])
     assert (copy["status"], copy["organization_id"], copy["title"]) == ("draft", org["id"], workflow["title"])
-    assert copy["id"] != workflow["id"] and copy["derived_from"] is None
+    assert copy["id"] != workflow["id"]
     assert copy["owner"]["id"] is not None
     assert set(_steps(copy)) == {"Raise the order", "Approve the order"}
     assert not {s["id"] for s in _steps(copy).values()} & {first["id"], second["id"]}

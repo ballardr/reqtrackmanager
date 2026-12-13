@@ -33,7 +33,7 @@ import { WORKFLOW_HELP } from "./help";
 import { NewWorkflowButton } from "./NewWorkflow";
 import { useBpmnImport } from "./useBpmnImport";
 import {
-  PERSPECTIVE_LABEL, WORKFLOW_STATUS_LABEL, type Perspective, type Workflow, type WorkflowStatus,
+  WORKFLOW_STATUS_LABEL, type Workflow, type WorkflowStatus,
 } from "./types";
 import { workflowColumns } from "./workflowColumns";
 import { WORKFLOW_SORT_KEYS, workflowSortValues } from "./workflowSort";
@@ -46,7 +46,6 @@ export function ProjectWorkflowsPage() {
   // Filters live in the URL so the list comes back as it was left after a visit to a record.
   const [search, setSearch] = useUrlText("q");
   const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(WORKFLOW_STATUS_LABEL) as WorkflowStatus[]);
-  const [perspective, setPerspective] = useUrlChoice("perspective", Object.keys(PERSPECTIVE_LABEL) as Perspective[]);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const listSort = useListSort("workflows", WORKFLOW_SORT_KEYS, "unique_code");
   const tagFilter = useTagFilter();
@@ -59,7 +58,6 @@ export function ProjectWorkflowsPage() {
       setWorkflows(await workflowApi.list({ kind: "project", projectId }, {
         search: search || undefined,
         status: statusFilter || undefined,
-        perspective: perspective || undefined,
         include_archived: includeArchived,
         ...tagFilter.listFilters,
         project_scope: projectScope.scope,
@@ -70,13 +68,12 @@ export function ProjectWorkflowsPage() {
     }
   }
 
-  useLoadOnChange(reload, [projectId, search, statusFilter, perspective, includeArchived, tagFilter.query, projectScope.scope]);
+  useLoadOnChange(reload, [projectId, search, statusFilter, includeArchived, tagFilter.query, projectScope.scope]);
 
   /** The list's filters by the names its export takes. */
   function filterParams(): URLSearchParams {
     const params = new URLSearchParams();
     if (statusFilter) params.set("status", statusFilter);
-    if (perspective) params.set("perspective", perspective);
     if (search) params.set("search", search);
     if (includeArchived) params.set("include_archived", "true");
     addSharedListFilters(params, tagFilter, projectScope);
@@ -94,7 +91,7 @@ export function ProjectWorkflowsPage() {
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (workflows === null) return <Spinner />;
 
-  const filtered = Boolean(search || statusFilter || perspective || tagFilter.query);
+  const filtered = Boolean(search || statusFilter || tagFilter.query);
   return (
     <div className="container stack">
       <ListPageLayout
@@ -111,10 +108,6 @@ export function ProjectWorkflowsPage() {
             <FilterSelect
               label={strings.filters.status} help={WORKFLOW_HELP.status} value={statusFilter} onChange={setStatusFilter}
               allLabel="All statuses" options={labelOptions(WORKFLOW_STATUS_LABEL)}
-            />
-            <FilterSelect
-              label="Perspective" help={WORKFLOW_HELP.perspective} value={perspective} onChange={setPerspective}
-              allLabel="Current and proposed" options={labelOptions(PERSPECTIVE_LABEL)}
             />
             <ProjectScopeFilter scope={projectScope} />
             <TagFilterField projectId={projectId} artefactType="workflow" filter={tagFilter} />

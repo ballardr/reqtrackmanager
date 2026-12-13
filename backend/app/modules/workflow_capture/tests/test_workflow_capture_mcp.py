@@ -38,7 +38,7 @@ def test_every_declared_tool_reaches_a_route():
     declared |= {f"workflow_capture_{t.name}" for t in report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PREFIX)}
     live = {t.name for t in build_mcp_tool_manifest() if t.name.startswith("workflow_capture_")}
     assert declared == live
-    assert len(live) == 47
+    assert len(live) == 41
 
 
 def test_the_tools_that_change_a_workflow_are_writes_and_the_reads_are_not():
@@ -46,9 +46,9 @@ def test_the_tools_that_change_a_workflow_are_writes_and_the_reads_are_not():
     reads = {n for n, t in tools.items() if not t.mutates}
     assert {
         "workflow_capture_list_workflows", "workflow_capture_get_workflow", "workflow_capture_check_workflow",
-        "workflow_capture_get_linked_records", "workflow_capture_preview_adopt", "workflow_capture_preview_publish",
+        "workflow_capture_get_linked_records", "workflow_capture_preview_publish",
     } <= reads
-    assert "workflow_capture_transition_workflow" not in reads and "workflow_capture_derive_proposal" not in reads
+    assert "workflow_capture_transition_workflow" not in reads and "workflow_capture_start_revision" not in reads
 
 
 def _person(client, token, org, project, email: str, *roles: str) -> str:
@@ -147,34 +147,4 @@ def test_starting_a_revision_through_mcp_is_marked_and_an_approved_workflow_is_l
     assert started.status_code == 200, started.text
     assert (started.json()["status"], started.json()["has_pending_revision"]) == ("draft", True)
     event = next(e for e in audit_events(workflow["id"]) if e.action == "revision_started")
-    assert event.detail is not None and event.detail["via"] == "mcp"
-
-
-def _adopt(client, headers: dict, base: str, workflow_id: str, row_version: int):
-    return client.post(
-        f"{base}/workflows/{workflow_id}/adopt", json={"row_version": row_version}, headers=headers,
-    )
-
-
-def test_adopting_through_mcp_needs_both_switches(client, admin_token):
-    org, project, token = setup(client, admin_token, "WF Mcp Adopt Co")
-    base = project_base(project["id"])
-    author = _person(client, token, org, project, "wf.adopt.author@example.com", "workflow_author")
-    approver = _person(client, token, org, project, "wf.adopt.approver@example.com", "workflow_approver")
-    current, *_ = built_workflow(client, author, base, "Order goods")
-    make_valid(client, author, base, current["id"])
-    for who, to in ((author, "in_review"), (approver, "approved")):
-        assert _move(client, auth_headers(who), base, current["id"], detail(client, who, base, current["id"])["row_version"], to).status_code == 200
-    derived = client.post(f"{base}/workflows/derive", json={"source_workflow_id": current["id"]}, headers=auth_headers(author))
-    proposal = derived.json()
-    for who, to in ((author, "in_review"), (approver, "approved")):
-        assert _move(client, auth_headers(who), base, proposal["id"], detail(client, who, base, proposal["id"])["row_version"], to).status_code == 200
-    version = detail(client, approver, base, proposal["id"])["row_version"]
-
-    refused = _adopt(client, _mcp(approver), base, proposal["id"], version)
-    assert refused.status_code == 403 and "AI approval is not enabled" in refused.text
-    _ai_approvals(client, token, org["id"], project["id"], True)
-    adopted = _adopt(client, _mcp(approver), base, proposal["id"], version)
-    assert adopted.status_code == 200, adopted.text
-    event = next(e for e in audit_events(proposal["id"]) if e.action == "adopted")
     assert event.detail is not None and event.detail["via"] == "mcp"

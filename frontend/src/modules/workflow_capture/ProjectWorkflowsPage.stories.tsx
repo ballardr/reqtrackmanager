@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, spyOn, userEvent, within } from "storybook/test";
 
 import { api } from "../../api/client";
 import { openListMenu } from "../../testing/listActionsMenu";
@@ -78,16 +78,6 @@ export const AReaderHasNoBpmnImport: Story = {
     await canvas.findByRole("table", { name: "Workflows" });
     const menu = await openListMenu(canvas);
     await expect(menu.queryByRole("menuitem", { name: "Import BPMN file" })).not.toBeInTheDocument();
-  },
-};
-
-export const FilterByPerspective: Story = {
-  beforeEach: () => mockApis(),
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await canvas.findByRole("table", { name: "Workflows" });
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Perspective" }), "proposed");
-    await waitFor(() => expect(api.get).toHaveBeenCalledWith(expect.stringContaining("perspective=proposed")));
   },
 };
 

@@ -26,9 +26,6 @@ Design decisions:
 - A saved BPMN position is in the coordinates of the step's effective pool, so it is cleared when a change gives the step
   another effective pool.
 - A workflow's default failure mode may name one of its steps as the handler, which needs the description too.
-- A workflow may be derived from one in the same owner, in an ancestor or descendant project the caller can open, or (for
-  a project's workflow) from the organisation's; the organisation's own only from the organisation's. A source the
-  caller cannot open is shown as a locked reference.
 - A step calls another workflow only as `calls` allows; a called workflow is not deleted.
 - Events on a workflow's lanes, areas, stages and connections are logged against the workflow, so its history shows them.
 - A lane may stand for a record of another module (`actors`). The workflow is linked to every record its lanes name, so
@@ -53,9 +50,8 @@ from sqlalchemy.orm import Session
 from app.models.file import FileAsset
 from app.models.record_comment import RecordComment
 from app.models.user import User
-from app.modules.registry import is_module_subcomponent_enabled
-from app.modules.workflow_capture import actors, calls, drawing_places, outline, shapes, transitions, versions
-from app.modules.workflow_capture._shared import RecordOwner, organization_workflows_enabled, visible_to
+from app.modules.workflow_capture import actors, calls, drawing_places, outline, shapes, transitions
+from app.modules.workflow_capture._shared import RecordOwner, visible_to
 from app.modules.workflow_capture.bpmn_notation import link_problem
 from app.modules.workflow_capture.constants import (
     MAX_AREAS,
@@ -67,9 +63,7 @@ from app.modules.workflow_capture.constants import (
     STEP_ARTEFACT_TYPE,
     STEP_CODE_PREFIX,
     WORKFLOW_ARTEFACT_TYPE,
-    WORKFLOW_CAPTURE_MODULE_KEY,
     WORKFLOW_CODE_PREFIX,
-    WORKFLOW_SUBCOMPONENT_KEY,
 )
 from app.modules.workflow_capture.enums import (
     STANDARD_AREAS,
@@ -89,7 +83,6 @@ from app.modules.workflow_capture.models import (
     WorkflowLane,
     WorkflowStage,
     WorkflowStep,
-    WorkflowVersion,
 )
 from app.modules.workflow_capture.schemas import (
     AreaCreate,
@@ -115,16 +108,9 @@ from app.services import tags as tag_service
 from app.services.audit import log_event
 from app.services.external_references import forget_record_references
 from app.services.files import delete_file
-from app.services.link_nesting import can_open_project
 from app.services.principals import principal_columns, validate_principal
-from app.services.project_hierarchy import get_descendant_project_ids, get_project_chain_ids
 from app.services.relationships import delete_link, get_all_links, get_links_touching_many
 from app.services.sequences import generate_unique_code
-
-#: The answer for a source workflow that does not exist and for one that may not be used, which must read the same.
-SOURCE_REFUSED = "The source workflow does not exist or cannot be used here."
-#: The longest chain of "derived from" followed when looking for a cycle.
-_MAX_DERIVATION_DEPTH = 100
 
 #: The step types a failure cannot be handled by.
 _NOT_HANDLERS = frozenset({StepType.ANNOTATION.value, StepType.DATA_OBJECT.value})
@@ -326,48 +312,6 @@ def _clear_moved_positions(db: Session, workflow: Workflow, before: dict[str, st
     return cleared
 
 
-# --- Derivation ------------------------------------------------------------
-
-
-def may_derive_from(db: Session, owner: RecordOwner, actor: User, source: Workflow) -> bool:
-    """Whether a workflow of `owner` may be drawn up from `source` by `actor`."""
-    if source.organization_id is not None:
-        if source.organization_id != owner.organization_id:
-            return False
-        return owner.project is None or organization_workflows_enabled(db, owner.organization_id)
-    if owner.project is None or source.project_id is None:
-        return False
-    if source.project_id == owner.project.id:
-        return True
-    related = set(get_project_chain_ids(db, owner.project.id)) | get_descendant_project_ids(db, owner.project.id)
-    return (
-        source.project_id in related
-        and can_open_project(db, actor.id, source.project_id)
-        and is_module_subcomponent_enabled(db, source.project_id, WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY)
-    )
-
-
-def _check_source(
-    db: Session, owner: RecordOwner, actor: User, source_id: uuid.UUID, workflow_id: uuid.UUID | None,
-) -> None:
-    """Rejects a "derived from" the owner may not use, or one that would make a cycle.
-
-    Raises:
-        RuleError: 400. A source that does not exist and one that may not be used read the same.
-    """
-    source = db.get(Workflow, source_id)
-    if source is None or not may_derive_from(db, owner, actor, source):
-        raise RuleError(SOURCE_REFUSED, 400)
-    current: uuid.UUID | None = source_id
-    for _ in range(_MAX_DERIVATION_DEPTH):
-        if current is None:
-            return
-        if current == workflow_id:
-            raise RuleError("A workflow cannot be derived from itself or from a workflow derived from it.", 400)
-        current = db.scalar(select(Workflow.derived_from_workflow_id).where(Workflow.id == current))
-    raise RuleError("The chain of source workflows is too long.", 400)
-
-
 # --- Failure handling ------------------------------------------------------
 
 
@@ -448,17 +392,14 @@ def create_workflow(db: Session, owner: RecordOwner, actor: User, payload: Workf
     if not title:
         raise RuleError("A title is required.", 400)
     _validate_owner(db, owner, payload.owner)
-    if payload.derived_from_workflow_id is not None:
-        _check_source(db, owner, actor, payload.derived_from_workflow_id, None)
     workflow = Workflow(
         **owner.columns,
         unique_code=generate_unique_code(db, owner.code_owner, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_CODE_PREFIX),
-        title=title, purpose=payload.purpose, description=payload.description, perspective=payload.perspective.value,
+        title=title, purpose=payload.purpose, description=payload.description,
         default_failure_description=payload.default_failure_description, lane_label=payload.lane_label.value,
         line_names=payload.line_names.value, connection_routing=payload.connection_routing.value,
         boundary_symbol=payload.boundary_symbol.value, boundary_position=payload.boundary_position.value,
-        derived_from_workflow_id=payload.derived_from_workflow_id, status=WorkflowStatus.DRAFT.value,
-        creator_id=actor.id, **principal_columns("owner", payload.owner),
+        status=WorkflowStatus.DRAFT.value, creator_id=actor.id, **principal_columns("owner", payload.owner),
     )
     db.add(workflow)
     db.flush()
@@ -496,13 +437,6 @@ def update_workflow(
         and not changes.get("default_failure_description", workflow.default_failure_description).strip()
     ):
         raise RuleError("Describe the default failure mode, or choose no step to handle it.", 400)
-    if payload.perspective is not None and payload.perspective.value != workflow.perspective:
-        served = db.get(WorkflowVersion, workflow.approved_version_id) if workflow.approved_version_id else None
-        calls.check_perspective_change(
-            db, actor, owner, workflow, payload.perspective.value,
-            [versions.content_of(db, workflow), *([served.content] if served is not None else [])],
-        )
-        changes["perspective"] = payload.perspective.value
     if payload.lane_label is not None:
         changes["lane_label"] = payload.lane_label.value
     if payload.line_names is not None:
@@ -513,11 +447,6 @@ def update_workflow(
         changes["boundary_symbol"] = payload.boundary_symbol.value
     if payload.boundary_position is not None:
         changes["boundary_position"] = payload.boundary_position.value
-    if "derived_from_workflow_id" in given and payload.derived_from_workflow_id != workflow.derived_from_workflow_id:
-        # An unchanged source is not checked again: the editor need not be able to open it.
-        if payload.derived_from_workflow_id is not None:
-            _check_source(db, owner, actor, payload.derived_from_workflow_id, workflow.id)
-        changes["derived_from_workflow_id"] = payload.derived_from_workflow_id
     if "owner" in given:
         columns = principal_columns("owner", payload.owner)
         if (columns["owner_type"], columns["owner_id"]) != (workflow.owner_type, workflow.owner_id):

@@ -73,17 +73,11 @@ def test_the_downloaded_picture_follows_the_symbol_and_the_position(client, admi
     assert file() != on_edge_file
 
 
-def test_derive_a_bundle_the_csv_and_a_restore_carry_both_settings(client, admin_token):
+def test_a_bundle_the_csv_and_a_restore_carry_both_settings(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Boundary Carry Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
-    workflow = create_workflow(client, token, base, "Source", boundary_symbol="bolt", boundary_position="outside")
-
-    derived = client.post(
-        f"{base}/workflows/derive", json={"source_workflow_id": workflow["id"], "title": "Proposal"}, headers=headers,
-    )
-    assert derived.status_code == 201, derived.text
-    assert (derived.json()["boundary_symbol"], derived.json()["boundary_position"]) == ("bolt", "outside")
+    create_workflow(client, token, base, "Source", boundary_symbol="bolt", boundary_position="outside")
 
     export = client.get(f"/api/v1/projects/{project['id']}/export", headers=headers)
     assert export.status_code == 200, export.text
@@ -94,9 +88,7 @@ def test_derive_a_bundle_the_csv_and_a_restore_carry_both_settings(client, admin
     assert copy.status_code in (200, 201), copy.text
     copied = copy.json().get("project", copy.json())
     listed = client.get(f"{project_base(copied['id'])}/workflows", headers=headers).json()
-    assert {(w["title"], w["boundary_symbol"], w["boundary_position"]) for w in listed} == {
-        ("Source", "bolt", "outside"), ("Proposal", "bolt", "outside"),
-    }
+    assert {(w["title"], w["boundary_symbol"], w["boundary_position"]) for w in listed} == {("Source", "bolt", "outside")}
 
     url = f"/api/v1/projects/{project['id']}/records/workflow"
     exported = client.get(f"{url}/export", params={"format": "csv"}, headers=headers)

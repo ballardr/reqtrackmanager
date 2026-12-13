@@ -6,7 +6,7 @@
  * description, owner) in a Details tab, a tab for each view of its steps (Outline, BPMN, Service blueprint) and a
  * Configuration tab (views, pools, lanes, areas, stages); its versions sit beside the title and its attachments below; in
  * a project also its tags, places, links, history and comments. `?step=<id>` opens and marks one step in the outline;
- * `?view=draft|active` chooses the content shown while a revision is pending; `?tab=<tab>` chooses the tab (without it the
+ * `?view=draft|approved` chooses the content shown while a revision is pending; `?tab=<tab>` chooses the tab (without it the
  * page opens on the tab the person last used for this workflow, else Details) and `?from=<workflow id>` offers the way
  * back to a caller.
  *
@@ -15,8 +15,6 @@
  *   `useContentSaving`).
  * - Show a tab for each view the workflow does not hide, between Details and Configuration, and remember the person's tab.
  * - Publish a project's workflow to the organisation, and name where each side of a publish came from.
- * - Derive a proposal, adopt it as the current workflow, list a workflow's proposals, link a proposal to what it addresses
- *   (`RelatedRecordsPanel`) and open the comparison page.
  *
  * Design decisions:
  * - The views change one content, so a step added in one tab is in the others at once; Save and Undo and the flow check
@@ -57,17 +55,13 @@ import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useApprovalStatus } from "../../hooks/useApprovalStatus";
 import { useRecordOwnerCode } from "../../hooks/useOrganizationCode";
 import { orgResourcesPath } from "../orgResources";
-import { AdoptDialog } from "./AdoptDialog";
 import { BlueprintView } from "./BlueprintView";
 import { BpmnView } from "./BpmnView";
-import { DeriveProposalDialog } from "./DeriveProposalDialog";
-import { proposalsTab } from "./proposalsTab";
-import { RelatedRecordsPanel } from "./RelatedRecordsPanel";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { workflowApi, type WorkflowApi, type WorkflowScope } from "./api";
 import { useViewDownload, type ExportFormat } from "./bpmnExport";
 import { ReturnToCaller } from "./CallParts";
-import { mayEditContent, NO_RIGHTS, ownedWorkflowPath } from "./contentEditor";
+import { mayEditContent, NO_RIGHTS } from "./contentEditor";
 import { ContentSaveControls, ContentSaveNotices } from "./ContentSaving";
 import { FlowCheckButton } from "./FlowCheckButton";
 import { WORKFLOW_HELP } from "./help";
@@ -76,7 +70,7 @@ import { readRememberedTab, writeRememberedTab } from "./rememberedTab";
 import { PublishDialog } from "./PublishDialog";
 import { ORG_WORKFLOWS_SECTION_KEY } from "./sections";
 import {
-  PERSPECTIVE_LABEL, VIEW_KIND_LABEL, VIEW_KINDS, codeRecord, type Capabilities, type FlowProblem, type RevisionView, type ViewKind,
+  VIEW_KIND_LABEL, VIEW_KINDS, codeRecord, type Capabilities, type FlowProblem, type RevisionView, type ViewKind,
   type WorkflowDetail, type WorkflowValues,
 } from "./types";
 import { useConfirmedDelete } from "./useConfirmedDelete";
@@ -123,7 +117,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
   const [workflow, setWorkflow] = useState<WorkflowDetail | null>(null);
   const [files, setFiles] = useState<FileAsset[]>([]);
   const [capabilities, setCapabilities] = useState<Capabilities>(NO_RIGHTS);
-  const [form, setForm] = useState<"workflow" | "publish" | "derive" | "adopt" | "related" | null>(null);
+  const [form, setForm] = useState<"workflow" | "publish" | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [lastStep, setLastStep] = useState<string | null>(null);
   const [selection, setSelection] = useState<ViewSelection | null>(null);
@@ -214,15 +208,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
   const from = params.get("from");
   const caller = content.used_by.callers.find((c) => c.workflow_id === from);
   const publishable = own && capabilities.publish_workflows && projectId !== undefined;
-  // A proposal is made where the page is (a project's, or the organisation's), from any workflow the viewer can read.
-  const derivable = capabilities.manage_workflows && capabilities.manage_steps;
-  const comparePath = projectId === undefined ? undefined
-    : workflow.perspective === "proposed" && workflow.derived_from && !workflow.derived_from.locked
-      ? `/projects/${projectId}/modules/workflow_capture/compare?proposal=${workflow.id}&current=${workflow.derived_from.id}`
-      : workflow.proposals.length > 0
-        ? `/projects/${projectId}/modules/workflow_capture/compare?current=${workflow.id}&proposal=${workflow.proposals[0].id}`
-        : undefined;
-  const proposalSteps = workflow.content.steps.map((s) => ({ id: s.id, unique_code: s.unique_code, name: s.name }));
   const back = scope.kind === "project"
     ? { to: `/projects/${scope.projectId}/modules/workflow_capture`, label: "Workflows" }
     : { to: orgResourcesPath(scope.organizationId, ORG_WORKFLOWS_SECTION_KEY), label: "Workflows" };
@@ -253,17 +238,10 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
     setLastStep(stepId ?? openStep);
     setParams(changed, { replace: true });
   };
-  const openForm = (next: "workflow" | "publish" | "derive" | "adopt" | "related") => {
+  const openForm = (next: "workflow" | "publish") => {
     setFormError(null);
     setForm(next);
   };
-  const compare = comparePath === undefined ? undefined : {
-    label: workflow.perspective === "proposed" ? "Compare with current" : "Compare with proposals",
-    onSelect: () => navigate(comparePath),
-  };
-  const proposals = proposalsTab({
-    proposals: workflow.proposals, scope, compare, onDerive: derivable ? () => openForm("derive") : undefined,
-  });
   const saveForm = async (change: () => Promise<unknown>, done: string) => {
     setFormError(null);
     try {
@@ -297,7 +275,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
       pictures={{ files, upload: writable ? upload : undefined }}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="workflow" artefactId={workflow.id} refreshToken={recordActivityKey(workflow)} /> : undefined}
       aside={<ArtefactLinksPanel projectId={projectId} artefactType="workflow" artefactId={workflow.id} />}
-      extraTabs={proposals ? [proposals] : []}
     >
       <RecordHeader
         recordLabel="Workflow"
@@ -318,10 +295,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         onEdit={editsStructure ? () => openForm("workflow") : undefined}
         actions={[
           ...states.menuRows,
-          derivable && { label: "Derive proposal", onSelect: () => openForm("derive") },
-          workflow.can_adopt && { label: "Adopt as current", onSelect: () => openForm("adopt") },
-          projectId !== undefined && own && workflow.perspective === "proposed" && { label: "Related records", onSelect: () => openForm("related") },
-          compare && { label: compare.label, onSelect: compare.onSelect },
           publishable && { label: "Publish to organisation", onSelect: () => openForm("publish") },
           deletable && { label: "Delete workflow", danger: true, onSelect: askDelete },
         ]}
@@ -331,7 +304,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
             {workflow.revision?.showing === "approved" && <Badge tone="muted">{`Showing version ${workflow.revision.approved_version_no}`}</Badge>}
             {workflow.changed_since_submission && <Badge tone="warning">Changed since submission</Badge>}
             {workflow.status === "approved" && (flow.result?.error_count ?? 0) > 0 && <Badge tone="danger">No longer valid</Badge>}
-            <Badge tone="muted">{PERSPECTIVE_LABEL[workflow.perspective]}</Badge>
             {projectId && workflow.organization_id && <Badge tone="muted">Organisation workflow</Badge>}
           </>
         }
@@ -341,7 +313,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
       {deletion.dialog}
       {form === "workflow" && (
         <WorkflowFormModal
-          client={client} scope={scope} initial={workflow} error={formError} onCancel={() => setForm(null)}
+          scope={scope} initial={workflow} error={formError} onCancel={() => setForm(null)}
           onSave={(values: WorkflowValues) => void saveForm(
             () => client.update(scope, workflow.id, workflow.row_version, values), "Workflow saved.",
           )}
@@ -355,32 +327,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
             showToast("Published to the organisation as a draft.");
             reload();
           }}
-        />
-      )}
-      {form === "derive" && derivable && (
-        <DeriveProposalDialog
-          client={client} scope={scope} source={workflow} onClose={() => setForm(null)}
-          onDerived={(proposal) => {
-            setForm(null);
-            showToast(`Proposal ${code(proposal.unique_code)} created as a draft.`);
-            navigate(ownedWorkflowPath(scope, proposal.project_id, proposal.id));
-          }}
-        />
-      )}
-      {form === "adopt" && workflow.can_adopt && (
-        <AdoptDialog
-          client={client} scope={scope} workflow={workflow} onClose={() => setForm(null)}
-          onAdopted={() => {
-            setForm(null);
-            showToast("Adopted as the current workflow.");
-            reload();
-          }}
-        />
-      )}
-      {form === "related" && projectId && (
-        <RelatedRecordsPanel
-          client={client} projectId={projectId} proposal={workflow} steps={proposalSteps} initialStepId={openStep}
-          canLink={writable} onClose={() => setForm(null)}
         />
       )}
       {own && locked && <ApprovedNotice onStartRevision={canManage ? states.startRevision : undefined} />}
@@ -417,16 +363,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
                   {code(handler.unique_code)}
                 </button>
                 <CellText lines={2}>{handler.name}</CellText>
-              </RecordFieldGroup>
-            )}
-            {workflow.derived_from && (
-              <RecordFieldGroup help={WORKFLOW_HELP.derivedFrom} label="Derived from">
-                <WorkflowRefLink record={workflow.derived_from} scope={scope} />
-              </RecordFieldGroup>
-            )}
-            {workflow.adopted_at && (
-              <RecordFieldGroup help={WORKFLOW_HELP.adoptedAt} label="Adopted">
-                {new Date(workflow.adopted_at).toLocaleString()}
               </RecordFieldGroup>
             )}
             {workflow.published_from && (

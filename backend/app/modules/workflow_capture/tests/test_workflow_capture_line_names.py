@@ -68,17 +68,11 @@ def test_the_downloaded_blueprint_follows_the_setting(client, admin_token):
     assert "Line of internal interaction" not in picture()
 
 
-def test_derive_a_version_a_bundle_and_the_csv_carry_the_setting(client, admin_token):
+def test_a_bundle_and_the_csv_carry_the_setting(client, admin_token):
     org, project, token = setup(client, admin_token, "WF Line Carry Co")
     base = project_base(project["id"])
     headers = auth_headers(token)
-    workflow = create_workflow(client, token, base, "Source", line_names="right")
-
-    derived = client.post(
-        f"{base}/workflows/derive", json={"source_workflow_id": workflow["id"], "title": "Proposal"}, headers=headers,
-    )
-    assert derived.status_code == 201, derived.text
-    assert derived.json()["line_names"] == "right"
+    create_workflow(client, token, base, "Source", line_names="right")
 
     export = client.get(f"/api/v1/projects/{project['id']}/export", headers=headers)
     assert export.status_code == 200, export.text
@@ -89,7 +83,7 @@ def test_derive_a_version_a_bundle_and_the_csv_carry_the_setting(client, admin_t
     assert copy.status_code in (200, 201), copy.text
     copied = copy.json().get("project", copy.json())
     listed = client.get(f"{project_base(copied['id'])}/workflows", headers=headers).json()
-    assert {w["title"]: w["line_names"] for w in listed} == {"Source": "right", "Proposal": "right"}
+    assert {w["title"]: w["line_names"] for w in listed} == {"Source": "right"}
 
     url = f"/api/v1/projects/{project['id']}/records/workflow"
     exported = client.get(f"{url}/export", params={"format": "csv"}, headers=headers)

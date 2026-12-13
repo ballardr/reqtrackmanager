@@ -17,14 +17,14 @@ import { Modal } from "../../components/Modal";
 import { QuickLinkField } from "../../components/QuickLinkField";
 import { TagField } from "../../components/TagField";
 import { useWorkflowCode } from "./useWorkflowCode";
-import type { WorkflowApi, WorkflowScope } from "./api";
+import type { WorkflowScope } from "./api";
 import type { WorkflowDetail, WorkflowValues } from "./types";
 import { WorkflowFields } from "./WorkflowFields";
 
 const BLANK: WorkflowValues = {
   title: "", purpose: "", description: "", default_failure_description: "", default_failure_step_id: null,
-  perspective: "current", lane_label: "name", line_names: "header", connection_routing: "merge",
-  boundary_symbol: "cross", boundary_position: "on_edge", derived_from_workflow_id: null, owner: null,
+  lane_label: "name", line_names: "header", connection_routing: "merge",
+  boundary_symbol: "cross", boundary_position: "on_edge", owner: null,
 };
 
 function valuesOf(workflow: WorkflowDetail): WorkflowValues {
@@ -32,16 +32,14 @@ function valuesOf(workflow: WorkflowDetail): WorkflowValues {
     title: workflow.title, purpose: workflow.purpose, description: workflow.description,
     default_failure_description: workflow.default_failure_description,
     default_failure_step_id: workflow.default_failure_step_id,
-    perspective: workflow.perspective, lane_label: workflow.lane_label, line_names: workflow.line_names,
+    lane_label: workflow.lane_label, line_names: workflow.line_names,
     connection_routing: workflow.connection_routing, boundary_symbol: workflow.boundary_symbol,
     boundary_position: workflow.boundary_position,
-    derived_from_workflow_id: workflow.derived_from?.id ?? null,
     owner: principalRef(workflow.owner),
   };
 }
 
 /**
- * @param client The module's API.
  * @param scope The project or organisation the workflow belongs to.
  * @param initial The workflow being edited; omit to create.
  * @param error A save error to show.
@@ -49,9 +47,8 @@ function valuesOf(workflow: WorkflowDetail): WorkflowValues {
  * @param onSave Called with the values, and when creating with the chosen links and tags.
  */
 export function WorkflowFormModal({
-  client, scope, initial, error, onCancel, onSave,
+  scope, initial, error, onCancel, onSave,
 }: {
-  client: WorkflowApi;
   scope: WorkflowScope;
   initial?: WorkflowDetail;
   error?: string | null;
@@ -72,7 +69,7 @@ export function WorkflowFormModal({
   return (
     <Modal title={heading} onClose={onCancel} size="lg">
       <div className="stack">
-        <WorkflowFields client={client} scope={scope} values={values} onChange={setValues} saved={initial} />
+        <WorkflowFields scope={scope} values={values} onChange={setValues} saved={initial} />
         {!initial && scope.kind === "project" && (
           <div className="stack">
             <QuickLinkField projectId={scope.projectId} artefactType="workflow" value={quickLinks} onChange={setQuickLinks} />
