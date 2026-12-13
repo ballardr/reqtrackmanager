@@ -11,13 +11,15 @@
  *   `onCheck` adds the action that runs one.
  * - The open state belongs to the page, so a refused move or another control can open the list, optionally at a subject
  *   (`focusSubject`).
+ * - `anchorRef` draws no button: the list opens from another control the page already shows (a status badge that reports the
+ *   same problems), for a record whose content can no longer change, so there is nothing to check again.
  * - The help is a tooltip on the button (docs/ux-style-guide.md, "Pattern: help on interactive elements"); the accessible
  *   name begins with the visible word (WCAG 2.5.3); rows are the shared `menu-item` text rows ("Pattern: action menu") and
  *   message text is `CellText`, so a long message never changes the shape of the list.
  *
  * External dependencies: `Badge`, `CellText`, `Popover`, `Tooltip`.
  */
-import { useId, useRef } from "react";
+import { type RefObject, useId, useRef } from "react";
 
 import { Badge } from "./Badge";
 import { CellText } from "./CellText";
@@ -52,10 +54,12 @@ const SEVERITY_LABEL: Record<IssueSeverity, string> = { error: "Error", warning:
  * @param checkLabel The check action's name (default "Check again").
  * @param blockingNote A line shown while the list holds an error, saying what the error stops.
  * @param emptyText Said when the check found nothing (default "Nothing to report.").
+ * @param anchorRef When given, no button is drawn and the list opens beside this element, which the page's own control
+ * fills in; `label` and `help` are then the list's title only.
  */
 export function IssuesButton({
   label, help, groupLabel, issues, open, onOpenChange, onSelect, focusSubject = null, onCheck, checkLabel = "Check again",
-  blockingNote, emptyText = "Nothing to report.",
+  blockingNote, emptyText = "Nothing to report.", anchorRef,
 }: {
   label: string;
   help: string;
@@ -69,6 +73,7 @@ export function IssuesButton({
   checkLabel?: string;
   blockingNote?: string;
   emptyText?: string;
+  anchorRef?: RefObject<HTMLElement | null>;
 }) {
   const triggerRef = useRef<HTMLButtonElement>(null);
   const bubbleId = useId();
@@ -90,9 +95,9 @@ export function IssuesButton({
 
   return (
     <>
-      <Tooltip label={help} wrap bubbleId={bubbleId}>{trigger}</Tooltip>
+      {anchorRef === undefined && <Tooltip label={help} wrap bubbleId={bubbleId}>{trigger}</Tooltip>}
       {open && (
-        <Popover anchorRef={triggerRef} fit align="start" title={label} onClose={() => onOpenChange(false)}>
+        <Popover anchorRef={anchorRef ?? triggerRef} fit align="start" title={label} onClose={() => onOpenChange(false)}>
           <div className="stack" role="group" aria-label={groupLabel} style={{ gap: "var(--space-2)", maxWidth: "32rem", minWidth: "min(16rem, 100%)" }}>
             <div className="row" style={{ gap: "var(--space-2)", alignItems: "center", flexWrap: "nowrap" }}>
               {counts !== null && (

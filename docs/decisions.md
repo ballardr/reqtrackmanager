@@ -24909,3 +24909,26 @@ A workflow with a pending revision has the status Draft and still serves its App
 - *Remediate:* nothing outstanding; Phase 51 repeats the review.
 
 **For Phase 49 (docs).** Screenshots of the title with the version pill before the code, the popover (current row, versions, Approved and Shown markers) and a kept version with its notice; the workflow pages describe choosing a version, the read-only notice, *Return to current* and *Restore version as draft*. **For Phase 47.** A list row opens a version through `?version=<version id>`. **For Phase 50.** `get_workflow` keeps its `view` parameter; the tool descriptions are unchanged, so the fresh session only needs to read a version through the existing version tools.
+
+## Module 16 (Workflow Capture) Phase 46: Flow check only where the content can change (2026-12-13)
+
+**Status.** Built. Everything is **Decided by: Agent** (the phase spec was settled in the review of 2026-12-13, with no new question for the user); the user may object. Frontend only: no migration, no seed change, no MCP tool change.
+
+**What changed.** The toolbar offers *Flow check* only for content that can still change: a draft, a workflow in review, an archived workflow, and a revision. An Approved workflow and a kept version show no button. The *No longer valid* badge of an Approved workflow is now a button that opens the list of problems, so the reasons stay one click away. `IssuesButton` gains `anchorRef`: with it no button is drawn and the list opens from the given control, with no *Check workflow* action (nothing is checked again, since the content cannot change).
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D376 | "Can still change" is the status (not Approved) and no kept version shown, not the viewer's rights, so a reader of a draft keeps the button (a check reads, it does not write). | Agent |
+| D377 | The badge is the shared `FilterBadge` (the style guide's clickable pill), with a tooltip, and it opens the same popover list through `anchorRef` rather than a second list component. | Agent |
+| D378 | The list opened from the badge says "This workflow no longer passes the flow check. It stays Approved; start a revision to correct it." in place of the approval wording, and offers no *Check workflow* action. | Agent |
+| D379 | The Approved content is checked when it is shown (as before); a kept version is never checked and carries no badge, because the badge speaks of the workflow's current content and the result would be that of an older copy. | Agent |
+| D380 | The badge shows for errors only (as before), so warnings on an Approved workflow have no route to them. A warning blocks nothing, so this follows the phase spec; offering a "N warnings" badge is a small later change if it is wanted. | Agent |
+
+**Tests.** Stories: `IssuesButton` opened from another control (no button, no check action, a row selects its subject); the workflow page for an Approved workflow that passes (no button, no badge), one that no longer passes (badge opens the problems, no check action, a step opens) and a kept version (no button, no check request). Playwright: the Approved-workflow spec asserts no Flow check button with a warning only, then the badge opening the list with the error and no *Check workflow*; the draft specs still run the check from the button.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a control that hides a check could hide a failure; a change to a shared component used by the state machine editor.
+- *Verify:* the check route and the approval guard are unchanged, so approval is still refused on errors whatever the screen shows; the badge keeps the only route to reasons; the state machine editor's stories pass unchanged (the new prop is optional).
+- *Remediate:* nothing outstanding; Phase 51 repeats the review.
+
+**For Phase 49 (docs).** The lifecycles page now says the button is for content that can change and the badge opens the problems (done here); screenshots of the badge's list. **For Phase 50.** Nothing new for the tools.

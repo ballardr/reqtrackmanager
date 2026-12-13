@@ -52,6 +52,8 @@ export const WORKFLOW_HELP = {
     "The step of this workflow that deals with such a failure, if one does. It counts as reachable in the flow check. Available once the default failure mode is described.",
   flowCheck:
     "Whether the workflow says what happens at every step, including on failure.\nError: stops the workflow being submitted or approved.\nWarning: worth correcting, and stops nothing.\nA draft is never stopped from being saved.",
+  noLongerValid:
+    "The flow check found errors in this Approved workflow, such as a called workflow that was archived since. It stays Approved. Opens the problems found.",
   contentProject:
     "What a workflow needs before it may be submitted or approved.\nInherit: follow the parent project's choice, else the organisation's.\nNot required: a workflow with no steps is a warning.\nSteps required: a workflow needs at least one step.",
   contentOrg:

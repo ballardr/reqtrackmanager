@@ -553,7 +553,26 @@ export const SubmissionRefusedByTheFlowCheck: Story = {
   },
 };
 
-/** An approved workflow that the rules refuse says so beside its title. */
+/** A draft offers the Flow check; an approved workflow that passes it shows neither the button nor a badge. */
+export const ApprovedWorkflowHasNoFlowCheck: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      get: async () => buildDetail({ status: "approved" }),
+      check: fn(async () => ({ error_count: 0, warning_count: 0, problems: [] })),
+    }),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("note", { name: "Approved workflow" })).toBeVisible();
+    await waitFor(() => expect(args.client?.check).toHaveBeenCalled());
+    await expect(canvas.queryByRole("button", { name: /^Flow check/ })).not.toBeInTheDocument();
+    await expect(canvas.queryByText("No longer valid")).not.toBeInTheDocument();
+  },
+};
+
+/** An approved workflow that the rules refuse says so beside its title; the badge opens the problems, with no check action. */
 export const ApprovedWorkflowNoLongerValid: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
@@ -562,8 +581,38 @@ export const ApprovedWorkflowNoLongerValid: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText("No longer valid")).toBeVisible();
-    await expect(await canvas.findByRole("button", { name: "Flow check: 1 error and 1 warning" })).toBeInTheDocument();
+    const badge = await canvas.findByRole("button", { name: "No longer valid" });
+    await expect(canvas.queryByRole("button", { name: /^Flow check/ })).not.toBeInTheDocument();
+    await userEvent.click(badge);
+    const found = within(await within(document.body).findByRole("group", { name: "Problems found" }));
+    await expect(found.getByText("1 error")).toBeInTheDocument();
+    await expect(found.getByText(/start a revision to correct it/)).toBeInTheDocument();
+    await expect(found.queryByRole("button", { name: "Check workflow" })).not.toBeInTheDocument();
+    await userEvent.click(found.getByRole("button", { name: /STP-002/ }));
+    const panel = await within(document.body).findByRole("dialog", { name: /Step .*STP-002/ });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(panel).not.toBeInTheDocument());
+  },
+};
+
+/** A kept version is a copy that cannot change, so it has no Flow check button and is not checked. */
+export const KeptVersionHasNoFlowCheck: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      get: async () => buildDetail({
+        status: "approved", shown_version: buildVersion({ id: "version-2", version_no: 2, event: "saved", is_served: false }),
+      }),
+      check: fn(async () => REFUSED),
+    }),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("note", { name: "Version shown" })).toBeVisible();
+    await expect(canvas.queryByRole("button", { name: /^Flow check/ })).not.toBeInTheDocument();
+    await expect(canvas.queryByText("No longer valid")).not.toBeInTheDocument();
+    await expect(args.client?.check).not.toHaveBeenCalled();
   },
 };
 

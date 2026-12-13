@@ -2481,7 +2481,9 @@ test.describe("Workflow Capture", () => {
     await moveTo(request, world, empty.id, "approved");
     await page.goto(`${base}/${empty.id}`);
     await expect(page.locator(".record-header h1")).toContainText("Nothing drawn");
-    await expect(page.getByRole("button", { name: "Flow check: 1 warning" })).toBeVisible();
+    // Approved content cannot change, so there is no Flow check button, and a warning alone is no reason for a badge.
+    await expect(page.getByRole("note", { name: "Approved workflow" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Flow check/ })).toHaveCount(0);
     await expect(page.getByText("No longer valid")).toBeHidden();
 
     await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
@@ -2489,9 +2491,14 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByTestId("workflow-content-effective")).toContainText("Steps required, from this project");
 
     await page.goto(`${base}/${empty.id}`);
-    await expect(page.locator(".record-header").getByText("No longer valid")).toBeVisible();
-    await page.getByRole("button", { name: /^Flow check: 1 error/ }).click();
-    await expect(page.getByRole("group", { name: "Problems found" })).toContainText("The workflow has no steps.");
+    // The badge is the way to the reasons; there is still no Flow check button and no way to check again.
+    await expect(page.getByRole("button", { name: /^Flow check/ })).toHaveCount(0);
+    await page.locator(".record-header").getByRole("button", { name: "No longer valid" }).click();
+    const problems = page.getByRole("group", { name: "Problems found" });
+    await expect(problems).toContainText("The workflow has no steps.");
+    await expect(problems.getByRole("button", { name: "Check workflow" })).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    await expect(problems).toBeHidden();
   });
 
   test("lists the organisation's own workflows on Org Resources and opens one", async ({ page, request }) => {

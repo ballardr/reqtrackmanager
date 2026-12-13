@@ -26,9 +26,10 @@
  * - A workflow in review can be changed and stays in review. Where the review is guarded, it is marked "Changed since
  *   submission".
  * - Every control follows what the viewer may do; the server checks each change again.
- * - An Approved workflow the flow check no longer passes is marked "No longer valid"; it stays Approved.
+ * - The Flow check button is shown only for content that can still change. An Approved workflow the flow check no longer
+ *   passes is marked "No longer valid", a badge that opens the list of problems; it stays Approved.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import type { FileAsset } from "../../api/types";
@@ -37,6 +38,7 @@ import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
 import { DetailCard } from "../../components/DetailCard";
 import { DetailLayout } from "../../components/DetailLayout";
+import { FilterBadge } from "../../components/FilterBadge";
 import { EditHistoryButtons } from "../../components/EditHistoryButtons";
 import { FileAttachmentList } from "../../components/FileAttachmentList";
 import { InlineMessage } from "../../components/InlineMessage";
@@ -51,6 +53,7 @@ import { RecordHeader } from "../../components/RecordHeader";
 import { RecordTags } from "../../components/RecordTags";
 import { Spinner } from "../../components/Spinner";
 import { Tabs, tabPanelProps } from "../../components/Tabs";
+import { Tooltip } from "../../components/Tooltip";
 import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useApprovalStatus } from "../../hooks/useApprovalStatus";
@@ -150,7 +153,11 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
     workflow?.status,
   );
   const flow = useFlowCheck(client, scope, workflow, versionId, refresh + stored);
+  // The flow check is for content that can still change; an Approved workflow reports a failed check through its badge.
+  const checkable = workflow !== null && workflow.status !== "approved" && showingDraft;
+  const noLongerValid = workflow !== null && locked && showingDraft && (flow.result?.error_count ?? 0) > 0;
   const [flowOpen, setFlowOpen] = useState(false);
+  const invalidBadgeRef = useRef<HTMLSpanElement>(null);
   const { refused: showRefusal } = flow;
   const refusedByFlowCheck = useCallback((problems: FlowProblem[]) => {
     showRefusal(problems);
@@ -319,7 +326,13 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
           <>
             {workflow.revision && <Badge tone="warning">Revision pending</Badge>}
             {workflow.changed_since_submission && <Badge tone="warning">Changed since submission</Badge>}
-            {workflow.status === "approved" && (flow.result?.error_count ?? 0) > 0 && <Badge tone="danger">No longer valid</Badge>}
+            {noLongerValid && (
+              <span ref={invalidBadgeRef} style={{ display: "inline-flex" }}>
+                <Tooltip label={WORKFLOW_HELP.noLongerValid} wrap>
+                  <FilterBadge tone="danger" onClick={() => setFlowOpen(!flowOpen)}>No longer valid</FilterBadge>
+                </Tooltip>
+              </span>
+            )}
             {projectId && workflow.organization_id && <Badge tone="muted">Organisation workflow</Badge>}
           </>
         }
@@ -385,10 +398,12 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
 
       <ContentSaveNotices saving={saving} codeOf={code} onReload={() => setSelection(null)} />
       <div className="row" role="toolbar" aria-label="Workflow content tools" style={{ gap: "var(--space-2)", flexWrap: "wrap", alignItems: "center" }}>
-        <FlowCheckButton
-          result={flow.result} codeOf={code} open={flowOpen} onOpenChange={setFlowOpen} onCheck={() => void flow.run()}
-          onOpenStep={showStep}
-        />
+        {(checkable || noLongerValid) && (
+          <FlowCheckButton
+            result={flow.result} codeOf={code} open={flowOpen} onOpenChange={setFlowOpen} onCheck={() => void flow.run()}
+            onOpenStep={showStep} anchorRef={checkable ? undefined : invalidBadgeRef}
+          />
+        )}
         {editsContent && (
           <>
             <ContentSaveControls saving={saving} dirty={editor.dirty} busy={editor.saving} />

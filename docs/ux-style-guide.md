@@ -2202,6 +2202,7 @@ The issues a check found on a record's content (a state machine diagram's valida
 - **The button** is a small toolbar button (`btn btn-sm`) named for the check. Its count badge shows the errors, else the warnings, and no badge means none; before a manual check has run it shows no count. The accessible name starts with the visible word ("Flow check: 1 error and 1 warning", "Flow check: not checked"). The help is a tooltip on the button.
 - **The list** opens in a popover from the button: an error count and a warning count, then one shared text row per issue with its severity, the message (clamped to three lines with `CellText`) and a muted code for what it concerns. A row with a subject selects it (and closes the list); an issue about the whole record is plain text. An empty list says so. A line saying what an error stops is shown only while an error exists.
 - **A check that is run on request** passes `onCheck`, which adds the action to the list (Check workflow); a check the server keeps current (the state machine's) passes none.
+- **A list opened from another control** passes `anchorRef` and no button is drawn: a record whose content can no longer change (an Approved workflow) shows the problems from the status badge that reports them (`FilterBadge` with a tooltip), with no check action, since there is nothing to check again.
 - **The page owns the open state**, so a refused move (a refused activation) or another control can open the list, optionally at a subject (`focusSubject` marks its rows).
 
 ## Pattern: text view of a record or diagram

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { expect, fn, userEvent, within } from "storybook/test";
 
 import { buttonHeightViolations } from "../testing/buttonHeights";
@@ -25,6 +25,21 @@ function Host({ issues, onSelect, onCheck, initiallyOpen = false, focusSubject =
         blockingNote="Errors stop the workflow being activated." emptyText="No problems found."
       />
       <button type="button" className="btn btn-sm">Comment</button>
+    </div>
+  );
+}
+
+/** A list opened from another control: no button is drawn and no check is offered. */
+function AnchoredHost({ issues, onSelect }: { issues: IssueRow[]; onSelect: (subject: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const anchor = useRef<HTMLButtonElement>(null);
+  return (
+    <div className="row" style={{ padding: "var(--space-4)" }}>
+      <button ref={anchor} type="button" className="badge badge--danger" onClick={() => setOpen(!open)}>No longer valid</button>
+      <IssuesButton
+        label="Flow check" help="What the check covers." groupLabel="Problems found" issues={issues} open={open} onOpenChange={setOpen}
+        onSelect={onSelect} anchorRef={anchor} blockingNote="Start a revision to correct it."
+      />
     </div>
   );
 }
@@ -137,5 +152,21 @@ export const LongText: Story = {
       const box = row.getBoundingClientRect();
       await expect(parts.filter((part) => part.getBoundingClientRect().right > box.right + 1)).toEqual([]);
     }
+  },
+};
+
+/** With an anchor there is no toolbar button: the other control opens the list, whose rows still select their subject. */
+export const OpenedFromAnotherControl: StoryObj<typeof AnchoredHost> = {
+  render: (args) => <AnchoredHost {...args} />,
+  args: { issues: [STEP_ERROR], onSelect: fn() },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: /^Flow check/ })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "No longer valid" }));
+    const list = within(await within(document.body).findByRole("group", { name: "Problems found" }));
+    await expect(list.getByText("Start a revision to correct it.")).toBeInTheDocument();
+    await expect(list.queryByRole("button", { name: "Check again" })).not.toBeInTheDocument();
+    await userEvent.click(list.getByRole("button", { name: /no failure path/ }));
+    await expect(args.onSelect).toHaveBeenCalledWith("step-2");
   },
 };

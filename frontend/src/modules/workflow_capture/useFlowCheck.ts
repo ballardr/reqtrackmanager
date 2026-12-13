@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/useFlowCheck
  *
- * The result of a workflow's flow check as its page holds it, for the Flow check card and the "No longer valid" badge.
+ * The result of a workflow's flow check as its page holds it, for the Flow check button and the "No longer valid" badge.
  *
  * Design decisions:
  * - A result belongs to the content it was read from: it is dropped when the page reloads or shows other content.
@@ -31,7 +31,8 @@ export function useFlowCheck(
   const id = workflow?.id;
   const key = workflow ? `${workflow.id}:${workflow.row_version}:${workflow.updated_at}:${versionId ?? ""}:${revision}` : "";
   const [held, setHeld] = useState<{ key: string; result: FlowCheck } | null>(null);
-  const approved = workflow?.status === "approved";
+  // Only the Approved content is checked on view; a kept version is a copy that is never checked and carries no badge.
+  const approved = workflow?.status === "approved" && workflow.shown_version === null;
 
   const run = useCallback(async () => {
     if (!id) return;
