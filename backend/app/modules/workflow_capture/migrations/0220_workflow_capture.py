@@ -6,8 +6,9 @@ Create Date: 2026-12-07
 
 Creates the Workflow Capture tables. A workflow and a step belong to exactly one of a project or an organisation. A
 workflow owns one set of steps (a tree), its pools and lanes, areas, stages and explicit connections.
-Nothing is seeded; an existing, restricted "Addresses" link type is widened to accept workflows and steps as sources,
-since seeds only create missing link types. Guarded so a database built from the current models passes.
+Nothing is seeded; an existing, restricted "Addresses" link type is widened to accept workflows and steps as sources, and
+an existing, restricted "Supersedes" link type to accept workflows at both ends, since seeds only create missing link
+types. Guarded so a database built from the current models passes.
 """
 
 from collections.abc import Sequence
@@ -234,6 +235,16 @@ def upgrade() -> None:
             WHERE forward_name = 'Addresses'
               AND allowed_source_types IS NOT NULL
               AND NOT (allowed_source_types @> '["{source_type}"]'::jsonb)
+            """
+        )
+    for column in ("allowed_source_types", "allowed_target_types"):
+        op.execute(
+            f"""
+            UPDATE requirement_link_type_definitions
+            SET {column} = {column} || '["workflow"]'::jsonb
+            WHERE forward_name = 'Supersedes'
+              AND {column} IS NOT NULL
+              AND NOT ({column} @> '["workflow"]'::jsonb)
             """
         )
 

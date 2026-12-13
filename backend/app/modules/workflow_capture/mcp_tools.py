@@ -3,7 +3,7 @@ Module: modules.workflow_capture.mcp_tools
 
 Declares Workflow Capture's MCP tools: read workflows, steps, versions and the records linked to them; check a workflow;
 write a workflow's lanes, areas, stages, steps and flows as an outline; set a lane's actor; move a workflow between
-states and start a revision of an approved one; and publish. The
+states and start a revision of an approved one; copy a workflow, record what one replaces and link what it addresses; and publish. The
 report tools (`report_mcp_tools`) are added in `module.py`.
 
 Design decisions:
@@ -187,6 +187,14 @@ def _reads() -> list[McpToolDefinition]:
             "The records linked to a workflow or its steps that you may open (Pain Points, Requirements, Personas, Risks and "
             "others), with the step each is linked to and a count for each type.",
             "GET", "/workflows/{workflow_id}/linked-records", [_WORKFLOW, _RECORD_TYPE],
+        ),
+        _tool(
+            "get_related_records",
+            "The records linked to a source workflow and its steps, each marked with where this workflow already has an "
+            "Addresses link to it. The source is `source_workflow_id`, else the first workflow this one replaces. Nothing "
+            "is linked on your behalf.",
+            "GET", "/workflows/{workflow_id}/related-records",
+            [_WORKFLOW, _query("source_workflow_id", "uuid", "The workflow whose links are listed."), _RECORD_TYPE],
         ),
         _tool(
             "get_actor_options",
@@ -390,7 +398,8 @@ def _process() -> list[McpToolDefinition]:
             "Moves a workflow to `draft`, `in_review`, `approved` or `archived`; `get_workflow` lists the moves you may make. "
             "Submitting and approving run the flow check and refuse errors. Only an approver may approve; a project may skip "
             "the review step, so a draft can be approved directly. Through MCP, approving also needs the project's and "
-            "organisation's AI approval switches (otherwise ask a person to approve on screen). To change an approved "
+            "organisation's AI approval switches (otherwise ask a person to approve on screen). Approving also archives the "
+            "workflows it replaces; `archive_outcomes` in the response says what happened to each. To change an approved "
             "workflow use `workflow_capture_start_revision`.",
             "POST", "/workflows/{workflow_id}/transition",
             [_WORKFLOW, _body("to", "string", "The state to move to.", required=True), _ROW_VERSION,
@@ -405,6 +414,38 @@ def _process() -> list[McpToolDefinition]:
         _tool(
             "save_version", "Keeps a version of the workflow as it stands.", "POST", "/workflows/{workflow_id}/versions",
             [_WORKFLOW, _body("comment", "string", "What this version records.")],
+        ),
+        _tool(
+            "copy_workflow",
+            "Makes a draft workflow that starts as a copy of another workflow's lanes, areas, stages and steps (fresh step "
+            "codes; links, comments and tags are not copied). With `replaces`, the copy also replaces the source: approving "
+            "the copy archives the source. Then link what it addresses with `workflow_capture_link_addresses`.",
+            "POST", "/workflows/copy",
+            [_body("source_workflow_id", "uuid", "The workflow to copy.", required=True),
+             _body("title", "string", "The copy's title; by default the source's with \" (copy)\"."),
+             _body("source", "string", "Which content to copy: `approved` (the approved version, the default) or `draft`."),
+             _body("replaces", "boolean", "Also record that the copy replaces the source (the same project only).")],
+        ),
+        _tool(
+            "supersede_workflow",
+            "Records that this workflow replaces another workflow of the project. Approving this workflow then archives the "
+            "replaced one; when this one is already approved the replaced one is archived at once. The response's "
+            "`archive_outcomes` says whether it was archived and, if not, why (for example another workflow calls it).",
+            "POST", "/workflows/{workflow_id}/supersede",
+            [_WORKFLOW, _body("replaced_workflow_id", "uuid", "The workflow this one replaces.", required=True)],
+        ),
+        _tool(
+            "link_addresses",
+            "Records that a workflow, or one of its steps, addresses a Pain Point or a Risk. Only link what the workflow "
+            "really addresses; the comparison report states what was recorded and no more.",
+            "POST", "/workflows/{workflow_id}/addresses",
+            [_WORKFLOW, _body("record_type", "string", "`pain_point` or `risk`.", required=True),
+             _body(
+                 "record_id", "uuid",
+                 "The Pain Point (find it with `context_strategy_list_pain_points`) or Risk (`risk_management_list_risks`).",
+                 required=True,
+             ),
+             _body("step_id", "uuid", "A step of the workflow; left out, the link is to the whole workflow.")],
         ),
         _tool(
             "publish_workflow",

@@ -11,7 +11,7 @@ import { clearRememberedTabs, readRememberedTab, writeRememberedTab } from "./re
 import type { ViewKind } from "./types";
 import { WorkflowDetailPage } from "./WorkflowDetailPage";
 import {
-  buildContent, buildDetail, buildPublishPreview, buildVersion, buildVersionDetail, fakeWorkflowApi, mockSharedReads, ORG_ID, PROJECT_ID,
+  buildContent, buildDetail, buildPublishPreview, buildVersion, buildVersionDetail, buildWorkflowRef, fakeWorkflowApi, mockSharedReads, ORG_ID, PROJECT_ID,
   USED_BY, WORKFLOW_ID,
 } from "./workflowFixtures";
 
@@ -186,6 +186,52 @@ export const GuardedReviewShowsAChange: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByText("Changed since submission")).toBeInTheDocument();
     await expect(canvas.getByText(/whoever changes it cannot approve it/)).toBeInTheDocument();
+  },
+};
+
+/** Copy workflow, Replaces…, Related records and Compare are rows of the actions menu, and the page names what it replaces. */
+export const OffersCopyReplacesRelatedAndCompare: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      get: async () => buildDetail({ replaces: [buildWorkflowRef()], replaced_by: [buildWorkflowRef({ id: "workflow-3", unique_code: "WFL-003", title: "Inspect by drone" })] }),
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Replaces", { exact: true })).toBeInTheDocument();
+    await expect(canvas.getByText("Replaced by", { exact: true })).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Workflow actions" }));
+    for (const name of ["Copy workflow", "Replaces…", "Related records", "Compare"]) {
+      await expect(within(document.body).getByRole("menuitem", { name })).toBeInTheDocument();
+    }
+    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Copy workflow" }));
+    await expect(await within(document.body).findByRole("dialog", { name: /^Copy / })).toBeInTheDocument();
+  },
+};
+
+/** Approving a workflow that replaces another says that the other is archived, and reports one that was left as it was. */
+export const ApprovalSaysWhatItArchives: Story = {
+  decorators: [PROJECT_ROUTE],
+  beforeEach: mockSharedReads,
+  args: {
+    client: fakeWorkflowApi({
+      get: async () => buildDetail({ status: "in_review", allowed_next_statuses: ["approved", "draft"], replaces: [buildWorkflowRef()] }),
+      transition: fn(async () => buildDetail({
+        status: "approved", replaces: [buildWorkflowRef()],
+        archive_outcomes: [{ workflow: buildWorkflowRef(), archived: false, reason: "WFL-004 calls it." }],
+      })),
+    }),
+  },
+  play: async ({ args, canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Workflow actions" }));
+    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Promote to Approved" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Approve this workflow?" }));
+    await expect(dialog.getByText(/Approving also archives WFL-002/)).toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Approve" }));
+    await waitFor(() => expect(args.client?.transition).toHaveBeenCalled());
+    await expect(await within(document.body).findByText("WFL-002 was not archived: WFL-004 calls it.")).toBeInTheDocument();
   },
 };
 

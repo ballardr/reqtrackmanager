@@ -22,6 +22,7 @@ Dependencies: `actors`, `blueprint_layout`, `blueprint_markers`, `blueprint_svg`
 
 from __future__ import annotations
 
+import uuid
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
@@ -59,13 +60,17 @@ class Picture:
 
 def _shown(
     db: Session, user: User, owner: RecordOwner, workflow: Workflow, view: ViewKind, version_view: views.View | None,
+    version_id: uuid.UUID | None = None,
 ) -> ContentOut:
-    """The content a reader is shown, with actors filled in.
+    """The content a reader is shown, with actors filled in: a kept version when `version_id` names one.
 
     Raises:
-        RuleError: 400 when the workflow hides `view`.
+        RuleError: 400 when the workflow hides `view`; 404 for a version the owner's workflow does not have.
     """
-    content, _ = views.content_in_view(db, user, owner, workflow, version_view)
+    if version_id is not None:
+        content = views.content_of_version(db, owner, workflow, version_id)
+    else:
+        content, _ = views.content_in_view(db, user, owner, workflow, version_view)
     if view.value in content.hidden_views:
         raise RuleError("This view is hidden for the workflow.", 400)
     actors.fill(db, user, owner, [content])
@@ -74,7 +79,7 @@ def _shown(
 
 def picture_of(
     db: Session, user: User, owner: RecordOwner, workflow: Workflow, view: ViewKind,
-    version_view: views.View | None = None, lane_label: str | None = None,
+    version_view: views.View | None = None, lane_label: str | None = None, version_id: uuid.UUID | None = None,
 ) -> Picture:
     """The SVG picture of one view of a workflow.
 
@@ -86,13 +91,14 @@ def picture_of(
         view: `bpmn` or `blueprint`; the written outline has no picture.
         version_view: Which content to draw while a revision is pending (see `views.workflow_detail`).
         lane_label: A `LaneLabel` value that replaces the workflow's own setting, or `None`.
+        version_id: A kept version to draw instead of the content `version_view` chooses.
 
     Raises:
         RuleError: 400 for the outline, which has no picture, or a hidden view.
     """
     if view == ViewKind.OUTLINE:
         raise RuleError("Only the BPMN and Blueprint views have a picture.", 400)
-    content = _shown(db, user, owner, workflow, view, version_view)
+    content = _shown(db, user, owner, workflow, view, version_view, version_id)
     if lane_label is not None:
         content.lane_label = lane_label
     labels = actors.drawing_labels(db, user, owner, content)
@@ -108,23 +114,25 @@ def picture_of(
 
 def blueprint_markers_of(
     db: Session, user: User, owner: RecordOwner, workflow: Workflow, version_view: views.View | None = None,
+    version_id: uuid.UUID | None = None,
 ) -> list[MarkerOut]:
     """What marks each top-level step of the Blueprint view for this reader: its Pain Points they may view and its tags.
 
     Raises:
         RuleError: 400 when the workflow hides the Blueprint view.
     """
-    content = _shown(db, user, owner, workflow, ViewKind.BLUEPRINT, version_view)
+    content = _shown(db, user, owner, workflow, ViewKind.BLUEPRINT, version_view, version_id)
     return blueprint_markers.markers_of(db, user, owner, [s.id for s in content.steps if s.parent_step_id is None])
 
 
 def bpmn_file_of(
     db: Session, user: User, owner: RecordOwner, workflow: Workflow, version_view: views.View | None = None,
+    version_id: uuid.UUID | None = None,
 ) -> str:
     """The BPMN 2.0 file of a workflow, with pool and lane names and never an actor.
 
     Raises:
-        RuleError: 400 when the workflow hides the BPMN view.
+        RuleError: 400 when the workflow hides the BPMN view; 404 for a version the workflow does not have.
     """
-    content = _shown(db, user, owner, workflow, ViewKind.BPMN, version_view)
+    content = _shown(db, user, owner, workflow, ViewKind.BPMN, version_view, version_id)
     return bpmn_export.export_bpmn(content, workflow.title)

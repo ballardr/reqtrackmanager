@@ -94,14 +94,14 @@ export const WORKFLOW_STATUS_DESCRIPTION: Record<WorkflowStatus, string> = {
 
 export type VersionEvent =
   | "saved" | "submitted" | "withdrawn" | "returned" | "approved" | "archived" | "reinstated" | "before_restore"
-  | "discarded" | "imported" | "published" | "published_from_project" | "before_republish";
+  | "discarded" | "imported" | "published" | "published_from_project" | "before_republish" | "copied";
 
 export const VERSION_EVENT_LABEL: Record<VersionEvent, string> = {
   saved: "Saved", submitted: "Submitted for review", withdrawn: "Withdrawn", returned: "Returned to draft",
   approved: "Approved", archived: "Archived", reinstated: "Reinstated", before_restore: "Before a restore",
   discarded: "Discarded revision", imported: "Imported from a BPMN file",
   published: "Published to organisation", published_from_project: "Published from a project",
-  before_republish: "Before publishing again",
+  before_republish: "Before publishing again", copied: "Copied from a workflow",
 };
 
 /** Where a project's setting comes from. */
@@ -471,8 +471,23 @@ export interface BpmnImportPreview {
 /** The files the BPMN view downloads as from the server. */
 export type BpmnFileFormat = "bpmn" | "svg";
 
+/** The kinds of record a workflow can be marked as addressing. */
+export type AddressedType = "pain_point" | "risk";
+
+export const ADDRESSABLE_TYPES: readonly AddressedType[] = ["pain_point", "risk"];
+
+/** Where a workflow already addresses a record: the workflow itself or one of its steps. */
+export interface AddressedBy {
+  kind: "workflow" | "step";
+  id: string;
+  unique_code: string;
+  name: string | null;
+}
+
 /** A record linked to a workflow or to one of its steps. */
 export interface RelatedRecord {
+  /** Where the workflow the panel is for already has an Addresses link to this record. */
+  addressed_by: AddressedBy[];
   type: string;
   type_label: string;
   id: string;
@@ -494,6 +509,8 @@ export interface RelatedType {
 }
 
 export interface RelatedRecords {
+  /** The workflow whose links are listed; null when there is none to read, locked when the viewer may not open it. */
+  source: WorkflowRef | null;
   types: RelatedType[];
   records: RelatedRecord[];
 }
@@ -514,6 +531,27 @@ export interface WorkflowDetail extends Workflow {
   published_from: WorkflowRef | null;
   /** For a project workflow, its organisation copies. */
   published_copies: WorkflowRef[];
+  /** The workflows of the project this one replaces (*Supersedes*), and those that replace it. */
+  replaces: WorkflowRef[];
+  replaced_by: WorkflowRef[];
+  /** Set only on the answer to an approval or to *Replaces*: what happened to each workflow the approved one replaces. */
+  archive_outcomes: ArchiveOutcome[];
+}
+
+/** What happened to a workflow that an approved workflow replaces: archived, or left as it was with the reason. */
+export interface ArchiveOutcome {
+  workflow: WorkflowRef;
+  archived: boolean;
+  reason: string;
+}
+
+/** A new workflow made as a copy of another. */
+export interface CopyValues {
+  source_workflow_id: string;
+  title?: string;
+  source?: PublishSource;
+  /** Also record that the copy replaces the source, so approving the copy archives the source. */
+  replaces: boolean;
 }
 
 export interface WorkflowVersion {

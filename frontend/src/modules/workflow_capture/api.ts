@@ -11,7 +11,7 @@ import { appendTagParams, type TagListFilters } from "../../api/tags";
 import type { FileAsset } from "../../api/types";
 import type { DrawingPlace } from "./drawingPlaces";
 import type {
-  ActorType, Area, AreaValues, BpmnFileFormat, BpmnImportPreview, CallTarget, Capabilities,
+  ActorType, Area, AreaValues, BpmnFileFormat, CopyValues, BpmnImportPreview, CallTarget, Capabilities,
   ContentRule, Flow, FlowCheck, FlowValues, Lane, LaneActor, LaneValues, Marker,
   OrgContentSettings, OrgReviewSettings, ProjectContentSettings,
   ProjectReviewSettings, PublishPreview, PublishSource, PublishValues, RelatedRecords, RevisionView, Stage, Step,
@@ -69,8 +69,11 @@ export const workflowApi = {
   /** A BPMN 2.0 file or a picture of the BPMN view, or the picture of the Blueprint view. */
   viewFile(
     scope: WorkflowScope, workflowId: string, view: "bpmn" | "blueprint", format: BpmnFileFormat, revision?: RevisionView,
+    versionId?: string,
   ) {
-    const query = new URLSearchParams({ ...(view === "bpmn" ? { format } : {}), ...(revision ? { view: revision } : {}) });
+    const query = new URLSearchParams({
+      ...(view === "bpmn" ? { format } : {}), ...(revision ? { view: revision } : {}), ...(versionId ? { version_id: versionId } : {}),
+    });
     const text = query.toString();
     return api.getForBlob(`${base(scope)}/workflows/${workflowId}/views/${view}${text ? `?${text}` : ""}`);
   },
@@ -189,6 +192,32 @@ export const workflowApi = {
   },
   publish(projectId: string, workflowId: string, values: PublishValues) {
     return api.post<WorkflowRef>(`${base({ kind: "project", projectId })}/workflows/${workflowId}/publish`, values);
+  },
+  /** A new draft workflow that starts as a copy of another, optionally replacing it. */
+  copy(scope: WorkflowScope, values: CopyValues) {
+    return api.post<WorkflowDetail>(`${base(scope)}/workflows/copy`, values);
+  },
+  /** Records that the workflow replaces another workflow of the project; an approved workflow archives it at once. */
+  supersede(projectId: string, workflowId: string, replacedWorkflowId: string) {
+    return api.post<WorkflowDetail>(
+      `${base({ kind: "project", projectId })}/workflows/${workflowId}/supersede`, { replaced_workflow_id: replacedWorkflowId },
+    );
+  },
+  /** Removes the record that the workflow replaces another. */
+  removeSupersession(projectId: string, workflowId: string, replacedWorkflowId: string) {
+    return api.delete<WorkflowDetail>(`${base({ kind: "project", projectId })}/workflows/${workflowId}/supersede/${replacedWorkflowId}`);
+  },
+  /** The records linked to a source workflow (by default the first the workflow replaces) and its steps. */
+  relatedRecords(projectId: string, workflowId: string, sourceWorkflowId?: string, recordType?: string) {
+    const params = new URLSearchParams();
+    if (sourceWorkflowId) params.set("source_workflow_id", sourceWorkflowId);
+    if (recordType) params.set("record_type", recordType);
+    const query = params.toString();
+    return api.get<RelatedRecords>(`${base({ kind: "project", projectId })}/workflows/${workflowId}/related-records${query ? `?${query}` : ""}`);
+  },
+  /** Links the workflow, or one of its steps, to a Pain Point or Risk it addresses. */
+  addresses(projectId: string, workflowId: string, values: { record_type: string; record_id: string; step_id?: string }) {
+    return api.post<void>(`${base({ kind: "project", projectId })}/workflows/${workflowId}/addresses`, values);
   },
   linkedRecords(projectId: string, workflowId: string, recordType?: string) {
     const query = recordType ? `?record_type=${encodeURIComponent(recordType)}` : "";

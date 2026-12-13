@@ -130,6 +130,7 @@ class VersionEvent(str, enum.Enum):
     IMPORTED = "imported"
     DISCARDED = "discarded"
     PUBLISHED = "published"
+    COPIED = "copied"
     PUBLISHED_FROM_PROJECT = "published_from_project"
     BEFORE_REPUBLISH = "before_republish"
 
@@ -149,7 +150,7 @@ VERSION_EVENT_LABEL: dict[str, str] = {
     "approved": "Approved", "archived": "Archived", "reinstated": "Reinstated", "before_restore": "Before a restore",
     "imported": "Imported from a BPMN file", "discarded": "Discarded revision",
     "published": "Published to organisation", "published_from_project": "Published from a project",
-    "before_republish": "Before publishing again",
+    "before_republish": "Before publishing again", "copied": "Copied from a workflow",
 }
 
 

@@ -23,6 +23,9 @@ ACTOR_TYPES = ("persona", "stakeholder", "stakeholder_group", "architecture_elem
 PERSONAL_ACTOR_TYPES = frozenset({"stakeholder"})
 #: The link type kept between a workflow and each record its lanes name.
 ACTOR_LINK_NAME = "Involves"
+#: The phrases of the link type that says a workflow replaces another (`supersession`).
+SUPERSEDES_LINK_NAME = "Supersedes"
+SUPERSEDED_BY_LINK_NAME = "Is superseded by"
 
 WORKFLOW_CODE_PREFIX = "WFL"
 STEP_CODE_PREFIX = "STP"

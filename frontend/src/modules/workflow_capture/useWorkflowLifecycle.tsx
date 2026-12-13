@@ -153,10 +153,21 @@ export function useWorkflowLifecycle({
   async function run(chosen: Move, comment: string, current: WorkflowDetail) {
     const copy = MOVES[chosen];
     try {
-      if (chosen === "revise") await client.startRevision(scope, current.id, current.row_version);
-      else if (copy.to) await client.transition(scope, current.id, copy.to, current.row_version, comment);
-      else await client.saveVersion(scope, current.id, comment);
-      showToast(copy.done);
+      if (chosen === "revise") {
+        await client.startRevision(scope, current.id, current.row_version);
+        showToast(copy.done);
+      } else if (copy.to) {
+        const moved = await client.transition(scope, current.id, copy.to, current.row_version, comment);
+        showToast(copy.done);
+        for (const outcome of moved.archive_outcomes ?? []) {
+          if (!outcome.archived) {
+            showToast(`${code(outcome.workflow.unique_code ?? "")} was not archived: ${outcome.reason}`, "error");
+          }
+        }
+      } else {
+        await client.saveVersion(scope, current.id, comment);
+        showToast(copy.done);
+      }
     } catch (err) {
       showToast(toErrorMessage(err, "The workflow could not be changed."), "error");
       const problems = flowProblems(err);
@@ -196,10 +207,14 @@ export function useWorkflowLifecycle({
     );
   } else if (move) {
     const copy = MOVES[move];
+    const replaced = move === "approve" ? workflow.replaces.filter((ref) => ref.unique_code !== null) : [];
+    const archives = replaced.length > 0
+      ? ` Approving also archives ${replaced.map((ref) => code(ref.unique_code ?? "")).join(", ")}, which this workflow replaces, unless another workflow calls ${replaced.length === 1 ? "it" : "one"}.`
+      : "";
     dialog = (
       <CommentConfirmDialog
         title={copy.title}
-        intro={copy.intro}
+        intro={`${copy.intro}${archives}`}
         confirmLabel={copy.confirmLabel}
         commentLabel={move === "save" ? "Note" : "Comment"}
         commentRequired={move === "return"}

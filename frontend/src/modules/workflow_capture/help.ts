@@ -23,6 +23,28 @@ export const WORKFLOW_HELP = {
     "The Persona, Stakeholder, Stakeholder Group or architecture element the lane stands for. The workflow is linked to that record, and the link appears in the Links panel of both. A downloaded picture names a Stakeholder only where the organisation's policy and your permissions allow personal data, and otherwise shows the record's code.",
   status:
     "Draft: still being written.\nIn review: waiting for a decision.\nApproved: approved by an approver and in use. It is read-only until a revision is started.\nArchived: kept for the record and no longer used.\nRevision pending: a draft change to an approved workflow is being written; the approved version is still in use.",
+  copySource:
+    "Approved content: the version that is in use.\nDraft content: the workflow as it stands now, including changes that have not been approved. It is available only for a workflow that belongs to this project or organisation.",
+  copyTitle: "The copy's title. Left empty, it is the source's title followed by (copy).",
+  copyReplaces:
+    "Records that the copy replaces the source (a Supersedes link). When the copy is approved the source is archived, unless another workflow calls it or the approver may not archive it; the approval stands either way. Available only where both workflows belong to one project.",
+  replaces:
+    "The workflows of this project that this one replaces. Approving this workflow archives each of them, unless another workflow calls it or the approver may not archive it.",
+  replacedBy: "The workflows that replace this one. Approving one of them archives this workflow.",
+  replacesChoice:
+    "A workflow of this project that this one replaces. When this workflow is approved (or at once, if it already is) the chosen workflow is archived, unless another workflow calls it.",
+  relatedRecords:
+    "The Pain Points, Risks and other records linked to the source workflow or to its steps, which you may open. Nothing is linked to this workflow until you choose Link to workflow or Link to step.",
+  relatedSource:
+    "The workflow whose links are listed. By default the workflow this one replaces; any workflow you can open may be chosen.",
+  relatedType: "Which kind of record to list. All types shows each kind, with how many there are.",
+  relatedStep:
+    "The step of this workflow the link is made to. With no step chosen, the link is made to the whole workflow.",
+  compareReadings:
+    "The workflows, or versions of workflows, to show side by side, one column each. Choose two to four; the first is the one the others are read against.",
+  compareVersion: "Which version of the workflow to read: the one in use, or a kept version.",
+  compareLinked:
+    "The Pain Points linked to this workflow or to its steps that you may open.",
   owner: "The person or group accountable for keeping this workflow accurate.",
   defaultFailure:
     "What happens when a task or sub-process with no failure path of its own fails, such as who is told and what is stopped. With it, no activity needs a failure path before the workflow is approved.",

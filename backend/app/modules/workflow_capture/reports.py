@@ -2,8 +2,8 @@
 Module: modules.workflow_capture.reports
 
 Workflow Capture's reports, declared through `REPORT_DEFINITIONS` (the framework builds the routes, the catalogue entry and
-the MCP tools): WF2 Steps with no requirement, WF3 Pain points by step, WF4 Workflows with unlinked steps and WF5 Workflows
-relying on the default failure mode.
+the MCP tools): WF1 Workflow comparison (`reports_compare`), WF2 Steps with no requirement, WF3 Pain points by step, WF4
+Workflows with unlinked steps and WF5 Workflows relying on the default failure mode.
 
 Design decisions:
 - **Wording states what was recorded.** A coverage table is headed "No requirement linked", never "missing" or "defect"; a
@@ -18,7 +18,7 @@ Design decisions:
   failure path is not read from the document.
 - Reports are read-only and are not audit-logged (framework rule); every record is named by the report's code rule.
 
-Dependencies: `reports_support`; core `report_traversal`, `link_graph`, `relationships`.
+Dependencies: `reports_support`, `reports_compare`; core `report_traversal`, `link_graph`, `relationships`.
 """
 
 from __future__ import annotations
@@ -37,6 +37,7 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_SUBCOMPONENT_KEY,
 )
 from app.modules.workflow_capture.enums import STEP_TYPE_LABEL, WORKFLOW_STATUS_LABEL, FlowKind
+from app.modules.workflow_capture.reports_compare import DEFINITION as WORKFLOW_COMPARISON
 from app.modules.workflow_capture.reports_support import (
     NO_READER_NOTE,
     SCOPE_NOTE,
@@ -313,6 +314,7 @@ def collect_default_failure(db: Session, req: ReportContext) -> ReportResult:
 _BOTH = (WORKFLOW_ARTEFACT_TYPE, STEP_ARTEFACT_TYPE)
 
 REPORT_DEFINITIONS: tuple[ReportDefinition, ...] = (
+    WORKFLOW_COMPARISON,
     ReportDefinition(
         "wf2", "steps-without-requirement", "Steps with no requirement",
         "Each activity with the Requirements linked to it, and the steps that have none.",

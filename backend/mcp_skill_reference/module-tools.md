@@ -3192,6 +3192,7 @@ Two things to do with these tools: read workflows and the reports, and, when the
 Model: a **workflow** (`WFL-001`) has a purpose, a description and a state (draft, in review, approved, archived). An **approved** workflow is read-only: every writing tool is refused (409, naming `start_revision`) until `start_revision` makes a draft revision, which is approved again by an approver; the approved version keeps being served meanwhile. It holds one set of **steps** (`STP-001`; tasks, events, gateways), nested under each other as an outline. The same steps are shown as an outline, a BPMN diagram and a service blueprint, so there is nothing to keep in step. A step's **lane** (who or what does the work, optionally in a **pool**), **area** (a band of the blueprint) and **stage** are set on the step or continue from the step before it. Consecutive steps are connected in order; **flows** state the rest (branches, loops, failure paths). A step is a record of its own, so it can be linked: requirements implement it, pain points occur at it.
 
 Reports (read-only, one tool each; the generated reference lists the parameters):
+- **Workflow comparison**: `workflows` names two to four workflows (a code or title), and `WFL-001@2` reads version 2 of one. Details, lanes, steps and failure paths of each, then a matrix of the pain points linked to any of them with, for each workflow, where it records an Addresses link (a step code, "Whole workflow" or "No addressing link recorded"). It states what was recorded and does not say a pain point is solved.
 - **Steps with no requirement**, **Pain points by step**, **Workflows with unlinked steps**, **Workflows relying on the default failure mode**: coverage figures. "No requirement linked" is a statement about links, not a defect; some steps are deliberately free.
 
 Read and write tools (names start `workflow_capture_`):
@@ -3203,6 +3204,7 @@ Read and write tools (names start `workflow_capture_`):
 - **Move it.** `transition_workflow` quotes the `row_version`; `get_workflow` lists the moves allowed. A project may turn off the review step, so a draft can be approved directly; only an approver approves. To change an approved workflow, `start_revision` first. Approving through MCP needs the project's and organisation's AI approval switches; if the server refuses, tell the person.
 - **Lane actors.** `get_actor_options` lists the Personas, Stakeholders, Stakeholder Groups and architecture elements a lane may name; `set_lane_actor` names one. Naming an actor links the workflow to it.
 - **Links are core tools.** Link a pain point to the step where it occurs, or a requirement to the step it implements, with `create_artefact_link` (read the types with `list_artefact_link_types`); this module has no tool for those.
+- **Copy and replace.** `copy_workflow` makes a new draft from another workflow's content (fresh step codes; links, comments and tags are not copied); with `replaces` the copy also replaces the source, and `supersede_workflow` records the same for two existing workflows of one project. Approving the replacing workflow archives the replaced one unless something calls it or the approver may not archive it; the response's `archive_outcomes` says which and why, so tell the person. `get_related_records` lists the records linked to the replaced workflow (or `source_workflow_id`) and its steps, each marked with where this workflow already addresses it; `link_addresses` records that this workflow, or one of its steps, addresses a Pain Point or Risk. Link only what it really addresses.
 - **Publish.** `preview_publish`, then `publish_workflow` copies a project workflow to the organisation as a draft; the preview lists the choices (calls to project workflows, project actors, an earlier copy).
 - **Prefer archive to delete.** `transition_workflow` to `archived` is reversible. `delete_*` is permanent; a record with links or comments is refused unless `delete_links` is set, and a deleted step's code is never reused.
 
@@ -3255,6 +3257,12 @@ Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path)
 The records linked to a workflow or its steps that you may open (Pain Points, Requirements, Personas, Risks and others), with the step each is linked to and a count for each type.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `record_type` (string, in query)
+
+#### `workflow_capture_get_related_records` (read)
+
+The records linked to a source workflow and its steps, each marked with where this workflow already has an Addresses link to it. The source is `source_workflow_id`, else the first workflow this one replaces. Nothing is linked on your behalf.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `source_workflow_id` (uuid, in query), `record_type` (string, in query)
 
 #### `workflow_capture_get_actor_options` (read)
 
@@ -3414,7 +3422,7 @@ Parameters: `project_id*` (uuid, in path), `xml*` (string, in body), `title` (st
 
 #### `workflow_capture_transition_workflow` (write)
 
-Moves a workflow to `draft`, `in_review`, `approved` or `archived`; `get_workflow` lists the moves you may make. Submitting and approving run the flow check and refuse errors. Only an approver may approve; a project may skip the review step, so a draft can be approved directly. Through MCP, approving also needs the project's and organisation's AI approval switches (otherwise ask a person to approve on screen). To change an approved workflow use `workflow_capture_start_revision`.
+Moves a workflow to `draft`, `in_review`, `approved` or `archived`; `get_workflow` lists the moves you may make. Submitting and approving run the flow check and refuse errors. Only an approver may approve; a project may skip the review step, so a draft can be approved directly. Through MCP, approving also needs the project's and organisation's AI approval switches (otherwise ask a person to approve on screen). Approving also archives the workflows it replaces; `archive_outcomes` in the response says what happened to each. To change an approved workflow use `workflow_capture_start_revision`.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `to*` (string, in body), `row_version*` (integer, in body), `comment` (string, in body)
 
@@ -3430,11 +3438,35 @@ Keeps a version of the workflow as it stands.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `comment` (string, in body)
 
+#### `workflow_capture_copy_workflow` (write)
+
+Makes a draft workflow that starts as a copy of another workflow's lanes, areas, stages and steps (fresh step codes; links, comments and tags are not copied). With `replaces`, the copy also replaces the source: approving the copy archives the source. Then link what it addresses with `workflow_capture_link_addresses`.
+
+Parameters: `project_id*` (uuid, in path), `source_workflow_id*` (uuid, in body), `title` (string, in body), `source` (string, in body), `replaces` (boolean, in body)
+
+#### `workflow_capture_supersede_workflow` (write)
+
+Records that this workflow replaces another workflow of the project. Approving this workflow then archives the replaced one; when this one is already approved the replaced one is archived at once. The response's `archive_outcomes` says whether it was archived and, if not, why (for example another workflow calls it).
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `replaced_workflow_id*` (uuid, in body)
+
+#### `workflow_capture_link_addresses` (write)
+
+Records that a workflow, or one of its steps, addresses a Pain Point or a Risk. Only link what the workflow really addresses; the comparison report states what was recorded and no more.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `record_type*` (string, in body), `record_id*` (uuid, in body), `step_id` (uuid, in body)
+
 #### `workflow_capture_publish_workflow` (write)
 
 Publishes a project workflow to the organisation as a draft copy, or as a new version of an earlier copy. Read `workflow_capture_preview_publish` first and quote its `row_version`, `source` and any choices.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `source*` (string, in body), `mode*` (string, in body), `row_version*` (integer, in body), `target_row_version` (integer, in body), `calls` (object, in body), `removed_steps` (string, in body)
+
+#### `workflow_capture_get_workflow_comparison_report` (read)
+
+Workflow comparison: Two to four workflows, or versions of workflows, side by side: details, lanes, steps, failure paths, and a matrix of the pain points linked to any of them with where each workflow records addressing them.
+
+Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `workflows` (string, in query), `lane_labels` (string, in query), `drawings` (boolean, in query)
 
 #### `workflow_capture_get_steps_without_requirement_report` (read)
 

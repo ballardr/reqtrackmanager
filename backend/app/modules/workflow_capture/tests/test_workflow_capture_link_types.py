@@ -58,3 +58,27 @@ def test_the_migration_widens_an_existing_restricted_addresses_type(client, admi
         widened = ensure_org_link_type(db, organization_id, "Addresses")
         assert widened.allowed_source_types == ["decision", "workflow", "workflow_step"]
         assert widened.allowed_target_types == ["pain_point"]
+
+
+def test_supersedes_is_a_workflow_to_workflow_link_made_only_by_the_module():
+    seed = get_all_link_type_seeds()["Supersedes"]
+    assert {"workflow"} <= set(seed.allowed_source_types or ()) and {"workflow"} <= set(seed.allowed_target_types or ())
+    assert seed.dedicated_endpoint
+
+
+def test_the_migration_widens_an_existing_restricted_supersedes_type(client, admin_token):
+    org, _, _ = setup(client, admin_token, "WF Supersedes Migration Co")
+    organization_id = uuid.UUID(org["id"])
+    with SessionLocal() as db:
+        existing = ensure_org_link_type(db, organization_id, "Supersedes")
+        existing.allowed_source_types = ["decision"]
+        existing.allowed_target_types = ["decision"]
+        db.commit()
+
+    command.downgrade(build_alembic_config(), "0219")
+    command.upgrade(build_alembic_config(), "head")
+
+    with SessionLocal() as db:
+        widened = ensure_org_link_type(db, organization_id, "Supersedes")
+        assert widened.allowed_source_types == ["decision", "workflow"]
+        assert widened.allowed_target_types == ["decision", "workflow"]

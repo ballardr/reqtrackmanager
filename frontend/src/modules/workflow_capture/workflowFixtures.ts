@@ -13,7 +13,7 @@ import { resolveContent } from "./outline";
 import {
   type Area, type CallRef, type CallTarget, type Flow, type Lane, type LaneActor, type Marker,
   type PublishPreview, type RelatedRecord, type RelatedRecords, type Stage, type Step, type UsedBy, type Workflow,
-  type WorkflowContent, type WorkflowDetail, type WorkflowVersion, type WorkflowVersionDetail,
+  type WorkflowContent, type WorkflowDetail, type WorkflowRef, type WorkflowVersion, type WorkflowVersionDetail,
 } from "./types";
 
 export const PROJECT_ID = "project-1";
@@ -255,7 +255,15 @@ export function buildDetail(overrides: Partial<WorkflowDetail> = {}): WorkflowDe
   return {
     ...buildWorkflow(), content: buildContent(), allowed_next_statuses: ["in_review", "archived"], review_step: true,
     return_needs_comment: false, revision: null, review_guarded: false, changed_since_submission: false,
-    published_from: null, published_copies: [], ...overrides,
+    published_from: null, published_copies: [], replaces: [], replaced_by: [], archive_outcomes: [], ...overrides,
+  };
+}
+
+/** A reference to another workflow of the project, as the API names it. */
+export function buildWorkflowRef(overrides: Partial<WorkflowRef> = {}): WorkflowRef {
+  return {
+    id: "workflow-2", locked: false, unique_code: "WFL-002", title: "Inspect with automatic upload", project_id: PROJECT_ID,
+    organization_id: null, ...overrides,
   };
 }
 
@@ -280,7 +288,7 @@ export function buildRelatedRecord(overrides: Partial<RelatedRecord> = {}): Rela
   return {
     type: "pain_point", type_label: "Pain Point", id: "pain-1", code: "PNP-001", title: "Blades are photographed twice",
     project_id: PROJECT_ID, organization_id: null, from_project_code: null, link_label: "Occurs at",
-    on_step: { id: "step-1", unique_code: "STP-001", name: "Fly the pattern" }, ...overrides,
+    on_step: { id: "step-1", unique_code: "STP-001", name: "Fly the pattern" }, addressed_by: [], ...overrides,
   };
 }
 
@@ -290,6 +298,7 @@ export function buildRelatedRecords(overrides: Partial<RelatedRecords> = {}): Re
     buildRelatedRecord(),
     buildRelatedRecord({
       id: "pain-2", code: "PNP-002", title: "Reports are retyped", on_step: null, link_label: "Occurs at",
+      addressed_by: [{ kind: "workflow", id: "workflow-9", unique_code: "WFL-009", name: null }],
     }),
     buildRelatedRecord({
       type: "risk", type_label: "Risk", id: "risk-1", code: "RSK-001", title: "A pilot misses a blade",
@@ -297,6 +306,7 @@ export function buildRelatedRecords(overrides: Partial<RelatedRecords> = {}): Re
     }),
   ];
   return {
+    source: buildWorkflowRef(),
     types: [{ type: "pain_point", label: "Pain Points", count: 2 }, { type: "risk", label: "Risks", count: 1 }],
     records, ...overrides,
   };
@@ -369,6 +379,11 @@ export function fakeWorkflowApi(overrides: Partial<WorkflowApi> = {}): WorkflowA
     updateFlow: fn(async () => buildContent().flows[0]),
     removeFlow: fn(async () => undefined),
     linkedRecords: fn(async () => buildRelatedRecords()),
+    relatedRecords: fn(async () => buildRelatedRecords()),
+    addresses: fn(async () => undefined),
+    copy: fn(async () => buildDetail({ id: "workflow-9", unique_code: "WFL-009", title: "Inspect a wind turbine (copy)" })),
+    supersede: fn(async () => buildDetail({ replaces: [buildWorkflowRef()] })),
+    removeSupersession: fn(async () => buildDetail()),
     transition: fn(async () => buildDetail()),
     startRevision: fn(async () => buildDetail({ has_pending_revision: true })),
     check: fn(async () => ({ error_count: 0, warning_count: 0, problems: [] })),

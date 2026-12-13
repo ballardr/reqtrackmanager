@@ -202,6 +202,17 @@ async function moveTo(request: APIRequestContext, world: World, workflowId: stri
   expect(moved.ok(), `POST transition: ${moved.status()}`).toBeTruthy();
 }
 
+/** The Pain Points linked to a workflow or its steps, as the API lists them. */
+async function linkedPainPoints(request: APIRequestContext, world: World, workflowId: string): Promise<string[]> {
+  const headers = await apiHeaders(request, world.email);
+  const response = await request.get(
+    `${API}/projects/${world.projectId}/modules/workflow_capture/workflows/${workflowId}/linked-records?record_type=pain_point`,
+    { headers },
+  );
+  expect(response.ok(), `GET linked-records: ${response.status()}`).toBeTruthy();
+  return ((await response.json()).records as { title: string }[]).map((record) => record.title);
+}
+
 /** Starts a revision of an Approved workflow, as the page's Start revision action does. */
 async function startRevision(request: APIRequestContext, world: World, workflowId: string): Promise<void> {
   const headers = await apiHeaders(request, world.email);
@@ -2705,5 +2716,84 @@ test.describe("Workflow Capture", () => {
     await expect(links.getByText("No links match the search.")).toBeVisible();
     await search.fill("");
     await expect(links.getByRole("link", { name: /Reports arrive late/ })).toBeVisible();
+  });
+
+  test("copies a workflow as a replacement, reads the replaced workflow's links on request, and archives it on approval", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const enabled = await request.put(`${API}/orgs/${world.organizationId}/modules/context_strategy`, {
+      headers, data: { enabled: true },
+    });
+    expect(enabled.ok()).toBeTruthy();
+    const context = `/projects/${world.projectId}/modules/context_strategy`;
+    const types = await (await request.get(`${API}${context}/pain-point-types`, { headers })).json() as { id: string }[];
+    const pain = await post<{ id: string }>(request, headers, `${context}/pain-points`, {
+      pain_point_type_id: types[0].id, title: "Reports arrive late",
+    });
+    const linkTypes = await (await request.get(`${API}/orgs/${world.organizationId}/link-types`, { headers })).json() as
+      { id: string; forward_name: string }[];
+    await post(request, headers, `/projects/${world.projectId}/artefacts/pain_point/${pain.id}/links`, {
+      link_type_id: linkTypes.find((type) => type.forward_name === "Occurs at")?.id, direction: "outgoing",
+      other_type: "workflow_step", other_id: world.stepId,
+    });
+    await moveTo(request, world, world.workflowId, "approved");
+    await loginAs(page, world.email);
+    const base = `/projects/${world.projectId}/modules/workflow_capture`;
+    await page.goto(`${base}/${world.workflowId}`);
+
+    await page.getByRole("button", { name: "Workflow actions" }).click();
+    await page.getByRole("menuitem", { name: "Copy workflow" }).click();
+    const copy = page.getByRole("dialog", { name: named("Copy", "WFL-001") });
+    await expect(copy.getByRole("checkbox", { name: /Replaces this workflow/ })).not.toBeChecked();
+    await copy.getByRole("checkbox", { name: /Replaces this workflow/ }).check();
+    await copy.getByRole("button", { name: "Copy", exact: true }).click();
+
+    await expect(page.getByText(/^Copied to (\S+-)?WFL-002 as a draft\.$/)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name: /Inspect a turbine \(copy\)/ })).toBeVisible();
+    await expect(page.getByText("Replaces", { exact: true })).toBeVisible();
+    const copyId = new URL(page.url()).pathname.split("/").pop() as string;
+    expect(await linkedPainPoints(request, world, copyId)).toEqual([]);
+
+    // The panel reads the replaced workflow's links and writes nothing until a link is chosen.
+    await page.getByRole("button", { name: "Workflow actions" }).click();
+    await page.getByRole("menuitem", { name: "Related records" }).click();
+    const panel = page.getByRole("dialog", { name: /^Related records of / });
+    const row = panel.getByRole("listitem").filter({ hasText: "Reports arrive late" });
+    await expect(row).toContainText("Occurs at");
+    expect(await linkedPainPoints(request, world, copyId)).toEqual([]);
+    await row.getByRole("button", { name: /^Actions for / }).click();
+    await page.getByRole("menuitem", { name: "Link to workflow" }).click();
+    await expect(row).toContainText("Addressed by this workflow");
+    await expect.poll(() => linkedPainPoints(request, world, copyId)).toEqual(["Reports arrive late"]);
+    await page.keyboard.press("Escape");
+    await expect(panel).toBeHidden();
+
+    // Approval says it archives the replaced workflow, and does.
+    await page.getByRole("button", { name: "Workflow actions" }).click();
+    await page.getByRole("menuitem", { name: "Promote to In review" }).click();
+    await page.getByRole("dialog", { name: "Submit this workflow for review?" }).getByRole("button", { name: "Submit" }).click();
+    await expect(page.getByText("Workflow submitted for review.")).toBeVisible();
+    await page.getByRole("button", { name: "Workflow actions" }).click();
+    await page.getByRole("menuitem", { name: "Promote to Approved" }).click();
+    const approve = page.getByRole("dialog", { name: "Approve this workflow?" });
+    await expect(approve).toContainText(/Approving also archives (\S+-)?WFL-001/);
+    await approve.getByRole("button", { name: "Approve" }).click();
+    await expect(page.getByText("Workflow approved.")).toBeVisible();
+
+    await page.goto(`${base}/${world.workflowId}`);
+    await expectCurrentStep(page, "Archived");
+    await expect(page.getByText("Replaced by", { exact: true })).toBeVisible();
+
+    // Compare reads the two side by side.
+    await page.getByRole("button", { name: "Workflow actions" }).click();
+    await page.getByRole("menuitem", { name: "Compare" }).click();
+    await expect(page.getByRole("heading", { level: 1, name: "Compare workflows" })).toBeVisible();
+    await page.getByRole("checkbox", { name: /WFL-002/ }).click();
+    await expect(page.getByRole("checkbox", { name: /WFL-002/ })).toBeChecked();
+    const first = page.getByRole("group", { name: /^Reading 1: / });
+    const second = page.getByRole("group", { name: /^Reading 2: / });
+    await expect(first).toContainText("Inspect a turbine");
+    await expect(second.getByRole("list", { name: /^Steps of / })).toContainText("Fly the pattern");
+    await expect(first.getByRole("list", { name: "Linked Pain Points" })).toContainText("Reports arrive late");
   });
 });

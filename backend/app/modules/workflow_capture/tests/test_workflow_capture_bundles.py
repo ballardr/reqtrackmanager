@@ -488,3 +488,26 @@ def test_an_organisation_bundle_carries_calls_between_its_workflows_and_no_repub
         assert (arrived.published_from_workflow_id, arrived.takes_republish) == (None, False)
     finally:
         db.close()
+
+
+def test_a_project_bundle_carries_which_workflow_replaces_which(client, admin_token):
+    org, project, token = setup(client, admin_token, "WF Replaces Bundle Co")
+    base = project_base(project["id"])
+    headers = auth_headers(token)
+    old, _ = _build(client, token, base, "Order goods")
+    made = client.post(
+        f"{base}/workflows/copy", json={"source_workflow_id": old["id"], "title": "Order goods v2", "replaces": True},
+        headers=headers,
+    )
+    assert made.status_code == 201, made.text
+
+    export = client.get(f"/api/v1/projects/{project['id']}/export", headers=headers)
+    assert export.status_code == 200, export.text
+    copy = _import_project(client, token, org["id"], export.content, "WF Replaces Copy")
+    copy_base = project_base(copy["id"])
+    listed = {w["title"]: w for w in client.get(f"{copy_base}/workflows", headers=headers).json()}
+    assert set(listed) == {"Order goods", "Order goods v2"}
+    replacement = detail(client, token, copy_base, listed["Order goods v2"]["id"])
+    replaced = detail(client, token, copy_base, listed["Order goods"]["id"])
+    assert [r["id"] for r in replacement["replaces"]] == [replaced["id"]]
+    assert [r["id"] for r in replaced["replaced_by"]] == [replacement["id"]]

@@ -214,3 +214,13 @@ def test_the_demonstration_workflows_keep_the_states_the_other_phases_show(seede
         "Inspect a wind turbine with automatic upload": "draft",
         "Respond to a lost control link": "approved",
     }
+
+
+def test_the_draft_with_the_automatic_upload_replaces_the_current_workflow(seeded):
+    workflows = {w["title"]: w for w in _get(seeded, f"{seeded['base']}/workflows")}
+    draft = _get(seeded, f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine with automatic upload']['id']}")
+    current = _get(seeded, f"{seeded['base']}/workflows/{workflows['Inspect a wind turbine']['id']}")
+
+    assert [ref["id"] for ref in draft["replaces"]] == [current["id"]]
+    assert [ref["id"] for ref in current["replaced_by"]] == [draft["id"]]
+    assert current["status"] != "archived" and draft["status"] == "draft"

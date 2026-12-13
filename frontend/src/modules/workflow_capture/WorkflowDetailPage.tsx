@@ -67,7 +67,10 @@ import { FlowCheckButton } from "./FlowCheckButton";
 import { WORKFLOW_HELP } from "./help";
 import { resolveContent } from "./outline";
 import { readRememberedTab, writeRememberedTab } from "./rememberedTab";
+import { CopyWorkflowDialog } from "./CopyWorkflowDialog";
 import { PublishDialog } from "./PublishDialog";
+import { RelatedRecordsPanel } from "./RelatedRecordsPanel";
+import { ReplacesDialog } from "./ReplacesDialog";
 import { ORG_WORKFLOWS_SECTION_KEY } from "./sections";
 import {
   VIEW_KIND_LABEL, VIEW_KINDS, codeRecord, type Capabilities, type FlowProblem, type RevisionView, type ViewKind,
@@ -117,7 +120,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
   const [workflow, setWorkflow] = useState<WorkflowDetail | null>(null);
   const [files, setFiles] = useState<FileAsset[]>([]);
   const [capabilities, setCapabilities] = useState<Capabilities>(NO_RIGHTS);
-  const [form, setForm] = useState<"workflow" | "publish" | null>(null);
+  const [form, setForm] = useState<"workflow" | "publish" | "copy" | "replaces" | "related" | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [lastStep, setLastStep] = useState<string | null>(null);
   const [selection, setSelection] = useState<ViewSelection | null>(null);
@@ -238,7 +241,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
     setLastStep(stepId ?? openStep);
     setParams(changed, { replace: true });
   };
-  const openForm = (next: "workflow" | "publish") => {
+  const openForm = (next: "workflow" | "publish" | "copy" | "replaces" | "related") => {
     setFormError(null);
     setForm(next);
   };
@@ -295,6 +298,10 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         onEdit={editsStructure ? () => openForm("workflow") : undefined}
         actions={[
           ...states.menuRows,
+          own && canManage && { label: "Copy workflow", onSelect: () => openForm("copy") },
+          projectId !== undefined && own && editsStructure && { label: "Replaces…", onSelect: () => openForm("replaces") },
+          projectId !== undefined && own && { label: "Related records", onSelect: () => openForm("related") },
+          projectId !== undefined && { label: "Compare", onSelect: () => navigate(`/projects/${projectId}/modules/workflow_capture/compare?reading=${workflow.id}`) },
           publishable && { label: "Publish to organisation", onSelect: () => openForm("publish") },
           deletable && { label: "Delete workflow", danger: true, onSelect: askDelete },
         ]}
@@ -327,6 +334,37 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
             showToast("Published to the organisation as a draft.");
             reload();
           }}
+        />
+      )}
+      {form === "copy" && (
+        <CopyWorkflowDialog
+          client={client} scope={scope} source={workflow} canReplace={projectId !== undefined && workflow.project_id !== null}
+          onClose={() => setForm(null)}
+          onCopied={(copy) => {
+            setForm(null);
+            showToast(`Copied to ${code(copy.unique_code)} as a draft.`);
+            navigate(scope.kind === "project" ? `/projects/${scope.projectId}/modules/workflow_capture/${copy.id}` : `/orgs/${scope.organizationId}/modules/workflow_capture/workflows/${copy.id}`);
+          }}
+        />
+      )}
+      {form === "replaces" && projectId && (
+        <ReplacesDialog
+          client={client} projectId={projectId} workflow={workflow} onClose={() => setForm(null)}
+          onReplaced={(updated) => {
+            setForm(null);
+            const archived = updated.archive_outcomes.filter((outcome) => outcome.archived);
+            showToast(archived.length > 0
+              ? `Recorded. ${archived.map((outcome) => code(outcome.workflow.unique_code ?? "")).join(", ")} archived.`
+              : "Recorded.");
+            reload();
+          }}
+        />
+      )}
+      {form === "related" && projectId && (
+        <RelatedRecordsPanel
+          client={client} projectId={projectId} workflow={workflow} initialStepId={openStep}
+          steps={content.steps.map((step) => ({ id: step.id, unique_code: step.unique_code, name: step.name }))}
+          canLink={writable} onClose={() => setForm(null)} onLinked={reload}
         />
       )}
       {own && locked && <ApprovedNotice onStartRevision={canManage ? states.startRevision : undefined} />}
@@ -368,6 +406,16 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
             {workflow.published_from && (
               <RecordFieldGroup help={WORKFLOW_HELP.publishedFrom} label="Published from">
                 <WorkflowRefLink record={workflow.published_from} scope={scope} />
+              </RecordFieldGroup>
+            )}
+            {workflow.replaces.length > 0 && (
+              <RecordFieldGroup help={WORKFLOW_HELP.replaces} label="Replaces">
+                {workflow.replaces.map((ref) => <WorkflowRefLink key={ref.id} record={ref} scope={scope} />)}
+              </RecordFieldGroup>
+            )}
+            {workflow.replaced_by.length > 0 && (
+              <RecordFieldGroup help={WORKFLOW_HELP.replacedBy} label="Replaced by">
+                {workflow.replaced_by.map((ref) => <WorkflowRefLink key={ref.id} record={ref} scope={scope} />)}
               </RecordFieldGroup>
             )}
             {workflow.published_copies.length > 0 && (

@@ -1,7 +1,7 @@
 """
 Module: modules.workflow_capture.tests.test_workflow_capture_reports
 
-The module's four reports: what each lists, the wording of what it states (only what was recorded),
+The module's five reports: what each lists, the wording of what it states (only what was recorded),
 and what it leaves out. Each test has its own organisation.
 """
 
@@ -143,3 +143,123 @@ def test_a_report_of_a_project_with_the_module_off_is_not_offered(client, admin_
     assert resp.status_code == 200, resp.text
     off = client.get(f"{base}/reports/steps-without-requirement", params={"format": "json"}, headers=auth_headers(token))
     assert off.status_code == 404
+
+
+# --- Workflow comparison -------------------------------------------------------
+
+
+def _address(client, token, base: str, workflow_id: str, pain_point_id: str, step_id: str | None = None) -> None:
+    resp = client.post(
+        f"{base}/workflows/{workflow_id}/addresses",
+        json={"record_type": "pain_point", "record_id": pain_point_id, "step_id": step_id}, headers=auth_headers(token),
+    )
+    assert resp.status_code == 204, resp.text
+
+
+def _replacement(client, token, base: str, source_id: str, **fields) -> dict:
+    resp = client.post(
+        f"{base}/workflows/copy", json={"source_workflow_id": source_id, "replaces": True, **fields}, headers=auth_headers(token),
+    )
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+def _comparison(client, token, base: str, *names: str, expect: int = 200, **params):
+    return _report(client, token, base, "workflow-comparison", expect, workflows=", ".join(names), **params)
+
+
+def test_the_comparison_states_only_what_was_recorded(client, admin_token):
+    _, _, token, base, current, (first, _), (slow, lost), _ = _fixture(client, admin_token, "Wf Compare Matrix")
+    replacement = _replacement(client, token, base, current["id"])
+    step = next(s for s in replacement["content"]["steps"] if s["name"] == first["name"])
+
+    plain = _section(_comparison(client, token, base, current["unique_code"], replacement["unique_code"]), "pain_points")
+    assert plain["columns"] == ["Pain point", "Title", current["unique_code"], replacement["unique_code"]]
+    assert {row[1]: row[2:] for row in plain["rows"]} == {
+        "Slow approvals": ["No addressing link recorded"] * 2, "Lost orders": ["No addressing link recorded"] * 2,
+    }
+
+    _address(client, token, base, replacement["id"], slow["id"], step["id"])
+    _address(client, token, base, replacement["id"], lost["id"])
+    report = _comparison(client, token, base, current["unique_code"], replacement["unique_code"])
+    cells = {row[1]: row[2:] for row in _section(report, "pain_points")["rows"]}
+    assert cells == {
+        "Slow approvals": ["No addressing link recorded", step["unique_code"]],
+        "Lost orders": ["No addressing link recorded", "Whole workflow"],
+    }
+    assert report["data"]["workflows"] == 2 and report["data"]["pain_points"] == 2
+    assert any("does not say whether the pain point is solved" in note for note in report["notes"])
+
+
+def test_the_comparison_lists_each_workflow_with_its_steps_and_failure_paths(client, admin_token):
+    _, _, token, base, current, (first, second), _, _ = _fixture(client, admin_token, "Wf Compare Tables")
+    replacement = _replacement(client, token, base, current["id"])
+    report = _comparison(client, token, base, current["title"], replacement["unique_code"])
+
+    names = [row[0] for row in _section(report, "workflows")["rows"]]
+    assert names == [f"{current['unique_code']} Order goods", f"{replacement['unique_code']} Order goods (copy)"]
+    steps = _section(report, "steps")["rows"]
+    assert {row[0] for row in steps} == set(names) and len(steps) == 4
+    failures = _section(report, "failure_paths")["rows"]
+    assert len([row for row in failures if row[1].startswith(first["unique_code"])]) == 1
+    assert {row[0] for row in failures} == set(names)
+
+
+def test_a_version_is_read_from_its_kept_copy_and_a_missing_one_is_named(client, admin_token):
+    _, _, token, base, current, _, _, _ = _fixture(client, admin_token, "Wf Compare Versions")
+    saved = client.post(f"{base}/workflows/{current['id']}/versions", json={"comment": "Before"}, headers=auth_headers(token))
+    assert saved.status_code == 201, saved.text
+    add_step(client, token, base, current["id"], "Added later")
+    code = current["unique_code"]
+
+    report = _comparison(client, token, base, f"{code}@1", code)
+    rows = _section(report, "workflows")["rows"]
+    assert [row[1] for row in rows] == ["Version 1", "Served"] and rows[0][0].endswith("(version 1)")
+    assert [row[0] for row in _section(report, "steps")["rows"]].count(rows[0][0]) == 2
+    assert _section(report, "pain_points")["columns"][-2:] == [f"{code}@1", code]
+
+    missing = _comparison(client, token, base, f"{code}@9", code)
+    assert any("has no version 9" in note for note in missing["notes"]) and missing["data"]["workflows"] == 0
+
+
+def test_the_comparison_asks_for_two_workflows_and_limits_itself_to_four(client, admin_token):
+    _, _, token, base, current, _, _, _ = _fixture(client, admin_token, "Wf Compare Limits")
+    code = current["unique_code"]
+    nothing = _report(client, token, base, "workflow-comparison")
+    assert nothing["data"] == {"workflows": 0, "pain_points": 0, "drawings": 0}
+    assert any("Set the workflows parameter" in note for note in nothing["notes"])
+    assert {s["key"] for s in nothing["sections"]} >= {"workflows", "lanes", "steps", "failure_paths", "pain_points"}
+
+    one = _comparison(client, token, base, code)
+    assert any("at least two" in note for note in one["notes"]) and one["data"]["workflows"] == 0
+    twice = _comparison(client, token, base, code, code, "Nothing here")
+    assert any("more than once" in note for note in twice["notes"]) and any("Nothing here" in note for note in twice["notes"])
+
+    copies = [_replacement(client, token, base, current["id"], title=f"Copy {n}")["unique_code"] for n in range(4)]
+    many = _comparison(client, token, base, code, *copies)
+    assert many["data"]["workflows"] == 4 and any("At most 4" in note for note in many["notes"])
+
+
+def test_the_comparison_draws_each_visible_view_and_honours_the_pictures_switch(client, admin_token):
+    _, _, token, base, current, _, _, _ = _fixture(client, admin_token, "Wf Compare Pictures")
+    replacement = _replacement(client, token, base, current["id"])
+    names = (current["unique_code"], replacement["unique_code"])
+
+    report = _comparison(client, token, base, *names)
+    drawings = [s for s in report["sections"] if s["key"].startswith("drawing_")]
+    assert report["data"]["drawings"] == len(drawings) == 4 and all(not s["rows"] and not s["screen"] for s in drawings)
+    assert _comparison(client, token, base, *names, drawings="false")["data"]["drawings"] == 0
+    words = _comparison(client, token, base, *names, lane_labels="actor")
+    assert words["data"]["workflows"] == 2
+    _comparison(client, token, base, *names, expect=400, lane_labels="nonsense")
+
+
+def test_the_comparison_renders_to_pdf(client, admin_token):
+    _, _, token, base, current, _, _, _ = _fixture(client, admin_token, "Wf Compare Pdf")
+    replacement = _replacement(client, token, base, current["id"])
+    resp = client.get(
+        f"{base}/reports/workflow-comparison",
+        params={"format": "pdf", "workflows": f"{current['unique_code']}, {replacement['unique_code']}"},
+        headers=auth_headers(token),
+    )
+    assert resp.status_code == 200 and resp.content.startswith(b"%PDF")

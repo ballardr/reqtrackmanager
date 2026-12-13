@@ -37,6 +37,7 @@ from app.modules.workflow_capture import (
     calls,
     publish,
     shapes,
+    supersession,
     transitions,
     validation,
     versions,
@@ -123,6 +124,21 @@ def content_in_view(
     return (shapes.content_out(db, workflow) if served is None else versions.shape(workflow, served)), served
 
 
+def content_of_version(db: Session, owner: RecordOwner, workflow: Workflow, version_id: uuid.UUID) -> ContentOut:
+    """The content of one kept version, without what depends on the reader (actors, calls).
+
+    Raises:
+        RuleError: 404 for a version the workflow does not have, or a workflow of another owner (only the owner reads its
+            versions; another owner's reader is shown the served version).
+    """
+    version = db.scalar(select(WorkflowVersion).where(
+        WorkflowVersion.id == version_id, WorkflowVersion.workflow_id == workflow.id,
+    ))
+    if version is None or not _owns(owner, workflow):
+        raise RuleError("Version not found.", 404)
+    return versions.shape(workflow, version)
+
+
 def workflow_detail(
     db: Session, user: User, owner: RecordOwner, workflow: Workflow, view: View | None = None,
 ) -> WorkflowDetailOut:
@@ -181,9 +197,13 @@ def workflow_detail(
                 WorkflowRef(id=c.id, unique_code=c.unique_code, title=c.title, organization_id=c.organization_id)
                 for c in found
             ]
+    replaces = replaced_by = []
+    if own and owner.project is not None:
+        replaces = supersession.replaces_of(db, user, owner, workflow)
+        replaced_by = supersession.replaced_by_of(db, user, owner, workflow)
     return WorkflowDetailOut(
         published_from=shapes.workflow_refs(db, user, [published_from]).get(published_from) if published_from else None,
-        published_copies=copies,
+        published_copies=copies, replaces=replaces, replaced_by=replaced_by,
         **{**base.model_dump(), **changes},
         content=for_reader(db, user, owner, shapes.content_out(db, workflow) if shown is None else shown),
         review_step=review_step, allowed_next_statuses=moves, return_needs_comment=return_needs_comment,

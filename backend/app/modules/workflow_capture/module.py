@@ -64,6 +64,8 @@ from app.modules.workflow_capture.constants import (
     STEP_ARTEFACT_TYPE,
     STEP_CODE_PREFIX,
     STEP_MANAGE_PERMISSION,
+    SUPERSEDED_BY_LINK_NAME,
+    SUPERSEDES_LINK_NAME,
     WORKFLOW_APPROVE_PERMISSION,
     WORKFLOW_APPROVER_ROLE,
     WORKFLOW_ARTEFACT_TYPE,
@@ -119,6 +121,12 @@ LINK_TYPE_SEEDS: tuple[LinkTypeSeed, ...] = (
     LinkTypeSeed(
         ACTOR_LINK_NAME, "Is involved in", LinkFlow.NONE, allowed_source_types=(WORKFLOW_ARTEFACT_TYPE,),
         allowed_target_types=ACTOR_TYPES, dedicated_endpoint=True,
+    ),
+    # Made and removed by `supersession` only (it archives the replaced workflow when the replacement is approved), and
+    # merged with the "Supersedes" seeds of Context & Strategy and Decisions, which share the phrases.
+    LinkTypeSeed(
+        SUPERSEDES_LINK_NAME, SUPERSEDED_BY_LINK_NAME, LinkFlow.NONE, allowed_source_types=(WORKFLOW_ARTEFACT_TYPE,),
+        allowed_target_types=(WORKFLOW_ARTEFACT_TYPE,), dedicated_endpoint=True,
     ),
 )
 

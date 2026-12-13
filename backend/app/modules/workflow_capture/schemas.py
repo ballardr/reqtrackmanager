@@ -503,6 +503,15 @@ class RevisionOut(BaseModel):
     showing: Literal["draft", "approved"]
 
 
+class ArchiveOutcomeOut(BaseModel):
+    """What happened to a workflow that an approved workflow replaces: archived, or left as it was with the reason."""
+
+    workflow: WorkflowRef
+    archived: bool
+    #: Why it was not archived; empty when it was.
+    reason: str = ""
+
+
 class WorkflowDetailOut(WorkflowOut):
     """A workflow with its steps and what the caller may do with its state."""
 
@@ -519,6 +528,11 @@ class WorkflowDetailOut(WorkflowOut):
     #: organisation copies.
     published_from: WorkflowRef | None = None
     published_copies: list[WorkflowRef] = Field(default_factory=list)
+    #: The workflows this one replaces (a *Supersedes* link) and those that replace it, each as the caller may see it.
+    replaces: list[WorkflowRef] = Field(default_factory=list)
+    replaced_by: list[WorkflowRef] = Field(default_factory=list)
+    #: Set only by an approval: what happened to each workflow the approved one replaces.
+    archive_outcomes: list[ArchiveOutcomeOut] = Field(default_factory=list)
 
 
 class TransitionRequest(BaseModel):
@@ -732,6 +746,24 @@ class CapabilitiesOut(BaseModel):
     publish_workflows: bool = False
 
 
+class CopyRequest(BaseModel):
+    """A new draft workflow to make as a copy of another. It belongs to where the request is made."""
+
+    source_workflow_id: uuid.UUID
+    #: The copy's title; omitted, it is the source's title with " (copy)".
+    title: str | None = _OPTIONAL_NAME
+    #: Which content of the source to copy: the approved version (the default) or the draft revision.
+    source: PublishSource | None = None
+    #: Whether the copy also replaces the source (a *Supersedes* link, so approving the copy archives the source).
+    replaces: bool = False
+
+
+class SupersedeRequest(BaseModel):
+    """The workflow another one replaces."""
+
+    replaced_workflow_id: uuid.UUID
+
+
 class BpmnImportRequest(BaseModel):
     """A BPMN 2.0 file to read (a preview) or to make into a new draft workflow."""
 
@@ -771,6 +803,15 @@ class RelatedStepRef(BaseModel):
     name: str
 
 
+class AddressedByOut(BaseModel):
+    """What already has an Addresses link to a record: the workflow itself, or one of its steps."""
+
+    kind: Literal["workflow", "step"]
+    id: uuid.UUID
+    unique_code: str
+    name: str | None = None
+
+
 class RelatedRecordOut(BaseModel):
     """A record linked to a workflow or to one of its steps."""
 
@@ -786,6 +827,8 @@ class RelatedRecordOut(BaseModel):
     link_label: str
     #: The step the link is on, or `None` for a link to the whole workflow.
     on_step: RelatedStepRef | None = None
+    #: Where the workflow the panel is for already has an Addresses link to this record.
+    addressed_by: list[AddressedByOut] = Field(default_factory=list)
 
 
 class RelatedTypeOut(BaseModel):
@@ -797,10 +840,20 @@ class RelatedTypeOut(BaseModel):
 
 
 class RelatedRecordsOut(BaseModel):
-    """The records linked to a workflow and its steps that the caller may open."""
+    """The records linked to a workflow (the source) and its steps that the caller may open. `locked` source: the caller may
+    not open it, so nothing is listed."""
 
+    source: WorkflowRef | None = None
     types: list[RelatedTypeOut] = Field(default_factory=list)
     records: list[RelatedRecordOut] = Field(default_factory=list)
+
+
+class AddressesRequest(BaseModel):
+    """A link, made on request, from a workflow or one of its steps to a Pain Point or Risk it addresses."""
+
+    record_type: str = Field(min_length=1, max_length=40)
+    record_id: uuid.UUID
+    step_id: uuid.UUID | None = None
 
 
 OutlineNode.model_rebuild()

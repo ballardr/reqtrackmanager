@@ -26,6 +26,8 @@ Design decisions:
   the creator or the submitter may. In review is optional (`lifecycles`); a project that turns it off approves a draft.
 - A copy is kept at each requested move except the one that starts a revision, whose content is the approval copy.
 - A workflow that something else calls is not archived (`calls`).
+- Approving a workflow archives the workflows it replaces (`supersession`) after the approval is recorded; a refusal there
+  leaves the approval standing.
 - The person returning a submission they did not make gives a comment, so the author learns why.
 
 Dependencies: `lifecycles`, `approval`, `settings`, `validation`, `versions`; core `services.lifecycles`, `approval_separation`, `audit`.
@@ -41,7 +43,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import approval, calls, lifecycles, settings, validation, versions
+from app.modules.workflow_capture import approval, calls, lifecycles, settings, supersession, validation, versions
 from app.modules.workflow_capture._shared import RecordOwner, may_author, require_author
 from app.modules.workflow_capture.constants import COMMENT_MAX, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_MANAGE_PERMISSION
 from app.modules.workflow_capture.enums import VersionEvent, WorkflowStatus
@@ -214,10 +216,11 @@ def permitted_moves(db: Session, user: User, owner: RecordOwner, workflow: Workf
 
 def transition(
     db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, target: str, *, row_version: int,
-    comment: str = "", via: str | None = None,
+    comment: str = "", via: str | None = None, outcomes: list[supersession.Outcome] | None = None,
 ) -> Workflow:
     """Moves a workflow to `target`. The caller commits. `via` (`"mcp"`) marks the audit event of a move made through the
-    MCP server.
+    MCP server. An approval also archives the workflows the approved one replaces (`supersession`); `outcomes`, when given,
+    receives what happened to each.
 
     Raises:
         RuleError: 404 if absent; 409 for a stale `row_version` or a move that is not open; 400 for a missing or
@@ -287,6 +290,10 @@ def transition(
     version = versions.keep(db, workflow, actor.id, event, comment, content=content)
     _audit(db, owner, workflow, action, actor, version_no=version.version_no, **({"via": via} if via else {}))
     db.flush()
+    if target == _APPROVED and owner.project is not None:
+        archived = supersession.archive_replaced(db, owner, actor, workflow, via=via)
+        if outcomes is not None:
+            outcomes.extend(archived)
     return workflow
 
 

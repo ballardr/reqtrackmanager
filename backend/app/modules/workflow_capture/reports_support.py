@@ -6,6 +6,8 @@ workflow is named.
 
 Responsibilities:
 - `held_workflows`: the project workflows a report covers, each with the content a reader is shown, in the report's order.
+- `hold_version`: a held workflow read from one kept version, for a report that compares versions.
+- `lane_words`: the words on a workflow's lanes.
 - `reader`: the person a report runs for.
 - `counted_steps`: the steps a coverage report judges (activities).
 - `record_text` / `workflow_text` / `step_text`: names written through the report's code rule.
@@ -34,7 +36,7 @@ from app.code_rules import leading_code
 from app.models.project import Project
 from app.models.user import User
 from app.modules.registry import ArtefactSummary
-from app.modules.workflow_capture import records, views
+from app.modules.workflow_capture import actors, records, versions, views
 from app.modules.workflow_capture._shared import RecordOwner, project_owner
 from app.modules.workflow_capture.bpmn_notation import ACTIVITIES
 from app.modules.workflow_capture.constants import WORKFLOW_SUBCOMPONENT_KEY
@@ -63,6 +65,7 @@ class Held:
         fields: The content a reader is shown: `title`, `purpose`, `description`,
             `default_failure_description` and `default_failure_step_id`; the version still served while a revision is
             pending, else the row.
+        version: The kept version the content was read from, or `None` for the content a reader is shown.
     """
 
     project: Project | None
@@ -70,6 +73,7 @@ class Held:
     workflow: Workflow
     content: ContentOut
     fields: dict[str, Any] = field(default_factory=dict)
+    version: WorkflowVersion | None = None
 
     def code(self, req: ReportContext, unique_code: str) -> str:
         """A code of this workflow or one of its steps by the report's rule (organisation records are qualified)."""
@@ -101,6 +105,30 @@ def hold(db: Session, user: User, project: Project | None, owner: RecordOwner, w
     return Held(
         project, owner, workflow, views.content_in_view(db, user, owner, workflow, "approved")[0], _fields_of(db, workflow),
     )
+
+
+def hold_version(db: Session, held: Held, version: WorkflowVersion) -> Held:
+    """`held`'s workflow as it stood in `version`: its content and text fields read from the kept copy."""
+    content = version.content
+    step_id = content["default_failure_step_id"]
+    return Held(
+        held.project, held.owner, held.workflow, versions.shape(held.workflow, version),
+        {
+            "title": content["title"], "purpose": content["purpose"], "description": content["description"],
+            "default_failure_description": content["default_failure_description"],
+            "default_failure_step_id": uuid.UUID(step_id) if step_id else None,
+        },
+        version,
+    )
+
+
+def lane_words(db: Session, user: User, held: Held, override: str | None) -> dict[uuid.UUID, str]:
+    """What each lane of the workflow is called in a report: its name, with or without its actor as the workflow's *Lane
+    labels* setting or `override` says, and a person's name only where the personal-data policy allows it."""
+    views.for_reader(db, user, held.owner, held.content)
+    if override is not None:
+        held.content.lane_label = override
+    return dict(actors.drawing_labels(db, user, held.owner, held.content).by_lane)
 
 
 def reader(db: Session, req: ReportContext) -> User | None:

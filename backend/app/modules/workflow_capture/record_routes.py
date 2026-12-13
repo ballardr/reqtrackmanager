@@ -35,11 +35,13 @@ from app.modules.workflow_capture import (
     actors,
     approval,
     calls,
+    copying,
     publish,
     records,
     related,
     restore,
     shapes,
+    supersession,
     transitions,
     views,
 )
@@ -64,11 +66,13 @@ from app.modules.workflow_capture.enums import PublishSource, StepType, Workflow
 from app.modules.workflow_capture.errors import RuleError, StepsInUse, WorkflowCalled, WorkflowInvalid
 from app.modules.workflow_capture.models import Workflow, WorkflowLane, WorkflowStep
 from app.modules.workflow_capture.schemas import (
+    AddressesRequest,
     AreaCreate,
     AreaOut,
     AreaUpdate,
     CallTarget,
     CapabilitiesOut,
+    CopyRequest,
     DiscardRevisionRequest,
     FlowCheckOut,
     FlowCreate,
@@ -93,6 +97,7 @@ from app.modules.workflow_capture.schemas import (
     StepMove,
     StepOut,
     StepUpdate,
+    SupersedeRequest,
     TransitionRequest,
     VersionDetailOut,
     VersionOut,
@@ -218,8 +223,9 @@ def add_publish_routes(router: APIRouter) -> None:
         return published
 
 
-def add_linked_records_route(router: APIRouter) -> None:
-    """Adds the records linked to a workflow, for a project's router (links belong to projects)."""
+def add_project_link_routes(router: APIRouter) -> None:
+    """Adds what depends on links, for a project's router (links belong to projects): the records linked to a workflow,
+    the related-records panel and what it links, and what a workflow replaces."""
 
     @router.get("/workflows/{workflow_id}/linked-records", response_model=RelatedRecordsOut)
     def get_linked_records(
@@ -229,6 +235,56 @@ def add_linked_records_route(router: APIRouter) -> None:
         """The records linked to the workflow or its steps that the caller may open."""
         workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
         return as_http(lambda: related.linked_records(db, ctx.user, ctx.owner, workflow, record_type))
+
+    @router.get("/workflows/{workflow_id}/related-records", response_model=RelatedRecordsOut)
+    def get_related_records(
+        workflow_id: uuid.UUID, source_workflow_id: uuid.UUID | None = None,
+        record_type: str | None = Query(default=None, max_length=40),
+        ctx: Context = Depends(project_context), db: Session = Depends(get_db),
+    ):
+        """The records linked to a source workflow and its steps that the caller may open, each marked with where this
+        workflow already addresses it. The source is `source_workflow_id`, else the first workflow this one replaces."""
+        workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
+        return as_http(lambda: related.related_records(db, ctx.user, ctx.owner, workflow, source_workflow_id, record_type))
+
+    @router.post("/workflows/{workflow_id}/addresses", status_code=status.HTTP_204_NO_CONTENT)
+    def link_addresses(
+        workflow_id: uuid.UUID, payload: AddressesRequest, ctx: Context = Depends(project_context),
+        db: Session = Depends(get_db),
+    ):
+        """Links the workflow, or one of its steps, to a Pain Point or Risk it addresses."""
+        workflow = as_http(lambda: records.get_workflow(db, ctx.owner, workflow_id))
+        as_http(lambda: related.link_addresses(db, ctx.owner, ctx.user, workflow, payload))
+        db.commit()
+
+    @router.post("/workflows/{workflow_id}/supersede", response_model=WorkflowDetailOut)
+    def supersede_workflow(
+        workflow_id: uuid.UUID, payload: SupersedeRequest, ctx: Context = Depends(project_context),
+        db: Session = Depends(get_db), channel: str = Depends(get_request_channel),
+    ):
+        """Records that this workflow replaces another workflow of the project. When this workflow is already Approved the
+        replaced one is archived at once (`archive_outcomes` says what happened); otherwise when this one is approved."""
+        workflow = as_http(lambda: records.get_workflow(db, ctx.owner, workflow_id))
+        replaced = as_http(lambda: records.read_workflow(db, ctx.owner, payload.replaced_workflow_id))
+        outcomes = as_http(lambda: supersession.supersede(
+            db, ctx.owner, ctx.user, workflow, replaced, via="mcp" if channel == "mcp" else None,
+        ))
+        db.commit()
+        found = views.workflow_detail(db, ctx.user, ctx.owner, as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id)))
+        found.archive_outcomes = supersession.outcomes_out(db, ctx.user, outcomes)
+        return found
+
+    @router.delete("/workflows/{workflow_id}/supersede/{replaced_workflow_id}", response_model=WorkflowDetailOut)
+    def remove_supersession(
+        workflow_id: uuid.UUID, replaced_workflow_id: uuid.UUID, ctx: Context = Depends(project_context),
+        db: Session = Depends(get_db),
+    ):
+        """Removes the record that this workflow replaces another. A workflow already archived stays archived."""
+        workflow = as_http(lambda: records.get_workflow(db, ctx.owner, workflow_id))
+        replaced = as_http(lambda: records.read_workflow(db, ctx.owner, replaced_workflow_id))
+        as_http(lambda: supersession.remove(db, ctx.owner, ctx.user, workflow, replaced))
+        db.commit()
+        return views.workflow_detail(db, ctx.user, ctx.owner, as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id)))
 
 
 def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> None:
@@ -319,15 +375,26 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
         db: Session = Depends(get_db), channel: str = Depends(get_request_channel),
     ):
         """Moves a workflow to another state. Who may make each move is decided by the move. An approval made through the
-        MCP server also needs the project and its organisation to allow AI approval."""
+        MCP server also needs the project and its organisation to allow AI approval. Approving also archives the workflows
+        the approved one replaces; `archive_outcomes` says what happened to each."""
         if payload.to == WorkflowStatus.APPROVED:
             approval.require_ai_approval(db, ctx.owner, channel)
+        outcomes: list[supersession.Outcome] = []
         as_http(lambda: transitions.transition(
             db, ctx.owner, ctx.user, workflow_id, payload.to.value, row_version=payload.row_version,
-            comment=payload.comment, via="mcp" if channel == "mcp" else None,
+            comment=payload.comment, via="mcp" if channel == "mcp" else None, outcomes=outcomes,
         ))
         db.commit()
-        return detail(db, ctx, workflow_id)
+        found = detail(db, ctx, workflow_id)
+        found.archive_outcomes = supersession.outcomes_out(db, ctx.user, outcomes)
+        return found
+
+    @router.post("/workflows/copy", response_model=WorkflowDetailOut, status_code=status.HTTP_201_CREATED)
+    def copy_workflow(payload: CopyRequest, ctx: Context = Depends(context), db: Session = Depends(get_db)):
+        """Makes a draft workflow that starts as a copy of another, optionally replacing it, and returns it."""
+        created = as_http(lambda: copying.copy_workflow(db, ctx.owner, ctx.user, payload))
+        db.commit()
+        return views.workflow_detail(db, ctx.user, ctx.owner, created)
 
     @router.post("/workflows/{workflow_id}/start-revision", response_model=WorkflowDetailOut)
     def start_revision(

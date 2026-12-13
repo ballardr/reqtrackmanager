@@ -3307,7 +3307,8 @@ def seed_workflows(
 ) -> dict[str, int]:
     """Seeds Workflow Capture: a current Falcon-3 inspection workflow whose one step set has a pool of two lanes, three
     stages and a step with child steps; a second, draft workflow whose step calls an organisation workflow; the current
-    workflow published to the organisation; and links from a step to a Pain Point and a requirement, with a step
+    workflow published to the organisation; the draft that replaces the current workflow; and links from a step to a
+    Pain Point and a requirement, with a step
     description, a labelled failure connection, an attachment and a comment. The current workflow has a default failure
     mode handled by one of its steps; the organisation's is Approved; the second one stays a draft whose flow check finds
     failure paths missing. The project guards changes made during a review.
@@ -3499,6 +3500,8 @@ def seed_workflows(
     post(f"{base}/workflows/{proposed['id']}/steps", {
         "name": "Report any occurrence", "called_workflow_id": shared["id"], "after_step_id": proposed_steps[3]["id"],
     })
+    # The draft with the automatic upload is meant to replace the current workflow once it is approved.
+    post(f"{base}/workflows/{proposed['id']}/supersede", {"replaced_workflow_id": current["id"]})
     published = web.get(f"{base}/workflows/{current['id']}", headers=headers, timeout=30)
     published.raise_for_status()
     post(f"{base}/workflows/{current['id']}/publish", {

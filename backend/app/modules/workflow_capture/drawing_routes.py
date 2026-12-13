@@ -97,43 +97,44 @@ def add_drawing_routes(router: APIRouter, context: Callable[..., Context]) -> No
     @router.get("/workflows/{workflow_id}/views/bpmn")
     def download_bpmn_view(
         workflow_id: uuid.UUID, file_format: Literal["bpmn", "svg"] = Query("bpmn", alias="format"),
-        view: views.View | None = None, lane_labels: LaneLabel | None = None, ctx: Context = Depends(context),
-        db: Session = Depends(get_db),
+        view: views.View | None = None, lane_labels: LaneLabel | None = None, version_id: uuid.UUID | None = None,
+        ctx: Context = Depends(context), db: Session = Depends(get_db),
     ):
-        """The BPMN view as a BPMN 2.0 file or an SVG picture. `view` chooses the content as it does for the workflow;
-        `lane_labels` replaces the workflow's lane label setting in a picture. 400 when the workflow hides the view. The
-        download is audited as an export."""
+        """The BPMN view as a BPMN 2.0 file or an SVG picture. `view` chooses the content as it does for the workflow, or
+        `version_id` a kept version of one of the owner's workflows; `lane_labels` replaces the workflow's lane label
+        setting in a picture. 400 when the workflow hides the view. The download is audited as an export."""
         workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
         if file_format == "bpmn":
-            text = as_http(lambda: drawings.bpmn_file_of(db, ctx.user, ctx.owner, workflow, view))
+            text = as_http(lambda: drawings.bpmn_file_of(db, ctx.user, ctx.owner, workflow, view, version_id))
             audited(db, ctx, workflow_id, file_format, None)
             return download(text, f"{workflow.title} BPMN", file_format)
         picture = as_http(lambda: drawings.picture_of(
-            db, ctx.user, ctx.owner, workflow, ViewKind.BPMN, view, lane_labels.value if lane_labels else None,
+            db, ctx.user, ctx.owner, workflow, ViewKind.BPMN, view, lane_labels.value if lane_labels else None, version_id,
         ))
         audited(db, ctx, workflow_id, file_format, picture.labels)
         return download(picture.svg, f"{workflow.title} BPMN", file_format)
 
     @router.get("/workflows/{workflow_id}/markers", response_model=list[MarkerOut])
     def get_blueprint_markers(
-        workflow_id: uuid.UUID, view: views.View | None = None, ctx: Context = Depends(context),
-        db: Session = Depends(get_db),
+        workflow_id: uuid.UUID, view: views.View | None = None, version_id: uuid.UUID | None = None,
+        ctx: Context = Depends(context), db: Session = Depends(get_db),
     ):
         """What marks each step on the Blueprint view: the Pain Points linked to it that the caller may view, and its tags.
         Only steps that have a marker are listed. 400 when the workflow hides the Blueprint view."""
         workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
-        return as_http(lambda: drawings.blueprint_markers_of(db, ctx.user, ctx.owner, workflow, view))
+        return as_http(lambda: drawings.blueprint_markers_of(db, ctx.user, ctx.owner, workflow, view, version_id))
 
     @router.get("/workflows/{workflow_id}/views/blueprint")
     def download_blueprint_view(
         workflow_id: uuid.UUID, view: views.View | None = None, lane_labels: LaneLabel | None = None,
-        ctx: Context = Depends(context), db: Session = Depends(get_db),
+        version_id: uuid.UUID | None = None, ctx: Context = Depends(context), db: Session = Depends(get_db),
     ):
         """The Blueprint view as an SVG picture, its markers naming only the Pain Points the person downloading may view.
         400 when the workflow hides the view. The download is audited as an export."""
         workflow = as_http(lambda: records.read_workflow(db, ctx.owner, workflow_id))
         picture = as_http(lambda: drawings.picture_of(
             db, ctx.user, ctx.owner, workflow, ViewKind.BLUEPRINT, view, lane_labels.value if lane_labels else None,
+            version_id,
         ))
         audited(db, ctx, workflow_id, "svg", picture.labels)
         return download(picture.svg, f"{workflow.title} Blueprint", "svg")
