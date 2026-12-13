@@ -24358,7 +24358,7 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 **Review table.** Modular boundary: all inside the module. Tenancy, codes, search, placements, bundles, migration, MCP, seeds, perf, save and activate, Markdown, users and groups: not applicable (no new field or record). Style guide: "Pattern: settings group save" names the Configuration tab as an example.
 
 **For Phase 33.** The structure rows save in place by the same means; the group is a `HeadedSection` holding a `FormGrid`.
-**For Phase 43 (docs).** Screenshot of the tab; describe that a list choice is stored at once and the failure mode on Save.
+**For Phase 49 (docs).** Screenshot of the tab; describe that a list choice is stored at once and the failure mode on Save.
 
 ## Module 16 (Workflow Capture) Phase 33: the Configuration structure as tables with settings that open in place (2026-12-12)
 
@@ -24389,7 +24389,7 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 
 **Review table.** Modular boundary: all inside the module apart from the generic `rowDetails` and `expanded` options. Tenancy, codes, search, placements, bundles, migration, MCP, seeds, perf, save and activate, Markdown, users and groups: not applicable (no new data or field).
 
-**For Phase 43 (docs).** Screenshots of the Configuration tab after Phase 33 (the three tables, a lane's settings open, a narrow screen); describe the columns, the settings button and that the menu holds Add lane and Delete.
+**For Phase 49 (docs).** Screenshots of the Configuration tab after Phase 33 (the three tables, a lane's settings open, a narrow screen); describe the columns, the settings button and that the menu holds Add lane and Delete.
 **Local database.** No reset needed.
 
 ## Module 16 (Workflow Capture) Phase 34: the element editor as a movable dialog with Save (2026-12-12)
@@ -24431,7 +24431,7 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 
 **Review table.** Modular boundary: the generic `movable` and `heading` options are in the shared dialog; the module registers nothing new. Tenancy, codes, search, placements, bundles, migration, MCP (no tool or schema changed), seeds, perf, save and activate (a dialog inside a workflow, not a create form), Markdown (the step description stays Markdown), users and groups: not applicable. Time and dates: not applicable.
 
-**For Phase 43 (docs).** Describe the element dialog (opens on a click or Enter, Save and Close, the actions menu, the Move dialog button and the header drag, that the place is kept for the session, that a viewer sees fields unavailable, that the outline's step panel is a side panel); screenshots of the dialog on the BPMN and Service blueprint tabs, one moved aside, and one on a phone.
+**For Phase 49 (docs).** Describe the element dialog (opens on a click or Enter, Save and Close, the actions menu, the Move dialog button and the header drag, that the place is kept for the session, that a viewer sees fields unavailable, that the outline's step panel is a side panel); screenshots of the dialog on the BPMN and Service blueprint tabs, one moved aside, and one on a phone.
 **Local database.** No reset needed.
 
 ## Module 16 (Workflow Capture) Phase 35: outline columns, Flow first and a thin Step column (2026-12-12)
@@ -24460,7 +24460,7 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 
 **Review table.** Modular boundary: all changes are in the module. Tenancy, codes, search, placements, bundles, migration, MCP (no tool or schema changed; the step export's `step_number` column keeps its name), seeds, perf, save and activate, Markdown, users and groups, time and dates: not applicable.
 
-**For Phase 43 (docs).** The outline page describes Flow first and shown by default, the Step column, that a saved column choice wins, and the "Sort by Step" wording; the glossary keeps *Step number*; screenshots of the outline at desktop width and with Flow hidden.
+**For Phase 49 (docs).** The outline page describes Flow first and shown by default, the Step column, that a saved column choice wins, and the "Sort by Step" wording; the glossary keeps *Step number*; screenshots of the outline at desktop width and with Flow hidden.
 **Local database.** No reset needed.
 
 ## Module 16 (Workflow Capture) Phase 36: a grip only on a row that can move (2026-12-12)
@@ -24490,7 +24490,7 @@ The Flow check card above the tabs is replaced by a toolbar button with a count 
 
 **Review table.** Modular boundary: the shared change is a generic option of the shared control and applies to every list that uses it; nothing names a module. Tenancy, codes, search, placements, bundles, migration, MCP, seeds, perf, save and activate, Markdown, users and groups, time and dates: not applicable.
 
-**For Phase 43 (docs).** The Configuration and outline pages say a grip is shown only where a row can move (a workflow's only pool and a one-step outline have none; a second pool or step brings them); no screenshot changes beyond the Configuration tab of a one-pool workflow.
+**For Phase 49 (docs).** The Configuration and outline pages say a grip is shown only where a row can move (a workflow's only pool and a one-step outline have none; a second pool or step brings them); no screenshot changes beyond the Configuration tab of a one-pool workflow.
 **Local database.** No reset needed.
 
 ## Module 16 (Workflow Capture) Phase 37: one Event step type with a derived look and a flow role (design, 2026-12-12)
@@ -24565,10 +24565,10 @@ flowchart TD
 - *Verify:* `flow_role` is validated against `FlowRole` at the schema and again against the step type in the record layer; the step audit event lists the changed field names, never text; no Restricted-classified value is involved.
 - *Remediate:* none outstanding. Phase 38 repeats the review of what it builds.
 
-**Review table.** Modular boundary: all changes are inside the module; no core file or core enum gains a per-module value. Migration: edited in place (unreleased), local reset stated. Bundles: the step's content gains one field, so version, restore, export and import carry it (listed above). MCP: tool schema, guidance and generated reference change; Phase 44 verifies with a fresh AI session. Export and import: one new column on the step record table. Perf: probe and generator populate the column; no extra statement per request, so the write ceilings stand. Codes, search, placements, tags, save and activate, users and groups, time and dates, Markdown, nested projects: not applicable.
+**Review table.** Modular boundary: all changes are inside the module; no core file or core enum gains a per-module value. Migration: edited in place (unreleased), local reset stated. Bundles: the step's content gains one field, so version, restore, export and import carry it (listed above). MCP: tool schema, guidance and generated reference change; Phase 50 verifies with a fresh AI session. Export and import: one new column on the step record table. Perf: probe and generator populate the column; no extra statement per request, so the write ceilings stand. Codes, search, placements, tags, save and activate, users and groups, time and dates, Markdown, nested projects: not applicable.
 
 **For Phase 38.** Build in this order: the shared look function and cases in both languages, then storage and schemas, then validation and the notation, then import, export and drawings, then the editor, palette and outline, then MCP, seeds and tests; run the search above until only the drawn-type files remain.
-**For Phase 43 (docs).** The workflow pages describe the single Event, the three drawn forms, the Flow role setting, that an imported start with an incoming connection or an end with an exit becomes an intermediate event, and that a local database is reset; glossary entries for *Event* and *Flow role*.
+**For Phase 49 (docs).** The workflow pages describe the single Event, the three drawn forms, the Flow role setting, that an imported start with an incoming connection or an end with an exit becomes an intermediate event, and that a local database is reset; glossary entries for *Event* and *Flow role*.
 **Local database.** The build edits an unreleased migration, so a local database that has applied it must be reset.
 
 ## Module 16 (Workflow Capture) Phase 38: event types, build (2026-12-12)
@@ -24633,7 +24633,7 @@ So the "read-only fields" the review item asks to see are those of the approved 
 - *Verify:* the seed uses the same transition and role endpoints as the product, so no gate is bypassed and no approval is written directly; the colleague holds the two roles on one project only; the approver's name is already shown to project readers in the version viewer's *By* field and the audit log, so the list discloses nothing new; no secret or Restricted value is touched.
 - *Remediate:* none outstanding. The dependency and image scans are the plan's security review phase.
 
-**For Phase 43 (docs).** Screenshots of "Respond to a lost control link" (Approved, no revision), of "Inspect a wind turbine" with the revision pending and its approved version shown read-only, and of the Versions list reading "Approved by"; the demonstration's notes name each state; dismiss the demonstration banner before a capture. **For Phase 44.** The fresh AI session can try to approve its own submission on the seeded project and expects a refusal.
+**For Phase 49 (docs).** Screenshots of "Respond to a lost control link" (Approved, no revision), of "Inspect a wind turbine" with the revision pending and its approved version shown read-only, and of the Versions list reading "Approved by"; the demonstration's notes name each state; dismiss the demonstration banner before a capture. **For Phase 50.** The fresh AI session can try to approve its own submission on the seeded project and expects a refusal.
 
 
 ## Module 16 (Workflow Capture) Phase 40: the version control reads "Version N" as a pill (2026-12-13)
@@ -24655,7 +24655,7 @@ So the "read-only fields" the review item asks to see are those of the approved 
 - *Verify:* no new request, field or permission; the number is the `version_no` the Versions popover already shows; no secret or Restricted value is touched.
 - *Remediate:* none outstanding. The dependency and image scans are the plan's security review phase.
 
-**For Phase 43 (docs).** A screenshot of the workflow page title with the pill, with and without a pending revision; the style guide's *Title switcher* row now names the pill form.
+**For Phase 49 (docs).** A screenshot of the workflow page title with the pill, with and without a pending revision; the style guide's *Title switcher* row now names the pill form.
 
 ## Module 16 (Workflow Capture) Phase 41: a peek at a step's child steps (2026-12-13)
 
@@ -24685,7 +24685,7 @@ So the "read-only fields" the review item asks to see are those of the approved 
 - *Verify:* every name is drawn as SVG text by React, never as markup; each shape's markup is our own numbers-only string, drawn through an `<image>` data address, in which a script would not run; the drawing reads the content the page already holds, so no request, field or permission is added and a viewer sees only steps they could open; no secret or Restricted value is touched.
 - *Remediate:* none outstanding. The dependency and image scans are the plan's security review phase.
 
-**For Phase 43 (docs).** Screenshots of the peek in the BPMN view (preview and list) and on the blueprint (list); the style guide's *Peek at a record's contents* pattern describes the behaviour.
+**For Phase 49 (docs).** Screenshots of the peek in the BPMN view (preview and list) and on the blueprint (list); the style guide's *Peek at a record's contents* pattern describes the behaviour.
 
 ## Module 16 (Workflow Capture) Phase 42: the service blueprint draws every step, in an implicit stage and lane where it has none (2026-12-13)
 
@@ -24714,4 +24714,88 @@ So the "read-only fields" the review item asks to see are those of the approved 
 - *Verify:* the implicit names are constants of the layout, never user text; the downloaded picture escapes every word through the existing `_safe`; a move through an implicit cell writes only the step's own lane and stage through the content the page already saves, under the same permission.
 - *Remediate:* none outstanding. The dependency and image scans are the plan's security review phase.
 
-**For Phase 43 (docs).** Screenshots of the Blueprint with and without stages (the implicit column, with its tooltip) and of a step moved out of it; the style guide's *Implicit rows and columns on a grid drawing* pattern describes the rule; the website's Service blueprint page says a step with no lane or stage is drawn in "No lane" and "No stage", that they are shown only while used, and that a cleared value takes the previous step's.
+**For Phase 49 (docs).** Screenshots of the Blueprint with and without stages (the implicit column, with its tooltip) and of a step moved out of it; the style guide's *Implicit rows and columns on a grid drawing* pattern describes the rule; the website's Service blueprint page says a step with no lane or stage is drawn in "No lane" and "No stage", that they are shown only while used, and that a cleared value takes the previous step's.
+
+## Module 16 (Workflow Capture) Phase 43: Approved workflows, no Perspective, one approval rule, a lock and Start revision (design, 2026-12-13)
+
+**Status.** Design only; no code changed. Phases 44, 44a and 44b build it. **Decided by: User** for D339 to D343 (answers to the questions put on 2026-12-13); the rest is **Decided by: Agent** and the user may object before Phase 44 starts.
+
+**Why.** The user's review of the workflows list and page found: Status and Perspective read as two statuses; the status says *Active* where the product says *Approved*; an approved workflow's settings can still be changed; and a step after approval ("in use") resembles a requirement's completion. Putting each to the user showed the cause is wider than naming. Workflows are the one governed type that can switch approval off (an organisation default, a lock and a project override), where Decisions and the other governed types have *Approved* as a gated state that always needs an approver, and only the steps before it can be turned off. And *Perspective* (Current or Proposed) duplicates what versions and a *Supersedes* link already say.
+
+**Decided by the user (2026-12-13).**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D339 | "In use" is not a state, a marker or a field. A workflow is Approved; the approved version a reader gets is the one in use. | User |
+| D340 | *Perspective* is removed entirely, with the mechanisms built on it: Derive proposal, Adopt as current, the Proposals tab, the "current may not call proposed" rule and the *Derived from* field. A new design of a workflow is a draft version of it, or a new workflow that *Supersedes* the old one. This reverses 3.9 and D16 (both signed off by the user on 2026-10-23) and the user chose it knowingly, having been told that competing alternatives become separate workflows. | User |
+| D341 | The workflow approval setting (`approval_required`, with its organisation default, lock and project override) is removed. *Approved* is a gated state: only an approver moves a workflow into it, and the platform's approval separation setting decides whether the creator may. *In review* becomes an optional step, turned on or off by the shared lifecycle settings as for Decisions (`LifecycleDefinition.optional`). | User |
+| D342 | An Approved workflow is read-only, settings and content alike. A change begins only with an explicit **Start revision**, which replaces today's silent revision on the first content change. The server refuses a change to an Approved workflow on every write path. | User |
+| D343 | Four proposal tools stay, no longer tied to Perspective: **Copy workflow** (the former Derive proposal), the **Related records panel** for any workflow, **Compare** of any two workflows or versions, and **archiving the replaced workflow when its replacement is approved**. | User |
+
+**The states.**
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> InReview: Submit (optional step)
+    InReview --> Draft: Return
+    InReview --> Approved: Approve
+    Draft --> Approved: Approve (review step off)
+    Approved --> Draft: Start revision (served version kept)
+    Draft --> Approved: Approve the revision
+    Approved --> Archived: Archive
+    Draft --> Archived: Archive
+    InReview --> Archived: Archive
+    Archived --> Draft: Reinstate
+    state "In review" as InReview
+```
+
+A workflow with a pending revision has the status Draft and still serves its Approved version, as today (`active_version_id` becomes `approved_version_id`); this is what Phase 39 shows. Status is one badge: Draft, In review, Approved, Archived. The list and the header show nothing else beside it.
+
+**The design (Decided by: Agent unless tagged).**
+
+- **Names.** Stored value `approved` (`WorkflowStatus.APPROVED`, label "Approved") replaces `active` everywhere. The version event `activated` is removed (nothing reaches Approved without an approver; `approved` stays and `ACTIVATION_EVENTS` becomes `APPROVAL_EVENTS`); the audit actions `activated` and `reopened` become `approved` and `revision_started`. A version row's served flag `is_active` becomes `is_served`; `revision.active_version_no` becomes `approved_version_no`; the view choice `draft | active` becomes `draft | approved`. The module is unreleased, so each is edited in place with no alias (D347).
+- **Approval.** `settings.APPROVAL_REQUIRED`, its routes, the organisation lock and the project override, the "Save and activate" option and the `activate` field on create are removed; a type with an approval gate never offers it. `approval.resolve` goes: approval is always required, still raised by `require_approver` and `enforce_approval` (the creator is the person who made the record). The review guard setting stays, and `WorkflowApprovalPanel` shows who may approve and the review guard only. A project whose approval policy names the approvers keeps them. With separation off in the platform, a creator who is also an approver approves their own workflow and the header's self-approved badge says so, so "Approved" is honest in every configuration.
+- **Calls.** A workflow may call only an Approved workflow, with or without a pending revision, in every project (previously only where approval was required). Reason: integrity; a caller must not depend on content nobody approved.
+- **The lock.** One function, `transitions.require_unlocked(workflow)`, replaces the active branch of `reopen_for_change`: an Approved workflow refuses a change with 409 and the message "This workflow is approved. Start a revision to change it." The call sits where `reopen_for_change` is called today (every content write in `records.py`) and in `update_workflow` for the settings, so the API, the MCP tools, the list import (which goes through the type's update path) and the bundle import into an existing record all meet it. Locked: title, purpose, description and every setting on the Configuration tab, the lanes, areas, stages, steps, connections and the BPMN or blueprint positions. **Not locked** (they do not change what was approved, as today): the accountable owner, tags, places, links, comments, attachments, archiving and the supersede action. A workflow in review keeps today's rule (an edit is accepted, recorded against its editor, and an approval of an older read is refused).
+- **Start revision.** `POST /workflows/{id}/start-revision` with the `row_version`, needing the manage permission; it takes the snapshot the silent reopen takes today, sets `approved_version_id` and moves the workflow to Draft; audit `revision_started` (ids and version numbers only). It is refused (409) on any status but Approved. The page of an Approved workflow shows every field unavailable with one notice and one action, **Start revision**; the MCP tool `workflow_capture_start_revision` is the same call, and a tool that changes content on an Approved workflow returns the lock message that names it. **Discard revision** stays.
+- **Two actions begin a revision themselves** because the person has just chosen them and the confirmation says so: **Restore a version** into an Approved workflow, and **Publish into** an Approved organisation workflow. Each calls `start_revision` in the same transaction before it writes. No other path may.
+- **Perspective removal.** Removed: the `perspective`, `derived_from_workflow_id` and `adopted_at` columns, the schema, filter, report and export fields, the list column, filter and sort, the form field, `adopt.py`, `proposal_routes.py`, `AdoptDialog`, `ProposalsPanel`, `proposalsTab`, the proposals count, the "Proposal" help text and the MCP tools `preview_adopt` and `adopt_workflow`; the call rule on perspective in `calls.py`. The "Current vs proposed workflow" report and `WorkflowComparePage` are removed in Phase 44a and rebuilt in Phase 44b, so no phase leaves a broken page.
+- **Copy workflow** (Phase 44b). A new draft that starts as a copy of a workflow's lanes, areas, stages and steps with fresh codes, as Derive proposal does (no step lineage, no links, comments or tags); sources as today: the same owner, an ancestor or descendant project the caller can open, and the organisation's for a project copy. Title default "<source> (copy)". The dialog has a checkbox **Replaces this workflow**, unchecked, offered only where both workflows are in a project (organisation-owned records take no links, so an organisation workflow is revised with versions). The MCP tool `derive_proposal` becomes `copy_workflow` with a `replaces` boolean.
+- **Supersedes** (Phase 44b). A workflow link type *Supersedes* / *Is superseded by*, seeded by the module with the same name Context & Strategy and Decisions use (seeds merge), `dedicated_endpoint=True`, source and target `workflow`, created only by the module's own action (`POST /workflows/{id}/supersede`, a body naming the replaced workflow, shown as **Replaces…** in the actions menu and set by the Copy dialog). A cycle and a workflow replacing itself are refused (409); the Links panel shows the link and offers no generic create or delete for it.
+- **Archive on supersede** (Phase 44b, D343). When the replacing workflow is Approved (or at once if it already is), the replaced workflow is archived by the normal archive transition in the same commit, with its own gate and audit event. If the replaced workflow is called by another workflow (the "used by" rule) or the approver lacks the right to archive it, the approval stands, the archive is not applied and the response names the reason; nothing is archived silently. The approval confirmation says "Approving also archives WFL-003" before it runs.
+- **Related records panel** (Phase 44b). The side panel of records linked to a source workflow and its steps, with *Link as Addresses*, is offered on any workflow. The source defaults to the workflow it replaces and has a picker for any other workflow the person can open; the panel no longer needs a proposal.
+- **Compare** (Phase 44b). The compare page takes two to four readings, each a workflow or a version of one, drawn side by side read-only (diagram, outline or grid) with purpose and description; the report becomes **Workflow comparison** (a `ReportDefinition`, `record_types` stated) with the same pain-point matrix (one column per compared workflow, cells the code of the step carrying its Addresses link, "Whole workflow" or "No addressing link recorded"). The MCP report tool is renamed to match.
+- **Status wording.** The list and the header draw one Status badge. The list loses the Perspective column and filter. Phase 47 therefore tidies only Status and hides Steps.
+- **Storage (D347).** The module is unreleased: `0220_workflow_capture` is edited so the status default and `approved_version_id` have their final names and the three Perspective columns do not exist; the `approval_required` row is no longer read (the `workflow_settings` table stays; it holds the content rule and the review guard). A seeded project that held the removed key loses it with the reset. **A local database that has applied 0220 must be reset** when Phase 44 builds.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D344 | The stored status is `approved`; `activated` and `reopened` events and audit actions become `approved` and `revision_started`; `active_version_id` becomes `approved_version_id`; a version's `is_active` becomes `is_served`. | Agent |
+| D345 | A workflow calls only an Approved workflow in every project, because approval is no longer optional. | Agent |
+| D346 | The lock is one server function at the points `reopen_for_change` is called, so every path meets it; owner, tags, places, links, comments, attachments, archive and supersede stay changeable because they do not change what was approved; Restore and Publish-into start a revision themselves. | Agent |
+| D347 | Everything removed or renamed is edited out of the unreleased migration, with no alias and no reading of the old value; a local database that applied 0220 is reset. | Agent (rule: Unreleased work is not legacy) |
+| D348 | Supersedes is a module-seeded, dedicated-endpoint link type between workflows (project workflows only, because an organisation-owned record takes no link); archiving the replaced workflow runs through the normal archive transition on approval and is skipped, with the reason shown, where the workflow is called or the approver may not archive it. | Agent |
+| D349 | Copy workflow's "Replaces this workflow" is unchecked by default; the Related records panel's source defaults to the replaced workflow with a picker; Compare takes two to four readings. | Agent |
+| D350 | Build in three phases: 44 (rename, lock, Start revision, approval setting removed), 44a (Perspective and its mechanisms removed, including the compare page and the report), 44b (Copy workflow, Supersedes, archive on supersede, Related records panel for any workflow, general Compare and its report). | Agent |
+
+**Challenges raised and the answers.** (1) Removing *Perspective* loses side-by-side competing alternatives, derivation from another project and the proposal comparison matrix as first-class concepts; the user chose it, and D343 keeps the useful parts through Copy, Supersedes and Compare. (2) Approval off was a deliberate earlier decision (3.4, 2026-12-07); the user reversed it for consistency across the application. (3) With approval always required, a small project cannot activate its own workflow without an approver; the platform's separation setting is how a project that wants one person to do both allows it, with the self-approved badge. (4) The lock refuses edits that were silently accepted before, so every MCP client that edited an approved workflow now meets a 409; Phase 50 checks that the message names *Start revision*.
+
+**Files that name the old values (searched 2026-12-13).** Search used: `WorkflowStatus|"active"|ACTIVE|active_version|activate|activated|is_active|perspective|Perspective|derived_from_workflow|adopted_at|adopt|Adopt|proposal|Proposal|approval_required|APPROVAL_REQUIRED` over `backend/app/modules/workflow_capture`, `frontend/src/modules/workflow_capture`, `mcp-server`, `backend/scripts`, `backend/tests`, `tests/playwright` and `docs/website`.
+- *Backend (module):* `enums` (`WorkflowStatus`, `Perspective`, `PublishSource`, version events), `lifecycles` (the path, `moves`, optional and gated states), `transitions` (`reopen_for_change`, the activation branch), `approval` and `settings` and `settings_routes` and `configuration` (the setting), `models`, `migrations/0220_workflow_capture`, `schemas`, `records` (`update_workflow`, `reopen_for_change` calls, `derived_from_workflow_id`), `record_routes`, `proposal_routes`, `adopt`, `derive`, `calls`, `publish`, `restore`, `versions`, `views` (the revision block), `validation`, `health`, `search`, `summaries`, `record_tables`, `report_fields`, `reports`, `reports_support`, `reports_compare`, `export`, `export_versions`, `related`, `bpmn_import`, `shapes`, `perf_dataset`, `scaling_probes`, `mcp_tools`, `mcp_guidance.md`, `module` (link seeds, the report and tool lists), and the module's tests (`lifecycle`, `proposals`, `validation`, `mcp`, `bundles`, `calls`, `publish`, `records`, `settings`, `related`, `reports`, `tables`, `places`, `line_names`, `connection_routing`, `boundary_events`, `actors`).
+- *Frontend (`modules/workflow_capture`):* `types`, `api`, `help`, `module`, `useWorkflowLifecycle`, `WorkflowDetailPage`, `WorkflowVersionSwitcher`, `WorkflowApprovalPanel`, `NewWorkflow`, `WorkflowFormModal`, `WorkflowFields`, `ProjectWorkflowsPage`, `workflowColumns`, `workflowSort`, `workflowFixtures`, `contentEditor`, `WorkflowOutline`, `WorkflowContentPanel`, `AdoptDialog`, `DeriveProposalDialog`, `ProposalsPanel`, `proposalsTab`, `WorkflowComparePage`, `RelatedRecordsPanel`, and their stories.
+- *Elsewhere:* `mcp-server/skill/reqtrack-mcp/SKILL.md` and its tests (the word *active* in the module tools reference is generated), `backend/scripts/seed_demo_data.py`, `backend/scripts/seed_e2e_dataset.py`, `backend/tests/test_seed_demo_workflows.py`, `tests/playwright/tests/e2e-workflows/workflow-capture.spec.ts`, `docs/e2e-workflows.md`, the docs website pages under `docs/website/docs/workflows/` and the glossary (*Approved*; remove *Perspective*, *Proposal*, *Adopt*; add *Start revision* and *Supersedes*). `backend/app/schemas/stage_workflow.py` and the stage workflow are a different feature and are not affected.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* the lock and the approval rule are authorization controls; the risks are a write path that bypasses the lock, and a regression of the approval gate when the setting is removed.
+- *Verify:* every content write already calls `reopen_for_change`, which is the single place the lock replaces; list import and bundle import go through `records`; the MCP tools proxy the same routes. `require_approver` and `enforce_approval` already gate the move into the gated state and need no new code; removing the setting removes a way to skip them, so the control becomes stricter. Start revision needs the manage permission, is scoped by owner, and writes ids only to the audit log.
+- *Remediate:* none outstanding. Phase 44 adds a test that walks every write route of the module and asserts a 409 on an Approved workflow (the route-walker pattern used elsewhere), and Phase 51 repeats the review of what is built.
+
+**Review table.** Modular boundary: all changes are inside the module; the link seed uses the existing `link_type_seeds` mechanism and no core file gains a per-module value. Tenancy, codes (unchanged), search (the status label changes, `Perspective` field removed from the field picker), placements, tags: no change. Bundles: the removed columns leave the project and organisation bundles and the Approved name enters them; a round-trip test is part of Phase 44. Export and import: the record table loses *Perspective* and *Derived from* and the status uses the label *Approved*. MCP: tools are removed, renamed and added (Phase 50 verifies with a fresh session). Perf: probes and generators populate the final columns; the write ceilings for the new Start revision step are declared. Save and activate: removed for this type (approval gate). Users and groups: approvers are already principals. Time and dates: no new field. Nested projects: no new definition table. SOC 2: the control becomes stricter (approval cannot be switched off for a workflow); Phase 49 reviews the policy text and the control matrix.
+
+**For Phase 44.** Build in this order: the enum and lifecycle, the lock and Start revision, the removal of the approval setting and its screens, the calls rule, the page (read-only banner, Start revision), MCP tools and skill, seeds, then the sweep of the search above until no old value remains.
+**For Phase 44a.** Remove Perspective and its mechanisms as listed; the compare page and report go with it.
+**For Phase 44b.** Build Copy workflow, Supersedes, the archive on approval, the Related records panel for any workflow, Compare and its report.
+**For Phase 49 (docs).** Describe the states, the lock and Start revision, that approval cannot be switched off for a workflow and how the review step is turned off, Copy workflow, Supersedes and the archive on approval, and Compare; screenshots of an Approved workflow with its notice and *Start revision*, the Copy dialog, a comparison and the Approval panel; the glossary entries above.
+**For Phase 50.** The fresh AI session tries to change an approved workflow's settings and content through each tool and expects the refusal that names *Start revision*, starts a revision, copies a workflow with `replaces`, approves the replacement and sees the replaced one archived.
+**Local database.** No reset for this phase. Phase 44 edits an unreleased migration, so a local database that applied 0220 must be reset then.
