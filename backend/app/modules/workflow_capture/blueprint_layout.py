@@ -33,6 +33,9 @@ Design decisions:
   as the workflow's `connection_routing` says (`merge` when omitted), before any words are placed.
 - The names of the three lines of a blueprint are written in the header column, at the right edge or not at all
   (`line_names`); the band of a line grows to the lines of its name.
+- A step with no lane, or no stage, in effect is drawn in an implicit lane ("No lane", after the last lane) and an
+  implicit stage ("No stage", after the last stage), each present only while a step uses it and never stored: the step
+  keeps a null lane or stage in the data. The two are independent, and `implicit` marks them in the result.
 
 Dependencies: `bpmn_shapes.wrap_label`, `connection_separation`.
 """
@@ -45,6 +48,11 @@ from typing import Any
 from app.modules.workflow_capture.bpmn_shapes import wrap_label
 from app.modules.workflow_capture.connection_separation import Connection, line_overlaps, separate
 
+#: The ids and names of the implicit stage and lane; a stored id is never one of these.
+IMPLICIT_STAGE_ID = "implicit-stage"
+IMPLICIT_LANE_ID = "implicit-lane"
+IMPLICIT_STAGE_NAME = "No stage"
+IMPLICIT_LANE_NAME = "No lane"
 #: Width of the column of lane names.
 HEADER_WIDTH = 150
 #: Height of the row of stage names.
@@ -430,36 +438,46 @@ def layout(content: Mapping[str, Any], markers: Mapping[str, Sequence[str]]) -> 
         markers: The words that mark each step, by step id.
 
     Returns:
-        `width`, `height`, `stages` (`x` and `width` include the corridor a stage grows by for the words beside it),
-        `lanes`, `lines` (`name`, `y`, the `lines` of the name written, its `anchor`, `x` and `box`), `steps` (those on the
-        grid), `flows` (those between two of them, each with its `source` and `target` steps, its words' `label` (wrapped,
-        ending with an ellipsis when cut), `label_full` (the whole text), `label_box`, `label_anchor`, `label_x` and
-        `label_y`) and `off_grid`, the number of steps without a place.
+        `width`, `height`, `stages` (`x` and `width` include the corridor a stage grows by for the words beside it;
+        `implicit` marks "No stage"), `lanes` (each with `implicit`), `lines` (`name`, `y`, the `lines` of the name written, its `anchor`, `x` and
+        `box`), `steps` (every top-level step), `flows` (those between two of them, each with its `source` and `target`
+        steps, its words' `label` (wrapped, ending with an ellipsis when cut), `label_full` (the whole text),
+        `label_box`, `label_anchor`, `label_x` and `label_y`).
     """
     mode = content.get("line_names", "header")
     area_number = {area["id"]: number for number, area in enumerate(content["areas"])}
     # A lane with no area comes after the last area; the sort keeps the lanes of one area in their order.
     ordered = sorted(content["lanes"], key=lambda lane: area_number.get(lane["area_id"], len(area_number)))
     lane_ids = {lane["id"] for lane in ordered}
-    stage_number = {stage["id"]: number for number, stage in enumerate(content["stages"])}
+    stage_ids = {stage["id"] for stage in content["stages"]}
+
+    def lane_of(step: Mapping[str, Any]) -> str:
+        return step["lane_id"] if step["lane_id"] in lane_ids else IMPLICIT_LANE_ID
+
+    def stage_of(step: Mapping[str, Any]) -> str:
+        return step["stage_id"] if step["stage_id"] in stage_ids else IMPLICIT_STAGE_ID
+
+    rows = list(ordered)
+    if any(lane_of(step) == IMPLICIT_LANE_ID for step in content["steps"]):
+        rows.append({"id": IMPLICIT_LANE_ID, "name": IMPLICIT_LANE_NAME, "area_id": None})
+    stage_rows = list(content["stages"])
+    if any(stage_of(step) == IMPLICIT_STAGE_ID for step in content["steps"]):
+        stage_rows.append({"id": IMPLICIT_STAGE_ID, "name": IMPLICIT_STAGE_NAME})
+    stage_number = {stage["id"]: number for number, stage in enumerate(stage_rows)}
     cells: dict[tuple[str, str], list[dict[str, Any]]] = {}
     step_stage: dict[str, int] = {}
-    off_grid = 0
     for step in content["steps"]:
-        if step["lane_id"] not in lane_ids or step["stage_id"] not in stage_number:
-            off_grid += 1
-            continue
         words = list(markers.get(step["id"], ()))
         if step.get("children"):
             words.insert(0, f"{step['children']} child step" + ("" if step["children"] == 1 else "s"))
         box = _step_box(step, ", ".join(words))
-        cells.setdefault((step["lane_id"], step["stage_id"]), []).append(box)
-        step_stage[step["id"]] = stage_number[step["stage_id"]]
+        cells.setdefault((lane_of(step), stage_of(step)), []).append(box)
+        step_stage[step["id"]] = stage_number[stage_of(step)]
 
     # The corridor right of a stage holds the words of the connections that leave it forwards or stay in it; one that
     # leaves backwards puts them in the corridor of the stage before. It is as wide as its widest words need.
     words_of: dict[str, list[str]] = {}
-    room = [0] * len(content["stages"])
+    room = [0] * len(stage_rows)
     for flow in content["flows"]:
         if flow["source_step_id"] not in step_stage or flow["target_step_id"] not in step_stage:
             continue
@@ -473,10 +491,10 @@ def layout(content: Mapping[str, Any], markers: Mapping[str, Sequence[str]]) -> 
 
     stages: list[dict[str, Any]] = []
     edge = HEADER_WIDTH
-    for number, stage in enumerate(content["stages"]):
+    for number, stage in enumerate(stage_rows):
         stages.append({
             "id": stage["id"], "x": edge, "width": CELL_WIDTH + room[number],
-            "lines": wrap_label(stage["name"], STAGE_CHARS, 2),
+            "lines": wrap_label(stage["name"], STAGE_CHARS, 2), "implicit": stage["id"] == IMPLICIT_STAGE_ID,
         })
         edge += CELL_WIDTH + room[number]
     width = edge if stages else HEADER_WIDTH + CELL_WIDTH
@@ -510,7 +528,7 @@ def layout(content: Mapping[str, Any], markers: Mapping[str, Sequence[str]]) -> 
             })
             y += band
 
-    for lane in ordered:
+    for lane in rows:
         if lane["area_id"] in area_number:
             draw_lines(area_number[lane["area_id"]])
         name = wrap_label(lane["name"], LANE_CHARS, 4)
@@ -522,7 +540,7 @@ def layout(content: Mapping[str, Any], markers: Mapping[str, Sequence[str]]) -> 
                 steps.append(box)
                 offset += box["height"] + GAP
             height = max(height, offset - GAP + PAD)
-        lanes.append({"id": lane["id"], "y": y, "height": height, "lines": name})
+        lanes.append({"id": lane["id"], "y": y, "height": height, "lines": name, "implicit": lane["id"] == IMPLICIT_LANE_ID})
         y += height
     draw_lines(None)
 
@@ -551,7 +569,7 @@ def layout(content: Mapping[str, Any], markers: Mapping[str, Sequence[str]]) -> 
     clean_steps = [{key: value for key, value in box.items() if key != "stage"} for box in steps]
     drawn: dict[str, Any] = {
         "width": width, "height": y, "stages": stages, "lanes": lanes, "lines": lines, "steps": clean_steps,
-        "flows": flows, "off_grid": off_grid,
+        "flows": flows,
     }
     obstacles = _Taken(_obstacles(drawn))
     with_words = [entry for entry in flows if entry["label"]]

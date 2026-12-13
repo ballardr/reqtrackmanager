@@ -2163,6 +2163,16 @@ A drawing that writes text of its own (the words on a connection, the names of l
 - **Words beside their own connection are never nearer another one.** `overlaps` also reports words that hug their connection yet lie nearer another; words a crowded corridor forced away from it have no better place and are not reported.
 - **A choice that cannot be kept clear says so.** Names written at the right edge can be crossed by a connection; the setting's help says it, and the header column is the default.
 
+## Pattern: implicit rows and columns on a grid drawing
+
+A grid drawing whose rows and columns are records a person creates (the service blueprint's lanes and stages) never leaves an item off the grid because it has no row or no column; it draws the item in an **implicit** one.
+
+- **Drawn only while used, never stored.** "No lane" (after the last lane) and "No stage" (after the last stage) appear while a top-level step has no lane, or no stage, in effect, and disappear when none has. They are independent: a step may have a lane and no stage, or the reverse. The step keeps a null lane or stage in the data, the bundle and the MCP tools; no record, audit event, version change or name is created for them.
+- **Muted, named, explained.** The name is written muted and in italics in the screen drawing and in downloads. On the screen it is a focusable, non-interactive name (never a button, since it cannot be selected or edited) with a tooltip that says what it is and how to give a step a real one (`help.blueprintNoStage`, `help.blueprintNoLane`).
+- **Reachable by every route.** A step is dropped on the implicit row or column, or moved into it with an arrow key (the implicit one is always the last place on its axis, drawn or not), or given none in its editor. It clears the stored lane or stage; an unset value takes the one of the step before it, so when that gives a real lane or stage a message says where the step is drawn.
+- **One list, one rule.** Because every step is on the grid, there is no separate list of steps that are "not on the grid", and no Place action.
+- **Same drawing everywhere.** The browser layout, its Python twin, the downloads and the shared drawing cases (`blueprintDrawingCases.json`) all apply it; the cases cover no stages, no lanes, neither, a lane without a stage, a stage without a lane and a real stage added later.
+
 ## Pattern: editor of a diagram element
 
 A diagram (a `GraphCanvas` or a drawing made of markup) takes the full width of its page; what a person changes on one element opens in a dialog, never in a column beside the diagram (`ElementEditorDialog`, the shared `Modal` with `movable`).

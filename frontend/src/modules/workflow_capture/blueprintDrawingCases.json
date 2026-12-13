@@ -31,7 +31,8 @@
       "width": 180,
       "lines": [
        "Stage 1"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -41,13 +42,13 @@
       "height": 64,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
     "steps": [],
-    "flows": [],
-    "off_grid": 0
+    "flows": []
    }
   },
   {
@@ -202,7 +203,8 @@
       "width": 180,
       "lines": [
        "Awareness"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -210,7 +212,8 @@
       "width": 211,
       "lines": [
        "Purchase"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -220,7 +223,8 @@
       "height": 64,
       "lines": [
        "Evidence"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l2",
@@ -228,7 +232,8 @@
       "height": 64,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l3",
@@ -236,7 +241,8 @@
       "height": 64,
       "lines": [
        "Front"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l4",
@@ -244,7 +250,8 @@
       "height": 64,
       "lines": [
        "Back"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l5",
@@ -252,7 +259,8 @@
       "height": 64,
       "lines": [
        "Support"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [
@@ -482,8 +490,7 @@
       "label_x": 0,
       "label_y": 0
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -558,7 +565,8 @@
       "width": 180,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -568,7 +576,8 @@
       "height": 64,
       "lines": [
        "Front lane"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l0",
@@ -576,7 +585,8 @@
       "height": 64,
       "lines": [
        "Loose"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [
@@ -659,12 +669,11 @@
       "label_x": 0,
       "label_y": 0
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
-   "name": "steps that are not on the grid are counted",
+   "name": "steps with no lane or no stage are drawn in the implicit ones",
    "content": {
     "areas": [],
     "lanes": [
@@ -715,8 +724,8 @@
    },
    "markers": {},
    "layout": {
-    "width": 330,
-    "height": 104,
+    "width": 510,
+    "height": 168,
     "stages": [
      {
       "id": "s1",
@@ -724,7 +733,17 @@
       "width": 180,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
+     },
+     {
+      "id": "implicit-stage",
+      "x": 330,
+      "width": 180,
+      "lines": [
+       "No stage"
+      ],
+      "implicit": true
      }
     ],
     "lanes": [
@@ -734,7 +753,17 @@
       "height": 64,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
+     },
+     {
+      "id": "implicit-lane",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "No lane"
+      ],
+      "implicit": true
      }
     ],
     "lines": [],
@@ -749,10 +778,55 @@
       "marker_lines": [],
       "x": 160,
       "y": 50
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "No stage"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "No lane"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 114
      }
     ],
-    "flows": [],
-    "off_grid": 2
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        240,
+        76
+       ],
+       [
+        240,
+        114
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     }
+    ]
    }
   },
   {
@@ -848,7 +922,8 @@
       "width": 211,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -856,7 +931,8 @@
       "width": 180,
       "lines": [
        "Two"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -866,7 +942,8 @@
       "height": 114,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
@@ -1032,8 +1109,7 @@
       "label_x": 0,
       "label_y": 0
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -1204,7 +1280,8 @@
       "width": 180,
       "lines": [
        "Book"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -1212,7 +1289,8 @@
       "width": 233,
       "lines": [
        "Inspect"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s3",
@@ -1220,7 +1298,8 @@
       "width": 180,
       "lines": [
        "Report"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -1230,7 +1309,8 @@
       "height": 110,
       "lines": [
        "Pilot"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "analyst",
@@ -1238,7 +1318,8 @@
       "height": 96,
       "lines": [
        "Analyst"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [
@@ -1533,8 +1614,7 @@
       "label_x": 567,
       "label_y": 149
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -1705,7 +1785,8 @@
       "width": 180,
       "lines": [
        "Book"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -1713,7 +1794,8 @@
       "width": 233,
       "lines": [
        "Inspect"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s3",
@@ -1721,7 +1803,8 @@
       "width": 180,
       "lines": [
        "Report"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -1731,7 +1814,8 @@
       "height": 110,
       "lines": [
        "Pilot"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "analyst",
@@ -1739,7 +1823,8 @@
       "height": 96,
       "lines": [
        "Analyst"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [
@@ -2034,8 +2119,7 @@
       "label_x": 567,
       "label_y": 149
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -2206,7 +2290,8 @@
       "width": 180,
       "lines": [
        "Book"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -2214,7 +2299,8 @@
       "width": 233,
       "lines": [
        "Inspect"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s3",
@@ -2222,7 +2308,8 @@
       "width": 180,
       "lines": [
        "Report"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -2232,7 +2319,8 @@
       "height": 110,
       "lines": [
        "Pilot"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "analyst",
@@ -2240,7 +2328,8 @@
       "height": 96,
       "lines": [
        "Analyst"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [
@@ -2514,8 +2603,7 @@
       "label_x": 567,
       "label_y": 147
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -2788,7 +2876,8 @@
       "width": 249,
       "lines": [
        "Awareness"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -2796,7 +2885,8 @@
       "width": 266,
       "lines": [
        "Purchase"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s3",
@@ -2805,7 +2895,8 @@
       "lines": [
        "Delivery and installation",
        "of the product"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s4",
@@ -2813,7 +2904,8 @@
       "width": 180,
       "lines": [
        "Support"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -2823,7 +2915,8 @@
       "height": 124,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l3",
@@ -2831,7 +2924,8 @@
       "height": 96,
       "lines": [
        "Front of house staff"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l4",
@@ -2839,7 +2933,8 @@
       "height": 64,
       "lines": [
        "Back"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [
@@ -3557,8 +3652,7 @@
       "label_x": 625,
       "label_y": 148
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -3831,7 +3925,8 @@
       "width": 249,
       "lines": [
        "Awareness"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -3839,7 +3934,8 @@
       "width": 266,
       "lines": [
        "Purchase"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s3",
@@ -3848,7 +3944,8 @@
       "lines": [
        "Delivery and installation",
        "of the product"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s4",
@@ -3856,7 +3953,8 @@
       "width": 180,
       "lines": [
        "Support"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -3866,7 +3964,8 @@
       "height": 124,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l3",
@@ -3874,7 +3973,8 @@
       "height": 96,
       "lines": [
        "Front of house staff"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l4",
@@ -3882,7 +3982,8 @@
       "height": 64,
       "lines": [
        "Back"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [
@@ -4600,8 +4701,7 @@
       "label_x": 625,
       "label_y": 148
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -4675,7 +4775,8 @@
       "width": 180,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -4683,7 +4784,8 @@
       "width": 180,
       "lines": [
        "Two"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -4693,7 +4795,8 @@
       "height": 80,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l2",
@@ -4701,7 +4804,8 @@
       "height": 64,
       "lines": [
        "Staff"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
@@ -4776,8 +4880,7 @@
       "label_x": 0,
       "label_y": 0
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -4851,7 +4954,8 @@
       "width": 180,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -4859,7 +4963,8 @@
       "width": 180,
       "lines": [
        "Two"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -4869,7 +4974,8 @@
       "height": 80,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l2",
@@ -4877,7 +4983,8 @@
       "height": 64,
       "lines": [
        "Staff"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
@@ -4952,8 +5059,7 @@
       "label_x": 0,
       "label_y": 0
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -5027,7 +5133,8 @@
       "width": 180,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -5035,7 +5142,8 @@
       "width": 180,
       "lines": [
        "Two"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -5045,7 +5153,8 @@
       "height": 64,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l2",
@@ -5053,7 +5162,8 @@
       "height": 64,
       "lines": [
        "Staff"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
@@ -5128,8 +5238,7 @@
       "label_x": 0,
       "label_y": 0
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -5203,7 +5312,8 @@
       "width": 180,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -5211,7 +5321,8 @@
       "width": 180,
       "lines": [
        "Two"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -5221,7 +5332,8 @@
       "height": 64,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l2",
@@ -5229,7 +5341,8 @@
       "height": 64,
       "lines": [
        "Staff"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
@@ -5304,8 +5417,7 @@
       "label_x": 0,
       "label_y": 0
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -5379,7 +5491,8 @@
       "width": 180,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -5387,7 +5500,8 @@
       "width": 180,
       "lines": [
        "Two"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -5397,7 +5511,8 @@
       "height": 64,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l2",
@@ -5405,7 +5520,8 @@
       "height": 64,
       "lines": [
        "Staff"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
@@ -5496,8 +5612,7 @@
       "label_x": 0,
       "label_y": 0
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -5571,7 +5686,8 @@
       "width": 180,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -5579,7 +5695,8 @@
       "width": 180,
       "lines": [
        "Two"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -5589,7 +5706,8 @@
       "height": 64,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l2",
@@ -5597,7 +5715,8 @@
       "height": 64,
       "lines": [
        "Staff"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
@@ -5688,8 +5807,7 @@
       "label_x": 0,
       "label_y": 0
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -5826,7 +5944,8 @@
       "width": 180,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -5834,7 +5953,8 @@
       "width": 180,
       "lines": [
        "Two"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -5844,7 +5964,8 @@
       "height": 114,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l2",
@@ -5852,7 +5973,8 @@
       "height": 80,
       "lines": [
        "Staff"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
@@ -6106,8 +6228,7 @@
       "label_x": 0,
       "label_y": 0
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -6244,7 +6365,8 @@
       "width": 180,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -6252,7 +6374,8 @@
       "width": 180,
       "lines": [
        "Two"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -6262,7 +6385,8 @@
       "height": 114,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l2",
@@ -6270,7 +6394,8 @@
       "height": 80,
       "lines": [
        "Staff"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
@@ -6532,8 +6657,7 @@
       "label_x": 0,
       "label_y": 0
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -6621,7 +6745,8 @@
       "width": 211,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -6629,7 +6754,8 @@
       "width": 180,
       "lines": [
        "Two"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -6639,7 +6765,8 @@
       "height": 114,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l2",
@@ -6647,7 +6774,8 @@
       "height": 64,
       "lines": [
        "Staff"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
@@ -6779,8 +6907,7 @@
       "label_x": 335,
       "label_y": 43
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -6868,7 +6995,8 @@
       "width": 211,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -6876,7 +7004,8 @@
       "width": 180,
       "lines": [
        "Two"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -6886,7 +7015,8 @@
       "height": 114,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l2",
@@ -6894,7 +7024,8 @@
       "height": 64,
       "lines": [
        "Staff"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
@@ -7026,8 +7157,7 @@
       "label_x": 335,
       "label_y": 43
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -7094,7 +7224,8 @@
       "width": 255,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -7102,7 +7233,8 @@
       "width": 180,
       "lines": [
        "Two"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -7112,7 +7244,8 @@
       "height": 64,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l2",
@@ -7120,7 +7253,8 @@
       "height": 64,
       "lines": [
        "Staff"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
@@ -7189,8 +7323,7 @@
       "label_x": 334,
       "label_y": 65
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -7257,7 +7390,8 @@
       "width": 255,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -7265,7 +7399,8 @@
       "width": 180,
       "lines": [
        "Two"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -7275,7 +7410,8 @@
       "height": 64,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l2",
@@ -7283,7 +7419,8 @@
       "height": 64,
       "lines": [
        "Staff"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
@@ -7352,8 +7489,7 @@
       "label_x": 334,
       "label_y": 65
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -7441,7 +7577,8 @@
       "width": 255,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -7449,7 +7586,8 @@
       "width": 180,
       "lines": [
        "Two"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -7459,7 +7597,8 @@
       "height": 64,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l2",
@@ -7467,7 +7606,8 @@
       "height": 64,
       "lines": [
        "Staff"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
@@ -7579,8 +7719,7 @@
       "label_x": 367,
       "label_y": 131
      }
-    ],
-    "off_grid": 0
+    ]
    }
   },
   {
@@ -7668,7 +7807,8 @@
       "width": 255,
       "lines": [
        "One"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "s2",
@@ -7676,7 +7816,8 @@
       "width": 180,
       "lines": [
        "Two"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -7686,7 +7827,8 @@
       "height": 64,
       "lines": [
        "Customer"
-      ]
+      ],
+      "implicit": false
      },
      {
       "id": "l2",
@@ -7694,7 +7836,8 @@
       "height": 64,
       "lines": [
        "Staff"
-      ]
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
@@ -7806,8 +7949,1390 @@
       "label_x": 367,
       "label_y": 131
      }
+    ]
+   }
+  },
+  {
+   "name": "implicit: lanes and no stages",
+   "content": {
+    "areas": [],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "then"
+     }
     ],
-    "off_grid": 0
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": null,
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": null,
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": "l1",
+      "stage_id": null,
+      "children": 0
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 361,
+    "height": 184,
+    "stages": [
+     {
+      "id": "implicit-stage",
+      "x": 150,
+      "width": 211,
+      "lines": [
+       "No stage"
+      ],
+      "implicit": true
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 80,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 120,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 84
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 130
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        325,
+        63
+       ],
+       [
+        325,
+        139
+       ],
+       [
+        320,
+        139
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "points": [
+       [
+        320,
+        147
+       ],
+       [
+        331,
+        147
+       ],
+       [
+        331,
+        97
+       ],
+       [
+        320,
+        97
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "then"
+      ],
+      "label_full": "then",
+      "label_box": {
+       "x": 335,
+       "y": 104,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 335,
+      "label_y": 104
+     }
+    ]
+   }
+  },
+  {
+   "name": "implicit: stages and no lanes",
+   "content": {
+    "areas": [],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "then"
+     }
+    ],
+    "lanes": [],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": null,
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": null,
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": null,
+      "stage_id": "s1",
+      "children": 2
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 541,
+    "height": 136,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 211,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 361,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "implicit-lane",
+      "y": 40,
+      "height": 96,
+      "lines": [
+       "No lane"
+      ],
+      "implicit": true
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 42,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [
+       "2 child steps"
+      ],
+      "x": 160,
+      "y": 84
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 371,
+      "y": 50
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        343,
+        63
+       ],
+       [
+        347,
+        59
+       ],
+       [
+        371,
+        59
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "points": [
+       [
+        371,
+        67
+       ],
+       [
+        361,
+        67
+       ],
+       [
+        361,
+        105
+       ],
+       [
+        320,
+        105
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "then"
+      ],
+      "label_full": "then",
+      "label_box": {
+       "x": 334,
+       "y": 80,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "end",
+      "label_x": 357,
+      "label_y": 80
+     }
+    ]
+   }
+  },
+  {
+   "name": "implicit: neither lanes nor stages",
+   "content": {
+    "areas": [],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "then"
+     }
+    ],
+    "lanes": [],
+    "stages": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": null,
+      "stage_id": null,
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": null,
+      "stage_id": null,
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": null,
+      "stage_id": null,
+      "children": 0
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 361,
+    "height": 154,
+    "stages": [
+     {
+      "id": "implicit-stage",
+      "x": 150,
+      "width": 211,
+      "lines": [
+       "No stage"
+      ],
+      "implicit": true
+     }
+    ],
+    "lanes": [
+     {
+      "id": "implicit-lane",
+      "y": 40,
+      "height": 114,
+      "lines": [
+       "No lane"
+      ],
+      "implicit": true
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 84
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 118
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        240,
+        76
+       ],
+       [
+        240,
+        84
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "points": [
+       [
+        320,
+        97
+       ],
+       [
+        325,
+        97
+       ],
+       [
+        325,
+        131
+       ],
+       [
+        320,
+        131
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "then"
+      ],
+      "label_full": "then",
+      "label_box": {
+       "x": 329,
+       "y": 108,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 329,
+      "label_y": 108
+     }
+    ]
+   }
+  },
+  {
+   "name": "implicit: a lane with no stage and a stage with no lane",
+   "content": {
+    "areas": [],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "then"
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": null,
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": null,
+      "stage_id": "s2",
+      "children": 0
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 721,
+    "height": 232,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 330,
+      "width": 211,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "implicit-stage",
+      "x": 541,
+      "width": 180,
+      "lines": [
+       "No stage"
+      ],
+      "implicit": true
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "implicit-lane",
+      "y": 168,
+      "height": 64,
+      "lines": [
+       "No lane"
+      ],
+      "implicit": true
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 551,
+      "y": 114
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 178
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        330,
+        63
+       ],
+       [
+        330,
+        123
+       ],
+       [
+        551,
+        123
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "points": [
+       [
+        551,
+        131
+       ],
+       [
+        541,
+        131
+       ],
+       [
+        541,
+        191
+       ],
+       [
+        500,
+        191
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "then"
+      ],
+      "label_full": "then",
+      "label_box": {
+       "x": 545,
+       "y": 155,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 545,
+      "label_y": 155
+     }
+    ]
+   }
+  },
+  {
+   "name": "implicit: every step has a real lane and stage",
+   "content": {
+    "areas": [],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "then"
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": "l1",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 541,
+    "height": 168,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 211,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 361,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 371,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 114
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        240,
+        76
+       ],
+       [
+        240,
+        114
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "points": [
+       [
+        320,
+        127
+       ],
+       [
+        330,
+        127
+       ],
+       [
+        330,
+        63
+       ],
+       [
+        371,
+        63
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "then"
+      ],
+      "label_full": "then",
+      "label_box": {
+       "x": 303,
+       "y": 89,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "end",
+      "label_x": 326,
+      "label_y": 89
+     }
+    ]
+   }
+  },
+  {
+   "name": "implicit: a real stage added later leaves the unplaced steps in the implicit column",
+   "content": {
+    "areas": [],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "then"
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l1",
+      "stage_id": null,
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": "l2",
+      "stage_id": null,
+      "children": 0
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 541,
+    "height": 168,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "implicit-stage",
+      "x": 330,
+      "width": 211,
+      "lines": [
+       "No stage"
+      ],
+      "implicit": true
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 50
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 114
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        340,
+        63
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "points": [
+       [
+        500,
+        63
+       ],
+       [
+        505,
+        63
+       ],
+       [
+        505,
+        127
+       ],
+       [
+        500,
+        127
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "then"
+      ],
+      "label_full": "then",
+      "label_box": {
+       "x": 509,
+       "y": 89,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 509,
+      "label_y": 89
+     }
+    ]
+   }
+  },
+  {
+   "name": "implicit: an area with a line, and a lane with a line left at the bottom",
+   "content": {
+    "areas": [
+     {
+      "id": "a1",
+      "name": "Front",
+      "line_above": true,
+      "line_label": "Line of visibility"
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Front lane",
+      "area_id": "a1"
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": null,
+      "stage_id": "s1",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 330,
+    "height": 195,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 67,
+      "height": 64,
+      "lines": [
+       "Front lane"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "implicit-lane",
+      "y": 131,
+      "height": 64,
+      "lines": [
+       "No lane"
+      ],
+      "implicit": true
+     }
+    ],
+    "lines": [
+     {
+      "name": "Line of visibility",
+      "y": 57,
+      "lines": [
+       "Line of visibility"
+      ],
+      "anchor": "start",
+      "x": 6,
+      "box": {
+       "x": 6,
+       "y": 43,
+       "width": 90,
+       "height": 11
+      }
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 77
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 141
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        240,
+        103
+       ],
+       [
+        240,
+        141
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     }
+    ]
    }
   }
  ]

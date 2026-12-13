@@ -83,6 +83,21 @@
   font-weight: 600;
 }
 
+/* The implicit stage or lane ("No stage", "No lane"): not stored, so muted, not selectable and filling the tooltip's box. */
+.blueprint__item.blueprint__implicit {
+  position: static;
+  width: 100%;
+  height: 100%;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.blueprint__item.blueprint__implicit:hover {
+  background: transparent;
+}
+
 .blueprint__step {
   align-items: center;
   padding: 5px 2px 0;

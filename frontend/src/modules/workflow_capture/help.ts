@@ -161,6 +161,8 @@ export const WORKFLOW_HELP = {
     "The workflow drawn in BPMN 2.0 notation, laid out automatically from the steps. A shape dragged to another place keeps that position; Arrange clears the positions.",
   blueprintView:
     "The workflow drawn as a service blueprint: stages across the top, lanes down the side grouped by area, and a step in each cell.",
-  blueprintUnplaced:
-    "Steps that are not on the grid, because no lane or no stage is in effect for them. Place puts one in its lane and stage, or in the first cell.",
+  blueprintNoStage:
+    "Steps with no stage in effect are drawn here. Choose a stage in a step's editor, or drag the step to a stage; this column is shown only while a step is in it.",
+  blueprintNoLane:
+    "Steps with no lane in effect are drawn here. Choose a lane in a step's editor, or drag the step to a lane; this row is shown only while a step is in it.",
 } as const;

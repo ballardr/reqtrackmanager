@@ -296,3 +296,22 @@ def test_an_import_into_the_organisation_makes_an_organisation_workflow_and_the_
     event = next(e for e in audit_events(body["id"]) if e.action == "imported_bpmn")
     assert audit_detail(event)["steps"] == 2
     assert "Secret supplier name" not in str(audit_detail(event))
+
+
+def test_a_step_with_no_lane_or_stage_stays_unset_in_the_data_and_is_drawn_in_the_implicit_cells(client, admin_token):
+    _, project, token = setup(client, admin_token, "WF Implicit Cells Co")
+    base = project_base(project["id"])
+    headers = auth_headers(token)
+    workflow = create_workflow(client, token, base, "Implicit")
+    wf = f"{base}/workflows/{workflow['id']}"
+    added = client.post(f"{wf}/steps", json={"name": "Greet", "step_type": "task"}, headers=headers)
+    assert added.status_code == 201, added.text
+    stored = client.get(wf, headers=headers).json()["content"]
+    steps = [step for step in stored["steps"] if step["name"] == "Greet"]
+    assert len(steps) == 1 and steps[0]["lane_id"] is None and steps[0]["stage_id"] is None
+    picture = client.get(f"{wf}/views/blueprint", headers=headers)
+    assert picture.status_code == 200, picture.text
+    assert "No lane</text>" in picture.text and "No stage</text>" in picture.text and "Greet" in picture.text
+    after = client.get(wf, headers=headers).json()["content"]
+    assert [lane["name"] for lane in after["lanes"]] == [lane["name"] for lane in stored["lanes"]]
+    assert [stage["name"] for stage in after["stages"]] == [stage["name"] for stage in stored["stages"]]

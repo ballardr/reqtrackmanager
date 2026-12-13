@@ -30,12 +30,21 @@
  *   `connection_routing` says (`merge` when omitted), before any words are placed.
  * - The names of the three lines of a blueprint are written in the header column, at the right edge or not at all
  *   (`line_names`); the band of a line grows to the lines of its name.
+ * - A step with no lane, or no stage, in effect is drawn in an implicit lane ("No lane", after the last lane) and an
+ *   implicit stage ("No stage", after the last stage), each present only while a step uses it and never stored: the
+ *   step keeps a null lane or stage in the data. The two are independent, and `implicit` marks them in the result.
  *
  * Dependencies: `bpmnShapes.wrapLabel`, `connectionSeparation`.
  */
 import { wrapLabel } from "./bpmnShapes";
 import { lineOverlaps, separate, type Connection } from "./connectionSeparation";
 import type { ConnectionRouting, FlowKind, LineNames } from "./types";
+
+/** The ids and names of the implicit stage and lane; a stored id is never one of these. */
+export const IMPLICIT_STAGE_ID = "implicit-stage";
+export const IMPLICIT_LANE_ID = "implicit-lane";
+export const IMPLICIT_STAGE_NAME = "No stage";
+export const IMPLICIT_LANE_NAME = "No lane";
 
 export const HEADER_WIDTH = 150;
 export const STAGE_HEIGHT = 40;
@@ -98,15 +107,14 @@ export type Anchor = "start" | "middle" | "end";
 export interface Layout {
   width: number;
   height: number;
-  stages: { id: string; x: number; width: number; lines: string[] }[];
-  lanes: { id: string; y: number; height: number; lines: string[] }[];
+  stages: { id: string; x: number; width: number; lines: string[]; implicit: boolean }[];
+  lanes: { id: string; y: number; height: number; lines: string[]; implicit: boolean }[];
   lines: { name: string; y: number; lines: string[]; anchor: Anchor; x: number; box: TextBox | null }[];
   steps: PlacedStep[];
   flows: {
     id: string; source: string; target: string; points: [number, number][]; dash: string | null; arrow: boolean; label: string[];
     label_full: string; label_box: TextBox | null; label_anchor: Anchor; label_x: number; label_y: number;
   }[];
-  off_grid: number;
 }
 
 type Box = PlacedStep & { stage: number };
@@ -458,27 +466,29 @@ export function layout(content: LayoutContent, markers: Readonly<Record<string, 
     (a, b) => (areaNumber.get(a.area_id ?? "") ?? areaNumber.size) - (areaNumber.get(b.area_id ?? "") ?? areaNumber.size),
   );
   const laneIds = new Set(ordered.map((lane) => lane.id));
-  const stageNumber = new Map(content.stages.map((stage, number) => [stage.id, number]));
+  const stageIds = new Set(content.stages.map((stage) => stage.id));
+  const laneOf = (step: LayoutContent["steps"][number]) => (step.lane_id !== null && laneIds.has(step.lane_id) ? step.lane_id : IMPLICIT_LANE_ID);
+  const stageOf = (step: LayoutContent["steps"][number]) => (step.stage_id !== null && stageIds.has(step.stage_id) ? step.stage_id : IMPLICIT_STAGE_ID);
+  const rows = content.steps.some((step) => laneOf(step) === IMPLICIT_LANE_ID)
+    ? [...ordered, { id: IMPLICIT_LANE_ID, name: IMPLICIT_LANE_NAME, area_id: null }] : ordered;
+  const columns = content.steps.some((step) => stageOf(step) === IMPLICIT_STAGE_ID)
+    ? [...content.stages, { id: IMPLICIT_STAGE_ID, name: IMPLICIT_STAGE_NAME }] : content.stages;
+  const stageNumber = new Map(columns.map((stage, number) => [stage.id, number]));
   const cells = new Map<string, ReturnType<typeof stepBox>[]>();
   const stepStage = new Map<string, number>();
   const cell = (laneId: string, stageId: string) => JSON.stringify([laneId, stageId]);
-  let offGrid = 0;
   for (const step of content.steps) {
-    if (step.lane_id === null || step.stage_id === null || !laneIds.has(step.lane_id) || !stageNumber.has(step.stage_id)) {
-      offGrid += 1;
-      continue;
-    }
     const words = [...(markers[step.id] ?? [])];
     if (step.children) words.unshift(`${step.children} child step${step.children === 1 ? "" : "s"}`);
-    const key = cell(step.lane_id, step.stage_id);
+    const key = cell(laneOf(step), stageOf(step));
     cells.set(key, [...(cells.get(key) ?? []), stepBox(step, words.join(", "))]);
-    stepStage.set(step.id, stageNumber.get(step.stage_id) as number);
+    stepStage.set(step.id, stageNumber.get(stageOf(step)) as number);
   }
 
   // The corridor right of a stage holds the words of the connections that leave it forwards or stay in it; one that
   // leaves backwards puts them in the corridor of the stage before. It is as wide as its widest words need.
   const wordsOf = new Map<string, string[]>();
-  const room = content.stages.map(() => 0);
+  const room = columns.map(() => 0);
   for (const flow of content.flows) {
     const from = stepStage.get(flow.source_step_id);
     const to = stepStage.get(flow.target_step_id);
@@ -492,8 +502,11 @@ export function layout(content: LayoutContent, markers: Readonly<Record<string, 
 
   const stages: Layout["stages"] = [];
   let edge = HEADER_WIDTH;
-  content.stages.forEach((stage, number) => {
-    stages.push({ id: stage.id, x: edge, width: CELL_WIDTH + room[number], lines: wrapLabel(stage.name, STAGE_CHARS, 2) });
+  columns.forEach((stage, number) => {
+    stages.push({
+      id: stage.id, x: edge, width: CELL_WIDTH + room[number], lines: wrapLabel(stage.name, STAGE_CHARS, 2),
+      implicit: stage.id === IMPLICIT_STAGE_ID,
+    });
     edge += CELL_WIDTH + room[number];
   });
   const width = stages.length > 0 ? edge : HEADER_WIDTH + CELL_WIDTH;
@@ -528,7 +541,7 @@ export function layout(content: LayoutContent, markers: Readonly<Record<string, 
     }
   };
 
-  for (const lane of ordered) {
+  for (const lane of rows) {
     if (lane.area_id !== null && areaNumber.has(lane.area_id)) drawLines(areaNumber.get(lane.area_id) as number);
     const name = wrapLabel(lane.name, LANE_CHARS, 4);
     let height = Math.max(MIN_LANE_HEIGHT, 2 * PAD + name.length * TEXT_LINE);
@@ -540,7 +553,7 @@ export function layout(content: LayoutContent, markers: Readonly<Record<string, 
       }
       height = Math.max(height, offset - GAP + PAD);
     }
-    lanes.push({ id: lane.id, y, height, lines: name });
+    lanes.push({ id: lane.id, y, height, lines: name, implicit: lane.id === IMPLICIT_LANE_ID });
     y += height;
   }
   drawLines(null);
@@ -571,7 +584,7 @@ export function layout(content: LayoutContent, markers: Readonly<Record<string, 
     steps: boxes.map((box) => ({
       id: box.id, x: box.x, y: box.y, width: box.width, height: box.height, lines: box.lines, marker_lines: box.marker_lines,
     })),
-    flows, off_grid: offGrid,
+    flows,
   };
   const taken = new Taken(obstacles(drawn));
   // The words with the fewest free places choose first, or the connections in their order; the order that leaves fewest

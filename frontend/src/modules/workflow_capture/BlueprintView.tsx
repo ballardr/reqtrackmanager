@@ -9,11 +9,13 @@
  * - Draw the edited content with `blueprintLayout` (the layout the server uses for downloads).
  * - Add a step to a cell, a lane to an area and a stage; move a step with the arrow keys or by dragging it to a cell; delete.
  * - Read the markers of stored steps from the server and write them on the steps.
- * - List the steps that are not on the grid (no lane or no stage in effect) and place them in the first cell.
  * - Open the editor of a clicked or Enter-pressed step, lane or stage; closing it puts the focus back on the element.
  * - Offer the picture downloads of the stored workflow, and put the zoom controls on the same toolbar row as Add and Export.
  *
  * Design decisions:
+ * - Every top-level step is on the grid: one with no lane or stage in effect is in the implicit "No lane" row or "No stage"
+ *   column (`blueprintLayout`). A step moved or dropped there has its stored lane or stage cleared; as an unset value
+ *   takes the previous step's, a message says where the step is drawn when that is not the implicit cell.
  * - Only top-level steps are drawn, a step with child steps as a card with a child count and a peek control
  *   (`ChildStepPeek`) that shows them; the children are also shown in the outline and BPMN views.
  * - Markers belong to stored steps; a step that has not been saved has none.
@@ -25,28 +27,24 @@
 import { useEffect, useMemo, useState } from "react";
 
 import type { ActionMenuItem } from "../../components/ActionMenu";
-import { DetailCard } from "../../components/DetailCard";
-import { CellText } from "../../components/CellText";
-import { ItemRow } from "../../components/ItemRow";
 import { MenuButton } from "../../components/MenuButton";
+import { useToast } from "../../context/ToastContext";
 import { useRecordCode } from "../../hooks/useRecordCode";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { BlueprintGrid, type BlueprintSelection, type Direction } from "./BlueprintGrid";
 import { ChildStepPeek } from "./ChildStepPeek";
 import { ElementEditorDialog } from "./ElementEditorDialog";
-import { blueprintContent, layout } from "./blueprintLayout";
+import { blueprintContent, IMPLICIT_LANE_ID, IMPLICIT_STAGE_ID, layout } from "./blueprintLayout";
 import { exportItems, formatsOf, type ExportFormat } from "./bpmnExport";
 import { useBlueprintZoom } from "./useBlueprintZoom";
 import {
-  addLane, addStage, addStep, freeName, isNew, LIMITS, removeStep, updateStep,
+  addLane, addStage, addStep, freeName, LIMITS, removeStep, updateStep,
 } from "./contentModel";
 import { WORKFLOW_HELP } from "./help";
 import { laneWordsOf } from "./laneLabels";
 import { selectionExists, type ViewSelection } from "./viewSelection";
-import type { Marker, RevisionView, WorkflowContent, WorkflowDetail } from "./types";
+import type { Marker, RevisionView, Step, WorkflowContent, WorkflowDetail } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
-
-const byPosition = <T extends { position: number }>(items: readonly T[]): T[] => [...items].sort((a, b) => a.position - b.position);
 
 /**
  * @param content The edited content.
@@ -65,11 +63,9 @@ const byPosition = <T extends { position: number }>(items: readonly T[]): T[] =>
  * @param dirty Whether there are unsaved changes, which the downloads do not include.
  * @param downloading Whether a file is being made.
  * @param onExport Downloads a file of the stored workflow.
- * @param context Words only a screen reader hears, telling this view's groups from those of another workflow ("of WFL-001").
  */
 export function BlueprintView({
   content, editor, editable, client, scope, workflow, revision, projectId, codeOf, selection: chosen, onSelect, requestedStepId = null, onRequestClosed, dirty, downloading, onExport,
-  context,
 }: {
   content: WorkflowContent;
   editor: WorkflowEditor;
@@ -87,9 +83,9 @@ export function BlueprintView({
   dirty: boolean;
   downloading: boolean;
   onExport: (format: ExportFormat) => void;
-  context?: string;
 }) {
   const { code: recordCode } = useRecordCode();
+  const { showToast } = useToast();
   const requested = requestedStepId !== null && content.steps.some((s) => s.id === requestedStepId) ? requestedStepId : null;
   const selection: ViewSelection | null = requested ? { kind: "step", id: requested } : chosen;
   const [markerList, setMarkerList] = useState<Marker[]>([]);
@@ -125,22 +121,29 @@ export function BlueprintView({
   );
   const words = useMemo(() => laneWordsOf(workflow.lane_label, content.lanes), [workflow.lane_label, content.lanes]);
   const drawn = useMemo(() => layout(blueprintContent(content, words), markers), [content, words, markers]);
-  const stages = byPosition(content.stages);
+  const stages = drawn.stages.map((stage) => stage.id);
   const rows = drawn.lanes.map((l) => l.id);
+  /** The stored lane or stage a cell stands for: none for the implicit one. */
+  const stored = (id: string | null | undefined) => (id === IMPLICIT_LANE_ID || id === IMPLICIT_STAGE_ID || !id ? null : id);
+  /** The row and column a step is drawn in, the implicit ones when it has no lane or stage in effect. */
+  const cellOf = (step: Step) => ({
+    lane: rows.includes(step.effective_lane_id ?? "") ? (step.effective_lane_id as string) : IMPLICIT_LANE_ID,
+    stage: stages.includes(step.effective_stage_id ?? "") ? (step.effective_stage_id as string) : IMPLICIT_STAGE_ID,
+  });
 
   const gridSelection: BlueprintSelection | null = selection && (selection.kind === "step" || selection.kind === "lane" || selection.kind === "stage")
     ? { kind: selection.kind, id: selection.id } : null;
   const selectedStep = selection?.kind === "step" ? content.steps.find((s) => s.id === selection.id) : undefined;
-  const off = content.steps.filter((s) => s.parent_step_id === null && (!s.effective_lane_id || !s.effective_stage_id));
 
-  /** The cell a new step goes in: that of the selection, else the first. */
+  /** The cell a new step goes in: that of the selection, else the first (none for the implicit row or column). */
   function targetCell(): { lane: string | null; stage: string | null } {
-    if (selectedStep?.effective_lane_id && selectedStep.effective_stage_id) {
-      return { lane: selectedStep.effective_lane_id, stage: selectedStep.effective_stage_id };
+    if (selectedStep?.parent_step_id === null) {
+      const cell = cellOf(selectedStep);
+      return { lane: stored(cell.lane), stage: stored(cell.stage) };
     }
     return {
-      lane: selection?.kind === "lane" ? selection.id : rows[0] ?? null,
-      stage: selection?.kind === "stage" ? selection.id : stages[0]?.id ?? null,
+      lane: stored(selection?.kind === "lane" ? selection.id : rows[0]),
+      stage: stored(selection?.kind === "stage" ? selection.id : stages[0]),
     };
   }
 
@@ -167,20 +170,37 @@ export function BlueprintView({
     setEditing(true);
   }
 
+  /**
+   * Puts a step in a cell; the implicit row or column clears the stored lane or stage. A cleared value takes the one of
+   * the step before it, so when that gives the step a real lane or stage the message says where it is drawn.
+   */
   function place(stepId: string, laneId: string, stageId: string) {
-    editor.edit((c) => updateStep(c, stepId, { lane_id: laneId, stage_id: stageId }));
+    const next = editor.edit((c) => updateStep(c, stepId, { lane_id: stored(laneId), stage_id: stored(stageId) }));
+    const step = next?.steps.find((s) => s.id === stepId);
+    if (!next || !step) return;
+    const inherited = [
+      laneId === IMPLICIT_LANE_ID && step.effective_lane_id ? `the ${next.lanes.find((l) => l.id === step.effective_lane_id)?.name ?? ""} lane` : null,
+      stageId === IMPLICIT_STAGE_ID && step.effective_stage_id ? `the ${next.stages.find((st) => st.id === step.effective_stage_id)?.name ?? ""} stage` : null,
+    ].filter((part): part is string => part !== null);
+    if (inherited.length > 0) {
+      showToast(`${step.name} is drawn in ${inherited.join(" and ")}, which it takes from the step before it.`);
+    }
   }
 
   function move(stepId: string, direction: Direction) {
     const step = content.steps.find((s) => s.id === stepId);
-    if (!step || !step.effective_lane_id || !step.effective_stage_id) return;
-    const lane = rows.indexOf(step.effective_lane_id);
-    const stage = stages.findIndex((s) => s.id === step.effective_stage_id);
+    if (!step || step.parent_step_id !== null) return;
+    // The implicit row and column are always the last place on their axis, drawn or not, so an arrow key reaches them.
+    const lanes = [...rows.filter((id) => id !== IMPLICIT_LANE_ID), IMPLICIT_LANE_ID];
+    const columns = [...stages.filter((id) => id !== IMPLICIT_STAGE_ID), IMPLICIT_STAGE_ID];
+    const cell = cellOf(step);
+    const lane = lanes.indexOf(cell.lane);
+    const stage = columns.indexOf(cell.stage);
     const to = {
       up: [lane - 1, stage], down: [lane + 1, stage], left: [lane, stage - 1], right: [lane, stage + 1],
     }[direction];
-    if (to[0] < 0 || to[0] >= rows.length || to[1] < 0 || to[1] >= stages.length) return;
-    place(stepId, rows[to[0]], stages[to[1]].id);
+    if (to[0] < 0 || to[0] >= lanes.length || to[1] < 0 || to[1] >= columns.length) return;
+    place(stepId, lanes[to[0]], columns[to[1]]);
   }
 
   const addItems: ActionMenuItem[] = [
@@ -224,31 +244,6 @@ export function BlueprintView({
           content={content} editor={editor} editable={editable} client={client} scope={scope} workflow={workflow}
           projectId={projectId} codeOf={codeOf} selection={selection} onSelect={onSelect} showAreas onClose={closeEditor}
         />
-      )}
-      {off.length > 0 && (
-        <DetailCard heading="Not on the grid" context={context} help={WORKFLOW_HELP.blueprintUnplaced}>
-          <ul className="stack" style={{ gap: "var(--space-1)", margin: 0, padding: 0, listStyle: "none" }} aria-label="Steps not on the grid">
-            {off.map((step) => (
-              <ItemRow
-                as="li" key={step.id} data-stress-row
-                actions={editable ? (
-                  <button
-                    type="button" className="btn btn-sm" aria-label={`Place ${step.name}`}
-                    disabled={rows.length === 0 || stages.length === 0}
-                    onClick={() => {
-                      place(step.id, step.effective_lane_id ?? rows[0], step.effective_stage_id ?? stages[0].id);
-                      onSelect({ kind: "step", id: step.id });
-                    }}
-                  >
-                    Place
-                  </button>
-                ) : undefined}
-              >
-                <CellText lines={2}>{`${isNew(step.id) ? "" : `${codeOf(step.unique_code)} `}${step.name}`}</CellText>
-              </ItemRow>
-            ))}
-          </ul>
-        </DetailCard>
       )}
     </div>
   );

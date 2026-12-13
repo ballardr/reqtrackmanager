@@ -48,6 +48,9 @@ export const ReachedFromTheKeyboard: Story = {
     await userEvent.tab();
     await userEvent.tab();
     await userEvent.tab();
+    // The implicit "No stage" name is focusable, so its tooltip is reached from the keyboard.
+    await expect(canvas.getByRole("group", { name: /^No stage\./ })).toHaveFocus();
+    await userEvent.tab();
     await expect(canvas.getByRole("button", { name: "Lane Physical evidence" })).toHaveFocus();
     await userEvent.keyboard("{Enter}");
     await expect(args.onSelect).toHaveBeenLastCalledWith({ kind: "lane", id: "lane-1" });
@@ -64,6 +67,39 @@ export const SelectedStepIsMovedAndRemoved: Story = {
     await expect(args.onMove).toHaveBeenCalledWith("step-1", "right");
     await expect(args.onRemove).toHaveBeenCalledWith("step-1");
     await expect(args.onSelect).toHaveBeenLastCalledWith(null);
+  },
+};
+
+/** The implicit stage and lane are named, muted and not buttons; a tooltip says what they are when one is focused or hovered. */
+export const TheImplicitHeadersExplainThemselves: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const stage = canvas.getByRole("group", { name: /^No stage\./ });
+    await expect(stage).toHaveTextContent("No stage");
+    await expect(canvas.queryByRole("button", { name: /^Stage No stage/ })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /^Lane No lane/ })).not.toBeInTheDocument();
+    await userEvent.hover(stage);
+    await expect(await within(document.body).findByText(/Steps with no stage in effect are drawn here/)).toBeInTheDocument();
+    await userEvent.unhover(stage);
+    canvas.getByRole("group", { name: /^No lane\./ }).focus();
+    await expect(await within(document.body).findByText(/Steps with no lane in effect are drawn here/)).toBeInTheDocument();
+  },
+};
+
+/** A step dropped on the implicit row and column is reported with their ids, which the view turns into an unset lane and stage. */
+export const DraggedToTheImplicitCells: Story = {
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const step = canvas.getByRole("button", { name: /Walk in/ });
+    const lane = canvas.getByRole("group", { name: /^No lane\./ }).getBoundingClientRect();
+    const stage = canvas.getByRole("group", { name: /^No stage\./ }).getBoundingClientRect();
+    const dataTransfer = new DataTransfer();
+    const at = { bubbles: true, cancelable: true, dataTransfer, clientX: stage.x + stage.width / 2, clientY: lane.y + lane.height / 2 };
+    step.dispatchEvent(new DragEvent("dragstart", at));
+    const surface = canvasElement.querySelector(".blueprint");
+    surface?.dispatchEvent(new DragEvent("dragover", at));
+    surface?.dispatchEvent(new DragEvent("drop", at));
+    await expect(args.onPlace).toHaveBeenCalledWith("step-1", "implicit-lane", "implicit-stage");
   },
 };
 

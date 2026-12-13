@@ -486,7 +486,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
             content={content} editor={editor} editable={editsContent} client={client} scope={scope} workflow={workflow}
             revision={view} projectId={projectId} codeOf={code} selection={selection} onSelect={setSelection} dirty={editor.dirty}
             requestedStepId={openStep} onRequestClosed={() => showStep(null)}
-            downloading={downloading} onExport={exportView("blueprint")} context={`of ${code(workflow.unique_code)}`}
+            downloading={downloading} onExport={exportView("blueprint")}
           />
         </div>
       )}

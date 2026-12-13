@@ -32,6 +32,7 @@ import {
  * The BPMN tab draws the steps and saves them with the other tabs; removing a linked step asks what becomes of it; a save
  * over a newer version offers a reload; pools and lanes are added, resized and moved by the saved positions; a BPMN file
  * is imported from either list and the view is downloaded as BPMN, SVG and PNG.
+ * A step with no lane or stage in effect is drawn in the muted "No lane" row and "No stage" column, shown only while a step is in them, reached with the arrow keys and kept as a null lane and stage in the data.
  * The Service blueprint tab is filled in from the keyboard, saved automatically and downloaded as SVG and PNG. Its zoom
  * controls share the toolbar with Add and Export; the "Line names" setting puts the names of the lines in the header column,
  * at the right edge or nowhere, on the screen and in the picture; the words of a connection never meet a step or a line.
@@ -1756,10 +1757,16 @@ test.describe("Workflow Capture", () => {
     };
     await add("Stage");
     await expect(page.getByRole("button", { name: "Stage Stage 2", exact: true })).toBeVisible();
-    await page.getByRole("button", { name: "Place Plan the flight" }).click();
 
+    // A step with no lane or stage is drawn in the implicit cell, and the arrow keys carry it out to the first cell.
     const step = (place: string) => page.getByRole("button", { name: new RegExp(`Plan the flight, ${place}$`) });
-    await step("Physical evidence lane, Arrive stage").focus();
+    await step("no lane, no stage").focus();
+    // An arrow key moves a step once it is selected, which Enter does; Escape closes its editor and returns the focus.
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect(step("no lane, no stage")).toBeFocused();
+    for (const key of ["ArrowUp", "ArrowUp", "ArrowLeft", "ArrowLeft"]) await page.keyboard.press(key);
+    await expect(step("Physical evidence lane, Arrive stage")).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowRight");
     await expect(step("Customer actions lane, Stage 2 stage")).toBeFocused();
@@ -1776,6 +1783,62 @@ test.describe("Workflow Capture", () => {
     expect(svg.content.toString()).toContain("Plan the");
     const png = await exportFile(page, "PNG picture");
     expect(png.content.subarray(1, 4).toString()).toBe("PNG");
+  });
+
+  test("draws a step with no lane or stage in the muted implicit row and column, which come and go with the steps in them", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    const { headers, api } = await addBlueprintGrid(request, world);
+    const path = api.replace(API, "");
+    await post(request, headers, `${path}/lanes`, { name: "Pilot", kind: "lane" });
+    await openTab(page, world, "blueprint");
+
+    // Both steps have no lane and no stage in effect, and nothing is listed apart from the grid.
+    const grid = page.getByRole("group", { name: "Service blueprint", exact: true });
+    await expect(grid.getByRole("button", { name: /Plan the flight, no lane, no stage$/ })).toBeVisible();
+    await expect(grid.getByRole("button", { name: /Fly the pattern, no lane, no stage$/ })).toBeVisible();
+    await expect(page.getByText("Not on the grid")).toHaveCount(0);
+    const noLane = grid.getByRole("group", { name: /^No lane\./ });
+    const noStage = grid.getByRole("group", { name: /^No stage\./ });
+    await expect(noLane).toBeVisible();
+    await expect(noStage).toBeVisible();
+    await expect(grid.getByRole("button", { name: /^(Lane No lane|Stage No stage)/ })).toHaveCount(0);
+
+    // A tooltip says what the muted name is.
+    await noStage.hover();
+    await expect(page.getByText(/Steps with no stage in effect are drawn here/)).toBeVisible();
+
+    // An unset lane or stage takes the one of the step before it, so moving the second step out leaves the first in the
+    // implicit cell and the row and column stay.
+    const fly = grid.getByRole("button", { name: /Fly the pattern/ });
+    await fly.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect(fly).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowLeft");
+    await expect(grid.getByRole("button", { name: /Fly the pattern, Pilot lane, Arrive stage$/ })).toBeVisible();
+    await expect(noLane).toBeVisible();
+    await expect(noStage).toBeVisible();
+
+    // The data keeps a null lane and stage for the step in the implicit cell, and the download draws the same words.
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+    const found = await (await request.get(api, { headers })).json() as { content: { steps: { name: string; lane_id: string | null; stage_id: string | null }[] } };
+    expect(found.content.steps.find((candidate) => candidate.name === "Plan the flight")).toMatchObject({ lane_id: null, stage_id: null });
+    const svg = await exportFile(page, "SVG picture");
+    expect(svg.content.toString()).toContain("No lane");
+    expect(svg.content.toString()).toContain("No stage");
+
+    // With the last step moved out, the implicit row and column are no longer drawn.
+    const plan = grid.getByRole("button", { name: /Plan the flight/ });
+    await plan.focus();
+    await page.keyboard.press("Enter");
+    await page.keyboard.press("Escape");
+    await expect(plan).toBeFocused();
+    await page.keyboard.press("ArrowUp");
+    await page.keyboard.press("ArrowLeft");
+    await expect(noLane).toHaveCount(0);
+    await expect(noStage).toHaveCount(0);
   });
 
   test("zooms the service blueprint and pans and zooms the BPMN canvas, both tall, without moving the page", async ({ page, request }) => {

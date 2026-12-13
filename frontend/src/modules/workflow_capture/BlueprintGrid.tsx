@@ -15,6 +15,8 @@
  *   itself.
  *
  * Design decisions:
+ * - The implicit stage and lane ("No stage", "No lane") are drawn muted and in italics, with a tooltip saying what they are;
+ *   they are not stored, so they are not buttons and cannot be selected, but a step can be dropped on them.
  * - Every stage, lane and step is a button, reached with Tab in reading order, so the grid needs no pointer. The arrow
  *   keys move a step only once it is selected; before that they scroll as usual.
  * - A moved step keeps the focus although its button is placed elsewhere.
@@ -33,9 +35,11 @@ import {
 
 import { useFillViewportHeight } from "../../hooks/useFillViewportHeight";
 import { useLatest } from "../../hooks/useLatest";
+import { Tooltip } from "../../components/Tooltip";
 import "./blueprint.css";
 import { blueprintContent, HEADER_WIDTH, layout, LABEL_SIZE, LABEL_STEP, LINE_NAME_SIZE, LINE_NAME_STEP, STAGE_HEIGHT, type Layout } from "./blueprintLayout";
 import { clampZoom, fitZoom, pinchZoom, scrollToKeepPoint, stepZoom } from "./blueprintZoom";
+import { WORKFLOW_HELP } from "./help";
 import type { LineNames, WorkflowContent } from "./types";
 
 export type Direction = "up" | "down" | "left" | "right";
@@ -129,6 +133,21 @@ function FlowWords({ drawn }: { drawn: Layout }) {
         </text>
       ))}
     </svg>
+  );
+}
+
+/** The name of the implicit stage or lane: muted, with a tooltip that says what it is and how to give a step a real one. */
+function ImplicitHeader({ kind, lines, box }: { kind: "stage" | "lane"; lines: readonly string[]; box: { left: number; top: number; width: number; height: number } }) {
+  const help = WORKFLOW_HELP[kind === "stage" ? "blueprintNoStage" : "blueprintNoLane"];
+  return (
+    <Tooltip label={help} wrap style={{ position: "absolute", left: box.left, top: box.top, width: box.width, height: box.height, display: "block" }}>
+      <div
+        className={`blueprint__item blueprint__${kind} blueprint__implicit`} tabIndex={0} role="group"
+        data-implicit={kind} aria-label={`${lines.join(" ")}. ${help}`}
+      >
+        {lines.map((line, number) => <span key={number}>{line} </span>)}
+      </div>
+    </Tooltip>
   );
 }
 
@@ -323,7 +342,12 @@ export function BlueprintGrid({
             onDrop={drop}
           >
             <Lines drawn={drawn} />
-            {drawn.stages.map((stage) => (
+            {drawn.stages.map((stage) => (stage.implicit ? (
+              <ImplicitHeader
+                key={stage.id} kind="stage" lines={stage.lines}
+                box={{ left: stage.x + 2, top: 2, width: stage.width - 4, height: STAGE_HEIGHT - 4 }}
+              />
+            ) : (
               <button
                 key={stage.id} type="button" className="blueprint__item blueprint__stage" data-element={`stage:${stage.id}`}
                 style={{ left: stage.x + 2, top: 2, width: stage.width - 4, height: STAGE_HEIGHT - 4 }}
@@ -333,8 +357,13 @@ export function BlueprintGrid({
               >
                 {stage.lines.map((line, number) => <span key={number}>{line} </span>)}
               </button>
-            ))}
-            {drawn.lanes.map((lane) => (
+            )))}
+            {drawn.lanes.map((lane) => (lane.implicit ? (
+              <ImplicitHeader
+                key={lane.id} kind="lane" lines={lane.lines}
+                box={{ left: 0, top: lane.y + 1, width: HEADER_WIDTH - 2, height: lane.height - 2 }}
+              />
+            ) : (
               <button
                 key={lane.id} type="button" className="blueprint__item blueprint__lane" data-element={`lane:${lane.id}`}
                 style={{ left: 0, top: lane.y + 1, width: HEADER_WIDTH - 2, height: lane.height - 2 }}
@@ -344,7 +373,7 @@ export function BlueprintGrid({
               >
                 {lane.lines.map((line, number) => <span key={number}>{line} </span>)}
               </button>
-            ))}
+            )))}
             {drawn.steps.map((box) => {
               const step = steps.get(box.id);
               if (!step) return null;
@@ -354,8 +383,8 @@ export function BlueprintGrid({
               const drawnName = box.lines.join(" ");
               const name = [
                 `${codes[box.id] ? `${codes[box.id]} ` : ""}${[drawnName, ...box.marker_lines].join(" ")}`,
-                `${laneName.get(step.lane_id ?? "")} lane`,
-                `${stageName.get(step.stage_id ?? "")} stage`,
+                laneName.has(step.lane_id ?? "") ? `${laneName.get(step.lane_id ?? "")} lane` : "no lane",
+                stageName.has(step.stage_id ?? "") ? `${stageName.get(step.stage_id ?? "")} stage` : "no stage",
                 ...((step.children ?? 0) > 0 ? [`${step.children} child ${step.children === 1 ? "step" : "steps"}`] : []),
               ].join(", ");
               const describedBy = drawnName !== step.name || words.length > 0 ? `${idPrefix}-${box.id}` : undefined;
@@ -385,10 +414,10 @@ export function BlueprintGrid({
             })}
             <FlowWords drawn={drawn} />
             {/* A stage or lane name cut to fit its cell is read in full as the button's description. */}
-            {drawn.stages.filter((stage) => stage.lines.join(" ") !== stageName.get(stage.id)).map((stage) => (
+            {drawn.stages.filter((stage) => !stage.implicit && stage.lines.join(" ") !== stageName.get(stage.id)).map((stage) => (
               <span key={stage.id} id={`${idPrefix}-stage-${stage.id}`} hidden>{stageName.get(stage.id)}</span>
             ))}
-            {drawn.lanes.filter((lane) => lane.lines.join(" ") !== laneName.get(lane.id)).map((lane) => (
+            {drawn.lanes.filter((lane) => !lane.implicit && lane.lines.join(" ") !== laneName.get(lane.id)).map((lane) => (
               <span key={lane.id} id={`${idPrefix}-lane-${lane.id}`} hidden>{laneName.get(lane.id)}</span>
             ))}
             {drawn.steps.map((box) => {

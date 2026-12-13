@@ -5,8 +5,8 @@ A service blueprint drawn as one SVG document, for downloads and reports, so a f
 
 Responsibilities: `render_blueprint` draws the stage and lane names, the grid, the lines between areas with their names
 where the layout places them, the connections with their words (the whole text as the group's title, since a long text
-ends with an ellipsis), each step with the words that mark it, and says how many
-steps are not on the grid.
+ends with an ellipsis) and each step with the words that mark it. The implicit stage and lane ("No stage", "No lane")
+are written muted and in italics.
 
 Design decisions:
 - Every word is text: XML-escaped and stripped of the characters XML cannot carry.
@@ -41,14 +41,20 @@ def _safe(value: str) -> str:
 
 def _text(
     lines: Sequence[str], x: int, top: int, *, size: int = 11, anchor: str = "middle", fill: str = _TEXT,
-    step: int = grid.TEXT_LINE,
+    step: int = grid.TEXT_LINE, italic: bool = False,
 ) -> str:
     """Lines of text whose first line starts at `top`."""
+    style = ' font-style="italic"' if italic else ""
     return "".join(
         f'<text x="{x}" y="{top + size + number * step}" text-anchor="{anchor}" fill="{fill}" '
-        f'font-family="sans-serif" font-size="{size}">{_safe(line)}</text>'
+        f'font-family="sans-serif" font-size="{size}"{style}>{_safe(line)}</text>'
         for number, line in enumerate(lines)
     )
+
+
+def _implicit(header: Mapping[str, Any]) -> dict[str, Any]:
+    """The text options of a stage or lane name: muted and italic for the implicit one, the default otherwise."""
+    return {"fill": _MUTED, "italic": True} if header["implicit"] else {}
 
 
 def _line(x1: int, y1: int, x2: int, y2: int, colour: str, extra: str = "") -> str:
@@ -79,12 +85,12 @@ def render_blueprint(content: Mapping[str, Any], markers: Mapping[str, Sequence[
         _line(grid.HEADER_WIDTH, 0, grid.HEADER_WIDTH, height, INK),
     ]
     for stage in drawn["stages"]:
-        parts.append(_text(stage["lines"], stage["x"] + stage["width"] // 2, 6))
+        parts.append(_text(stage["lines"], stage["x"] + stage["width"] // 2, 6, **_implicit(stage)))
         edge = stage["x"] + stage["width"]
         parts.append(_line(edge, 0, edge, height, _RULE))
     for lane in drawn["lanes"]:
         bottom = lane["y"] + lane["height"]
-        parts.append(_text(lane["lines"], 8, lane["y"] + grid.PAD, anchor="start"))
+        parts.append(_text(lane["lines"], 8, lane["y"] + grid.PAD, anchor="start", **_implicit(lane)))
         parts.append(_line(0, bottom, width, bottom, _RULE))
     for line in drawn["lines"]:
         parts.append(_line(0, line["y"], width, line["y"], INK, ' stroke-width="1.5" stroke-dasharray="8 5"'))
@@ -118,11 +124,6 @@ def render_blueprint(content: Mapping[str, Any], markers: Mapping[str, Sequence[
                 )
                 + "</g>"
             )
-    if drawn["off_grid"]:
-        count = drawn["off_grid"]
-        note = "1 step is not on the grid." if count == 1 else f"{count} steps are not on the grid."
-        parts.append(_text([note], 0, height + 6, anchor="start", fill=_MUTED))
-        height += 24
     total_width, total_height = width + 2 * _MARGIN, height + 2 * _MARGIN
     return (
         f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{-_MARGIN} {-_MARGIN} {total_width} {total_height}" '

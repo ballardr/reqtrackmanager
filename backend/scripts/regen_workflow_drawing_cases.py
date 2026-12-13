@@ -229,6 +229,46 @@ def _blueprint_cases() -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
     return found
 
 
+def _implicit_cases() -> list[tuple[str, dict[str, Any], dict[str, Any]]]:
+    """Each name with the content and markers of a case where a step has no lane or no stage in effect."""
+    lanes = [{"id": "l1", "name": "Customer", "area_id": None}, {"id": "l2", "name": "Staff", "area_id": None}]
+    stages = [{"id": "s1", "name": "One"}, {"id": "s2", "name": "Two"}]
+
+    def step(step_id: str, lane: str | None, stage: str | None, children: int = 0) -> dict[str, Any]:
+        return {"id": step_id, "name": step_id.upper(), "lane_id": lane, "stage_id": stage, "children": children}
+
+    def flow(flow_id: str, source: str, target: str, label: str = "") -> dict[str, Any]:
+        return {"id": flow_id, "source_step_id": source, "target_step_id": target, "flow_kind": "sequence", "label": label}
+
+    base: dict[str, Any] = {"areas": [], "flows": [flow("1", "a", "b"), flow("2", "b", "c", "then")]}
+    contents: dict[str, dict[str, Any]] = {
+        "implicit: lanes and no stages": {
+            **base, "lanes": lanes, "stages": [], "steps": [step("a", "l1", None), step("b", "l2", None), step("c", "l1", None)],
+        },
+        "implicit: stages and no lanes": {
+            **base, "lanes": [], "stages": stages, "steps": [step("a", None, "s1"), step("b", None, "s2"), step("c", None, "s1", 2)],
+        },
+        "implicit: neither lanes nor stages": {
+            **base, "lanes": [], "stages": [], "steps": [step("a", None, None), step("b", None, None), step("c", None, None)],
+        },
+        "implicit: a lane with no stage and a stage with no lane": {
+            **base, "lanes": lanes, "stages": stages, "steps": [step("a", "l1", "s1"), step("b", "l2", None), step("c", None, "s2")],
+        },
+        "implicit: every step has a real lane and stage": {
+            **base, "lanes": lanes, "stages": stages, "steps": [step("a", "l1", "s1"), step("b", "l2", "s1"), step("c", "l1", "s2")],
+        },
+        "implicit: a real stage added later leaves the unplaced steps in the implicit column": {
+            **base, "lanes": lanes, "stages": stages[:1], "steps": [step("a", "l1", "s1"), step("b", "l1", None), step("c", "l2", None)],
+        },
+        "implicit: an area with a line, and a lane with a line left at the bottom": {
+            "areas": [{"id": "a1", "name": "Front", "line_above": True, "line_label": "Line of visibility"}],
+            "lanes": [{"id": "l1", "name": "Front lane", "area_id": "a1"}], "stages": stages[:1],
+            "steps": [step("a", "l1", "s1"), step("b", None, "s1")], "flows": [flow("1", "a", "b")],
+        },
+    }
+    return [(name, content, {}) for name, content in contents.items()]
+
+
 def _write(path: Path, cases: list[dict[str, Any]]) -> None:
     path.write_text(json.dumps({"cases": cases}, indent=1) + "\n")
 
@@ -245,7 +285,7 @@ def main() -> None:
     known = {case["name"] for case in blueprint}
     blueprint += [
         {"name": name, "content": content, "markers": markers, "layout": None}
-        for name, content, markers in _blueprint_cases() if name not in known
+        for name, content, markers in [*_blueprint_cases(), *_implicit_cases()] if name not in known
     ]
     for case in blueprint:
         case["layout"] = blueprint_layout(case["content"], case["markers"])

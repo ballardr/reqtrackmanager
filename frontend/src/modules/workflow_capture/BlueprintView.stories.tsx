@@ -3,7 +3,7 @@ import { useState } from "react";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
-import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
+import { STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { BlueprintView } from "./BlueprintView";
 import { lineOverlaps } from "./connectionSeparation";
@@ -17,6 +17,25 @@ import {
 
 const SCOPE = { kind: "project" as const, projectId: PROJECT_ID };
 
+/**
+ * The grid's own long-text check: `expectStressStable` finds no grid in a blueprint, whose cells are laid out by
+ * `blueprintLayout`. Every step, stage and lane name fits its box (text is cut by the layout, never by the box), and the
+ * drawing is no wider with long text than with short text unless `widens` says connection words may grow a corridor.
+ */
+async function expectBlueprintStable(canvasElement: HTMLElement, widens = false): Promise<void> {
+  const widthOf = (root: HTMLElement | null) => root?.querySelector<HTMLElement>(".blueprint")?.getBoundingClientRect().width ?? 0;
+  const short = canvasElement.querySelector<HTMLElement>('[data-stress="short"]');
+  const long = canvasElement.querySelector<HTMLElement>('[data-stress="long"]');
+  if (!short || !long) throw new Error("expectBlueprintStable needs a story rendered with TextStress");
+  for (const root of [short, long]) {
+    const items = [...root.querySelectorAll<HTMLElement>(".blueprint__item")];
+    await expect(items.length).toBeGreaterThan(0);
+    const cut = items.filter((item) => item.scrollWidth > item.clientWidth + 1 || item.scrollHeight > item.clientHeight + 1);
+    await expect(cut.map((item) => item.textContent), "text cut off by its box").toEqual([]);
+  }
+  if (!widens) await expect(widthOf(long)).toBe(widthOf(short));
+}
+
 interface HostArgs {
   content: WorkflowContent;
   editable: boolean;
@@ -26,12 +45,11 @@ interface HostArgs {
   selection: ViewSelection | null;
   requestedStepId?: string | null;
   onRequestClosed: () => void;
-  context?: string;
   lineNames?: LineNames;
 }
 
 /** The view over a real editor, keeping its own selection as the workflow page does. */
-function Host({ content, editable, dirty, client = fakeWorkflowApi(), onExport, selection: first, requestedStepId, onRequestClosed, context, lineNames = "header" }: HostArgs) {
+function Host({ content, editable, dirty, client = fakeWorkflowApi(), onExport, selection: first, requestedStepId, onRequestClosed, lineNames = "header" }: HostArgs) {
   const [selection, setSelection] = useState<ViewSelection | null>(first);
   const workflow = buildDetail({ content, line_names: lineNames });
   return (
@@ -43,7 +61,7 @@ function Host({ content, editable, dirty, client = fakeWorkflowApi(), onExport, 
             content={edited} editor={editor} editable={editable} client={client} scope={SCOPE} workflow={workflow}
             codeOf={(code) => code} selection={selection} onSelect={setSelection} dirty={dirty} downloading={false}
             requestedStepId={requestedStepId} onRequestClosed={onRequestClosed}
-            onExport={onExport} context={context}
+            onExport={onExport}
           />
         </>
       )}
@@ -122,15 +140,76 @@ export const ZoomsTheGridWithoutLosingTheSelection: Story = {
   },
 };
 
-/** A step the order leaves off the grid is listed and placed with a button. */
-export const PlacesAStepNotOnTheGrid: Story = {
+/** A step with no lane or stage in effect is on the grid, in the muted "No lane" row and "No stage" column, and nothing is listed apart. */
+export const DrawsAStepWithNoLaneOrStageInTheImplicitRowAndColumn: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const list = within(await canvas.findByRole("list", { name: "Steps not on the grid" }));
-    await expect(list.getByText(/Print a receipt/)).toBeInTheDocument();
-    await userEvent.click(list.getByRole("button", { name: "Place Print a receipt" }));
-    await waitFor(() => expect(canvas.queryByRole("list", { name: "Steps not on the grid" })).not.toBeInTheDocument());
-    await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+    const grid = within(await canvas.findByRole("group", { name: "Service blueprint" }));
+    await expect(grid.getByRole("button", { name: /Print a receipt.*no lane, no stage/ })).toBeInTheDocument();
+    await expect(grid.getByRole("group", { name: /^No stage\./ })).toHaveAttribute("data-implicit", "stage");
+    await expect(grid.getByRole("group", { name: /^No lane\./ })).toHaveAttribute("data-implicit", "lane");
+    await expect(canvas.queryByRole("list", { name: "Steps not on the grid" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /^Place / })).not.toBeInTheDocument();
+  },
+};
+
+/** The implicit row and column are not stored, so they cannot be selected, and they disappear once no step is in them. */
+export const TheImplicitCellsAreOnlyDrawnWhileAStepIsInThem: Story = {
+  args: { content: buildBlueprintContent({ steps: buildBlueprintContent().steps.filter((s) => s.id !== "step-5") }) },
+  play: async ({ canvasElement }) => {
+    const grid = within(await within(canvasElement).findByRole("group", { name: "Service blueprint" }));
+    await expect(grid.queryByRole("group", { name: /^No stage\./ })).not.toBeInTheDocument();
+    await expect(grid.queryByRole("group", { name: /^No lane\./ })).not.toBeInTheDocument();
+  },
+};
+
+/** Arrow keys carry a step into the implicit row and out of it; with nothing before it the step stays in the implicit cell. */
+export const MovesAStepOutOfTheImplicitCellWithTheArrowKeys: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const step = await canvas.findByRole("button", { name: /Print a receipt/ });
+    await userEvent.click(step);
+    await within(document.body).findByRole("dialog", { name: /^Edit step/ });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(step).toHaveFocus());
+    await userEvent.keyboard("{ArrowUp}");
+    await expect(canvas.getByRole("button", { name: /Print a receipt.*Support processes lane, no stage/ })).toBeInTheDocument();
+    await userEvent.keyboard("{ArrowDown}");
+    await expect(canvas.getByRole("button", { name: /Print a receipt.*no lane, no stage/ })).toBeInTheDocument();
+    await expect(within(document.body).queryByText(/which it takes from the step before it/)).not.toBeInTheDocument();
+  },
+};
+
+/** An unset lane takes the one of the step before it, so a step moved into the implicit row that follows a step in a lane stays in that lane, and says so. */
+export const SaysWhereAStepIsDrawnWhenItTakesTheLaneOfTheStepBeforeIt: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const step = await canvas.findByRole("button", { name: /Prepare the order/ });
+    await userEvent.click(step);
+    await within(document.body).findByRole("dialog", { name: /^Edit step/ });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(step).toHaveFocus());
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await expect(await within(document.body).findByText(/Prepare the order is drawn in the .* lane, which it takes from the step before it\./)).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: /Prepare the order.*Frontstage actions lane, Order stage/ })).toBeInTheDocument();
+  },
+};
+
+/** A workflow with steps and neither lanes nor stages draws every step in the implicit cell, and Add stage and Add lane still create real ones. */
+export const WorksBeforeAnyLaneOrStageIsSet: Story = {
+  args: { content: buildBlueprintContent({ lanes: [], areas: [], stages: [] }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const grid = within(await canvas.findByRole("group", { name: "Service blueprint" }));
+    for (const name of ["Print a receipt", "Walk in", "Greet the customer", "Take the order", "Prepare the order"]) {
+      await expect(grid.getByRole("button", { name: new RegExp(`${name}.*no lane, no stage`) })).toBeInTheDocument();
+    }
+    await userEvent.click(canvas.getByRole("button", { name: "Add" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Stage" }));
+    await within(document.body).findByRole("dialog", { name: /^Edit stage/ });
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(grid.getByRole("button", { name: /^Stage Stage/ })).toBeInTheDocument());
+    await expect(grid.getByRole("group", { name: /^No stage\./ })).toBeInTheDocument();
   },
 };
 
@@ -252,7 +331,6 @@ export const ReadOnly: Story = {
     const canvas = within(canvasElement);
     await canvas.findByRole("group", { name: "Service blueprint" });
     await expect(canvas.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
-    await expect(canvas.queryByRole("button", { name: /^Place / })).not.toBeInTheDocument();
   },
 };
 
@@ -267,12 +345,12 @@ export const LongText: Story = {
           stages: base.stages.map((s) => ({ ...s, name: long ? `${STRESS_TEXT.name} ${s.position}` : s.name })),
           steps: base.steps.map((s) => ({ ...s, name: long ? STRESS_TEXT.name : s.name })),
         };
-        return <Host {...args} content={content} context={long ? "of the long one" : "of the short one"} client={fakeWorkflowApi({ markers: async () => BLUEPRINT_MARKERS })} />;
+        return <Host {...args} content={content} client={fakeWorkflowApi({ markers: async () => BLUEPRINT_MARKERS })} />;
       }}
     />
   ),
   play: async ({ canvasElement }) => {
-    await expectStressStable(canvasElement);
+    await expectBlueprintStable(canvasElement);
   },
 };
 
@@ -386,12 +464,12 @@ export const LongConnectionText: Story = {
             ...base.flows.filter((flow) => flow.id !== "flow-1"),
           ],
         };
-        return <Host {...args} content={content} context={long ? "of the long one" : "of the short one"} />;
+        return <Host {...args} content={content} />;
       }}
     />
   ),
   play: async ({ canvasElement }) => {
-    await expectStressStable(canvasElement);
+    await expectBlueprintStable(canvasElement, true);
     const long = canvasElement.querySelector<HTMLElement>('[data-stress="long"]') as HTMLElement;
     const words = [...long.querySelectorAll<SVGTextElement>(".blueprint__layer text")].filter((text) => text.querySelector("title"));
     await expect(words).toHaveLength(1);
@@ -404,7 +482,7 @@ export const LongConnectionText: Story = {
 /** Connections in both directions between steps, and a step that three connections reach and two leave. */
 const BOTH_WAYS = (routing: "merge" | "separate", name = "") => buildBlueprintContent({
   connection_routing: routing,
-  steps: buildBlueprintContent().steps.map((step) => (name ? { ...step, name } : step)),
+  steps: buildBlueprintContent().steps.filter((step) => step.id !== "step-5").map((step) => (name ? { ...step, name } : step)),
   flows: [
     { id: "flow-1", source_step_id: "step-2", target_step_id: "step-3", flow_kind: "sequence", label: "" },
     { id: "flow-2", source_step_id: "step-3", target_step_id: "step-2", flow_kind: "sequence", label: "" },
@@ -451,12 +529,12 @@ export const LongTextWithConnectionsInBothDirections: Story = {
     <TextStress
       width={1100}
       render={(long) => (
-        <Host {...args} content={BOTH_WAYS("separate", long ? STRESS_TEXT.name : "")} context={long ? "of the long one" : "of the short one"} />
+        <Host {...args} content={BOTH_WAYS("separate", long ? STRESS_TEXT.name : "")} />
       )}
     />
   ),
   play: async ({ canvasElement }) => {
-    await expectStressStable(canvasElement);
+    await expectBlueprintStable(canvasElement, true);
   },
 };
 

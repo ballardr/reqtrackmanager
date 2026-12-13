@@ -140,7 +140,7 @@ def test_the_same_level_is_drawn_to_the_same_bytes_and_words_cannot_become_marku
     assert "&lt;" in first and first.startswith("<svg")
 
 
-def test_a_blueprint_draws_the_lines_of_its_areas_with_their_own_words_and_counts_what_is_off_the_grid():
+def test_a_blueprint_draws_the_lines_of_its_areas_with_their_own_words_and_a_step_with_no_lane_in_the_implicit_lane():
     content = {
         "areas": [
             {"id": "a1", "name": "Front", "line_above": False, "line_label": ""},
@@ -155,10 +155,13 @@ def test_a_blueprint_draws_the_lines_of_its_areas_with_their_own_words_and_count
         "flows": [],
     }
     drawn = blueprint_layout(content, {})
-    assert [lane["id"] for lane in drawn["lanes"]] == ["l1", "l2"]
     assert [line["name"] for line in drawn["lines"]] == ["Line of visibility <1>"]
     assert drawn["lines"][0]["y"] > drawn["lanes"][0]["y"] + drawn["lanes"][0]["height"] - 1
-    assert drawn["off_grid"] == 1
+    assert [(lane["id"], lane["implicit"]) for lane in drawn["lanes"]] == [("l1", False), ("l2", False), ("implicit-lane", True)]
+    assert [(stage["id"], stage["implicit"]) for stage in drawn["stages"]] == [("s", False)]
+    assert [step["id"] for step in drawn["steps"]] == ["x", "y"]
     assert drawn["steps"][0]["marker_lines"] == ["2 child steps"]
+    assert drawn["lines"][0]["y"] < drawn["lanes"][-1]["y"] + drawn["lanes"][-1]["height"]
     svg = render_blueprint(content, {})
-    assert "Line of visibility &lt;1&gt;" in svg and "1 step is not on the grid." in svg
+    assert "Line of visibility &lt;1&gt;" in svg
+    assert "No lane</text>" in svg and 'font-style="italic"' in svg and "not on the grid" not in svg
