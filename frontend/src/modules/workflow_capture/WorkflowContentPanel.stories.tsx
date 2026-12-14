@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
+import { fieldWidthViolations } from "../../testing/fieldWidths";
 import { withToast } from "../../testing/storybook-helpers";
 import type { WorkflowContentSettingsApi } from "./api";
 import type { ProjectContentSettings } from "./types";
@@ -42,11 +43,26 @@ export const ChoosingForAProjectSaves: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     const select = await canvas.findByRole("combobox", { name: "Content needed to approve" });
-    await expect(canvas.getByTestId("workflow-content-effective")).toHaveTextContent("Not required, from the default");
+    await expect(canvas.getByRole("heading", { name: "Approval" })).toBeInTheDocument();
+    await expect(canvas.getByText("Module default")).toBeInTheDocument();
+    await expect(select).toHaveValue("optional");
+    await expect(fieldWidthViolations(canvasElement)).toEqual([]);
     await userEvent.selectOptions(select, "steps_required");
     await waitFor(() => expect(args.client?.setProject).toHaveBeenCalledWith(PROJECT_ID, "steps_required"));
     await expect(await within(document.body).findByText("Content rule saved.")).toBeInTheDocument();
-    await expect(canvas.getByTestId("workflow-content-effective")).toHaveTextContent("Steps required, from this project");
+    await expect(canvas.getByText("Custom")).toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Use inherited value" }));
+    await waitFor(() => expect(args.client?.setProject).toHaveBeenLastCalledWith(PROJECT_ID, null));
+    await expect(await canvas.findByText("Module default")).toBeInTheDocument();
+  },
+};
+
+export const InheritedFromTheParentProject: Story = {
+  args: { client: fakeSettings({ project: async () => project({ content_rule: "steps_required", source: "parent_project" }) }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByText("Inherited from parent project")).toBeInTheDocument();
+    await expect(canvas.getByRole("combobox", { name: "Content needed to approve" })).toHaveValue("steps_required");
   },
 };
 
@@ -58,7 +74,8 @@ export const LockedByTheOrganisation: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByRole("combobox", { name: "Content needed to approve" })).toBeDisabled();
+    await expect(await canvas.findByText(/does not let projects change/)).toBeInTheDocument();
+    await expect(canvas.queryByRole("combobox", { name: "Content needed to approve" })).not.toBeInTheDocument();
     await expect(canvas.getByText("The organisation does not let projects change the content rule.")).toBeInTheDocument();
   },
 };
@@ -68,6 +85,8 @@ export const OrganisationRuleAndLock: StoryObj<typeof OrgWorkflowContentPanel> =
   args: { orgId: ORG_ID, client: fakeSettings() },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("heading", { name: "Approval" })).toBeInTheDocument();
+    await expect(fieldWidthViolations(canvasElement)).toEqual([]);
     await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Content needed to approve" }), "steps_required");
     await waitFor(() => expect(args.client?.setOrganization).toHaveBeenCalledWith(ORG_ID, { content_rule: "steps_required", locked: false }));
     await userEvent.click(canvas.getByRole("checkbox", { name: "Projects cannot change the content rule" }));

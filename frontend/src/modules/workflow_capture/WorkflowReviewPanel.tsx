@@ -1,27 +1,20 @@
 /**
  * Module: modules/workflow_capture/WorkflowReviewPanel
  *
- * Whether changes made to a workflow during its review are guarded, on Project Admin and Organisation Admin. A project
- * chooses its own value or inherits; the organisation sets the default and may stop projects choosing. A change saves at
- * once and confirms with a toast; the server enforces who may change it.
+ * The "Review" group of Workflow Settings on Project Admin and Organisation Admin: whether changes made to a workflow
+ * during its review are guarded. A project follows its parent project or the organisation until it sets its own value;
+ * the organisation sets the default and may stop projects choosing. A change saves at once and confirms with a toast;
+ * the server enforces who may change it. The layout is `WorkflowTierSettings`.
  */
-import { useState } from "react";
-
 import { CheckboxField } from "../../components/FormFields";
-import { LabeledSelect } from "../../components/LabeledSelect";
-import { Spinner } from "../../components/Spinner";
-import { toErrorMessage, useToast } from "../../context/ToastContext";
-import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { workflowReviewSettingsApi, type WorkflowReviewSettingsApi } from "./api";
 import { WORKFLOW_HELP } from "./help";
-import {
-  APPROVAL_SOURCE_LABEL, REVIEW_GUARD_LABEL, type OrgReviewSettings, type ProjectReviewSettings,
-} from "./types";
+import { REVIEW_GUARD_LABEL, type OrgReviewSettings } from "./types";
+import { OrgTierSetting, ProjectTierSetting } from "./WorkflowTierSettings";
 
-/** The `<select>` value meaning "no setting of its own". */
-const INHERIT = "";
+type Guard = keyof typeof REVIEW_GUARD_LABEL;
 
-const label = (guarded: boolean) => REVIEW_GUARD_LABEL[guarded ? "guarded" : "not_guarded"];
+const guardOf = (guarded: boolean): Guard => (guarded ? "guarded" : "not_guarded");
 
 /**
  * @param projectId The project whose setting this edits.
@@ -30,51 +23,23 @@ const label = (guarded: boolean) => REVIEW_GUARD_LABEL[guarded ? "guarded" : "no
 export function ProjectWorkflowReviewPanel({
   projectId, client = workflowReviewSettingsApi,
 }: { projectId: string; client?: WorkflowReviewSettingsApi }) {
-  const { showToast } = useToast();
-  const [settings, setSettings] = useState<ProjectReviewSettings | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  useLoadOnChange(async () => {
-    try {
-      setSettings(await client.project(projectId));
-      setLoadError(null);
-    } catch (err) {
-      setLoadError(toErrorMessage(err, "Could not load the review guard."));
-    }
-  }, [projectId]);
-
-  async function change(value: string) {
-    try {
-      setSettings(await client.setProject(projectId, value === INHERIT ? null : value === "guarded"));
-      showToast("Review guard saved.");
-    } catch (err) {
-      showToast(toErrorMessage(err, "Could not save the review guard."), "error");
-    }
-  }
-
-  if (loadError) return <p className="text-muted">{loadError}</p>;
-  if (settings === null) return <Spinner />;
-  const own = settings.own_review_guard;
+  const read = (settings: Awaited<ReturnType<WorkflowReviewSettingsApi["project"]>>) => ({
+    value: guardOf(settings.review_guard),
+    source: settings.source,
+    locked: settings.locked,
+  });
   return (
-    <div className="stack">
-      <LabeledSelect
-        help={WORKFLOW_HELP.reviewGuardProject}
-        label="Changes during review"
-        value={own === null ? INHERIT : own ? "guarded" : "not_guarded"}
-        placeholder={null}
-        disabled={settings.locked}
-        onChange={(value) => void change(value)}
-        options={[
-          { value: INHERIT, label: "Inherit" },
-          { value: "guarded", label: REVIEW_GUARD_LABEL.guarded },
-          { value: "not_guarded", label: REVIEW_GUARD_LABEL.not_guarded },
-        ]}
-      />
-      {settings.locked && <p className="text-muted">The organisation does not let projects change the review guard.</p>}
-      <p className="text-muted" data-testid="workflow-review-effective">
-        In effect: {label(settings.review_guard)}, from {APPROVAL_SOURCE_LABEL[settings.source]}.
-      </p>
-    </div>
+    <ProjectTierSetting<Guard>
+      scopeId={projectId}
+      text={{
+        title: "Review", label: "Changes during review", help: WORKFLOW_HELP.reviewGuardProject, saved: "Review guard saved.",
+        loadFailed: "Could not load the review guard.", saveFailed: "Could not save the review guard.",
+      }}
+      options={[{ value: "guarded", label: REVIEW_GUARD_LABEL.guarded }, { value: "not_guarded", label: REVIEW_GUARD_LABEL.not_guarded }]}
+      load={async () => read(await client.project(projectId))}
+      save={async (value) => read(await client.setProject(projectId, value === null ? null : value === "guarded"))}
+      lockedNote="The organisation does not let projects change the review guard."
+    />
   );
 }
 
@@ -85,46 +50,22 @@ export function ProjectWorkflowReviewPanel({
 export function OrgWorkflowReviewPanel({
   orgId, client = workflowReviewSettingsApi,
 }: { orgId: string; client?: WorkflowReviewSettingsApi }) {
-  const { showToast } = useToast();
-  const [settings, setSettings] = useState<OrgReviewSettings | null>(null);
-  const [loadError, setLoadError] = useState<string | null>(null);
-
-  useLoadOnChange(async () => {
-    try {
-      setSettings(await client.organization(orgId));
-      setLoadError(null);
-    } catch (err) {
-      setLoadError(toErrorMessage(err, "Could not load the review guard."));
-    }
-  }, [orgId]);
-
-  async function change(next: OrgReviewSettings) {
-    try {
-      setSettings(await client.setOrganization(orgId, next));
-      showToast("Review guard saved.");
-    } catch (err) {
-      showToast(toErrorMessage(err, "Could not save the review guard."), "error");
-    }
-  }
-
-  if (loadError) return <p className="text-muted">{loadError}</p>;
-  if (settings === null) return <Spinner />;
   return (
-    <div className="stack">
-      <CheckboxField
-        help={WORKFLOW_HELP.reviewGuardOrg}
-        heading="Changes during review"
-        label="Guard changes made during review"
-        checked={settings.review_guard}
-        onChange={(checked) => void change({ ...settings, review_guard: checked })}
-      />
-      <CheckboxField
-        help={WORKFLOW_HELP.reviewGuardLock}
-        heading="Project choice of review guard"
-        label="Projects cannot change the review guard"
-        checked={settings.locked}
-        onChange={(checked) => void change({ ...settings, locked: checked })}
-      />
-    </div>
+    <OrgTierSetting<OrgReviewSettings>
+      scopeId={orgId}
+      text={{
+        title: "Review", saved: "Review guard saved.", loadFailed: "Could not load the review guard.",
+        saveFailed: "Could not save the review guard.",
+      }}
+      load={() => client.organization(orgId)}
+      save={(next) => client.setOrganization(orgId, next)}
+      control={(settings, change) => (
+        <CheckboxField
+          help={WORKFLOW_HELP.reviewGuardOrg} label="Guard changes made during review" checked={settings.review_guard}
+          onChange={(checked) => change({ ...settings, review_guard: checked })}
+        />
+      )}
+      lock={{ label: "Projects cannot change the review guard", help: WORKFLOW_HELP.reviewGuardLock }}
+    />
   );
 }

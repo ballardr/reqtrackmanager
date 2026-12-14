@@ -118,9 +118,10 @@ export function versionSummary(version: Pick<WorkflowVersion, "event" | "created
 /** Where a project's setting comes from. */
 export type ApprovalSource = "project" | "parent_project" | "organization" | "default";
 
-export const APPROVAL_SOURCE_LABEL: Record<ApprovalSource, string> = {
-  project: "this project", parent_project: "the parent project", organization: "the organisation",
-  default: "the default",
+/** The pill beside a setting's heading: where the value in effect comes from. */
+export const APPROVAL_SOURCE_PILL: Record<ApprovalSource, string> = {
+  project: "Set on this project", parent_project: "Inherited from parent project", organization: "Inherited from organisation",
+  default: "Module default",
 };
 
 export const WORKFLOW_STATUS_TONE: Record<WorkflowStatus, "info" | "accent" | "muted"> = {

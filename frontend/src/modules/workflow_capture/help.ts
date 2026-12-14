@@ -55,7 +55,7 @@ export const WORKFLOW_HELP = {
   noLongerValid:
     "The flow check found errors in this Approved workflow, such as a called workflow that was archived since. It stays Approved. Opens the problems found.",
   contentProject:
-    "What a workflow needs before it may be submitted or approved.\nInherit: follow the parent project's choice, else the organisation's.\nNot required: a workflow with no steps is a warning.\nSteps required: a workflow needs at least one step.",
+    "What a workflow needs before it may be submitted or approved. A project with no choice of its own follows its parent project, else the organisation; Use inherited value returns to that.\nNot required: a workflow with no steps is a warning.\nSteps required: a workflow needs at least one step.",
   contentOrg:
     "What a workflow needs before it may be submitted or approved: the rule of the organisation's own workflows and the default of every project.\nNot required: a workflow with no steps is a warning.\nSteps required: a workflow needs at least one step.",
   contentLock:
@@ -118,7 +118,7 @@ export const WORKFLOW_HELP = {
   autosave:
     "On: changes are saved a few seconds after you stop editing. An approved workflow is read-only until a revision is started.\nOff: changes are kept as a draft in this browser until you press Save, and Discard changes puts the saved content back.\nThe setting is yours and applies to every workflow.",
   reviewGuardProject:
-    "What happens when a workflow is changed while it is in review. It stays in review either way, and an approval of a page read before the change is refused.\nInherit: follow the parent project's choice, else the organisation's.\nNot guarded: the content is approved as changed.\nGuarded: the workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.\nChild projects with no choice of their own follow this one.",
+    "What happens when a workflow is changed while it is in review. It stays in review either way, and an approval of a page read before the change is refused. A project with no choice of its own follows its parent project, else the organisation; Use inherited value returns to that.\nNot guarded: the content is approved as changed.\nGuarded: the workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.\nChild projects with no choice of their own follow this one.",
   reviewGuardOrg:
     "Guards workflows that are changed while in review: the setting of the organisation's own workflows and the default of every project. A guarded workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.",
   reviewGuardLock:

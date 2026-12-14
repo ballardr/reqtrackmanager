@@ -2446,8 +2446,12 @@ test.describe("Workflow Capture", () => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
     await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
+    await expect(page.getByRole("heading", { name: "Review", exact: true })).toBeVisible();
     await page.getByRole("combobox", { name: "Changes during review" }).selectOption("guarded");
-    await expect(page.getByTestId("workflow-review-effective")).toContainText("Guarded, from this project");
+    await expect(page.getByRole("button", { name: "Use inherited value" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Changes during review" })).toHaveValue("guarded");
+    // A short value never fills the page: the select is as wide as its options.
+    expect((await page.getByRole("combobox", { name: "Changes during review" }).boundingBox())?.width).toBeLessThan(480);
 
     await openTab(page, world, "outline");
     await page.getByRole("button", { name: "Workflow actions" }).click();
@@ -2535,8 +2539,10 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByText("No longer valid")).toBeHidden();
 
     await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
+    await expect(page.getByRole("heading", { name: "Approval", exact: true })).toBeVisible();
     await page.getByRole("combobox", { name: "Content needed to approve" }).selectOption("steps_required");
-    await expect(page.getByTestId("workflow-content-effective")).toContainText("Steps required, from this project");
+    await expect(page.getByRole("button", { name: "Use inherited value" })).toBeVisible();
+    await expect(page.getByRole("combobox", { name: "Content needed to approve" })).toHaveValue("steps_required");
 
     await page.goto(`${base}/${empty.id}`);
     // The badge is the way to the reasons; there is still no Flow check button and no way to check again.

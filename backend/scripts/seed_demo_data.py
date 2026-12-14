@@ -5595,14 +5595,14 @@ def main(*, for_testing: bool = False) -> None:
           f" diagram of the airframe with a toggle that hides its sensors, and a state machine diagram of the flight controller's"
           f" modes ({architecture_counts['state_machine_diagrams']})")
     print(f"  Workflow Capture (enabled org-wide): {workflow_counts['workflows']} workflows on Falcon-3 (a current turbine"
-          f" inspection and two proposed ones derived from it, and a lost control link procedure) with"
+          f" inspection, a draft variant with automatic upload, and a lost control link procedure) with"
           f" {workflow_counts['steps']} steps in lanes, and"
           f" {workflow_counts['organization_workflows']} organisation workflows; one step links to a Pain Point and a"
           f" requirement, and lanes name Personas, a Stakeholder group and an architecture element as actors")
     print("    Falcon-3 requires approval of workflows by someone other than their creator (Priya holds the Workflow Author"
-          " and Approver roles): 'Respond to a lost control link' is Approved (active, no revision); 'Inspect a wind"
-          " turbine' was approved by Priya and has a revision pending (a draft over the active version); the two"
-          " proposals are drafts")
+          " and Approver roles): 'Respond to a lost control link' is Approved with no revision; 'Inspect a wind"
+          " turbine' was approved by Priya and has a revision pending (a draft over the approved version); the"
+          " variant is a draft")
     if repo_counts:
         print("  This product's own records: " + ", ".join(f"{count} {name}" for name, count in repo_counts.items())
               + " — loaded from this repository's documents (docs/decisions.md, docs/requirements.md, docs/soc2/)")

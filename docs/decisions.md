@@ -24986,3 +24986,31 @@ A workflow with a pending revision has the status Draft and still serves its App
 - Running Playwright with `--project=default` without `--no-deps` also runs the `global-state-mutators` project (its Keycloak cases fail with no Keycloak in the stack); `logo-band.spec.ts:41` timed out at 30 s once in the first of two such runs and passed in the second, with no change to code it touches. Cause not found: it is a candidate for a root-cause pass in Phase 52.
 
 **For Phase 49 (docs).** Screenshots of the New workflow dialog with Advanced options closed and open (and one with a changed value). **For Phase 50.** Nothing new for the tools.
+
+## Module 16 (Workflow Capture) Phase 49: Workflow Settings page on the shared settings patterns (2026-12-14)
+
+**Status.** Built. Frontend and documentation only: no migration, API, seed or tool change, and no change to who may change a setting (the server's checks are unchanged). D392 to D394 are **Decided by: User** (the review and the interactive answers); D395 and D396 are **Decided by: Agent**.
+
+**What changed.** The project and organisation Workflow Settings pages were two unheaded controls: a full-width select with an "Inherit" option, then a muted line ("In effect: Guarded, from this project."). Each setting is now a headed group (`HeadedSection`): **Review** (Changes during review) and **Approval** (Content needed to approve). On the project page the group's heading carries the shared `OverridePill` (Set on this project, Inherited from parent project, Inherited from organisation or Module default, with **Use inherited value** while the project has its own), the select shows the value in effect at a fixed 14rem, and a project the organisation has locked sees the value as text with the reason. The organisation page draws the same groups: the default's control, then **Projects cannot change this** beneath it.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D392 | A project's layered setting shows the value in effect in one control and names its source in a pill beside the group heading, with the shared reset; there is no "Inherit" option and no "In effect" sentence. It follows Baseline policy and Scoring. | User (the complaint about the sentence, the headings and the select), Agent (the shape) |
+| D393 | A single-line field is as wide as its value, never the page: new style guide pattern "Pattern: field width", with `testing/fieldWidths.ts` (`fieldWidthViolations`, a select or input over 30rem fails; `data-field-wide-ok` states a reason). The Workflow Settings stories run it. It is not run after every story, because existing forms would fail it. | User (the rule), Agent (30rem, opt-in check) |
+| D394 | The organisation page has the same styling as the project page, with each lock inside its group. | User |
+| D395 | The four panels (review and content, project and organisation) are one generic `ProjectTierSetting` / `OrgTierSetting` (`WorkflowTierSettings.tsx`), so a third setting adds no layout. `APPROVAL_SOURCE_LABEL` is replaced by `APPROVAL_SOURCE_PILL`. | Agent |
+| D396 | The two selects share one width (`FIELD_WIDTH`, 14rem) rather than each sizing to its options, as "Pattern: selects" asks for selects stacked on a page. | Agent |
+
+**Tests.** Stories (review, content and the page): a heading per group, the pill and its reset, an inherited value, a locked value drawn as text, a failed load with Retry, the organisation default and lock, and no field over 480px. Playwright: the project case for the review guard and for the content rule use the pill and the reset, and assert the select is under 480px. `fieldWidthViolations` was shown to fail with a full-width select before it was relied on.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a layout change on a page that sets who may approve what and whether projects may choose.
+- *Verify:* the calls, payloads and the lock are unchanged (`setProject` takes the guard or `null`, `setOrganization` the whole setting); a locked project cannot send a change because the control is not drawn.
+- *Remediate:* nothing outstanding; Phase 58 repeats the review.
+
+**Found on the way.**
+- The docs website still called the content setting "Diagrams needed to approve"; it now names **Content needed to approve** and describes the pill and the reset.
+- One full run of the workflow stories failed two `BlueprintView` stories ("A click opens the editor on the cell", "Long text keeps the editor within its width", at 1.7 s and 1.4 s against 0.5 s alone); the failure text was not kept. Both click a shape, wait for its editor dialog, press Escape and wait for the dialog to go and the focus to return. Not reproduced in four further runs: the folder twice, six and eighteen parallel copies of the file. **Open:** cause not found; the next occurrence is to be captured with its message and fixed at the cause (not with a longer timeout).
+- Other forms in the product draw a single field at the full width of the page; the new pattern and check are written for them, and the sweep of existing forms has not been done (321 `LabeledSelect` uses, not measured).
+
+**For Phase 56 (docs).** Screenshots of the project page (default, inherited from the organisation, own value, locked) and the organisation page. **For Phase 57.** Nothing new for the tools.

@@ -1429,6 +1429,26 @@ One component per place a single-choice select appears; a `<select>` is never wr
 - **Checked** by `scripts/check_select_components.py` (pinned by `backend/tests/test_select_components.py`, empty baseline): a raw `<select` outside `FilterSelect.tsx` and `LabeledSelect.tsx` fails. Stories are excluded.
 - Reason: every select then has the same caption, "All" entry, accessible name and chevron, and a change to one (for example a new keyboard behaviour) reaches all of them.
 
+## Pattern: field width
+
+A single-line field is as wide as the value it holds, never the width of the page. A dropdown, a number, a date, a code or a short name stretched across a wide card reads as a form that was never laid out, and a row of them has no left edge to scan.
+
+```mermaid
+flowchart TD
+    Q{"What is the field?"}
+    Q -->|"Long text: description, rationale, notes"| A["TextAreaField, full row"]
+    Q -->|"A value that is long by nature: URL, path, search box"| B["Full row, stated reason"]
+    Q -->|"Short value: select, number, date, name, code"| C{"How many?"}
+    C -->|"Several"| D["FormGrid: equal columns, wraps when narrow"]
+    C -->|"One, or one per group"| E["Fixed width, not the row"]
+```
+
+- **A select that appears once or once per group** takes `fixedWidth` (a CSS length wide enough for the longest option, `14rem` for a two-word choice) or `autoWidth`; selects stacked down one page share one width ([Pattern: selects](#pattern-selects)). A page with a single short field does not stretch it: `FormGrid` is for fields that sit side by side.
+- **Long text spans the row** (`TextAreaField`, `FormGridFull`); that is the only field a grid gives the whole width by default.
+- **A field that must be wide** (a URL, a file path, a search box) says why: its container carries `data-field-wide-ok="<reason>"`.
+- **Checked** by `testing/fieldWidths.ts` (`fieldWidthViolations(canvasElement)` in a story's `play`, or `page.evaluate` in a spec): a `<select>` or single-line `<input>` wider than 30rem fails. The Workflow Settings stories run it; a new settings or form story adds the same line. It is not yet run after every story, because existing forms that predate this pattern would fail it; fix a form with the check when it is next changed.
+- Reason: a full-width dropdown with two short options hides which control belongs to which label, makes the eye travel the whole card to read one value, and is the first thing a reviewer notices on a settings page (Workflow Settings, 2026-12).
+
 ## Pattern: dropdown chevrons
 
 *(New 2026-10-20 — from user review of the Pain Points filter panel, where the chevrons of the selects sat at different distances from the right edge, and none matched the Tags dropdown's.)*
