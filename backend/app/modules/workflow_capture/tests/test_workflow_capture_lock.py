@@ -65,6 +65,11 @@ LOCKED: dict[tuple[str, str], Call] = {
 OPEN: dict[tuple[str, str], str] = {
     ("PUT", "/content-settings"): "a project setting, not a workflow",
     ("PUT", "/review-settings"): "a project setting, not a workflow",
+    ("PUT", "/type-settings"): "a project setting, not a workflow",
+    ("POST", "/workflow-types"): "the project's type list, not a workflow",
+    ("PUT", "/workflow-types/{type_ref_id}"): "the project's type list, not a workflow",
+    ("DELETE", "/workflow-types/{type_ref_id}"): "the project's type list, not a workflow",
+    ("POST", "/workflow-types/restore"): "the project's type list, not a workflow",
     ("POST", "/steps/{record_id}/comments"): "comments are not content",
     ("POST", "/workflows/{record_id}/comments"): "comments are not content",
     ("POST", "/workflows"): "creates another workflow",

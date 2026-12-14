@@ -3201,6 +3201,7 @@ Read and write tools (names start `workflow_capture_`):
 - **Service blueprint.** `add_standard_areas` adds the five standard areas; put each lane in one with `area_id`, and name the phases with `add_stage`. The BPMN drawing is laid out by the server and arranged on screen; an AI does not write its XML to build a workflow.
 - **Views and BPMN files.** `set_views` hides a view (`outline`, `bpmn`, `blueprint`); the steps are the same in all three. To bring in a BPMN 2.0 file from another tool, `preview_bpmn_import` with its XML text (read what it drops and implies, and tell the person), then `import_bpmn`, which makes a new draft; drawing positions are not kept.
 - **Check before submitting.** `check_workflow` lists errors (a step with no way out, an unreachable step, an activity with no failure path while the workflow has no default failure mode) and warnings. Submitting and approving refuse errors. A failure path is a flow of kind `failure` from an activity; `default_failure_description` covers every activity without one.
+- **Workflow type.** A workflow may have a **type** (Data flow, User interaction, People and systems, or a project's own): `list_workflow_types` gives each type's `id`, name and what it means; pass the `id` as `workflow_type_id` on `create_workflow` or `update_workflow` (null clears it), and filter `list_workflows` by the type's name. A project may require a type when a workflow is created, or before it is submitted or approved (`check_workflow` then reports "The workflow has no type" and the move is refused); an approved workflow's type changes only in a revision. The type is what a Traceability rule or an approval right for one type selects by, so do not retype a workflow to avoid a rule.
 - **Move it.** `transition_workflow` quotes the `row_version`; `get_workflow` lists the moves allowed. A project may turn off the review step, so a draft can be approved directly; only an approver approves. To change an approved workflow, `start_revision` first. Approving through MCP needs the project's and organisation's AI approval switches; if the server refuses, tell the person.
 - **Lane actors.** `get_actor_options` lists the Personas, Stakeholders, Stakeholder Groups and architecture elements a lane may name; `set_lane_actor` names one. Naming an actor links the workflow to it.
 - **Links are core tools.** Link a pain point to the step where it occurs, or a requirement to the step it implements, with `create_artefact_link` (read the types with `list_artefact_link_types`); this module has no tool for those.
@@ -3220,7 +3221,13 @@ Rules and gotchas:
 
 Lists the project's workflows (code, title, status, owner, counts). Archived ones only on request.
 
-Parameters: `project_id*` (uuid, in path), `include_archived` (boolean, in query), `search` (string, in query), `status` (string, in query)
+Parameters: `project_id*` (uuid, in path), `include_archived` (boolean, in query), `search` (string, in query), `status` (string, in query), `type` (string, in query)
+
+#### `workflow_capture_list_workflow_types` (read)
+
+Lists the project's workflow types (Data flow, User interaction, ...) with what each means. Use an `id` as `workflow_type_id` when creating or editing a workflow. A disabled type is listed but cannot be chosen.
+
+Parameters: `project_id*` (uuid, in path)
 
 #### `workflow_capture_get_workflow` (read)
 
@@ -3280,13 +3287,13 @@ Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `sour
 
 Creates a workflow in Draft. Add its lanes next, then its steps and flows.
 
-Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `purpose` (string, in body), `description` (string, in body), `lane_label` (string, in body), `line_names` (string, in body), `connection_routing` (string, in body), `boundary_symbol` (string, in body), `boundary_position` (string, in body), `default_failure_description` (string, in body), `owner` (object, in body)
+Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `purpose` (string, in body), `description` (string, in body), `lane_label` (string, in body), `line_names` (string, in body), `connection_routing` (string, in body), `boundary_symbol` (string, in body), `boundary_position` (string, in body), `default_failure_description` (string, in body), `owner` (object, in body), `workflow_type_id` (uuid, in body)
 
 #### `workflow_capture_update_workflow` (write)
 
 Edits a workflow's text, lane labels, default failure mode or owner. An approved workflow is refused: call `workflow_capture_start_revision` first, and the revision is served only after it is approved.
 
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `row_version*` (integer, in body), `title` (string, in body), `purpose` (string, in body), `description` (string, in body), `lane_label` (string, in body), `line_names` (string, in body), `connection_routing` (string, in body), `boundary_symbol` (string, in body), `boundary_position` (string, in body), `default_failure_description` (string, in body), `owner` (object, in body), `default_failure_step_id` (uuid, in body)
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `row_version*` (integer, in body), `title` (string, in body), `purpose` (string, in body), `description` (string, in body), `lane_label` (string, in body), `line_names` (string, in body), `connection_routing` (string, in body), `boundary_symbol` (string, in body), `boundary_position` (string, in body), `default_failure_description` (string, in body), `owner` (object, in body), `workflow_type_id` (uuid, in body), `default_failure_step_id` (uuid, in body)
 
 #### `workflow_capture_delete_workflow` (write)
 

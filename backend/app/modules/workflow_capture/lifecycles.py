@@ -55,7 +55,7 @@ def _entry_guard(db: Session, user: User, project: Project, record_id: uuid.UUID
 
     owner = RecordOwner.of_project(project)
     if state == _APPROVED:
-        approval.require_approver(db, user, owner)
+        approval.require_approver(db, user, owner, db.get(Workflow, record_id))
     else:
         require_author(db, user, owner, WORKFLOW_MANAGE_PERMISSION)
 

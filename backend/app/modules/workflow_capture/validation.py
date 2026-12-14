@@ -22,6 +22,8 @@ Design decisions:
 - Annotations and data objects take no part in the flow.
 - A call that cannot be followed is an error. A message names records by their name only and never repeats a description.
 
+- A workflow with no type is an error while the owner's type rule requires one to submit or approve.
+
 Dependencies: `outline`, `calls`, `settings`.
 """
 
@@ -36,7 +38,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.workflow_capture import calls, outline, settings
 from app.modules.workflow_capture._shared import RecordOwner
-from app.modules.workflow_capture.enums import ContentRule, DrawnEvent, FlowKind
+from app.modules.workflow_capture.enums import ContentRule, DrawnEvent, FlowKind, TypeRule
 from app.modules.workflow_capture.errors import WorkflowInvalid
 
 Severity = Literal["error", "warning"]
@@ -94,6 +96,7 @@ _CALL_PROBLEMS = {
 
 def check(
     content: Mapping[str, Any], *, content_rule: str, call_states: Mapping[str, str] | None = None,
+    type_rule: str = TypeRule.OPTIONAL.value,
 ) -> list[Problem]:
     """The problems of a workflow's content, those of the workflow first and then step by step in outline order.
 
@@ -101,6 +104,7 @@ def check(
         content: A workflow as `versions.content_of` holds it.
         content_rule: A `ContentRule` value: whether a workflow with no steps is an error.
         call_states: `{step id: what is wrong with its call}` (`calls.states`).
+        type_rule: A `TypeRule` value: whether a workflow with no type is an error.
 
     Returns:
         The problems, empty when there are none.
@@ -109,9 +113,11 @@ def check(
     by_id = {s["id"]: s for s in content["steps"]}
     flowing = [by_id[i] for i in resolved.order if by_id[i]["step_type"] not in outline.OUTSIDE_THE_FLOW]
     found: list[Problem] = []
+    if type_rule != TypeRule.OPTIONAL.value and not (content.get("project_type_id") or content.get("org_type_id")):
+        found.append(Problem("error", "no_type", "The workflow has no type."))
     if not flowing:
         severity: Severity = "error" if content_rule == ContentRule.STEPS_REQUIRED.value else "warning"
-        return [Problem(severity, "no_steps", "The workflow has no steps.")]
+        return [*found, Problem(severity, "no_steps", "The workflow has no steps.")]
 
     has_default = bool(content["default_failure_description"].strip())
     handler = content["default_failure_step_id"] if has_default else None
@@ -159,12 +165,19 @@ def content_rule_for(db: Session, owner: RecordOwner) -> str:
     return settings.resolve(db, owner, settings.CONTENT_RULE).value or ContentRule.OPTIONAL.value
 
 
+def type_rule_for(db: Session, owner: RecordOwner) -> str:
+    """The type rule that applies to the owner's workflows."""
+    return settings.resolve(db, owner, settings.TYPE_RULE).value or TypeRule.OPTIONAL.value
+
+
 def problems_of(
     db: Session, owner: RecordOwner, workflow_id: uuid.UUID, content: Mapping[str, Any],
 ) -> list[Problem]:
-    """`check` with the content rule of the workflow's owner and how its calls stand."""
+    """`check` with the content and type rules of the workflow's owner and how its calls stand."""
     call_states = calls.states(db, owner, workflow_id, content)
-    return check(content, content_rule=content_rule_for(db, owner), call_states=call_states)
+    return check(
+        content, content_rule=content_rule_for(db, owner), call_states=call_states, type_rule=type_rule_for(db, owner),
+    )
 
 
 def require_valid(db: Session, owner: RecordOwner, workflow_id: uuid.UUID, content: Mapping[str, Any]) -> None:

@@ -295,6 +295,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
       <RecordHeader
         recordLabel="Workflow"
         title={workflow.title}
+        subtitle={workflow.workflow_type_name ? `Type: ${workflow.workflow_type_name}` : undefined}
         code={workflow.unique_code}
         codeOwner={ownerCode}
         back={back}
@@ -422,6 +423,12 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
             <RecordField markdown label="Default failure mode" value={workflow.default_failure_description} />
           )}
           <div className="row" style={{ gap: "2rem", flexWrap: "wrap" }}>
+            {workflow.workflow_type_name && (
+              <RecordFieldGroup help={WORKFLOW_HELP.workflowType} label="Type">
+                <p style={{ margin: 0 }}>{workflow.workflow_type_name}</p>
+                {workflow.workflow_type_definition && <p className="text-muted" style={{ margin: 0 }}>{workflow.workflow_type_definition}</p>}
+              </RecordFieldGroup>
+            )}
             <RecordFieldGroup help={WORKFLOW_HELP.owner} label="Owner"><PrincipalBadge principal={workflow.owner} /></RecordFieldGroup>
             {handler && (
               <RecordFieldGroup help={WORKFLOW_HELP.defaultFailureStep} label="Failure handled by">

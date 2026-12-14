@@ -168,7 +168,7 @@ def copy_workflow(db: Session, owner: RecordOwner, actor: User, request: CopyReq
     db.add(created)
     db.flush()
     pictures = publish.copy_pictures(db, actor, owner, source, created, content)
-    restore.apply_content(db, owner, actor, created, content, set(), by="copy")
+    applied = restore.apply_content(db, owner, actor, created, content, set(), by="copy")
     versions.keep(db, created, actor.id, VersionEvent.COPIED, source_workflow_id=source.id)
     if request.replaces:
         supersession.supersede(db, owner, actor, created, source)
@@ -176,7 +176,7 @@ def copy_workflow(db: Session, owner: RecordOwner, actor: User, request: CopyReq
         db, entity_type=WORKFLOW_ARTEFACT_TYPE, entity_id=created.id, action="copied", actor_id=actor.id,
         detail={
             "source_workflow_id": str(source.id), "steps": len(content["steps"]), "pictures": pictures,
-            "actors_cleared": cleared, "replaces": request.replaces,
+            "actors_cleared": cleared, "replaces": request.replaces, "type_cleared": applied.type_cleared,
         },
         **owner.place,
     )

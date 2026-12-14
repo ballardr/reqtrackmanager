@@ -45,7 +45,7 @@ from app.modules.registry import (
     RecordImportContext,
     RecordTableProvider,
 )
-from app.modules.workflow_capture import records, shapes
+from app.modules.workflow_capture import records, shapes, workflow_types
 from app.modules.workflow_capture._shared import RecordOwner, may_author
 from app.modules.workflow_capture.calls import CALL_REFUSED
 from app.modules.workflow_capture.constants import (
@@ -94,7 +94,7 @@ from app.services.record_tables_core import (
     uuid_filter,
 )
 
-WORKFLOW_FILTERS = frozenset({"include_archived", "status", "search"})
+WORKFLOW_FILTERS = frozenset({"include_archived", "status", "search", "type"})
 STEP_FILTERS = frozenset({"include_archived", "workflow_id", "step_type", "search"})
 
 _STATUS_TONES = {"Draft": "info", "In review": "info", "Approved": "accent", "Archived": "muted"}
@@ -214,6 +214,7 @@ class _WorkflowPrepared:
     people: PrincipalCells
     handlers: dict[uuid.UUID, str]
     steps: dict[uuid.UUID, int]
+    types: dict[uuid.UUID, workflow_types.TypeValue]
 
 
 def _prepare_workflows(db: Session, scope: Scope, rows: list[Workflow]) -> _WorkflowPrepared:
@@ -230,25 +231,26 @@ def _prepare_workflows(db: Session, scope: Scope, rows: list[Workflow]) -> _Work
         handlers=handlers,
         tags=tag_service.tag_names_for_records(db, WORKFLOW_ARTEFACT_TYPE, ids) if ids else {},
         people=PrincipalCells.load(db, [principal_ref(r.owner_type, r.owner_id) for r in rows]),
-        steps=steps,
+        steps=steps, types=workflow_types.values_of(db, rows),
     )
 
 
-def _filtered_workflows(rows: list[Workflow], filters: RecordFilters) -> list[Workflow]:
+def _filtered_workflows(db: Session, rows: list[Workflow], filters: RecordFilters) -> list[Workflow]:
     status = enum_filter(filters, "status", WorkflowStatus)
-    return filter_workflows(
+    found = filter_workflows(
         rows, status_=status.value if status else None,
         include_archived=bool(filters.flag("include_archived")), search=filters.one("search"),
     )
+    return workflow_types.keep_types(db, found, filters.many("type"))
 
 
 def _list_workflows(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[Workflow]:
     owner = RecordOwner.of_project(project_or_404(db, project_id))
-    return _filtered_workflows(records.list_workflows(db, owner), filters)
+    return _filtered_workflows(db, records.list_workflows(db, owner), filters)
 
 
 def _list_org_workflows(db: Session, user: User, organization: Organization, filters: RecordFilters) -> list[Workflow]:
-    return _filtered_workflows(records.list_workflows(db, RecordOwner.of_organization(organization)), filters)
+    return _filtered_workflows(db, records.list_workflows(db, RecordOwner.of_organization(organization)), filters)
 
 
 def _connection_routing_parser(ctx: RecordImportContext, text: str) -> ConnectionRouting | None:
@@ -321,9 +323,31 @@ def _lane_label_parser(ctx: RecordImportContext, text: str) -> LaneLabel | None:
     raise RecordCellError(f"Lane labels '{text}' is not one of: {', '.join(LANE_LABEL_LABEL.values())}.")
 
 
+def _type_parser(ctx: RecordImportContext, text: str) -> str | None:
+    """A type cell: the type's name, or `None` for no type. Whether the owner's list has it is checked where the row is
+    written, so an unchanged cell never fails for a type that was disabled after the workflow took it."""
+    return text.strip() or None
+
+
+def _type_id(ctx: RecordImportContext, name: str | None) -> uuid.UUID | None:
+    """The entry of the owner's list a type name stands for.
+
+    Raises:
+        RecordCellError: The list has no such type.
+    """
+    if name is None:
+        return None
+    found = workflow_types.columns_for_name(ctx.db, _owner_of(ctx), name)
+    if found is None:
+        offered = ", ".join(workflow_types.effective_names(ctx.db, _owner_of(ctx))) or "none"
+        raise RecordCellError(f"Type '{name}' is not one of: {offered}.")
+    return found["project_type_id"] or found["org_type_id"]
+
+
 def _workflow_columns(db: Session, scope: Scope) -> list[RecordColumn]:
     return [
         RecordColumn("title", "Title", lambda t, r: r.title, text_parser, required=True),
+        RecordColumn("type", "Type", lambda t, r: t.types[r.id].name or "", _type_parser),
         RecordColumn("purpose", "Purpose", lambda t, r: r.purpose, text_parser, markdown=True),
         RecordColumn("description", "Description", lambda t, r: r.description, text_parser, markdown=True),
         RecordColumn(
@@ -384,6 +408,7 @@ def _create_workflow(ctx: RecordImportContext, values: Mapping[str, Any]) -> Wor
         "boundary_position": values.get("boundary_position") or BoundaryPosition.ON_EDGE,
         "default_failure_description": values.get("default_failure", ""),
         "owner": values.get("owner"),
+        "workflow_type_id": _type_id(ctx, values.get("type")),
     })
     return _rule(lambda: records.create_workflow(ctx.db, _owner_of(ctx), ctx.user, payload))
 
@@ -399,6 +424,8 @@ def _update_workflow(ctx: RecordImportContext, workflow: Workflow, values: Mappi
     ):
         if key in values:
             fields[name] = values[key]
+    if "type" in values and (values["type"] or "").casefold() != (workflow_types.name_of(ctx.db, workflow) or "").casefold():
+        fields["workflow_type_id"] = _type_id(ctx, values["type"])
     if not fields:
         return
     payload = _payload(WorkflowUpdate, {"row_version": workflow.row_version, **fields})

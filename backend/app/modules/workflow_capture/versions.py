@@ -30,7 +30,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from app.modules.workflow_capture import outline
+from app.modules.workflow_capture import outline, workflow_types
 from app.modules.workflow_capture.enums import (
     APPROVAL_EVENTS,
     BoundaryPosition,
@@ -136,6 +136,7 @@ def content_of(db: Session, workflow: Workflow) -> dict[str, Any]:
         "connection_routing": workflow.connection_routing,
         "boundary_symbol": workflow.boundary_symbol,
         "boundary_position": workflow.boundary_position,
+        **workflow_types.content_entry(db, workflow),
         "hidden_views": sorted(workflow.hidden_views),
         "drawing_places": dict(workflow.drawing_places or {}),
         "default_failure_description": workflow.default_failure_description,

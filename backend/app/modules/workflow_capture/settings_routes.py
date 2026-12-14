@@ -2,7 +2,7 @@
 Module: modules.workflow_capture.settings_routes
 
 The endpoints for the module's settings, on both routers: what steps a workflow needs before it
-may be submitted or approved and whether changes made during a review are guarded.
+may be submitted or approved, whether it needs a type and whether changes made during a review are guarded.
 
 RBAC: any project member reads a project's setting and any organisation member the default, behind the module's gates.
 Changing a project's choice needs the right to manage the project's settings; changing the organisation's default or its
@@ -26,16 +26,20 @@ from app.models.user import User
 from app.modules.workflow_capture import settings
 from app.modules.workflow_capture._shared import RecordOwner, organization_owner, project_owner
 from app.modules.workflow_capture.constants import WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY
-from app.modules.workflow_capture.enums import ContentRule
+from app.modules.workflow_capture.enums import ContentRule, TypeRule
 from app.modules.workflow_capture.schemas import (
     OrgContentSettingsOut,
     OrgContentSettingsUpdate,
     OrgReviewSettingsOut,
     OrgReviewSettingsUpdate,
+    OrgTypeSettingsOut,
+    OrgTypeSettingsUpdate,
     ProjectContentSettingsOut,
     ProjectContentSettingsUpdate,
     ProjectReviewSettingsOut,
     ProjectReviewSettingsUpdate,
+    ProjectTypeSettingsOut,
+    ProjectTypeSettingsUpdate,
 )
 from app.services.rbac import (
     require_org_module_enabled,
@@ -46,6 +50,7 @@ from app.services.rbac import (
 
 _CONTENT_PATH = "/content-settings"
 _REVIEW_PATH = "/review-settings"
+_TYPE_PATH = "/type-settings"
 _project_member = require_project_subcomponent_enabled(WORKFLOW_CAPTURE_MODULE_KEY, WORKFLOW_SUBCOMPONENT_KEY)
 _org_member = require_org_module_enabled(WORKFLOW_CAPTURE_MODULE_KEY)
 
@@ -61,6 +66,24 @@ def _project_content(db: Session, owner: RecordOwner) -> ProjectContentSettingsO
         own_content_rule=ContentRule(resolved.own) if resolved.own else None,
         organization_default=_rule(resolved.organization_value), locked=resolved.locked,
     )
+
+
+def _type_rule(value: str | None) -> TypeRule:
+    return TypeRule(value) if value else TypeRule.OPTIONAL
+
+
+def _project_type(db: Session, owner: RecordOwner) -> ProjectTypeSettingsOut:
+    resolved = settings.resolve(db, owner, settings.TYPE_RULE)
+    return ProjectTypeSettingsOut(
+        type_rule=_type_rule(resolved.value), source=resolved.source,
+        own_type_rule=TypeRule(resolved.own) if resolved.own else None,
+        organization_default=_type_rule(resolved.organization_value), locked=resolved.locked,
+    )
+
+
+def _org_type(db: Session, owner: RecordOwner) -> OrgTypeSettingsOut:
+    resolved = settings.resolve(db, owner, settings.TYPE_RULE)
+    return OrgTypeSettingsOut(type_rule=_type_rule(resolved.value), locked=resolved.locked)
 
 
 def _org_content(db: Session, owner: RecordOwner) -> OrgContentSettingsOut:
@@ -103,6 +126,25 @@ def add_project_settings_routes(router: APIRouter) -> None:
         settings.set_project(db, project, settings.CONTENT_RULE, value, actor_id=current_user.id)
         db.commit()
         return _project_content(db, project_owner(db, project_id))
+
+    @router.get(_TYPE_PATH, response_model=ProjectTypeSettingsOut)
+    def get_project_type_settings(
+        project_id: uuid.UUID, _: User = Depends(_project_member), db: Session = Depends(get_db),
+    ):
+        """Whether the project's workflows need a type, and where that comes from."""
+        return _project_type(db, project_owner(db, project_id))
+
+    @router.put(_TYPE_PATH, response_model=ProjectTypeSettingsOut)
+    def update_project_type_settings(
+        project_id: uuid.UUID, payload: ProjectTypeSettingsUpdate, current_user: User = Depends(_project_member),
+        project: Project = Depends(require_project_manage), db: Session = Depends(get_db),
+    ):
+        """Sets the project's own choice, or clears it (null) so the project inherits. 409 while the organisation's
+        default is locked."""
+        value = None if payload.type_rule is None else payload.type_rule.value
+        settings.set_project(db, project, settings.TYPE_RULE, value, actor_id=current_user.id)
+        db.commit()
+        return _project_type(db, project_owner(db, project_id))
 
     @router.get(_REVIEW_PATH, response_model=ProjectReviewSettingsOut)
     def get_project_review_settings(
@@ -148,6 +190,28 @@ def add_organization_settings_routes(router: APIRouter) -> None:
         )
         db.commit()
         return _org_content(db, owner)
+
+    @router.get(_TYPE_PATH, response_model=OrgTypeSettingsOut)
+    def get_org_type_settings(
+        organization_id: uuid.UUID, _: User = Depends(_org_member), db: Session = Depends(get_db),
+    ):
+        """The organisation's type rule and whether projects are bound by it."""
+        return _org_type(db, organization_owner(db, organization_id))
+
+    @router.put(_TYPE_PATH, response_model=OrgTypeSettingsOut)
+    def update_org_type_settings(
+        organization_id: uuid.UUID, payload: OrgTypeSettingsUpdate, _: User = Depends(_org_member),
+        current_user: User = Depends(require_org_role(OrgRole.ORG_ADMIN)), db: Session = Depends(get_db),
+    ):
+        """Sets the organisation's type rule and its lock. Needs an organisation administrator."""
+        owner = organization_owner(db, organization_id)
+        assert owner.organization is not None
+        settings.set_organization(
+            db, owner.organization, settings.TYPE_RULE, payload.type_rule.value, locked=payload.locked,
+            actor_id=current_user.id,
+        )
+        db.commit()
+        return _org_type(db, owner)
 
     @router.get(_REVIEW_PATH, response_model=OrgReviewSettingsOut)
     def get_org_review_settings(

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, spyOn, userEvent, within } from "storybook/test";
+import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
 import { openListMenu } from "../../testing/listActionsMenu";
@@ -7,15 +7,19 @@ import { buildRecordColumns } from "../../testing/recordTablesFixtures";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { ProjectWorkflowsPage } from "./ProjectWorkflowsPage";
 import type { Workflow } from "./types";
-import { buildVersion, PROJECT_ID, WORKFLOWS } from "./workflowFixtures";
+import { buildVersion, buildWorkflow, PROJECT_ID, TYPE_OPTIONS, WORKFLOWS } from "./workflowFixtures";
 
 function mockApis(workflows: Workflow[] = WORKFLOWS) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path.endsWith("/modules/workflow_capture/capabilities")) {
       return { manage_workflows: true, manage_steps: true, approve_workflows: false };
     }
+    if (path.endsWith("/workflow-types")) return TYPE_OPTIONS;
     if (path.endsWith("/records/workflow/columns")) return buildRecordColumns({ label: "Workflows" });
-    if (path.split("?")[0].endsWith("/modules/workflow_capture/workflows")) return workflows;
+    if (path.split("?")[0].endsWith("/modules/workflow_capture/workflows")) {
+      const wanted = new URLSearchParams(path.split("?")[1] ?? "").getAll("type");
+      return wanted.length === 0 ? workflows : workflows.filter((w) => wanted.includes(w.workflow_type_name ?? ""));
+    }
     if (path.endsWith("/workflows/workflow-2/versions")) {
       return [buildVersion({ id: "version-2", version_no: 2, event: "approved", is_served: true }), buildVersion({ id: "version-1", version_no: 1, event: "submitted" })];
     }
@@ -45,7 +49,7 @@ export const ListsWorkflowsWithExportAndImport: Story = {
     await expect(within(table).getByRole("link", { name: "WFL-001" })).toHaveAttribute(
       "href", `/projects/${PROJECT_ID}/modules/workflow_capture/workflow-1`,
     );
-    await expect(within(table).getByText("Field team")).toBeInTheDocument();
+    await expect(within(table).getAllByText("Field team").length).toBeGreaterThan(0);
     const menu = await openListMenu(canvas);
     await expect(menu.getByRole("menuitem", { name: /Download shown items/ })).toBeInTheDocument();
     await expect(menu.getByRole("menuitem", { name: /Import from CSV/ })).toBeInTheDocument();
@@ -119,5 +123,34 @@ export const Empty: Story = {
     await expect(
       await within(canvasElement).findByText(/No workflows recorded for this project yet/),
     ).toBeInTheDocument();
+  },
+};
+
+/** The Type column names each workflow's type and says None for one with no type. */
+export const ListsTheTypeOfEachWorkflow: Story = {
+  beforeEach: () => mockApis([...WORKFLOWS, buildWorkflow({ id: "workflow-9", unique_code: "WFL-009", title: "Untyped", workflow_type_id: null, workflow_type_name: null, workflow_type_definition: null })]),
+  play: async ({ canvasElement }) => {
+    const table = within(await within(canvasElement).findByRole("table", { name: "Workflows" }));
+    await expect(table.getByRole("columnheader", { name: /Type/ })).toBeInTheDocument();
+    await expect(table.getByText("Data flow")).toBeInTheDocument();
+    await expect(table.getByText("User interaction")).toBeInTheDocument();
+    await expect(table.getByText("None")).toBeInTheDocument();
+  },
+};
+
+/** Ticking a type in the filter asks the server for the workflows of that type only. */
+export const FilteringByType: Story = {
+  beforeEach: () => mockApis(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("table", { name: "Workflows" });
+    await canvas.findByRole("table", { name: "Workflows" });
+    const trigger = (await canvas.findAllByRole("button", { name: /Type/ })).find((b) => b.hasAttribute("aria-haspopup"));
+    await userEvent.click(trigger!);
+    await userEvent.click(await within(document.body).findByRole("checkbox", { name: "User interaction" }));
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith(expect.stringContaining("type=User+interaction")));
+    const table = within(await canvas.findByRole("table", { name: "Workflows" }));
+    await waitFor(() => expect(table.queryByText("WFL-001")).not.toBeInTheDocument());
+    await expect(table.getByText("WFL-002")).toBeInTheDocument();
   },
 };

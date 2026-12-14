@@ -24,7 +24,7 @@ import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useProjectScope } from "../../hooks/useProjectScope";
 import { useTagFilter } from "../../hooks/useTagFilter";
-import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
+import { useUrlChoice, useUrlFlag, useUrlList, useUrlText } from "../../hooks/useUrlFilter";
 import { labelOptions } from "../../utils/labelOptions";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { sortRows } from "../../utils/sortRows";
@@ -38,6 +38,7 @@ import {
 import { workflowColumns } from "./workflowColumns";
 import { useWorkflowVersionRows } from "./useWorkflowVersionRows";
 import { WORKFLOW_SORT_KEYS, workflowSortValues } from "./workflowSort";
+import { WorkflowTypeFilter } from "./WorkflowTypeFilter";
 
 export function ProjectWorkflowsPage() {
   const strings = useStrings();
@@ -48,6 +49,7 @@ export function ProjectWorkflowsPage() {
   const [search, setSearch] = useUrlText("q");
   const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(WORKFLOW_STATUS_LABEL) as WorkflowStatus[]);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
+  const [typeFilter, setTypeFilter] = useUrlList("type");
   const listSort = useListSort("workflows", WORKFLOW_SORT_KEYS, "unique_code");
   const tagFilter = useTagFilter();
   const projectScope = useProjectScope(projectId);
@@ -60,6 +62,7 @@ export function ProjectWorkflowsPage() {
         search: search || undefined,
         status: statusFilter || undefined,
         include_archived: includeArchived,
+        types: typeFilter,
         ...tagFilter.listFilters,
         project_scope: projectScope.scope,
       }));
@@ -69,7 +72,7 @@ export function ProjectWorkflowsPage() {
     }
   }
 
-  useLoadOnChange(reload, [projectId, search, statusFilter, includeArchived, tagFilter.query, projectScope.scope]);
+  useLoadOnChange(reload, [projectId, search, statusFilter, includeArchived, typeFilter.join(","), tagFilter.query, projectScope.scope]);
 
   /** The list's filters by the names its export takes. */
   function filterParams(): URLSearchParams {
@@ -77,6 +80,7 @@ export function ProjectWorkflowsPage() {
     if (statusFilter) params.set("status", statusFilter);
     if (search) params.set("search", search);
     if (includeArchived) params.set("include_archived", "true");
+    typeFilter.forEach((name) => params.append("type", name));
     addSharedListFilters(params, tagFilter, projectScope);
     addSortParams(params, listSort.sort);
     return params;
@@ -97,7 +101,7 @@ export function ProjectWorkflowsPage() {
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (workflows === null) return <Spinner />;
 
-  const filtered = Boolean(search || statusFilter || tagFilter.query);
+  const filtered = Boolean(search || statusFilter || typeFilter.length > 0 || tagFilter.query);
   return (
     <div className="container stack">
       <ListPageLayout
@@ -115,6 +119,7 @@ export function ProjectWorkflowsPage() {
               label={strings.filters.status} help={WORKFLOW_HELP.status} value={statusFilter} onChange={setStatusFilter}
               allLabel="All statuses" options={labelOptions(WORKFLOW_STATUS_LABEL)}
             />
+            <WorkflowTypeFilter scope={importScope} chosen={typeFilter} onChange={setTypeFilter} />
             <ProjectScopeFilter scope={projectScope} />
             <TagFilterField projectId={projectId} artefactType="workflow" filter={tagFilter} />
             <SortField list={listSort} columns={columns} codeKey="unique_code" />

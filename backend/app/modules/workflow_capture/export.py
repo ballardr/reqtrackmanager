@@ -7,7 +7,9 @@ Contributes workflows to the project and organisation bundles through `ModulePro
 Responsibilities:
 - Export each workflow with its owner, default failure mode, lanes, areas, stages, steps, flows, hidden views, versions,
   attachments, tags, places, external references and comments; the project bundle also carries the links among these records and requirements.
-- Carry the module's settings: a project's own choices, and the organisation's values and locks.
+- Carry the module's settings: a project's own choices, and the organisation's values and locks. Carry the workflow
+  type lists (the organisation's list, a project's own rows and the organisation types it hides); a workflow carries
+  its type's name.
 - Import them with new codes, and give a template's copy fresh drafts without comments or versions.
 
 Design decisions:
@@ -23,6 +25,8 @@ Design decisions:
   workflows do not travel.
 - A lane's actor travels as a reference to the record and is set once every module has run (`when_restored`), then the
   actor links are made to agree. One whose record did not arrive is left out with a warning.
+- A workflow's type is found by name in the list the import is into and is cleared with a warning when that list has
+  none like it; an import never adds to the list for a workflow.
 - That a workflow was published from another is written for information only. An import never sets it, because
   publishing again writes into the organisation workflow so related: only a publish where the records are makes that.
 - Organisation workflows travel in `export_files` and `import_records`, because their records carry attachments.
@@ -45,7 +49,7 @@ from app.models.file import FileAsset
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.workflow_capture import actors, settings, versions
+from app.modules.workflow_capture import actors, settings, versions, workflow_types
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.calls import drop_invalid
 from app.modules.workflow_capture.constants import (
@@ -105,12 +109,16 @@ from app.services.principals import principal_columns_from_bundle, principal_to_
 from app.services.sequences import generate_unique_code
 from app.services.tags import prime_record_tag_names, record_tag_names, restore_record_tags
 from app.services.template_reset import fresh_drafts, keeping_history, keeps_history
+from app.services.vocabulary_bundle import NameResolver, export_org_list, export_project_list, import_org_list
 
 PROJECT_KEY = "workflows"
 LINKS_KEY = "workflow_links"
 ORG_KEY = "org_workflows"
 SETTINGS_KEY = "workflow_settings"
 ORG_SETTINGS_KEY = "org_workflow_settings"
+PROJECT_TYPES_KEY = "workflow_project_types"
+HIDDEN_TYPES_KEY = "workflow_hidden_org_types"
+ORG_TYPES_KEY = "workflow_types"
 _Child = TypeVar("_Child", WorkflowLane, WorkflowArea, WorkflowStage, WorkflowStep, WorkflowFlow)
 
 
@@ -217,6 +225,7 @@ def _export_workflows(
             "external_references": record_references(db, artefact_type, record.id),
         }
 
+    typed = workflow_types.values_of(db, workflows)
     named = _actor_entries(db, workflows, lanes)
     calls_of = export_calls(db, [s.called_workflow_id for s in steps if s.called_workflow_id], set(ids))
     lanes_by, areas_by, stages_by = _grouped(lanes, "workflow_id"), _grouped(areas, "workflow_id"), _grouped(stages, "workflow_id")
@@ -251,6 +260,7 @@ def _export_workflows(
             "lane_label": w.lane_label,
             "line_names": w.line_names, "connection_routing": w.connection_routing,
             "boundary_symbol": w.boundary_symbol, "boundary_position": w.boundary_position,
+            "type_name": typed[w.id].name,
             "status": w.status, "is_archived": w.status == WorkflowStatus.ARCHIVED.value,
             "owner": principal_to_bundle(db, w.owner_type, w.owner_id),
             "published_from_workflow_id": str(w.published_from_workflow_id) if w.published_from_workflow_id else None,
@@ -315,6 +325,16 @@ class _Importer:
             resolve_anchor=lambda kind, code: None,
         )
 
+    def _type_columns(self, name: Any, context: str) -> dict[str, uuid.UUID | None]:
+        """The type columns for a type name the entry holds; none, with a warning, when the list has no type of that name."""
+        if not name:
+            return {"project_type_id": None, "org_type_id": None}
+        found = workflow_types.columns_for_name(self.db, self.owner, name)
+        if found is None:
+            self.warnings.add(f"{context}: the workflow type {str(name)[:100]!r} is not in the list here, so it has no type.")
+            return {"project_type_id": None, "org_type_id": None}
+        return found
+
     def workflow(self, entry: dict[str, Any]) -> None:
         """Creates one workflow with everything its entry holds."""
         context = f"Workflow {entry.get('ref')}"
@@ -332,6 +352,7 @@ class _Importer:
             boundary_symbol=_value(BoundarySymbol, entry.get("boundary_symbol"), BoundarySymbol.CROSS.value),
             boundary_position=_value(BoundaryPosition, entry.get("boundary_position"), BoundaryPosition.ON_EDGE.value),
             status=WorkflowStatus.DRAFT.value, creator_id=creator_id,
+            **self._type_columns(entry.get("type_name"), context),
             **principal_columns_from_bundle(
                 self.db, entry, "owner", organization_id=owner.organization_id, project_id=owner.project_id,
                 users=self.users, warnings=self.warnings, context=f"{context} owner", required=False,
@@ -538,8 +559,10 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     ))
     entries, refs, step_refs = _export_workflows(db, workflows, assets, project_owned=True)
     links = export_artefact_links(db, project, {WORKFLOW_ARTEFACT_TYPE: refs, STEP_ARTEFACT_TYPE: step_refs})
+    types = export_project_list(db, project, workflow_types.WORKFLOW_TYPES)
     return {
         PROJECT_KEY: entries, LINKS_KEY: links, SETTINGS_KEY: settings.export_project(db, project),
+        PROJECT_TYPES_KEY: types["rows"], HIDDEN_TYPES_KEY: types["hidden"],
     }, assets
 
 
@@ -550,8 +573,11 @@ def import_project_data(
     """`ModuleProjectBundleHooks.import_`: restores the settings and recreates the project's workflows, numbered
     afresh, with their versions and links."""
     settings.import_project(db, project, data.get(SETTINGS_KEY))
+    resolver = NameResolver(db, workflow_types.WORKFLOW_TYPES, project.organization_id, project, warnings, "workflow type")
+    resolver.import_project_rows(data.get(PROJECT_TYPES_KEY) or [])
     entries = data.get(PROJECT_KEY) or []
     if not entries:
+        resolver.hide(data.get(HIDDEN_TYPES_KEY) or [])
         return
     importer = _Importer(db, RecordOwner.of_project(project), users, warnings, file_bytes_by_ref, current_user)
     for entry in entries:
@@ -565,6 +591,8 @@ def import_project_data(
         {WORKFLOW_ARTEFACT_TYPE: importer.workflow_ids, STEP_ARTEFACT_TYPE: importer.step_ids}, current_user, users,
         warnings, context="Workflows",
     )
+    # Hidden last: a workflow above may hold a type the project hides.
+    resolver.hide(data.get(HIDDEN_TYPES_KEY) or [])
     db.flush()
 
 
@@ -595,7 +623,10 @@ def reset_for_template(data: dict[str, Any]) -> None:
 def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
     """`ModuleOrgBundleHooks.export`: the settings. The organisation's workflows carry files, so `export_org_files`
     writes them."""
-    return {ORG_SETTINGS_KEY: settings.export_organization(db, org)}
+    return {
+        ORG_SETTINGS_KEY: settings.export_organization(db, org),
+        ORG_TYPES_KEY: export_org_list(db, org, workflow_types.WORKFLOW_TYPES),
+    }
 
 
 def export_org_files(db: Session, org: Organization, assets: dict[uuid.UUID, FileAsset]) -> dict[str, Any]:
@@ -613,6 +644,7 @@ def import_org_data(
 ) -> None:
     """`ModuleOrgBundleHooks.import_`: the settings; for the workflows see `import_org_records`."""
     settings.import_organization(db, org, data.get(ORG_SETTINGS_KEY))
+    import_org_list(db, org, workflow_types.WORKFLOW_TYPES, data.get(ORG_TYPES_KEY) or [])
 
 
 def import_org_records(

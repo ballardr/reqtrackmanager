@@ -46,6 +46,15 @@ export const WORKFLOW_HELP = {
   compareLinked:
     "The Pain Points linked to this workflow or to its steps that you may open.",
   owner: "The person or group accountable for keeping this workflow accurate.",
+  workflowType:
+    "What kind of workflow this is, from the list the organisation and the project keep. Its definition appears under each type. A type can narrow Traceability rules and who may approve, and it cannot be changed while the workflow is Approved.",
+  typeFilter: "Shows the workflows whose type is any of those ticked.",
+  typeProject:
+    "Whether a workflow needs a type. A project with no choice of its own follows its parent project, else the organisation; Use inherited value returns to that.\nOptional: a workflow may have no type.\nRequired to submit or approve: a workflow with no type cannot be submitted or approved; the flow check reports it.\nRequired when created: a new workflow needs a type, and the flow check also reports one without.",
+  typeOrg:
+    "Whether a workflow needs a type: the rule of the organisation's own workflows and the default of every project.\nOptional: a workflow may have no type.\nRequired to submit or approve: a workflow with no type cannot be submitted or approved.\nRequired when created: a new workflow needs a type.",
+  typeLock:
+    "Projects follow the organisation's rule for the type of a workflow and cannot choose their own. Their choices apply again when this is turned off.",
   defaultFailure:
     "What happens when a task or sub-process with no failure path of its own fails, such as who is told and what is stopped. With it, no activity needs a failure path before the workflow is approved.",
   defaultFailureStep:

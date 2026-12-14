@@ -24,7 +24,7 @@
 
 ## Status / Resume Here
 
-57 / 68 phases complete (Phase 0, the sign-off, is not counted). 418 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49", D397 to D399 in "Phase 50", D400 to D418 in "Phase 51"). Phases 22 to 51 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 51"). Next are Phase 52 (workflow types, build), the two Governance phases it leads to (52a, 52b), the review Phases 53 to 55, then 56 (docs), 57 (MCP), 58 (security) and 59 (local CI); the user starts each (see the phase notes for what Phases 56 and 57 inherit). Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 56 to 59.
+58 / 68 phases complete (Phase 0, the sign-off, is not counted). 426 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49", D397 to D399 in "Phase 50", D400 to D418 in "Phase 51", D419 to D426 in "Phase 52"). Phases 22 to 52 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 52"). Next are the two Governance phases the type leads to (52a, 52b), the review Phases 53 to 55, then 56 (docs), 57 (MCP), 58 (security) and 59 (local CI); the user starts each (see the phase notes for what Phases 56 and 57 inherit). Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 56 to 59.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -87,7 +87,7 @@
 | 49 | Workflow settings page: the project settings for workflows rebuilt on the shared settings patterns so it reads like the other modules' pages | [x] Complete (2026-12-14), see Phase 49 notes |
 | 50 | New workflow description: three lines when empty, growing as the text grows | [x] Complete (2026-12-14), see Phase 50 notes |
 | 51 | Workflow types, design sign-off: a project vocabulary of types (Data flow, User interaction, People and systems), how traceability rules and governance select by type, nesting and organisation defaults; no code | [x] Complete (2026-12-14), see Phase 51 notes |
-| 52 | Workflow types, build: the type on a workflow, its vocabulary, filters, Traceability rules per type, bundles, MCP tools and skill, seeds and tests | [ ] |
+| 52 | Workflow types, build: the type on a workflow, its vocabulary, filters, Traceability rules per type, bundles, MCP tools and skill, seeds and tests | [x] |
 | 52a | Approval policies by record type: a Governance approval policy may be limited to one sub-type (the most specific row wins within a source), for every record type that has sub-types | [ ] |
 | 52b | Required fields before submit or approval: a Governance profile or project policy naming fields a record must have filled to be submitted or approved, for every record type; Workflow type is the first use | [ ] |
 | 53 | Versions tree in the list: the expanded workflow draws its versions as a tree (a guide line from the chevron down the versions, with a branch to each) and the In use pill lines up with the other pills | [ ] |
@@ -708,6 +708,12 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **Traps:** `QuickLinkField` renders nothing without link options, so a story cannot assert its position; Owner is not a textbox; `--project=default` needs `--no-deps` or the `global-state-mutators` project (Keycloak cases) also runs; e2e stack as in Phase 47 (override.yml, DB `reqtrack_wc_44b`, `build frontend`, `up -d --no-deps frontend`); to measure accessibility across stories raise `test: "todo"` to `"error"` in `.storybook/preview.tsx` temporarily.
 - **For 56:** screenshots of the dialog with the section closed, open and with a changed value. **For 57:** nothing new.
 
+
+## Phase 52 notes (2026-12-14)
+
+- Account, decisions D419 to D426 and the security review: `docs/decisions.md`, "Phase 52". Built as D400 to D417 designed; `0220_workflow_capture.py` was edited in place, so a local database that ran it must be reset.
+- **Generic extension points added:** `ModuleDefinition.record_subtype_options` (the Traceability rule picker offers a project's own types), `subtype_providers` use for the per-type approve right, and a rule condition `workflow_type` on steps. No core file names the workflow.
+- **For 52a:** `approval.may_approve` already passes the workflow's type as the sub-type and `may_approve_some` answers capability checks; the approval policy sub-type reads the same name. **For 56 (docs):** unchanged from the Phase 51 notes. **For 57:** `list_workflow_types` and `workflow_type_id` are in the tools reference.
 
 ## Phase 51 notes (2026-12-14)
 

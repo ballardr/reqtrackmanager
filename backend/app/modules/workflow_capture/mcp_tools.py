@@ -105,6 +105,12 @@ _WORKFLOW_FIELDS = [
         "failure path on every activity.",
     ),
     _body("owner", "object", 'Who owns it: {"type": "user" | "org_group" | "project_group", "id": uuid}.'),
+    _body(
+        "workflow_type_id", "uuid",
+        "The workflow's type: an `id` from `workflow_capture_list_workflow_types`. Required when the project requires a "
+        "type at creation; an approved workflow's type is changed only in a revision. Null clears it on an update.",
+        nullable=True,
+    ),
 ]
 
 _STEP_FIELDS = [
@@ -154,7 +160,14 @@ def _reads() -> list[McpToolDefinition]:
             [
                 _INCLUDE_ARCHIVED, _SEARCH,
                 _query("status", "string", "Only workflows in this state: draft, in_review, approved or archived."),
+                _query("type", "string", "Only workflows of the workflow type with this name (as `list_workflow_types` names it)."),
             ],
+        ),
+        _tool(
+            "list_workflow_types",
+            "Lists the project's workflow types (Data flow, User interaction, ...) with what each means. Use an `id` as "
+            "`workflow_type_id` when creating or editing a workflow. A disabled type is listed but cannot be chosen.",
+            "GET", "/workflow-types", [],
         ),
         _tool(
             "get_workflow",

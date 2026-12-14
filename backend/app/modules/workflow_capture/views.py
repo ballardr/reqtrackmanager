@@ -43,6 +43,7 @@ from app.modules.workflow_capture import (
     transitions,
     validation,
     versions,
+    workflow_types,
 )
 from app.modules.workflow_capture._shared import (
     RecordOwner,
@@ -91,7 +92,7 @@ def _showing(
         return "approved"
     if view is not None:
         return view
-    involved = may_author(db, user, owner, WORKFLOW_MANAGE_PERMISSION) or approval.may_approve(db, user, owner)
+    involved = may_author(db, user, owner, WORKFLOW_MANAGE_PERMISSION) or approval.may_approve(db, user, owner, workflow)
     return "draft" if involved else "approved"
 
 
@@ -165,6 +166,7 @@ def workflow_detail(
         RuleError: 404 for a version the workflow does not have, or one of another owner's workflow.
     """
     base = shapes.workflow_outs(db, user, [workflow])[0]
+    base.workflow_type_definition = workflow_types.definition_of(db, workflow)
     own = _owns(owner, workflow)
     served = _served(db, workflow)
     chosen = _kept_version(db, owner, workflow, version_id) if version_id is not None else None
@@ -203,6 +205,10 @@ def workflow_detail(
         changes["boundary_position"] = content.get("boundary_position", BoundaryPosition.ON_EDGE.value)
         changes["hidden_views"] = content.get("hidden_views", [])
         changes["step_count"] = len(shown.steps)
+        shown_type, shown_definition = workflow_types.value_of_content(db, content)
+        changes["workflow_type_id"], changes["workflow_type_name"], changes["workflow_type_definition"] = (
+            shown_type.id, shown_type.name, shown_definition,
+        )
     if not own and served is not None:
         changes["status"] = "approved"
         changes["has_pending_revision"] = False

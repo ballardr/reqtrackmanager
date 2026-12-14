@@ -158,6 +158,13 @@ export type ContentRule = "optional" | "steps_required";
 
 export const CONTENT_RULE_LABEL: Record<ContentRule, string> = { optional: "Not required", steps_required: "Steps required" };
 
+/** Whether a workflow needs a type: never, before it is submitted or approved, or from the moment it is created. */
+export type TypeRule = "optional" | "required_to_approve" | "required_on_create";
+
+export const TYPE_RULE_LABEL: Record<TypeRule, string> = {
+  optional: "Optional", required_to_approve: "Required to submit or approve", required_on_create: "Required when created",
+};
+
 export type FlowSeverity = "error" | "warning";
 
 /** One thing the flow check found. */
@@ -327,6 +334,11 @@ export interface Workflow extends ProjectScopedRow {
   boundary_position: BoundaryPosition;
   /** The views the page hides; their data is kept. */
   hidden_views: ViewKind[];
+  /** The workflow's type: the entry of the type list a form selects, and its name; `null` when it has none. */
+  workflow_type_id: string | null;
+  workflow_type_name: string | null;
+  /** What the type means; read on the workflow's own page, not in a list. */
+  workflow_type_definition: string | null;
   status: WorkflowStatus;
   /** An approved version is still served while a draft revision of it is being written. */
   has_pending_revision: boolean;
@@ -619,6 +631,8 @@ export type SettingChanges = Partial<SettingChoices & FailureSettings>;
 
 export interface WorkflowValues {
   title: string;
+  /** An entry of the scope's type list, or `null` for no type; absent leaves the saved type as it is. */
+  workflow_type_id?: string | null;
   purpose: string;
   description: string;
   default_failure_description: string;
@@ -706,6 +720,40 @@ export interface ProjectContentSettings {
 export interface OrgContentSettings {
   content_rule: ContentRule;
   locked: boolean;
+}
+
+export interface ProjectTypeSettings {
+  type_rule: TypeRule;
+  source: ApprovalSource;
+  own_type_rule: TypeRule | null;
+  organization_default: TypeRule;
+  locked: boolean;
+}
+
+export interface OrgTypeSettings {
+  type_rule: TypeRule;
+  locked: boolean;
+}
+
+/** An organisation's workflow type. */
+export interface WorkflowTypeDefinition {
+  id: string;
+  organization_id: string;
+  name: string;
+  sort_order: number;
+  is_active: boolean;
+  /** What belongs under this type; `null` when none was written. */
+  definition: string | null;
+}
+
+/** One workflow type a form offers: an entry of the scope's list, with the definition in effect. */
+export interface WorkflowTypeOption {
+  id: string;
+  name: string;
+  display_order: number;
+  is_enabled: boolean;
+  source: "org" | "project_override" | "project_local";
+  definition: string | null;
 }
 
 /** The fields `ScopedRecordCode` reads to qualify a code owned by the organisation. */

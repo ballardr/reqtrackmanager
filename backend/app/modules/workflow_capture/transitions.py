@@ -196,7 +196,7 @@ def offered_path(db: Session, user: User, owner: RecordOwner, workflow: Workflow
     Whether they may approve their own submission is left to the approval itself."""
     resolved = _lifecycle(db, owner)
     author = may_author(db, user, owner, WORKFLOW_MANAGE_PERMISSION)
-    approver = approval.may_approve(db, user, owner)
+    approver = approval.may_approve(db, user, owner, workflow)
 
     def allowed(target: str) -> bool:
         if target == _APPROVED:
@@ -240,7 +240,7 @@ def transition(
 
     submitter = submitter_of(db, workflow)
     if target == _APPROVED:
-        approval.require_approver(db, actor, owner)
+        approval.require_approver(db, actor, owner, workflow)
         enforce_record_approval(
             db, user=actor, artefact_type=WORKFLOW_ARTEFACT_TYPE, record=workflow, comment=comment or None,
             submitter=actor.id == submitter or (
@@ -248,7 +248,7 @@ def transition(
             ) or (owner.project is None and actor.id in versions.publishers_since_approval(db, workflow.id)),
         )
     elif current == _IN_REVIEW and target == _DRAFT:
-        if not approval.may_approve(db, actor, owner):
+        if not approval.may_approve(db, actor, owner, workflow):
             require_author(db, actor, owner, WORKFLOW_MANAGE_PERMISSION)
         if actor.id != submitter and not comment:
             raise RuleError("A comment is required to return a workflow that someone else submitted.", 400)

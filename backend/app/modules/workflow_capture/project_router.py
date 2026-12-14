@@ -25,6 +25,7 @@ from app.modules.workflow_capture.record_routes import (
 )
 from app.modules.workflow_capture.reports import REPORT_ROUTERS
 from app.modules.workflow_capture.settings_routes import add_project_settings_routes
+from app.modules.workflow_capture.type_routes import add_project_type_routes
 
 router = APIRouter(
     prefix=f"/api/v1/projects/{{project_id}}/modules/{WORKFLOW_CAPTURE_MODULE_KEY}", tags=["workflow-capture-project"],
@@ -37,4 +38,5 @@ add_publish_routes(router)
 add_project_link_routes(router)
 add_comment_routes(router)
 add_project_settings_routes(router)
+add_project_type_routes(router)
 router.include_router(REPORT_ROUTERS.project)

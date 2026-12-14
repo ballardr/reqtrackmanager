@@ -33,10 +33,23 @@ from app.modules.workflow_capture.enums import (
     StepType,
     WorkflowStatus,
 )
-from app.modules.workflow_capture.models import Workflow, WorkflowLane, WorkflowStep
+from app.modules.workflow_capture.models import (
+    ProjectWorkflowType,
+    Workflow,
+    WorkflowLane,
+    WorkflowStep,
+    WorkflowTypeDefinition,
+)
 from app.services.perf_dataset import textgen
 from app.services.perf_dataset.context import PerfProjectContext
-from app.services.perf_dataset.records import RecordBatch, add_comments, add_tags, created_at, link_to_earlier
+from app.services.perf_dataset.records import (
+    RecordBatch,
+    add_comments,
+    add_tags,
+    created_at,
+    link_to_earlier,
+    project_type_ids,
+)
 
 _ACTIVITIES = (
     StepType.TASK, StepType.USER_TASK, StepType.SERVICE_TASK, StepType.MANUAL_TASK, StepType.EXCLUSIVE_GATEWAY,
@@ -67,6 +80,7 @@ def generate_workflows(ctx: PerfProjectContext) -> dict[str, int]:
     if count == 0:
         return {}
     start = dict(ctx.counts)
+    type_ids = project_type_ids(ctx, ProjectWorkflowType, WorkflowTypeDefinition)
     batch = RecordBatch.start(ctx, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_CODE_PREFIX, Workflow)
     for _ in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
@@ -78,6 +92,7 @@ def generate_workflows(ctx: PerfProjectContext) -> dict[str, int]:
                 "description": textgen.paragraphs(rng, empty_chance=0.2, short_max=3),
                 "default_failure_description": textgen.sentences(rng, 1) if rng.random() < 0.5 else "",
                 "default_failure_step_id": None,
+                "project_type_id": rng.choice(type_ids) if type_ids and rng.random() < 0.8 else None, "org_type_id": None,
                 "lane_label": LaneLabel.NAME.value, "line_names": LineNames.HEADER.value,
                 "connection_routing": ConnectionRouting.MERGE.value, "hidden_views": [], "drawing_places": {},
                 "boundary_symbol": BoundarySymbol.CROSS.value, "boundary_position": BoundaryPosition.ON_EDGE.value,

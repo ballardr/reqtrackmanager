@@ -24,6 +24,7 @@ import { NewWorkflowButton } from "./NewWorkflow";
 import { useBpmnImport } from "./useBpmnImport";
 import type { Workflow } from "./types";
 import { workflowColumns } from "./workflowColumns";
+import { WorkflowTypeFilter } from "./WorkflowTypeFilter";
 import { useWorkflowVersionRows } from "./useWorkflowVersionRows";
 import { WORKFLOW_SORT_KEYS, workflowSortValues } from "./workflowSort";
 
@@ -35,6 +36,7 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
   const [workflows, setWorkflows] = useState<Workflow[] | null>(null);
   const [includeArchived, setIncludeArchived] = useState(false);
   const [search, setSearch] = useState("");
+  const [typeFilter, setTypeFilter] = useState<string[]>([]);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [refresh, setRefresh] = useState(0);
   const reload = useCallback(() => setRefresh((n) => n + 1), []);
@@ -44,7 +46,7 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
 
   useEffect(() => {
     let live = true;
-    client.list({ kind: "org", organizationId: orgId }, { include_archived: includeArchived, search: search || undefined })
+    client.list({ kind: "org", organizationId: orgId }, { include_archived: includeArchived, search: search || undefined, types: typeFilter })
       .then((rows) => {
         if (!live) return;
         setWorkflows(rows);
@@ -52,7 +54,7 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
       })
       .catch((err) => { if (live) setLoadError(toErrorMessage(err, "Could not load the organisation's workflows.")); });
     return () => { live = false; };
-  }, [client, orgId, includeArchived, search, refresh]);
+  }, [client, orgId, includeArchived, search, typeFilter, refresh]);
 
   const versionRows = useWorkflowVersionRows({
     client,
@@ -62,13 +64,14 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
   const columns = workflowColumns(versionRows.expansion, workflows ?? []);
   const chosen = useOptionalColumns("workflows_org_list", columns);
   const matching = workflows?.length ?? 0;
-  const total = useUnfilteredTotal(matching, Boolean(search) || includeArchived);
+  const total = useUnfilteredTotal(matching, Boolean(search) || includeArchived || typeFilter.length > 0);
   if (loadError) return <p role="alert" style={{ color: "var(--color-danger)" }}>{loadError}</p>;
   if (workflows === null) return <Spinner />;
 
   const exportFilters = new URLSearchParams();
   if (search) exportFilters.set("search", search);
   if (includeArchived) exportFilters.set("include_archived", "true");
+  typeFilter.forEach((name) => exportFilters.append("type", name));
   addSortParams(exportFilters, listSort.sort);
 
   return (
@@ -80,9 +83,15 @@ export function OrgWorkflowsPanel({ orgId, client = workflowApi }: { orgId: stri
       onSearchChange={setSearch}
       searchPlaceholder="Search workflows…"
       searchAriaLabel="Search workflows"
-      activeFilters={includeArchived ? [{ key: "archived", label: "Show archived", onRemove: () => setIncludeArchived(false) }] : []}
+      activeFilters={[
+        ...typeFilter.map((name) => ({
+          key: `type:${name}`, label: `Type: ${name}`, onRemove: () => setTypeFilter(typeFilter.filter((n) => n !== name)),
+        })),
+        ...(includeArchived ? [{ key: "archived", label: "Show archived", onRemove: () => setIncludeArchived(false) }] : []),
+      ]}
       filters={
         <>
+          <WorkflowTypeFilter scope={importScope} chosen={typeFilter} onChange={setTypeFilter} />
           <SortField list={listSort} columns={columns} codeKey="unique_code" />
           <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
         </>

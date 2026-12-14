@@ -44,7 +44,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import drawing_places, outline
+from app.modules.workflow_capture import drawing_places, outline, workflow_types
 from app.modules.workflow_capture.bpmn_notation import link_problem
 from app.modules.workflow_capture.constants import (
     ACTOR_TYPES,
@@ -244,7 +244,7 @@ def export_versions(
         sections, step_ref_of = bundle_sections(stored, bundle_refs, calls=calls, emails=emails, actor_entries=actor_entries)
         return {
             "title": stored["title"], "purpose": stored["purpose"], "description": stored["description"],
-            "lane_label": stored.get("lane_label"),
+            "lane_label": stored.get("lane_label"), "type_name": stored.get("type_name"),
             "line_names": stored.get("line_names"), "connection_routing": stored.get("connection_routing"),
             "boundary_symbol": stored.get("boundary_symbol"), "boundary_position": stored.get("boundary_position"),
             "default_failure_description": stored["default_failure_description"],
@@ -555,6 +555,7 @@ def import_versions(
     Call once the workflow's records and attachments are written.
     """
     db.flush()
+    owner = workflow_types.owner_of(db, workflow)
     # A record that only the versions hold is given one id across all of them.
     gone: dict[tuple[str, str], uuid.UUID] = {}
 
@@ -579,7 +580,12 @@ def import_versions(
         built = rebuild(stored, alloc, creator=person, called=called)
         named.extend(built.actors)
         default_failure = _text(stored.get("default_failure_description"))
+        type_name = bundle_name(stored.get("type_name"), "") or None
+        typed = workflow_types.columns_for_name(db, owner, type_name) if type_name else None
         return {
+            "type_name": type_name,
+            "project_type_id": str(typed["project_type_id"]) if typed and typed["project_type_id"] else None,
+            "org_type_id": str(typed["org_type_id"]) if typed and typed["org_type_id"] else None,
             "title": bundle_name(stored.get("title"), workflow.title),
             "purpose": carried_pictures(db, PICTURES, workflow.id, _text(stored.get("purpose"))),
             "description": carried_pictures(db, PICTURES, workflow.id, _text(stored.get("description"))),

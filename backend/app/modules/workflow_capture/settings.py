@@ -35,19 +35,22 @@ from app.models.organization import Organization
 from app.models.project import Project
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.constants import SETTING_ENTITY_TYPE
-from app.modules.workflow_capture.enums import ContentRule
+from app.modules.workflow_capture.enums import ContentRule, TypeRule
 from app.modules.workflow_capture.models import WorkflowSetting
 from app.services.audit import change_detail, log_event
 from app.services.project_hierarchy import get_project_chain_ids
 
 #: What steps a workflow needs before it may be submitted or approved.
 CONTENT_RULE = "content_rule"
+#: Whether a workflow needs a type, and from when.
+TYPE_RULE = "type_rule"
 #: Whether a change made during a review is flagged and counts its editor as a submitter.
 REVIEW_GUARD = "review_guard"
 _FLAGS = (REVIEW_GUARD,)
 
 VALUES: dict[str, frozenset[str]] = {
     CONTENT_RULE: frozenset(rule.value for rule in ContentRule),
+    TYPE_RULE: frozenset(rule.value for rule in TypeRule),
     REVIEW_GUARD: frozenset({"true", "false"}),
 }
 

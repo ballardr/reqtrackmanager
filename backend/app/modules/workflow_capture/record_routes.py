@@ -44,6 +44,7 @@ from app.modules.workflow_capture import (
     supersession,
     transitions,
     views,
+    workflow_types,
 )
 from app.modules.workflow_capture._shared import (
     RecordOwner,
@@ -317,7 +318,7 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
         return CapabilitiesOut(
             manage_workflows=may_author(db, ctx.user, ctx.owner, WORKFLOW_MANAGE_PERMISSION),
             manage_steps=may_author(db, ctx.user, ctx.owner, STEP_MANAGE_PERMISSION),
-            approve_workflows=approval.may_approve(db, ctx.user, ctx.owner),
+            approve_workflows=approval.may_approve_some(db, ctx.user, ctx.owner),
             publish_workflows=publish.organization_side(db, ctx.user, ctx.owner) is not None,
         )
 
@@ -737,10 +738,12 @@ def add_project_list_routes(router: APIRouter) -> None:
     @router.get("/workflows", response_model=list[WorkflowOut])
     def list_workflows(
         project_id: uuid.UUID, status_filter: WorkflowStatus | None = Query(None, alias="status"),
-        include_archived: bool = False, search: str | None = None, tag_filter: TagFilter = Depends(),
+        include_archived: bool = False, search: str | None = None, type: list[str] = Query(default=[]),
+        tag_filter: TagFilter = Depends(),
         current_user: User = Depends(gate), db: Session = Depends(get_db), project_scope: ProjectScope = Depends(),
     ):
-        """The project's workflows; archived ones only when asked for."""
+        """The project's workflows; archived ones only when asked for. `type` (repeatable) keeps those of the named
+        workflow types."""
 
         def rows_for(pid: uuid.UUID) -> list[WorkflowOut]:
             found = filter_workflows(
@@ -748,6 +751,7 @@ def add_project_list_routes(router: APIRouter) -> None:
                 status_=status_filter.value if status_filter else None,
                 include_archived=include_archived, search=search,
             )
+            found = workflow_types.keep_types(db, found, type)
             return shapes.workflow_outs(db, current_user, tag_filter.keep(db, pid, WORKFLOW_ARTEFACT_TYPE, found))
 
         return project_scope.collect(
@@ -784,15 +788,15 @@ def add_organization_list_routes(router: APIRouter) -> None:
     @router.get("/workflows", response_model=list[WorkflowOut])
     def list_org_workflows(
         status_filter: WorkflowStatus | None = Query(None, alias="status"), include_archived: bool = False,
-        search: str | None = None, ctx: Context = Depends(organization_context),
+        search: str | None = None, type: list[str] = Query(default=[]), ctx: Context = Depends(organization_context),
         db: Session = Depends(get_db),
     ):
-        """The organisation's own workflows."""
+        """The organisation's own workflows. `type` (repeatable) keeps those of the named workflow types."""
         found = filter_workflows(
             records.list_workflows(db, ctx.owner), status_=status_filter.value if status_filter else None,
             include_archived=include_archived, search=search,
         )
-        return shapes.workflow_outs(db, ctx.user, found)
+        return shapes.workflow_outs(db, ctx.user, workflow_types.keep_types(db, found, type))
 
     @router.get("/steps", response_model=list[StepOut])
     def list_org_steps(

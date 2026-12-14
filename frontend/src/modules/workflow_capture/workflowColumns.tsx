@@ -4,7 +4,7 @@
  * The columns of a workflow list, shared by the project list and the organisation list so the two cannot differ.
  *
  * Title carries the chevron that opens a row's kept versions in place (`useWorkflowVersionRows`) for a workflow that has
- * some; Steps is off until chosen; Status is the one state column (a pending revision is a badge under it).
+ * some; Type is the name of the workflow's type; Steps is off until chosen; Status is the one state column (a pending revision is a badge under it).
  */
 import { Badge } from "../../components/Badge";
 import { BadgeList } from "../../components/BadgeList";
@@ -57,6 +57,10 @@ export function workflowColumns(
           </BadgeList>
         </span>
       ),
+    },
+    {
+      key: "type", label: "Type", sortable: true, optional: true,
+      render: (w) => (w.workflow_type_name ? <CellText lines={2}>{w.workflow_type_name}</CellText> : <span className="text-muted">None</span>),
     },
     { key: "owner", label: "Owner", sortable: true, optional: true, render: (w) => <PrincipalBadge principal={w.owner} lines={2} /> },
     { key: "steps", label: "Steps", sortable: true, optional: true, defaultHidden: true, render: (w) => w.step_count },

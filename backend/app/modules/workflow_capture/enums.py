@@ -116,6 +116,14 @@ class ContentRule(str, enum.Enum):
     STEPS_REQUIRED = "steps_required"
 
 
+class TypeRule(str, enum.Enum):
+    """Whether a workflow needs a type: not at all, before it is submitted or approved, or from the moment it is created."""
+
+    OPTIONAL = "optional"
+    REQUIRED_TO_APPROVE = "required_to_approve"
+    REQUIRED_ON_CREATE = "required_on_create"
+
+
 class VersionEvent(str, enum.Enum):
     """What caused a version of a workflow to be kept."""
 
@@ -143,6 +151,9 @@ class PublishSource(str, enum.Enum):
 
 
 CONTENT_RULE_LABEL: dict[str, str] = {"optional": "Not required", "steps_required": "Steps required"}
+TYPE_RULE_LABEL: dict[str, str] = {
+    "optional": "Optional", "required_to_approve": "Required to submit or approve", "required_on_create": "Required when created",
+}
 #: The events that make a workflow's content the one an approver approved.
 APPROVAL_EVENTS: tuple[VersionEvent, ...] = (VersionEvent.APPROVED,)
 VERSION_EVENT_LABEL: dict[str, str] = {

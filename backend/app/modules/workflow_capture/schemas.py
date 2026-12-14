@@ -21,7 +21,7 @@ import uuid
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from app.modules.workflow_capture.constants import (
     COMMENT_MAX,
@@ -43,11 +43,21 @@ from app.modules.workflow_capture.enums import (
     LineNames,
     PublishSource,
     StepType,
+    TypeRule,
     ViewKind,
     WorkflowStatus,
 )
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
+from app.schemas.type_vocabulary import (
+    EffectiveTypeOut,
+    OrgTypeCreate,
+    OrgTypeOut,
+    OrgTypeUpdate,
+    ProjectTypeCreate,
+    ProjectTypeOut,
+    ProjectTypeOverrideUpdate,
+)
 
 _NAME = Field(min_length=1, max_length=NAME_MAX)
 _OPTIONAL_NAME = Field(default=None, min_length=1, max_length=NAME_MAX)
@@ -66,6 +76,8 @@ class WorkflowCreate(BaseModel):
     boundary_position: BoundaryPosition = BoundaryPosition.ON_EDGE
     default_failure_description: str = Field(default="", max_length=TEXT_MAX)
     owner: PrincipalRef | None = None
+    #: An entry of the owner's list of workflow types (`GET .../workflow-types`), or none.
+    workflow_type_id: uuid.UUID | None = None
 
 
 class WorkflowUpdate(BaseModel):
@@ -83,6 +95,8 @@ class WorkflowUpdate(BaseModel):
     default_failure_description: str | None = Field(default=None, max_length=TEXT_MAX)
     default_failure_step_id: uuid.UUID | None = None
     owner: PrincipalRef | None = None
+    #: A new type; null clears it, an omitted field leaves it.
+    workflow_type_id: uuid.UUID | None = None
 
 
 class LaneCreate(BaseModel):
@@ -297,6 +311,11 @@ class WorkflowOut(ProjectScopedRow):
     hidden_views: list[str] = Field(default_factory=list)
     default_failure_description: str = ""
     default_failure_step_id: uuid.UUID | None = None
+    #: The workflow's type: the entry of the list a form selects, and its name; `None` when it has none.
+    workflow_type_id: uuid.UUID | None = None
+    workflow_type_name: str | None = None
+    #: What the type means; read on a workflow's own page, not in a list.
+    workflow_type_definition: str | None = None
     status: str
     has_pending_revision: bool = False
     owner: PrincipalOut | None = None
@@ -632,6 +651,8 @@ class PublishPreviewOut(BaseModel):
     pictures: list[str] = Field(default_factory=list)
     calls: list[PublishCallOut] = Field(default_factory=list)
     cleared_actors: list[PublishActorOut] = Field(default_factory=list)
+    #: The name of the workflow's type when the organisation has no type like it, so the copy has none.
+    cleared_type: str | None = None
     target: PublishTargetOut | None = None
 
 
@@ -860,3 +881,89 @@ class AddressesRequest(BaseModel):
 
 
 OutlineNode.model_rebuild()
+
+
+# --- Workflow types --------------------------------------------------------
+
+_DEFINITION = Field(default=None, max_length=2000)
+
+
+def _clean_definition(value: str | None) -> str | None:
+    """A definition without surrounding blanks; blank is none."""
+    return (value or "").strip() or None
+
+
+class WorkflowTypeOrgCreate(OrgTypeCreate):
+    """A new organisation workflow type: its name and optional definition."""
+
+    definition: str | None = _DEFINITION
+    _clean = field_validator("definition")(_clean_definition)
+
+
+class WorkflowTypeOrgUpdate(OrgTypeUpdate):
+    """Partial change of an organisation workflow type; a null or blank `definition` clears it."""
+
+    definition: str | None = _DEFINITION
+    _clean = field_validator("definition")(_clean_definition)
+
+
+class WorkflowTypeOrgOut(OrgTypeOut):
+    """An organisation workflow type."""
+
+    definition: str | None = None
+
+
+class WorkflowTypeEffectiveOut(EffectiveTypeOut):
+    """One workflow type of a project's list; `definition` is the one in effect there."""
+
+    definition: str | None = None
+
+
+class WorkflowTypeProjectCreate(ProjectTypeCreate):
+    """A workflow type of a project's own."""
+
+    definition: str | None = _DEFINITION
+    _clean = field_validator("definition")(_clean_definition)
+
+
+class WorkflowTypeProjectOverride(ProjectTypeOverrideUpdate):
+    """Partial override of a workflow type in one project; a null or blank `definition` follows the organisation's."""
+
+    definition: str | None = _DEFINITION
+    _clean = field_validator("definition")(_clean_definition)
+
+
+class WorkflowTypeProjectOut(ProjectTypeOut):
+    """A raw project workflow type row (override or project-only)."""
+
+    definition: str | None = None
+
+
+class ProjectTypeSettingsOut(BaseModel):
+    """Whether a project's workflows need a type, and where that comes from."""
+
+    type_rule: TypeRule
+    source: Literal["project", "parent_project", "organization", "default"]
+    own_type_rule: TypeRule | None
+    organization_default: TypeRule
+    locked: bool
+
+
+class ProjectTypeSettingsUpdate(BaseModel):
+    """A project's own choice; null inherits."""
+
+    type_rule: TypeRule | None
+
+
+class OrgTypeSettingsOut(BaseModel):
+    """The organisation's default and whether projects are bound by it."""
+
+    type_rule: TypeRule
+    locked: bool
+
+
+class OrgTypeSettingsUpdate(BaseModel):
+    """The organisation's default and whether projects are bound by it."""
+
+    type_rule: TypeRule
+    locked: bool = False

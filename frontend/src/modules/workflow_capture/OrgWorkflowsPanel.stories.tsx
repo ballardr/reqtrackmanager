@@ -113,7 +113,7 @@ export const ShowArchivedAsksForArchivedWorkflows: Story = {
     const fields = await filterFields(canvas);
     await userEvent.click(fields.getByRole("checkbox", { name: "Show archived" }));
     await waitFor(() => expect(args.client!.list).toHaveBeenLastCalledWith(
-      { kind: "org", organizationId: ORG_ID }, { include_archived: true, search: undefined },
+      { kind: "org", organizationId: ORG_ID }, { include_archived: true, search: undefined, types: [] },
     ));
   },
 };

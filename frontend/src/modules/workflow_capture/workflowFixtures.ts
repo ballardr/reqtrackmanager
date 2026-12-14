@@ -12,8 +12,8 @@ import { STANDARD_AREAS } from "./contentModel";
 import { resolveContent } from "./outline";
 import {
   type Area, type CallRef, type CallTarget, type Flow, type Lane, type LaneActor, type Marker,
-  type PublishPreview, type RelatedRecord, type RelatedRecords, type Stage, type Step, type UsedBy, type Workflow,
-  type WorkflowContent, type WorkflowDetail, type WorkflowRef, type WorkflowVersion, type WorkflowVersionDetail,
+  type PublishPreview, type TypeRule, type RelatedRecord, type RelatedRecords, type Stage, type Step, type UsedBy, type Workflow,
+  type WorkflowContent, type WorkflowDetail, type WorkflowRef, type WorkflowTypeOption, type WorkflowVersion, type WorkflowVersionDetail,
 } from "./types";
 
 export const PROJECT_ID = "project-1";
@@ -27,6 +27,8 @@ export function buildWorkflow(overrides: Partial<Workflow> = {}): Workflow {
     default_failure_description: "", default_failure_step_id: null,
     lane_label: "name", line_names: "header", connection_routing: "merge", boundary_symbol: "cross", boundary_position: "on_edge", status: "draft",
     has_pending_revision: false,
+    workflow_type_id: "type-data-flow", workflow_type_name: "Data flow",
+    workflow_type_definition: "How data moves between systems, stores and processes, from input to output.",
     owner: { type: "org_group", id: "group-1", label: "Field team", member_count: 3, exists: true },
     hidden_views: [], step_count: 2, version_count: 0, row_version: 1, created_at: "2026-11-01T09:00:00Z", updated_at: "2026-11-02T09:00:00Z",
     ...overrides,
@@ -312,11 +314,28 @@ export function buildRelatedRecords(overrides: Partial<RelatedRecords> = {}): Re
   };
 }
 
+/** The types a project's form offers: two of the organisation's and one the project added. */
+export const TYPE_OPTIONS: WorkflowTypeOption[] = [
+  {
+    id: "type-data-flow", name: "Data flow", display_order: 0, is_enabled: true, source: "org",
+    definition: "How data moves between systems, stores and processes, from input to output.",
+  },
+  {
+    id: "type-user-interaction", name: "User interaction", display_order: 1, is_enabled: true, source: "org",
+    definition: "How a person and a system exchange steps, such as screens, requests and responses.",
+  },
+  {
+    id: "type-field-operation", name: "Field operation", display_order: 2, is_enabled: true, source: "project_local",
+    definition: null,
+  },
+];
+
 export const WORKFLOWS: Workflow[] = [
   buildWorkflow(),
   buildWorkflow({
     id: "workflow-2", unique_code: "WFL-002", title: "Inspect with automatic upload",
     status: "approved", owner: null, step_count: 5, version_count: 2,
+    workflow_type_id: "type-user-interaction", workflow_type_name: "User interaction", workflow_type_definition: null,
   }),
 ];
 
@@ -409,11 +428,22 @@ export function emptyGraph() {
 
 /** Answers what the shared cards, pickers and panels of this module's screens read from the live client. */
 export function mockSharedReads() {
+  installSharedReads("optional");
+}
+
+/** `mockSharedReads` for a scope whose type rule is `typeRule`, as a `beforeEach` of a story. */
+export function mockSharedReadsWithTypeRule(typeRule: TypeRule) {
+  return () => installSharedReads(typeRule);
+}
+
+function installSharedReads(typeRule: TypeRule) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path.includes("/link-graph")) return emptyGraph();
     if (path.includes("/comments/anchored")) return [];
     if (path.includes("/approval-separation/status/")) return { self_approved: false, needs_other_approver: false, restriction: null };
     if (path.includes("/comments")) return { comments: [], pins: [] };
+    if (path.endsWith("/workflow-types")) return TYPE_OPTIONS;
+    if (path.endsWith("/type-settings")) return { type_rule: typeRule, source: "default", own_type_rule: null, organization_default: typeRule, locked: false };
     if (path.endsWith(`/projects/${PROJECT_ID}`)) return { id: PROJECT_ID, organization_id: ORG_ID };
     if (path.endsWith(`/orgs/${ORG_ID}/users`)) return [];
     if (path.endsWith(`/orgs/${ORG_ID}`)) return { id: ORG_ID, name: "Field services", code: "FLD" };

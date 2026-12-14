@@ -59,8 +59,9 @@ def subtype_options(db: Session, organization_id: uuid.UUID, artefact_type: str,
         project_id: The project whose own vocabulary applies, or `None` for the organisation's (a profile's rule).
 
     Returns:
-        The names: a requirement's types and an action's types as the project (or organisation) offers them, otherwise the
-        names the type's module registers (`registry.get_subtypes`); empty when the type has no sub-types.
+        The names: a requirement's types and an action's types as the project (or organisation) offers them, otherwise
+        the names the type's module offers the project (`registry.get_record_subtype_options`) or registers for the
+        organisation (`registry.get_subtypes`); empty when the type has no sub-types.
     """
     if artefact_type == "requirement":
         if project_id is None:
@@ -70,7 +71,8 @@ def subtype_options(db: Session, organization_id: uuid.UUID, artefact_type: str,
         if project_id is None:
             return []
         return [a.name for a in resolve_effective_action_types(db, project_id)]
-    return registry.get_subtypes(db, organization_id, artefact_type)
+    offered = registry.get_record_subtype_options(db, organization_id, project_id, artefact_type)
+    return offered if offered is not None else registry.get_subtypes(db, organization_id, artefact_type)
 
 
 def _subtype_options(db: Session, project_id: uuid.UUID, artefact_type: str) -> Sequence[str]:

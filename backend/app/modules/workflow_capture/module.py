@@ -15,6 +15,9 @@ Registered contributions:
 - `org_bundle_hooks` / `project_bundle_hooks` (`export.py`): the records are template records and the settings
   template configuration.
 - `principal_references` (a workflow's owner) and the file-ownership hook for workflow attachments.
+- The workflow type (`workflow_types.py`): its list is seeded for each new organisation (`on_org_created`), a workflow's
+  type is its Traceability `record_subtypes` entry, an approval right may name one (`subtype_providers`) and a rule may
+  name the project's own (`record_subtype_options`); a step's rule condition reads its workflow's type.
 - `reports` (`reports.py`: five project reports) and `mcp_tools` (`mcp_tools.py`
   with the report tools), with `mcp_guidance` from `mcp_guidance.md`.
 - `frontend_manifest`: one "Workflows" navigation entry; pages are served by
@@ -45,7 +48,8 @@ from app.modules.registry import (
     PerfDatasetGenerator,
     PrincipalReference,
 )
-from app.modules.workflow_capture import actors
+from app.modules.seams import RuleConditionField
+from app.modules.workflow_capture import actors, workflow_types
 from app.modules.workflow_capture import export as workflow_export
 from app.modules.workflow_capture.attachments import (
     NO_RECORD_ATTACHMENTS,
@@ -212,6 +216,7 @@ MODULE_DEFINITION = ModuleDefinition(
     mcp_guidance=_MCP_GUIDANCE,
     mcp_id_sources={
         "lane_id": "get_workflow", "area_id": "get_workflow", "stage_id": "get_workflow", "flow_id": "get_workflow",
+        "workflow_type_id": "list_workflow_types",
     },
     link_type_seeds=LINK_TYPE_SEEDS,
     link_detail_providers={WORKFLOW_ARTEFACT_TYPE: actors.link_details},
@@ -227,14 +232,30 @@ MODULE_DEFINITION = ModuleDefinition(
     health_providers=HEALTH_PROVIDERS,
     configuration_sections=CONFIGURATION_SECTIONS,
     activity_action_kinds=_ACTIVITY_ACTION_KINDS,
-    activity_metadata_types={SETTING_ENTITY_TYPE: "structure"},
+    activity_metadata_types={
+        SETTING_ENTITY_TYPE: "structure", workflow_types.ORG_ENTITY_TYPE: "structure",
+        f"project_{workflow_types.PROJECT_ENTITY_TYPE}": "structure",
+    },
+    on_org_created=workflow_types.seed_org_defaults,
+    record_subtypes={WORKFLOW_ARTEFACT_TYPE: workflow_types.record_subtypes},
+    record_subtype_options={WORKFLOW_ARTEFACT_TYPE: workflow_types.subtype_options},
+    subtype_providers={WORKFLOW_ARTEFACT_TYPE: workflow_types.subtype_names},
+    rule_condition_fields=(
+        RuleConditionField(
+            key="workflow_type", label="Workflow type", value_kind="text", values=workflow_types.step_workflow_types,
+            options=workflow_types.step_type_options, artefact_types=(STEP_ARTEFACT_TYPE,),
+            sub_component=WORKFLOW_SUBCOMPONENT_KEY,
+        ),
+    ),
     org_bundle_hooks=ModuleOrgBundleHooks(
         export=workflow_export.export_org_data, import_=workflow_export.import_org_data,
         export_files=workflow_export.export_org_files, import_records=workflow_export.import_org_records,
     ),
     project_bundle_hooks=ModuleProjectBundleHooks(
         export=workflow_export.export_project_data, import_=workflow_export.import_project_data,
-        template_configuration_keys=frozenset({workflow_export.SETTINGS_KEY}),
+        template_configuration_keys=frozenset({
+            workflow_export.SETTINGS_KEY, workflow_export.PROJECT_TYPES_KEY, workflow_export.HIDDEN_TYPES_KEY,
+        }),
         template_record_keys=frozenset({workflow_export.PROJECT_KEY, workflow_export.LINKS_KEY}),
         template_reset=workflow_export.reset_for_template,
     ),

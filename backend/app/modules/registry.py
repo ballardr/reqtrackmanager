@@ -2909,6 +2909,10 @@ class ModuleDefinition:
         record_subtypes: Maps an artefact type (any registered type, including a core one the module gives a sub-type)
             to a `RecordSubtypeResolver` returning each record's sub-type key, so a rule or policy can say "a
             Verification action" without core knowing the module (`resolve_record_subtypes`).
+        record_subtype_options: Maps an artefact type to `(db, organization_id, project_id or None) -> sub-type names`, the
+            names a rule may name for the type as the project (or, with no project, the organisation) offers them. A
+            type whose projects can add to its vocabulary registers it, so a rule offers the project's own sub-types
+            (`get_record_subtype_options`); without it a rule is offered `subtype_providers`' organisation-wide names.
         review_adapters: Maps an artefact type to the `ReviewAdapter` the review engine reads its schedule through.
         lifecycles / no_lifecycle: `LifecycleDefinition`s for the record types that move through states, or `{type: reason}`
             for a registered type that does not (it has no status path, or the path is a part of another record). A backend
@@ -3037,6 +3041,9 @@ class ModuleDefinition:
     org_overview_widgets: dict[str, OverviewWidgetType] = field(default_factory=dict)
     administrative_permissions: tuple[ModuleAdministrativePermission, ...] = field(default=())
     record_subtypes: dict[str, RecordSubtypeResolver] = field(default_factory=dict)
+    record_subtype_options: dict[str, Callable[[Session, uuid.UUID, uuid.UUID | None], Sequence[str]]] = field(
+        default_factory=dict
+    )
     review_adapters: dict[str, ReviewAdapter] = field(default_factory=dict)
     approval_gates: dict[str, ApprovalGateDefinition] = field(default_factory=dict)
     no_lifecycle: dict[str, str] = field(default_factory=dict)
@@ -5430,6 +5437,22 @@ def resolve_record_subtypes(
     if module_key is not None and not is_module_enabled_for_project(db, project_id, module_key):
         return {}
     return resolver(db, project_id, record_ids)
+
+
+def get_record_subtype_options(
+    db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None, artefact_type: str,
+) -> list[str] | None:
+    """The sub-type names a rule may name for `artefact_type`, as the owning module offers them to the project (or, with
+    no project, to the organisation); `None` when no module registered `record_subtype_options` for the type or, for a
+    project, the module is not enabled in it."""
+    for key, definition in get_module_registry().items():
+        provider = definition.record_subtype_options.get(artefact_type)
+        if provider is None:
+            continue
+        if project_id is not None and not is_module_enabled_for_project(db, project_id, key):
+            return None
+        return list(provider(db, organization_id, project_id))
+    return None
 
 
 def get_review_adapters() -> dict[str, tuple[str, ReviewAdapter]]:

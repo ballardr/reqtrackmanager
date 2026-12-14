@@ -9,11 +9,13 @@ import { api } from "../../api/client";
 import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope";
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import type { FileAsset } from "../../api/types";
+import type { HiddenDefinition } from "../../components/RestoreOrgDefaultsButton";
 import type { DrawingPlace } from "./drawingPlaces";
 import type {
   ActorType, Area, AreaValues, BpmnFileFormat, CopyValues, BpmnImportPreview, CallTarget, Capabilities,
   ContentRule, Flow, FlowCheck, FlowValues, Lane, LaneActor, LaneValues, Marker,
-  OrgContentSettings, OrgReviewSettings, ProjectContentSettings,
+  OrgContentSettings, OrgReviewSettings, OrgTypeSettings, ProjectContentSettings, ProjectTypeSettings, TypeRule,
+  WorkflowTypeDefinition, WorkflowTypeOption,
   ProjectReviewSettings, PublishPreview, PublishSource, PublishValues, RelatedRecords, Stage, Step,
   SettingChanges, StepPlace, StepValues, ViewKind, Workflow, WorkflowDetail, WorkflowRef, WorkflowStatus, WorkflowValues,
   WorkflowVersion, WorkflowVersionDetail,
@@ -25,6 +27,8 @@ export interface WorkflowListFilters extends TagListFilters, ScopeListFilters {
   search?: string;
   status?: WorkflowStatus;
   include_archived?: boolean;
+  /** Names of workflow types; a workflow matches when its type is any of them. */
+  types?: string[];
 }
 
 function base(scope: WorkflowScope): string {
@@ -39,6 +43,7 @@ export const workflowApi = {
     if (filters.search) params.set("search", filters.search);
     if (filters.status) params.set("status", filters.status);
     if (filters.include_archived) params.set("include_archived", "true");
+    filters.types?.forEach((name) => params.append("type", name));
     appendTagParams(params, filters);
     appendScopeParam(params, filters);
     const query = params.toString();
@@ -260,6 +265,83 @@ export const workflowContentSettingsApi = {
 };
 
 export type WorkflowContentSettingsApi = typeof workflowContentSettingsApi;
+
+export const workflowTypeSettingsApi = {
+  project(projectId: string) {
+    return api.get<ProjectTypeSettings>(`${base({ kind: "project", projectId })}/type-settings`);
+  },
+  setProject(projectId: string, typeRule: TypeRule | null) {
+    return api.put<ProjectTypeSettings>(`${base({ kind: "project", projectId })}/type-settings`, { type_rule: typeRule });
+  },
+  organization(organizationId: string) {
+    return api.get<OrgTypeSettings>(`${base({ kind: "org", organizationId })}/type-settings`);
+  },
+  setOrganization(organizationId: string, settings: OrgTypeSettings) {
+    return api.put<OrgTypeSettings>(`${base({ kind: "org", organizationId })}/type-settings`, settings);
+  },
+};
+
+export type WorkflowTypeSettingsApi = typeof workflowTypeSettingsApi;
+
+/** The workflow type lists: what a form offers, and the calls the two administration panels make. */
+export const workflowTypeApi = {
+  /** The types a new workflow in the scope may take, in order; a project's list is its effective one. */
+  async options(scope: WorkflowScope): Promise<WorkflowTypeOption[]> {
+    if (scope.kind === "project") return api.get<WorkflowTypeOption[]>(`${base(scope)}/workflow-types`);
+    const rows = await api.get<{ id: string; name: string; sort_order: number; is_active: boolean; definition: string | null }[]>(
+      `${base(scope)}/workflow-types`,
+    );
+    return rows.map((row) => ({
+      id: row.id, name: row.name, display_order: row.sort_order, is_enabled: row.is_active, source: "org", definition: row.definition,
+    }));
+  },
+};
+
+export const orgWorkflowTypeApi = {
+  list(organizationId: string) {
+    return api.get<WorkflowTypeDefinition[]>(`${base({ kind: "org", organizationId })}/workflow-types`);
+  },
+  create(organizationId: string, name: string, definition?: string) {
+    return api.post<WorkflowTypeDefinition>(`${base({ kind: "org", organizationId })}/workflow-types`, {
+      name, definition: definition ?? null,
+    });
+  },
+  move(organizationId: string, typeId: string, direction: "up" | "down") {
+    return api.post<WorkflowTypeDefinition>(`${base({ kind: "org", organizationId })}/workflow-types/${typeId}/move`, { direction });
+  },
+  update(organizationId: string, typeId: string, values: { name?: string; is_active?: boolean; definition?: string }) {
+    return api.put<WorkflowTypeDefinition>(`${base({ kind: "org", organizationId })}/workflow-types/${typeId}`, values);
+  },
+  delete(organizationId: string, typeId: string) {
+    return api.delete<void>(`${base({ kind: "org", organizationId })}/workflow-types/${typeId}`);
+  },
+};
+
+export const projectWorkflowTypeApi = {
+  list(projectId: string) {
+    return api.get<WorkflowTypeOption[]>(`${base({ kind: "project", projectId })}/workflow-types`);
+  },
+  createLocal(projectId: string, name: string, displayOrder?: number, definition?: string) {
+    return api.post<unknown>(`${base({ kind: "project", projectId })}/workflow-types`, {
+      name, display_order: displayOrder ?? null, definition: definition ?? null,
+    });
+  },
+  override(
+    projectId: string, typeRefId: string,
+    values: { name?: string | null; display_order?: number | null; is_enabled?: boolean | null; definition?: string | null },
+  ) {
+    return api.put<unknown>(`${base({ kind: "project", projectId })}/workflow-types/${typeRefId}`, values);
+  },
+  delete(projectId: string, typeRefId: string) {
+    return api.delete<void>(`${base({ kind: "project", projectId })}/workflow-types/${typeRefId}`);
+  },
+  listHidden(projectId: string) {
+    return api.get<HiddenDefinition[]>(`${base({ kind: "project", projectId })}/workflow-types/hidden`);
+  },
+  restore(projectId: string, orgTypeIds?: string[]) {
+    return api.post<unknown>(`${base({ kind: "project", projectId })}/workflow-types/restore`, { org_type_ids: orgTypeIds ?? null });
+  },
+};
 
 export const workflowReviewSettingsApi = {
   project(projectId: string) {

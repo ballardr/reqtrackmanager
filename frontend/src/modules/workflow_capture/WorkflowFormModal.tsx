@@ -25,7 +25,7 @@ const BLANK: WorkflowValues = { title: "", purpose: "", description: "", ...DEFA
 
 function valuesOf(workflow: WorkflowDetail): WorkflowValues {
   return {
-    title: workflow.title, purpose: workflow.purpose, description: workflow.description,
+    title: workflow.title, workflow_type_id: workflow.workflow_type_id, purpose: workflow.purpose, description: workflow.description,
     default_failure_description: workflow.default_failure_description,
     default_failure_step_id: workflow.default_failure_step_id,
     lane_label: workflow.lane_label, line_names: workflow.line_names,
@@ -57,7 +57,11 @@ export function WorkflowFormModal({
   const code = useWorkflowCode(initial?.organization_id);
   const valid = values.title.trim() !== "";
   // A step handles failures only while the default failure mode says what happens.
-  const sent = values.default_failure_description.trim() ? values : { ...values, default_failure_step_id: null };
+  const withFailure = values.default_failure_description.trim() ? values : { ...values, default_failure_step_id: null };
+  // An unchanged type is left out of an edit, so saving other fields never re-checks a type the list does not offer.
+  const sent = initial && values.workflow_type_id === initial.workflow_type_id
+    ? (({ workflow_type_id: _unchanged, ...rest }) => rest)(withFailure)
+    : withFailure;
   const heading = initial
     ? `Edit ${code(initial.unique_code)}`
     : scope.kind === "project" ? "New workflow" : "New organisation workflow";

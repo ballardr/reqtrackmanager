@@ -50,7 +50,7 @@ from sqlalchemy.orm import Session
 from app.models.file import FileAsset
 from app.models.record_comment import RecordComment
 from app.models.user import User
-from app.modules.workflow_capture import actors, calls, drawing_places, outline, shapes, transitions
+from app.modules.workflow_capture import actors, calls, drawing_places, outline, shapes, transitions, workflow_types
 from app.modules.workflow_capture._shared import RecordOwner, visible_to
 from app.modules.workflow_capture.bpmn_notation import link_problem
 from app.modules.workflow_capture.constants import (
@@ -105,7 +105,7 @@ from app.schemas.principal import PrincipalRef
 from app.services import placements as placement_service
 from app.services import record_comments as comment_service
 from app.services import tags as tag_service
-from app.services.audit import log_event
+from app.services.audit import change_detail, log_event
 from app.services.external_references import forget_record_references
 from app.services.files import delete_file
 from app.services.principals import principal_columns, validate_principal
@@ -392,8 +392,10 @@ def create_workflow(db: Session, owner: RecordOwner, actor: User, payload: Workf
     if not title:
         raise RuleError("A title is required.", 400)
     _validate_owner(db, owner, payload.owner)
+    if payload.workflow_type_id is None and workflow_types.required_on_create(db, owner):
+        raise RuleError("A type is required.", 400)
     workflow = Workflow(
-        **owner.columns,
+        **owner.columns, **workflow_types.columns_for(db, owner, payload.workflow_type_id),
         unique_code=generate_unique_code(db, owner.code_owner, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_CODE_PREFIX),
         title=title, purpose=payload.purpose, description=payload.description,
         default_failure_description=payload.default_failure_description, lane_label=payload.lane_label.value,
@@ -403,7 +405,7 @@ def create_workflow(db: Session, owner: RecordOwner, actor: User, payload: Workf
     )
     db.add(workflow)
     db.flush()
-    audit_workflow(db, workflow, "created", actor, owner)
+    audit_workflow(db, workflow, "created", actor, owner, type=workflow_types.name_of(db, workflow))
     return workflow
 
 
@@ -452,12 +454,20 @@ def update_workflow(
         if (columns["owner_type"], columns["owner_id"]) != (workflow.owner_type, workflow.owner_id):
             _validate_owner(db, owner, payload.owner)
             changes.update(columns)
+    type_before = workflow_types.name_of(db, workflow) if "workflow_type_id" in given else None
+    if "workflow_type_id" in given:
+        changes.update(workflow_types.columns_for(db, owner, payload.workflow_type_id))
     if any(name not in _OWNER_FIELDS for name in _differing(workflow, changes)):
         transitions.begin_change(db, owner, actor, workflow)
     changed = _changed(workflow, changes)
     if changed:
         workflow.row_version += 1
-        audit_workflow(db, workflow, "updated", actor, owner, fields=sorted(changed))
+        retyped = {"project_type_id", "org_type_id"} & set(changed)
+        db.flush()
+        audit_workflow(
+            db, workflow, "updated", actor, owner, fields=sorted(changed),
+            type=change_detail(type_before, workflow_types.name_of(db, workflow)) if retyped else None,
+        )
     db.flush()
     return workflow
 

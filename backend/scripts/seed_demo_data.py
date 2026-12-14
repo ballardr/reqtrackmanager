@@ -3315,6 +3315,9 @@ def seed_workflows(
     Lanes name Personas, a Stakeholder group and an architecture element as their actors, written with the lane name on
     the current workflow, and the standard blueprint areas hold its two lanes.
 
+    Each workflow has a type: one the project adds for itself, two of the organisation's, a rule that applies to the Data
+    flow type only and a role that approves that type only.
+
     The project requires approval of its workflows by someone other than their creator, from the point the current
     workflow is submitted. Two people move the workflows through the real transitions: the current workflow's author
     submits it and the colleague approves it, so its first version is Approved and a revision of it is then pending
@@ -3361,8 +3364,30 @@ def seed_workflows(
             )
         ]
 
+    # The type list: the organisation's seeded types and one the project adds for itself.
+    post(f"{base}/workflow-types", {
+        "name": "Field operation", "definition": "A task done at the site of the asset, with a crew and equipment.",
+    })
+    type_ids = {
+        entry["name"]: entry["id"]
+        for entry in web.get(f"{base}/workflow-types", headers=headers, timeout=30).json()
+    }
+    org_type_ids = {
+        entry["name"]: entry["id"]
+        for entry in web.get(f"{org_base}/workflow-types", headers=headers, timeout=30).json()
+    }
+
+    # A rule that applies to Data flow workflows only: each should trace to a requirement.
+    enable_module(headers, org_id, "traceability")
+    post(f"{BASE}/projects/{project_id}/modules/traceability/rules", {
+        "name": "Data flow workflows trace to a requirement",
+        "description": "A workflow that moves data names the requirement it carries out.",
+        "source_type": "workflow", "source_subtype": "Data flow", "level": "informational",
+        "requires": {"op": "link", "targets": [{"artefact_type": "requirement"}]},
+    })
+
     current = post(f"{base}/workflows", {
-        "title": "Inspect a wind turbine",
+        "title": "Inspect a wind turbine", "workflow_type_id": type_ids["Field operation"],
         "purpose": "Record the condition of a turbine's blades without climbing it.",
         "description": "The **pilot** flies a fixed pattern and the *analyst* reviews the pictures the next day.",
         "default_failure_description": "Stop the work, make the aircraft safe and **plan the flight again**.",
@@ -3395,7 +3420,7 @@ def seed_workflows(
         for name in ("Check each blade", "Mark the damage")
     ]
     proposed = post(f"{base}/workflows", {
-        "title": "Inspect a wind turbine with automatic upload",
+        "title": "Inspect a wind turbine with automatic upload", "workflow_type_id": type_ids["Data flow"],
         "purpose": "Give the analyst the pictures during the flight.", "connection_routing": "separate",
     })
     proposed_steps = outline(
@@ -3407,7 +3432,7 @@ def seed_workflows(
         ),
     )
     shared = post(f"{org_base}/workflows", {
-        "title": "Report an airworthiness occurrence",
+        "title": "Report an airworthiness occurrence", "workflow_type_id": org_type_ids["People and systems"],
         "purpose": "Tell the authority about an occurrence within the required time.",
         "default_failure_description": "Telephone the safety manager.",
     })
@@ -3495,6 +3520,15 @@ def seed_workflows(
             json={"module_key": "workflow_capture", "role_key": role}, headers=headers, timeout=30,
         ).raise_for_status()
     require_separate_approver(headers, project_id, "workflow")
+    # A role that may approve only workflows of one type, held by the colleague on this project.
+    web.post(
+        f"{BASE}/orgs/{org_id}/custom-roles", headers=headers, timeout=30,
+        json={
+            "name": "Data flow approver", "description": "Approves workflows of the Data flow type only.", "scope": "project",
+            "permissions": ["workflow:approve_baseline:Data flow"],
+        },
+    ).raise_for_status()
+    grant_custom_role(headers, org_id, "Data flow approver", colleague_user_id, project_id)
     move(base, current["id"], "in_review", headers, "Ready for the flight safety review.")
     move(base, current["id"], "approved", colleague_headers, "Checked against the flight manual.")
     post(f"{base}/workflows/{proposed['id']}/steps", {
@@ -3520,7 +3554,7 @@ def seed_workflows(
     ).raise_for_status()
     # A second approved workflow, written by the colleague and approved by the project manager, with no revision.
     lost_link = post(f"{base}/workflows", {
-        "title": "Respond to a lost control link",
+        "title": "Respond to a lost control link", "workflow_type_id": type_ids["User interaction"],
         "purpose": "Bring the aircraft home safely when the pilot loses the control link.",
         "description": "The **pilot** waits for the link to return, then flies the stored return route.",
         "default_failure_description": "Stop the flight and **land at the nearest safe site**.",

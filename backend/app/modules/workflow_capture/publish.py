@@ -42,7 +42,16 @@ from sqlalchemy.orm import Session
 from app.models.file import FileAsset
 from app.models.principal import PrincipalType
 from app.models.user import User
-from app.modules.workflow_capture import actors, calls, content_copy, records, restore, transitions, versions
+from app.modules.workflow_capture import (
+    actors,
+    calls,
+    content_copy,
+    records,
+    restore,
+    transitions,
+    versions,
+    workflow_types,
+)
 from app.modules.workflow_capture._shared import (
     RecordOwner,
     may_author,
@@ -367,6 +376,7 @@ def preview(
         )
     return PublishPreviewOut(
         row_version=source.row_version, source=chosen, sources=list(contents),
+        cleared_type=workflow_types.resolve_content(db, organization, content, current=existing)[1],
         **_counts(content), pictures=[asset.filename for asset in _pictures(db, source, content)],
         cleared_actors=[
             PublishActorOut(lane_name=lane_name, actor=actors.actor_out(ref, seen.get(ref)))
@@ -459,7 +469,7 @@ def publish(
         db, source, actor.id, VersionEvent.PUBLISHED, "Published to organisation", content=content,
     )
     pictures = copy_pictures(db, actor, organization, source, target, translated.content)
-    restore.apply_content(db, organization, actor, target, translated.content, keep, by="publish")
+    applied = restore.apply_content(db, organization, actor, target, translated.content, keep, by="publish")
     target.updated_at = datetime.now(UTC)
     version = versions.keep(
         db, target, actor.id, VersionEvent.PUBLISHED_FROM_PROJECT, source_workflow_id=source.id,
@@ -474,7 +484,7 @@ def publish(
             "source_workflow_id": str(source.id), "source_version_no": published.version_no,
             "version_no": version.version_no, "steps": _counts(translated.content)["steps"],
             "calls_replaced": translated.replaced_calls, "calls_dropped": len(translated.plain_steps),
-            "pictures": pictures, "actors_cleared": len(translated.cleared_actors),
+            "pictures": pictures, "actors_cleared": len(translated.cleared_actors), "type_cleared": applied.type_cleared,
         },
     )
     db.flush()

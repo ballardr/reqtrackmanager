@@ -22,8 +22,12 @@ _BASE = f"modules/{WORKFLOW_CAPTURE_MODULE_KEY}"
 
 
 def _create_workflows(api: Any, project_id: str, start: int, count: int) -> list[str]:
+    type_id = api.get(f"/projects/{project_id}/{_BASE}/workflow-types")[0]["id"]
     return [
-        api.post(f"/projects/{project_id}/{_BASE}/workflows", {"title": f"Probe workflow {start + i}"})["id"]
+        api.post(
+            f"/projects/{project_id}/{_BASE}/workflows",
+            {"title": f"Probe workflow {start + i}", "workflow_type_id": type_id},
+        )["id"]
         for i in range(count)
     ]
 
@@ -52,16 +56,16 @@ _RENAMED = "Renamed by the write guard"
 SCALING_PROBES = {
     WORKFLOW_ARTEFACT_TYPE: ScalingProbe(
         list_path=f"{_BASE}/workflows", create=_create_workflows,
-        writes=WriteCeilings(create=67, tags=45, steps=(
-            WriteStep("", 61, _quoting(title=_RENAMED), method="PUT"),
-            WriteStep("versions", 34, {"comment": "Write guard"}),
-            WriteStep("transition", 92, _quoting(to="in_review")),
-            WriteStep("transition", 103, _quoting(to="approved")),
-            WriteStep("start-revision", 75, _quoting()),
-            WriteStep("", 64, _quoting(title=f"{_RENAMED} again"), method="PUT"),
-            WriteStep("discard-revision", 77, _quoting()),
-            WriteStep("transition", 91, _quoting(to="archived")),
-            WriteStep("transition", 89, _quoting(to="draft")),
+        writes=WriteCeilings(create=74, tags=45, steps=(
+            WriteStep("", 64, _quoting(title=_RENAMED), method="PUT"),
+            WriteStep("versions", 36, {"comment": "Write guard"}),
+            WriteStep("transition", 97, _quoting(to="in_review")),
+            WriteStep("transition", 108, _quoting(to="approved")),
+            WriteStep("start-revision", 80, _quoting()),
+            WriteStep("", 65, _quoting(title=f"{_RENAMED} again"), method="PUT"),
+            WriteStep("discard-revision", 82, _quoting()),
+            WriteStep("transition", 96, _quoting(to="archived")),
+            WriteStep("transition", 94, _quoting(to="draft")),
         )),
     ),
     STEP_ARTEFACT_TYPE: ScalingProbe(

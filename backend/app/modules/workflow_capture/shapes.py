@@ -27,7 +27,7 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.models.user import User
-from app.modules.workflow_capture import outline
+from app.modules.workflow_capture import outline, workflow_types
 from app.modules.workflow_capture.models import (
     Workflow,
     WorkflowArea,
@@ -316,6 +316,7 @@ def workflow_outs(db: Session, user: User, workflows: Sequence[Workflow]) -> lis
     owners = principal_labels(db, [principal_ref(w.owner_type, w.owner_id) for w in workflows])
     steps = step_counts(db, (w.id for w in workflows))
     kept = version_counts(db, (w.id for w in workflows))
+    typed = workflow_types.values_of(db, workflows)
     return [
         WorkflowOut(
             id=w.id, project_id=w.project_id, organization_id=w.organization_id, unique_code=w.unique_code, title=w.title,
@@ -323,7 +324,7 @@ def workflow_outs(db: Session, user: User, workflows: Sequence[Workflow]) -> lis
             default_failure_description=w.default_failure_description,
             default_failure_step_id=w.default_failure_step_id, lane_label=w.lane_label, line_names=w.line_names,
             connection_routing=w.connection_routing, boundary_symbol=w.boundary_symbol,
-            boundary_position=w.boundary_position,
+            boundary_position=w.boundary_position, workflow_type_id=typed[w.id].id, workflow_type_name=typed[w.id].name,
             hidden_views=sorted(w.hidden_views),
             status=w.status, has_pending_revision=w.approved_version_id is not None,
             owner=label_of(owners, w.owner_type, w.owner_id), step_count=steps.get(w.id, 0), version_count=kept.get(w.id, 0),

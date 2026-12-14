@@ -13,6 +13,8 @@ The module's tables:
 - `WorkflowFile` — a file attached to a workflow.
 - `WorkflowVersion` — an immutable copy of a workflow with its steps, taken at each lifecycle move or on request.
 - `WorkflowSetting` — one of the module's settings, for the organisation or one project.
+- `WorkflowTypeDefinition` / `ProjectWorkflowType` — the organisation's list of workflow types and a project's view of it
+  (`workflow_types`).
 
 Design decisions:
 - A workflow and each of its steps is owned by exactly one of a project or an organisation (a CHECK). A step repeats its
@@ -26,6 +28,9 @@ Design decisions:
   an area; the areas and their lines are the workflow's own.
 - `row_version` is an optimistic counter a save quotes; a workflow's counts its own fields and a step's its own.
 - `approved_version_id` is set only while an approved workflow is being revised: it names the version still served.
+- A workflow's type is optional and references the owner's own list: a project's workflow a project type row
+  (`project_type_id`, which may stand for an organisation type), an organisation's workflow an organisation type
+  (`org_type_id`). A CHECK keeps each owner to its own column.
 - A step is soft-deleted, so whatever deletes the step named by `default_failure_step_id` clears that column too.
 
 Dependencies: core `projects`, `organizations`, `users` and `file_assets`.
@@ -85,6 +90,8 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         published_from_workflow_id: On an organisation workflow, the project workflow it was published from, or `None`.
         takes_republish: Whether publishing that project workflow again replaces this one's content. At most one copy
             of a source does; a copy published separately does not.
+        project_type_id / org_type_id: The workflow's type (at most one is set): a project type row for a project's
+            workflow, an organisation type for an organisation's; both `None` for a workflow with no type.
         status: A `WorkflowStatus` value.
         approved_version_id: While an approved workflow is being revised, the version still served; otherwise `None`.
         owner_type / owner_id: Optional principal (a user or a group) accountable for the workflow.
@@ -98,6 +105,10 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         UniqueConstraint("project_id", "unique_code", name="uq_workflows_project_unique_code"),
         UniqueConstraint("organization_id", "unique_code", name="uq_workflows_org_unique_code"),
         CheckConstraint(_ONE_OWNER, name="ck_workflows_one_owner"),
+        CheckConstraint(
+            "(project_id IS NULL OR org_type_id IS NULL) AND (organization_id IS NULL OR project_type_id IS NULL)",
+            name="ck_workflows_type_of_owner",
+        ),
         principal_check_constraint("owner", nullable=True),
     )
 
@@ -131,6 +142,12 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("workflows.id", ondelete="SET NULL"), nullable=True, index=True
     )
     takes_republish: Mapped[bool] = mapped_column(Boolean, default=False, server_default="false")
+    project_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("project_workflow_types.id", ondelete="SET NULL"), nullable=True, index=True
+    )
+    org_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_type_definitions.id", ondelete="SET NULL"), nullable=True, index=True
+    )
     status: Mapped[str] = mapped_column(String(16), default="draft", server_default="draft")
     approved_version_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True),
@@ -142,6 +159,60 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
     row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     review_editor_ids: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+
+
+class WorkflowTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """The organisation's list of workflow types (Data flow, User interaction, ...), the base every project's list starts
+    from.
+
+    Attributes:
+        organization_id: The organisation.
+        name: Display name, unique within the organisation.
+        sort_order: Order in the list.
+        is_active: Inactive types are not offered.
+        definition: What the type means, shown in the Type field's help; `None` for none.
+    """
+
+    __tablename__ = "workflow_type_definitions"
+    __table_args__ = (UniqueConstraint("organization_id", "name", name="uq_workflow_type_definitions_org_name"),)
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE")
+    )
+    name: Mapped[str] = mapped_column(String(100))
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    definition: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+
+class ProjectWorkflowType(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """A project's view of the workflow type list: an override of an organisation type (`org_type_id` set) or a type of
+    the project's own (`org_type_id` null, named by `name_override`; enforced by a CHECK). A bare row with no override is
+    created when a workflow uses an organisation type.
+
+    Attributes:
+        project_id: The project.
+        org_type_id: The organisation type this overrides, or `None` for a project-only type.
+        name_override / display_order_override / is_enabled: The project's own name, order and availability.
+        definition: The project's own definition text; `None` follows the organisation's.
+    """
+
+    __tablename__ = "project_workflow_types"
+    __table_args__ = (
+        UniqueConstraint("project_id", "org_type_id", name="uq_project_workflow_types_project_org_type"),
+        CheckConstraint(
+            "org_type_id IS NOT NULL OR name_override IS NOT NULL", name="ck_project_workflow_types_local_has_name"
+        ),
+    )
+
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"))
+    org_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("workflow_type_definitions.id", ondelete="SET NULL"), nullable=True
+    )
+    name_override: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    display_order_override: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    definition: Mapped[str | None] = mapped_column(Text, nullable=True)
 
 
 class WorkflowArea(UUIDPKMixin, TimestampMixin, Base):

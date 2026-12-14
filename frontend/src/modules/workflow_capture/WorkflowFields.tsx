@@ -1,11 +1,11 @@
 /**
  * Module: modules/workflow_capture/WorkflowFields
  *
- * The fields of a workflow, shared by its create and edit forms: title, owner, purpose and description, then a closed
+ * The fields of a workflow, shared by its create and edit forms: title, type, owner, purpose and description, then a closed
  * Advanced options section holding the settings (`WorkflowSettingFields`).
  *
  * Responsibilities:
- * - Read the people an owner may be.
+ * - Read the people an owner may be and the types the scope offers (required when the type rule says so on create).
  *
  * Design decisions:
  * - Most workflows keep the default settings, so they sit in a closed section after the core fields; the bar carries no
@@ -25,6 +25,7 @@ import { savedPrincipalDisplay, type OrgUser, type Project } from "../../api/typ
 import { CollapsibleSection } from "../../components/CollapsibleSection";
 import { TextAreaField, TextField } from "../../components/FormFields";
 import { FormGrid, FormGridFull } from "../../components/FormGrid";
+import { LabeledSelect } from "../../components/LabeledSelect";
 import { PrincipalFormField } from "../../components/PrincipalFormField";
 import { useOrganizationCode } from "../../hooks/useOrganizationCode";
 import { useRecordCode } from "../../hooks/useRecordCode";
@@ -32,6 +33,8 @@ import type { WorkflowScope } from "./api";
 import { failureHandlerOptions } from "./failureHandlers";
 import { WORKFLOW_HELP } from "./help";
 import { NAME_MAX, TEXT_MAX, type WorkflowDetail, type WorkflowValues } from "./types";
+import { typeHelp, typeSelection } from "./typeChoice";
+import { useWorkflowTypes } from "./useWorkflowTypes";
 import { WorkflowFailureFields, WorkflowSettingChoices } from "./WorkflowSettingFields";
 
 /** Lines an empty Description holds; the field grows with its text from there (the shared field's rule). */
@@ -80,6 +83,8 @@ export function WorkflowFields({
   beforeAdvanced?: ReactNode;
 }) {
   const { organizationId, orgUsers } = usePeople(scope);
+  const offered = useWorkflowTypes(scope);
+  const typeChoice = typeSelection(offered?.types ?? [], values.workflow_type_id ?? null, saved?.workflow_type_name ?? null);
   const { code } = useRecordCode();
   const organizationCode = useOrganizationCode(organizationId);
   const set = <K extends keyof WorkflowValues>(key: K, value: WorkflowValues[K]) => onChange({ ...values, [key]: value });
@@ -97,6 +102,12 @@ export function WorkflowFields({
           onChange={(title) => set("title", title)} inputProps={{ maxLength: NAME_MAX }}
         />
       </FormGridFull>
+      <LabeledSelect
+        label="Type" ariaLabel="Workflow type" help={typeHelp(typeChoice.options)} value={typeChoice.value}
+        required={!saved && offered?.rule === "required_on_create"} placeholder={saved ? "No type" : "Select…"}
+        options={typeChoice.options.map((option) => ({ value: option.id, label: option.name }))}
+        onChange={(id) => set("workflow_type_id", id === "" ? null : id)}
+      />
       <PrincipalFormField
         label="Owner" help={WORKFLOW_HELP.owner} ariaLabel="Owner" orgUsers={orgUsers} organizationId={organizationId}
         projectId={scope.kind === "project" ? scope.projectId : undefined} value={values.owner}

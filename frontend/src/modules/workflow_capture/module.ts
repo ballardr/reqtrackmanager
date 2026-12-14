@@ -8,8 +8,8 @@
  * - `globalRoutes`: the organisation's workflow and step addresses, which no single project's modules could gate.
  * - `artefactPaths` / `orgArtefactPaths` / `artefactListPaths`: where links and search results open.
  * - `orgResourceSections`: the organisation's own workflows.
- * - `projectAdminSections` / `orgAdminSections`: whether workflows need approval, what content they need and whether
- *   changes during a review are guarded.
+ * - `projectAdminSections` / `orgAdminSections`: whether workflows need approval, what content and type they need, the
+ *   workflow type lists and whether changes during a review are guarded.
  * - `linkedRecordCreators`: "Create new" workflow in another record's Links panel (a step is created in its workflow).
  *
  * There is no `entityAccentColor`: no list mixes these records with another kind.
@@ -25,6 +25,10 @@ const OrgWorkflowReviewPanel = lazyComponent(() => import("./WorkflowReviewPanel
 const ProjectWorkflowReviewPanel = lazyComponent(() => import("./WorkflowReviewPanel"), "ProjectWorkflowReviewPanel");
 const OrgWorkflowContentPanel = lazyComponent(() => import("./WorkflowContentPanel"), "OrgWorkflowContentPanel");
 const ProjectWorkflowContentPanel = lazyComponent(() => import("./WorkflowContentPanel"), "ProjectWorkflowContentPanel");
+const OrgWorkflowTypeRulePanel = lazyComponent(() => import("./WorkflowTypeRulePanel"), "OrgWorkflowTypeRulePanel");
+const ProjectWorkflowTypeRulePanel = lazyComponent(() => import("./WorkflowTypeRulePanel"), "ProjectWorkflowTypeRulePanel");
+const OrgWorkflowTypesPanel = lazyComponent(() => import("./WorkflowTypePanels"), "OrgWorkflowTypesPanel");
+const ProjectWorkflowTypesPanel = lazyComponent(() => import("./WorkflowTypePanels"), "ProjectWorkflowTypesPanel");
 const OrgWorkflowsPanel = lazyComponent(() => import("./OrgWorkflowsPanel"), "OrgWorkflowsPanel");
 const ProjectWorkflowsPage = lazyComponent(() => import("./ProjectWorkflowsPage"), "ProjectWorkflowsPage");
 const StepRedirect = lazyComponent(() => import("./StepRedirect"), "StepRedirect");
@@ -95,6 +99,8 @@ export const moduleDefinition: TierAModuleDefinition = {
         "div", { className: "stack" },
         createElement(OrgWorkflowReviewPanel, { orgId }),
         createElement(OrgWorkflowContentPanel, { orgId }),
+        createElement(OrgWorkflowTypeRulePanel, { orgId }),
+        createElement(OrgWorkflowTypesPanel, { orgId }),
       ),
     },
   ],
@@ -107,6 +113,8 @@ export const moduleDefinition: TierAModuleDefinition = {
         "div", { className: "stack" },
         createElement(ProjectWorkflowReviewPanel, { projectId }),
         createElement(ProjectWorkflowContentPanel, { projectId }),
+        createElement(ProjectWorkflowTypeRulePanel, { projectId }),
+        createElement(ProjectWorkflowTypesPanel, { projectId }),
       ),
     },
   ],

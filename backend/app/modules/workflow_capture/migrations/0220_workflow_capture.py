@@ -5,10 +5,11 @@ Revises: 0219
 Create Date: 2026-12-07
 
 Creates the Workflow Capture tables. A workflow and a step belong to exactly one of a project or an organisation. A
-workflow owns one set of steps (a tree), its pools and lanes, areas, stages and explicit connections.
-Nothing is seeded; an existing, restricted "Addresses" link type is widened to accept workflows and steps as sources, and
-an existing, restricted "Supersedes" link type to accept workflows at both ends, since seeds only create missing link
-types. Guarded so a database built from the current models passes.
+workflow owns one set of steps (a tree), its pools and lanes, areas, stages and explicit connections. A workflow has an
+optional type from the organisation's list of workflow types (or a project's view of it); every existing organisation is
+given the three default types. Nothing else is seeded; an existing, restricted "Addresses" link type is widened to
+accept workflows and steps as sources, and an existing, restricted "Supersedes" link type to accept workflows at both
+ends, since seeds only create missing link types. Guarded so a database built from the current models passes.
 """
 
 from collections.abc import Sequence
@@ -28,11 +29,61 @@ _OWNER_COLUMNS = (
 )
 _TABLES = (
     "workflow_settings", "workflow_versions", "workflow_files", "workflow_flows", "workflow_steps",
-    "workflow_stages", "workflow_lanes", "workflow_areas", "workflows",
+    "workflow_stages", "workflow_lanes", "workflow_areas", "workflows", "project_workflow_types",
+    "workflow_type_definitions",
+)
+#: The types every organisation starts with, and what each means.
+_DEFAULT_TYPES = (
+    ("Data flow", "How data moves between systems, stores and processes, from input to output."),
+    ("User interaction", "How a person and a system exchange steps, such as screens, requests and responses."),
+    ("People and systems", "How work passes between people and systems across roles and handoffs."),
 )
 
 
+def _types() -> None:
+    """Creates the organisation's type list and a project's view of it, and gives every organisation the defaults."""
+    op.execute(
+        """
+        CREATE TABLE IF NOT EXISTS workflow_type_definitions (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
+            name VARCHAR(100) NOT NULL,
+            sort_order INTEGER NOT NULL DEFAULT 0,
+            is_active BOOLEAN NOT NULL DEFAULT true,
+            definition TEXT,
+            CONSTRAINT uq_workflow_type_definitions_org_name UNIQUE (organization_id, name)
+        )
+        """
+    )
+    op.execute(
+        """
+        CREATE TABLE IF NOT EXISTS project_workflow_types (
+            id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+            created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+            project_id UUID NOT NULL REFERENCES projects(id) ON DELETE CASCADE,
+            org_type_id UUID REFERENCES workflow_type_definitions(id) ON DELETE SET NULL,
+            name_override VARCHAR(100),
+            display_order_override INTEGER,
+            is_enabled BOOLEAN NOT NULL DEFAULT true,
+            definition TEXT,
+            CONSTRAINT uq_project_workflow_types_project_org_type UNIQUE (project_id, org_type_id),
+            CONSTRAINT ck_project_workflow_types_local_has_name CHECK (org_type_id IS NOT NULL OR name_override IS NOT NULL)
+        )
+        """
+    )
+    for order, (name, definition) in enumerate(_DEFAULT_TYPES):
+        op.execute(
+            f"INSERT INTO workflow_type_definitions (organization_id, name, sort_order, definition) "
+            f"SELECT id, '{name}', {order}, '{definition}' FROM organizations "
+            f"ON CONFLICT (organization_id, name) DO NOTHING"
+        )
+
+
 def upgrade() -> None:
+    _types()
     op.execute(
         f"""
         CREATE TABLE IF NOT EXISTS workflows (
@@ -53,6 +104,8 @@ def upgrade() -> None:
             default_failure_step_id UUID,
             published_from_workflow_id UUID REFERENCES workflows(id) ON DELETE SET NULL,
             takes_republish BOOLEAN NOT NULL DEFAULT FALSE,
+            project_type_id UUID REFERENCES project_workflow_types(id) ON DELETE SET NULL,
+            org_type_id UUID REFERENCES workflow_type_definitions(id) ON DELETE SET NULL,
             status VARCHAR(16) NOT NULL DEFAULT 'draft',
             approved_version_id UUID,
             owner_type VARCHAR(20),
@@ -63,6 +116,9 @@ def upgrade() -> None:
             CONSTRAINT uq_workflows_project_unique_code UNIQUE (project_id, unique_code),
             CONSTRAINT uq_workflows_org_unique_code UNIQUE (organization_id, unique_code),
             CONSTRAINT ck_workflows_one_owner CHECK ({_ONE_OWNER}),
+            CONSTRAINT ck_workflows_type_of_owner CHECK (
+                (project_id IS NULL OR org_type_id IS NULL) AND (organization_id IS NULL OR project_type_id IS NULL)
+            ),
             CONSTRAINT ck_owner_principal CHECK (
                 (owner_type IS NULL OR owner_type IN ('user', 'org_group', 'project_group'))
                 AND (owner_type IS NULL) = (owner_id IS NULL)
@@ -218,6 +274,7 @@ def upgrade() -> None:
         ("workflow_versions", "workflow_id"), ("workflow_settings", "organization_id"),
         ("workflows", "project_id"), ("workflows", "organization_id"),
         ("workflows", "default_failure_step_id"), ("workflows", "published_from_workflow_id"),
+        ("workflows", "project_type_id"), ("workflows", "org_type_id"),
         ("workflow_steps", "called_workflow_id"), ("workflow_versions", "source_workflow_id"),
         ("workflow_areas", "workflow_id"), ("workflow_lanes", "workflow_id"), ("workflow_lanes", "pool_id"),
         ("workflow_lanes", "area_id"), ("workflow_steps", "workflow_id"), ("workflow_steps", "parent_step_id"),

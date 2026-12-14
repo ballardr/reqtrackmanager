@@ -5,7 +5,7 @@ import { expect, userEvent, waitFor, within } from "storybook/test";
 import { buildUser, withRouter, withStatefulAuth } from "../../testing/storybook-helpers";
 import { DEFAULT_SETTINGS, type WorkflowValues } from "./types";
 import { WorkflowFields } from "./WorkflowFields";
-import { mockSharedReads, PROJECT_ID } from "./workflowFixtures";
+import { mockSharedReads, mockSharedReadsWithTypeRule, PROJECT_ID, TYPE_OPTIONS } from "./workflowFixtures";
 
 /** The field group the create and edit forms of a workflow share. */
 const meta: Meta<typeof WorkflowFields> = {
@@ -100,5 +100,58 @@ export const DescriptionIsThreeLinesAndGrows: Story = {
     await waitFor(() => expect(heightOf(description)).toBeGreaterThan(empty + lineHeight * 2));
     await userEvent.clear(description);
     await waitFor(() => expect(heightOf(description)).toBe(empty));
+  },
+};
+
+const TYPE_FIELD = { name: "Workflow type" };
+
+/** The Type field offers each enabled type of the scope in its order, and choosing one (or none) is stored as the entry's id. */
+export const TypeFieldOffersTheScopesTypes: Story = {
+  render: () => <Held />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const type = await canvas.findByRole("combobox", TYPE_FIELD);
+    await waitFor(() => expect(within(type).getAllByRole("option").map((o) => o.textContent)).toEqual(
+      ["Select…", ...TYPE_OPTIONS.map((t) => t.name)],
+    ));
+    await expect(type).toHaveValue("");
+    await userEvent.selectOptions(type, "type-user-interaction");
+    await expect(type).toHaveValue("type-user-interaction");
+    await userEvent.selectOptions(type, "");
+    await expect(type).toHaveValue("");
+  },
+};
+
+/** A saved workflow shows its type, and a type the list does not offer stays shown under its own name. */
+export const TypeFieldShowsTheStoredType: Story = {
+  render: () => <Held start={{ workflow_type_id: "type-field-operation" }} />,
+  play: async ({ canvasElement }) => {
+    const type = await within(canvasElement).findByRole("combobox", TYPE_FIELD);
+    await waitFor(() => expect(type).toHaveValue("type-field-operation"));
+  },
+};
+
+/** The `(?)` of the Type field describes every type with its definition, one per line. */
+export const TypeHelpListsEveryDefinition: Story = {
+  render: () => <Held />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("combobox", TYPE_FIELD);
+    await waitFor(() => expect(canvas.getByRole("combobox", TYPE_FIELD).querySelectorAll("option").length).toBe(TYPE_OPTIONS.length + 1));
+    await userEvent.hover(canvas.getByRole("button", { name: "Help: Type" }));
+    const body = within(document.body);
+    await expect(await body.findByText(/Data flow: How data moves between systems/)).toBeInTheDocument();
+    await expect(body.getByText(/User interaction: How a person and a system exchange steps/)).toBeInTheDocument();
+    await expect(body.getAllByText(/Field operation/).length).toBeGreaterThan(1);
+  },
+};
+
+/** Where the project's rule needs a type when a workflow is created, the Type field is marked required. */
+export const TypeFieldIsRequiredWhenTheRuleSaysSo: Story = {
+  beforeEach: mockSharedReadsWithTypeRule("required_on_create"),
+  render: () => <Held />,
+  play: async ({ canvasElement }) => {
+    const type = await within(canvasElement).findByRole("combobox", TYPE_FIELD);
+    await waitFor(() => expect(type).toBeRequired());
   },
 };

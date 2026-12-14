@@ -28,4 +28,6 @@ MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
 
 PLAIN_TEXT_FIELDS: dict[str, str] = {
     "workflow_versions.comment": "A short note on why a version was kept.",
+    "workflow_type_definitions.definition": "Configuration text shown in a picker or tooltip.",
+    "project_workflow_types.definition": "Configuration text shown in a picker or tooltip.",
 }

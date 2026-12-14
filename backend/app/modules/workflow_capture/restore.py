@@ -33,7 +33,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
-from app.modules.workflow_capture import actors, calls, records, transitions, versions
+from app.modules.workflow_capture import actors, calls, records, transitions, versions, workflow_types
 from app.modules.workflow_capture._shared import RecordOwner, require_author
 from app.modules.workflow_capture.constants import (
     STEP_ARTEFACT_TYPE,
@@ -77,6 +77,8 @@ class _Applied:
 
     revived: int = 0
     removed: int = 0
+    #: The name of the copy's type when the owner's list has none like it, so the workflow was left with no type.
+    type_cleared: str | None = None
 
 
 def _locked(db: Session, owner: RecordOwner, actor: User, workflow_id: uuid.UUID, row_version: int) -> Workflow:
@@ -141,7 +143,10 @@ def _new_code(db: Session, owner: RecordOwner, code: str | None) -> str:
     return generate_unique_code(db, owner.code_owner, STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX)
 
 
-def _apply_fields(db: Session, owner: RecordOwner, actor: User, workflow: Workflow, content: dict[str, Any]) -> None:
+def _apply_fields(
+    db: Session, owner: RecordOwner, actor: User, workflow: Workflow, content: dict[str, Any],
+) -> str | None:
+    """Sets the workflow's own fields from `content`; returns the name of a type it could not carry."""
     workflow.title = content["title"]
     workflow.purpose = carried_pictures(db, PICTURES, workflow.id, content["purpose"])
     workflow.description = carried_pictures(db, PICTURES, workflow.id, content["description"])
@@ -150,12 +155,15 @@ def _apply_fields(db: Session, owner: RecordOwner, actor: User, workflow: Workfl
     workflow.connection_routing = content.get("connection_routing", ConnectionRouting.MERGE.value)
     workflow.boundary_symbol = content.get("boundary_symbol", BoundarySymbol.CROSS.value)
     workflow.boundary_position = content.get("boundary_position", BoundaryPosition.ON_EDGE.value)
+    columns, cleared = workflow_types.resolve_content(db, owner, content, current=workflow)
+    workflow.project_type_id, workflow.org_type_id = columns["project_type_id"], columns["org_type_id"]
     workflow.drawing_places = dict(content.get("drawing_places") or {})
     workflow.default_failure_description = carried_pictures(
         db, PICTURES, workflow.id, content["default_failure_description"],
     )
     # The handler is a step, so it is set once the steps are in place.
     workflow.default_failure_step_id = None
+    return cleared
 
 
 def _publish_key(entry: dict[str, Any]) -> dict[str, uuid.UUID]:
@@ -202,7 +210,7 @@ def apply_content(
             back), `publish` or `import` (it is new).
     """
     applied = _Applied()
-    _apply_fields(db, owner, actor, workflow, content)
+    applied.type_cleared = _apply_fields(db, owner, actor, workflow, content)
     steps = {
         s.id: s for s in db.scalars(
             select(WorkflowStep).where(WorkflowStep.workflow_id == workflow.id).order_by(WorkflowStep.position, WorkflowStep.id)
@@ -397,7 +405,7 @@ def restore_version(
     workflow.updated_at = datetime.now(UTC)
     _event(
         db, owner, actor, workflow, "version_restored", version_no=version.version_no, steps_revived=applied.revived,
-        steps_removed=applied.removed,
+        steps_removed=applied.removed, type_cleared=applied.type_cleared,
     )
     db.flush()
     return workflow

@@ -21,6 +21,7 @@ from app.modules.workflow_capture.record_routes import (
     organization_context,
 )
 from app.modules.workflow_capture.settings_routes import add_organization_settings_routes
+from app.modules.workflow_capture.type_routes import add_organization_type_routes
 
 router = APIRouter(
     prefix=f"/api/v1/orgs/{{organization_id}}/modules/{WORKFLOW_CAPTURE_MODULE_KEY}", tags=["workflow-capture-org"],
@@ -30,3 +31,4 @@ add_organization_list_routes(router)
 add_record_routes(router, organization_context)
 add_drawing_routes(router, organization_context)
 add_organization_settings_routes(router)
+add_organization_type_routes(router)
