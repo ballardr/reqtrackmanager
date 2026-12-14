@@ -23,7 +23,8 @@ Design decisions:
 - A choice records `opted_in` explicitly. Only an opt-out of a Default profile and an opt-in to an Opt-in profile have
   an effect; a row left from before the profile's mode changed is ignored when policy is resolved and is kept so
   that changing the mode back restores it.
-- An approval policy is one row per `(owner, record type)` with child rows for its roles. The owner is a profile or a
+- An approval policy is one row per `(owner, record type, sub-type)` (a null sub-type is the whole type) with child rows
+  for its roles. The owner is a profile or a
   project (a check constraint admits exactly one), so the organisation tier and a project's own choice share a table and
   a type's resolution reads one shape. A project's row with no roles is a choice: it stops the nearest ancestor's roles
   applying. A role that is a custom role also carries a foreign key, so deleting the custom role removes it from every
@@ -235,6 +236,8 @@ class GovernanceApprovalPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base)
         profile_id: The owning profile, or `None` for a project's own policy.
         project_id: The owning project, or `None` for a profile's policy.
         artefact_type: The registered record type (one with an approval gate).
+        subtype: The sub-type name (a requirement type, a decision type, a workflow type) the policy is limited to, or
+            `None` for every record of the type. Named, not referenced, as a rule names one.
         only_approvers: Only the named roles and groups may approve; otherwise they approve beside the type's own
             approvers.
         covers_change_requests: With `only_approvers`, approving a change request that changes records of the type also
@@ -244,8 +247,22 @@ class GovernanceApprovalPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base)
     __tablename__ = "governance_approval_policies"
     __table_args__ = (
         CheckConstraint("(profile_id IS NULL) <> (project_id IS NULL)", name="ck_governance_approval_policies_one_owner"),
-        UniqueConstraint("profile_id", "artefact_type", name="uq_governance_approval_policies_profile"),
-        UniqueConstraint("project_id", "artefact_type", name="uq_governance_approval_policies_project"),
+        Index(
+            "uq_governance_approval_policies_profile", "profile_id", "artefact_type", unique=True,
+            postgresql_where=text("profile_id IS NOT NULL AND subtype IS NULL"),
+        ),
+        Index(
+            "uq_governance_approval_policies_profile_subtype", "profile_id", "artefact_type", "subtype", unique=True,
+            postgresql_where=text("profile_id IS NOT NULL AND subtype IS NOT NULL"),
+        ),
+        Index(
+            "uq_governance_approval_policies_project", "project_id", "artefact_type", unique=True,
+            postgresql_where=text("project_id IS NOT NULL AND subtype IS NULL"),
+        ),
+        Index(
+            "uq_governance_approval_policies_project_subtype", "project_id", "artefact_type", "subtype", unique=True,
+            postgresql_where=text("project_id IS NOT NULL AND subtype IS NOT NULL"),
+        ),
     )
 
     profile_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -255,6 +272,7 @@ class GovernanceApprovalPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base)
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=True
     )
     artefact_type: Mapped[str] = mapped_column(String(64))
+    subtype: Mapped[str | None] = mapped_column(String(200), nullable=True)
     only_approvers: Mapped[bool] = mapped_column(Boolean, default=False)
     covers_change_requests: Mapped[bool] = mapped_column(Boolean, default=True)
 

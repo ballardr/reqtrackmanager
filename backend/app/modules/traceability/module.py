@@ -283,6 +283,7 @@ MODULE_DEFINITION = ModuleDefinition(
     managed_group_providers=(required_groups.PROVIDER,),
     validate_org_group_deletion=approval_policy.org_group_block_message,
     validate_project_group_deletion=approval_policy.project_group_block_message,
+    validate_subtype_removal=approval_policy.subtype_in_use_message,
     hold_provider=hold.PROVIDER,
     profile_contributors=(
         ProfileContributor(

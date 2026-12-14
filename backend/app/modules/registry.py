@@ -2781,6 +2781,11 @@ class ModuleDefinition:
             before an organisation group is deleted; same return contract.
         validate_project_group_deletion: Optional `(db, project_group_id)` hook run before a project group is deleted;
             returns a block message (the endpoint answers 409) or `None`.
+        validate_subtype_removal: Optional `(db, artefact_type, organization_id, project_id, name)` hook run before a
+            record sub-type name (a requirement, decision or workflow type) is renamed or taken out of a list, so a module
+            whose settings name a sub-type can refuse while it does. `project_id` is `None` for a change to the
+            organisation's list and the project for a change to its own. Returns a block message (the endpoint answers
+            409) or `None` (`run_subtype_removal_hooks`).
         artefact_ids_in_organization: Optional `(db, organization_id)` returning
             the ids of this module's artefacts in the organisation, so
             `services.org_deletion` removes their polymorphic links, comments
@@ -2983,6 +2988,7 @@ class ModuleDefinition:
     validate_org_group_member_removal: Callable[[Session, uuid.UUID, uuid.UUID], str | None] | None = None
     validate_org_group_deletion: Callable[[Session, uuid.UUID], str | None] | None = None
     validate_project_group_deletion: Callable[[Session, uuid.UUID], str | None] | None = None
+    validate_subtype_removal: Callable[[Session, str, uuid.UUID, uuid.UUID | None, str], str | None] | None = None
     artefact_types: tuple[str, ...] = field(default=())
     artefact_ids_in_organization: Callable[[Session, uuid.UUID], set[uuid.UUID]] | None = None
     subtype_providers: dict[str, Callable[[Session, uuid.UUID], list[str]]] = field(default_factory=dict)
@@ -4289,6 +4295,31 @@ def run_project_group_deletion_hooks(db: Session, project_group_id: uuid.UUID) -
         if definition.validate_project_group_deletion is None:
             continue
         message = definition.validate_project_group_deletion(db, project_group_id)
+        if message is not None:
+            return message
+    return None
+
+
+def run_subtype_removal_hooks(
+    db: Session, artefact_type: str, organization_id: uuid.UUID, project_id: uuid.UUID | None, name: str,
+) -> str | None:
+    """Calls every registered module's `validate_subtype_removal` hook, stopping at the first block message, so a
+    vocabulary can refuse to rename or remove a sub-type some module's settings name without importing that module.
+
+    Args:
+        db: An active database session (read-only use).
+        artefact_type: The record type the sub-type belongs to.
+        organization_id: The organisation.
+        project_id: The project whose own list changes, `None` for the organisation's list.
+        name: The sub-type name that is renamed or removed.
+
+    Returns:
+        The first module's block message, or `None` if every module allows it.
+    """
+    for definition in get_module_registry().values():
+        if definition.validate_subtype_removal is None:
+            continue
+        message = definition.validate_subtype_removal(db, artefact_type, organization_id, project_id, name)
         if message is not None:
             return message
     return None

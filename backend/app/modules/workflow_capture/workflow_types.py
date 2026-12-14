@@ -40,6 +40,7 @@ from app.models.project import Project
 from app.modules.registry import lookup_memo
 from app.modules.workflow_capture import settings
 from app.modules.workflow_capture._shared import RecordOwner
+from app.modules.workflow_capture.constants import WORKFLOW_ARTEFACT_TYPE
 from app.modules.workflow_capture.enums import TypeRule
 from app.modules.workflow_capture.errors import RuleError
 from app.modules.workflow_capture.models import (
@@ -104,7 +105,7 @@ WORKFLOW_TYPES = TypeVocabulary(
     kind="workflow_type", label="Workflow type", org_model=WorkflowTypeDefinition, project_model=ProjectWorkflowType,
     default_names=tuple(name for name, _ in DEFAULT_TYPES), org_type_in_use=_org_type_in_use,
     project_type_in_use=_project_type_in_use, inherit_from_ancestors=True, extra_columns=("definition",),
-    clean_extra=_clean_extra,
+    clean_extra=_clean_extra, subtype_of=WORKFLOW_ARTEFACT_TYPE,
 )
 
 

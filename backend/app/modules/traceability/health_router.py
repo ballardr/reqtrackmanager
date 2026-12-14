@@ -91,15 +91,15 @@ def _can_manage(db: Session, project: Project, user: User) -> bool:
 
 
 def _approval_warnings(db: Session, project: Project) -> list[HealthApprovalWarningOut]:
-    """The record types nobody in the project can approve; none while the approval policy part is off."""
+    """The record types (and sub-types) nobody in the project can approve; none while the approval policy part is off."""
     if not registry.is_module_subcomponent_enabled(db, project.id, TRACEABILITY_MODULE_KEY, APPROVAL_POLICIES):
         return []
     return [
         HealthApprovalWarningOut(
             artefact_type=gate.artefact_type, label=reading_terms.type_name(gate.artefact_type, gate.label),
-            approvers=names,
+            subtype=subtype, approvers=names,
         )
-        for gate, names in approval_policy.restrictions_without_approver(db, project)
+        for gate, subtype, names in approval_policy.restrictions_without_approver(db, project)
     ]
 
 

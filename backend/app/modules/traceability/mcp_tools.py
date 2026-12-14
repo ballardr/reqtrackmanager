@@ -85,7 +85,14 @@ _POLICY_CHANGE_REQUESTS = _body(
     "With `only_these_may_approve` on requirements: approving a change request also needs one of these approvers. Default "
     "true.",
 )
-_APPROVAL_EXTRA = [_POLICY_GROUPS, _POLICY_ONLY, _POLICY_CHANGE_REQUESTS]
+_POLICY_SUBTYPE = _body(
+    "subtype", "string",
+    "Limits the policy to one kind of record (a requirement, decision or workflow type named in the read's "
+    "`subtype_options`); the policy then applies to that kind and the type's own policy to the rest. Omit it for the whole "
+    "type. The most specific policy of one source wins; no source relaxes another.",
+    nullable=True,
+)
+_APPROVAL_EXTRA = [_POLICY_SUBTYPE, _POLICY_GROUPS, _POLICY_ONLY, _POLICY_CHANGE_REQUESTS]
 _REVIEW_SETTINGS = [
     _body("interval_days", "integer", "Longest gap between reviews, 1 to 3650 days."),
     _body("lead_days", "integer", "Days before the due date the reminder is sent, 0 to 365."),

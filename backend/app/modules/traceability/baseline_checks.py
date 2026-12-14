@@ -57,6 +57,7 @@ from app.modules.traceability.rule_evaluation import LeafResult
 from app.modules.traceability.status import RULES_CHECK_KEY, RuleStatus, record_statuses
 from app.services import approval_policy, approval_separation, record_summaries
 from app.services.rbac import get_effective_project_roles
+from app.services.requirement_types import requirement_subtypes
 
 REQUIRED_FIELDS_KEY = "required_fields"
 REQUIRED_APPROVALS_KEY = "required_approvals"
@@ -166,12 +167,23 @@ def check_required_approvals(
     if not pending:
         return []
     actor = None if context.actor_id is None else db.get(User, context.actor_id)
-    may = actor is not None and approval_policy.may_approve(
-        db, actor, artefact_type="requirement", organization_id=project.organization_id, project_id=project.id,
-        default=ProjectRole.PROJECT_MANAGER in get_effective_project_roles(db, actor.id, project.id),
-    )
-    if not may:
-        return [failure(i, code, "The person taking the baseline may not approve requirements.") for i, code, _ in pending]
+    subtypes = requirement_subtypes(db, project.id, [i for i, _, _ in pending])
+    held: dict[str | None, bool] = {}
+
+    def may_approve(requirement_id: uuid.UUID) -> bool:
+        """Whether the person may approve a requirement of its type (the approval policy may differ by type)."""
+        subtype = subtypes.get(requirement_id)
+        if subtype not in held:
+            held[subtype] = actor is not None and approval_policy.may_approve(
+                db, actor, artefact_type="requirement", organization_id=project.organization_id, project_id=project.id,
+                default=ProjectRole.PROJECT_MANAGER in get_effective_project_roles(db, actor.id, project.id),
+                subtype=subtype,
+            )
+        return held[subtype]
+
+    refused = [(i, code) for i, code, _ in pending if not may_approve(i)]
+    if refused:
+        return [failure(i, code, "The person taking the baseline may not approve requirements.") for i, code in refused]
     separation = approval_separation.resolve_separation(
         db, artefact_type="requirement", organization_id=project.organization_id, project_id=project.id,
     )

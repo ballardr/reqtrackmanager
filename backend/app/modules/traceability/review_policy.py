@@ -387,13 +387,16 @@ def _merge(
     return {t: _combine(given) for t, given in sources.items()}, own, ancestor
 
 
-def resolve_policy(db: Session, project_id: uuid.UUID, artefact_type: str) -> ReviewPolicy | None:
+def resolve_policy(
+    db: Session, project_id: uuid.UUID, artefact_type: str, subtype: str | None = None,
+) -> ReviewPolicy | None:
     """`PolicyResolver.resolve` for `GovernanceSeam.REVIEW`: the review policy of a type in the project.
 
     Args:
         db: Active session (read only).
         project_id: The project.
         artefact_type: The registered record type.
+        subtype: Ignored: a review policy does not differ by sub-type.
 
     Returns:
         The combined settings of the profiles that apply and of the project's own row (else the nearest ancestor's); `None`

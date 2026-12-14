@@ -407,17 +407,28 @@ class ApprovalPolicyIn(BaseModel):
 
 
 class ApprovalRolesSet(ApprovalPolicyIn):
-    """A profile's approval policy for one record type; naming nobody, without a restriction, removes it."""
+    """A profile's approval policy for one record type, or for one sub-type of it; naming nobody, without a restriction,
+    removes it.
+
+    Attributes:
+        subtype: The kind of record (a name from the type's list, such as a workflow type) the policy is limited to; `null`
+            is every record of the type.
+    """
+
+    subtype: str | None = Field(default=None, max_length=200)
 
 
 class ProjectApprovalRolesSet(BaseModel):
-    """A project's approval policy for one record type (the fields of `ApprovalPolicyIn`).
+    """A project's approval policy for one record type, or for one sub-type of it (the fields of `ApprovalPolicyIn`).
 
     Attributes:
         roles: The roles; with no group either and no restriction, a choice of no extra approvers (the nearest ancestor
             project's policy stops applying); `null` removes the project's row so it follows the nearest ancestor's.
+        subtype: The kind of record (a name from the type's list) the policy is limited to; `null` is every record of the
+            type.
     """
 
+    subtype: str | None = Field(default=None, max_length=200)
     roles: list[ApproverRoleIn] | None = Field(default=None, max_length=100)
     groups: list[ApproverGroupRef] = Field(default_factory=list, max_length=100)
     only_these_may_approve: bool = False
@@ -447,10 +458,25 @@ class ApprovalPolicyOut(BaseModel):
     covers_change_requests: bool
 
 
+class ProfileSubtypePolicyOut(BaseModel):
+    """A profile's policy limited to one sub-type of a record type."""
+
+    subtype: str
+    policy: ApprovalPolicyOut
+
+
 class ProfileApprovalTypeOut(ApprovalTypeOut):
-    """A profile's policy for one record type, `null` when it sets none."""
+    """A profile's policy for one record type.
+
+    Attributes:
+        policy: The policy for the whole type, `null` when the profile sets none.
+        subtypes: The policies limited to one sub-type, by name.
+        subtype_options: The kinds of record the organisation offers for the type; empty when it has none.
+    """
 
     policy: ApprovalPolicyOut | None
+    subtypes: list[ProfileSubtypePolicyOut] = Field(default_factory=list)
+    subtype_options: list[str] = Field(default_factory=list)
 
 
 class ProfileApprovalOut(BaseModel):
@@ -484,10 +510,38 @@ class ApproverSourceOut(BaseModel):
     applies: bool
 
 
+class ProjectSubtypeApprovalOut(BaseModel):
+    """A project's approval policy for one sub-type (kind of record) of a record type.
+
+    Attributes:
+        subtype: The kind of record.
+        own: The project's own policy for it, `null` when it has no row for it.
+        inherited_from: Name of the ancestor project whose row for it applies, `null` when none does.
+        effective: Every approver named, with its sources.
+        only_these_may_approve: Nobody but the applying approvers may approve records of it here.
+        restricted_by: The sources that say so.
+        covers_change_requests: With a restriction, change requests need one of the approvers too.
+        no_approver: Nobody in the project may approve records of it.
+        available: Whether the project's list still has the name; a row naming one that is gone matches no record.
+    """
+
+    subtype: str
+    own: ApprovalPolicyOut | None
+    inherited_from: str | None
+    effective: list[ApproverSourceOut]
+    only_these_may_approve: bool
+    restricted_by: list[str]
+    covers_change_requests: bool
+    no_approver: bool
+    available: bool
+
+
 class ProjectApprovalTypeOut(ApprovalTypeOut):
     """A project's approval policy for one record type.
 
     Attributes:
+        subtypes: The policies limited to one kind of record that apply in the project.
+        subtype_options: The kinds of record the project's list offers for the type; empty when it has none.
         own: The project's own policy, `null` when it has no row.
         inherited_from: Name of the ancestor project whose row applies, `null` when none does.
         effective: Every approver named, with its sources.
@@ -504,6 +558,8 @@ class ProjectApprovalTypeOut(ApprovalTypeOut):
     restricted_by: list[str]
     covers_change_requests: bool
     no_approver: bool
+    subtypes: list[ProjectSubtypeApprovalOut] = Field(default_factory=list)
+    subtype_options: list[str] = Field(default_factory=list)
 
 
 class ProjectApprovalOut(BaseModel):
@@ -991,16 +1047,19 @@ class HealthChecksOut(BaseModel):
 
 
 class HealthApprovalWarningOut(BaseModel):
-    """A record type that only named approvers may approve and that nobody in the project can approve.
+    """A record type, or one sub-type of it, that only named approvers may approve and that nobody in the project can
+    approve.
 
     Attributes:
         artefact_type: The record type.
         label: Its name.
+        subtype: The sub-type the restriction is limited to, `null` for the whole type.
         approvers: The groups and roles the policy names.
     """
 
     artefact_type: str
     label: str
+    subtype: str | None = None
     approvers: list[str]
 
 

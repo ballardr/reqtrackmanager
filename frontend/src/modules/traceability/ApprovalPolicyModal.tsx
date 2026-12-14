@@ -1,12 +1,14 @@
 /**
  * Module: modules/traceability/ApprovalPolicyModal
  *
- * The dialog that sets who may approve one record type, for a governance profile or a project: the roles and groups, and
- * whether they approve beside the type's usual approvers or alone.
+ * The dialog that sets who may approve one record type, or one type of its records (a workflow type), for a governance
+ * profile or a project: the roles and groups, and whether they approve beside the usual approvers or alone.
  *
  * Responsibilities: hold the draft while the dialog is open, warn before a restriction that removes people's right or
  * leaves nobody, block Save for a restriction that names nobody, report a failed save beside the actions, hand the policy
- * to `onSave` and, for a project, offer to follow the nearest ancestor project again (`onSave(null)`).
+ * to `onSave` and, for a project, offer to follow the inherited value again (`onSave(null)`). A policy for a new type of
+ * record asks which type (`subtypeChoices`) and passes it to `onSave` as the second argument; editing one names it in the
+ * title (`subtype`).
  *
  * Design decisions: the tier a value falls back to is stated through the shared `OverridePill` (docs/ux-style-guide.md,
  * "Pattern: scoring and inherited settings"); returning to the inherited value acts at once and ends the dialog. The
@@ -37,6 +39,10 @@ const MODE_OPTIONS = [
 /**
  * @param artefactType The record type's registered key.
  * @param typeLabel The record type's singular name, for the title.
+ * @param subtype The type of record the policy is limited to, shown in the title; `null` for the whole record type.
+ * @param subtypeChoices The type names a new limited policy may name; when given, the dialog asks which and `onSave` gets
+ *   the choice as its second argument.
+ * @param fallbackLabel What the policy falls back to while the project has none of its own (default: the nearest ancestor project).
  * @param options The roles the policy may name.
  * @param groups The groups the policy may name.
  * @param initial The policy now.
@@ -49,14 +55,17 @@ const MODE_OPTIONS = [
  */
 export function ApprovalPolicyModal({
   artefactType, typeLabel, options, groups, initial, onSave, onClose, allowFollowParent = false, own = true,
-  inheritedFrom = null,
+  inheritedFrom = null, subtype = null, subtypeChoices, fallbackLabel,
 }: {
   artefactType: string;
   typeLabel: string;
+  subtype?: string | null;
+  subtypeChoices?: string[];
+  fallbackLabel?: string;
   options: ApproverRoleOption[];
   groups: ApproverGroupOut[];
   initial: ApprovalPolicyValues;
-  onSave: (policy: ApprovalPolicyValues | null) => Promise<void>;
+  onSave: (policy: ApprovalPolicyValues | null, subtype?: string) => Promise<void>;
   onClose: () => void;
   allowFollowParent?: boolean;
   own?: boolean;
@@ -65,16 +74,17 @@ export function ApprovalPolicyModal({
   const [draft, setDraft] = useState<ApprovalPolicyValues>(initial);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [chosen, setChosen] = useState<string | undefined>(subtypeChoices?.[0]);
   const only = draft.only_these_may_approve;
   const namesNobody = draft.roles.length === 0 && draft.groups.length === 0;
-  const chosen = new Set(draft.groups.map(groupId));
-  const empty = groups.filter((g) => chosen.has(groupId(g)) && g.member_count === 0).map((g) => g.name);
+  const named = new Set(draft.groups.map(groupId));
+  const empty = groups.filter((g) => named.has(groupId(g)) && g.member_count === 0).map((g) => g.name);
 
   async function save(next: ApprovalPolicyValues | null) {
     setSaving(true);
     setError(null);
     try {
-      await onSave(next);
+      await (subtypeChoices === undefined ? onSave(next) : onSave(next, chosen));
     } catch (err) {
       setError(toErrorMessage(err, "The approvers could not be saved."));
     } finally {
@@ -83,14 +93,20 @@ export function ApprovalPolicyModal({
   }
 
   return (
-    <Modal title={`Approvers: ${typeLabel}`} onClose={onClose}>
+    <Modal title={`Approvers: ${subtype ? `${typeLabel} (${subtype})` : typeLabel}`} onClose={onClose}>
       <div className="stack">
-        <FormActions error={error} onCancel={onClose} onSave={() => void save(draft)} saveDisabled={saving || (only && namesNobody)} />
+        <FormActions error={error} onCancel={onClose} onSave={() => void save(draft)} saveDisabled={saving || (only && namesNobody) || (subtypeChoices !== undefined && chosen === undefined)} />
+        {subtypeChoices !== undefined && (
+          <LabeledSelect
+            required label="Limited to" help={GOVERNANCE_HELP.approvalSubtype} placeholder={null}
+            options={subtypeChoices.map((name) => ({ value: name, label: name }))} value={chosen ?? ""} onChange={setChosen}
+          />
+        )}
         {allowFollowParent && (
           <div className="row">
             <OverridePill
               custom={own} disabled={saving} resetLabel="Use inherited value" onReset={() => void save(null)}
-              defaultLabel={inheritedFrom ? `Inherited from ${inheritedFrom}` : "Inherited from the nearest ancestor project"}
+              defaultLabel={inheritedFrom ? `Inherited from ${inheritedFrom}` : (fallbackLabel ?? "Inherited from the nearest ancestor project")}
             />
           </div>
         )}

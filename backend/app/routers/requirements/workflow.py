@@ -173,7 +173,7 @@ def approve_requirement(
     Versions table.
     """
     project = project_or_404(db, project_id)
-    require_requirement_approver(db, current_user, project)
+    require_requirement_approver(db, current_user, project, requirement_id)
     requirement = db.get(Requirement, requirement_id)
     if requirement is None or requirement.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")

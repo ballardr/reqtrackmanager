@@ -3,12 +3,13 @@
  *
  * The Approval policy section of Project Administration: for each record type with an approval gate, the roles and groups
  * that may approve it in the project, where each comes from, whether only they may, and a dialog for the project's own
- * policy.
+ * policy. A policy limited to one type of record (a requirement, decision or workflow type) is a row listed under its
+ * record type.
  *
  * Responsibilities: load the project's approval policy, show the effective approvers with their sources (a profile, this
  * project or the parent project), mark the approvers a restriction ignores and a type nobody can approve, say whether the
- * project's own row, an ancestor's or only profiles supply them, and save the project's own policy or return to the
- * inherited value.
+ * project's own row, an ancestor's or only profiles supply them, save the project's own policy or return to the
+ * inherited value, add a policy for one type of record and flag one whose type is no longer in the project's list.
  *
  * Design decisions: a person without `manage_project_governance` sees the same table with no row menu. A value inherited
  * from a tier names the tier (docs/ux-style-guide.md, Principle 2).
@@ -30,16 +31,43 @@ import { projectGovernanceApi } from "./api";
 import { ApprovalPolicyModal } from "./ApprovalPolicyModal";
 import { APPROVAL_RULE_LABEL, EMPTY_APPROVAL_POLICY, groupId, roleId, sourceLabel } from "./approverRoles";
 import { PolicyTable } from "./PolicyTable";
-import type { ApprovalPolicyValues, ApproverSource, ProjectApproval, ProjectApprovalType } from "./types";
+import type { ApprovalPolicyValues, ApproverSource, ProjectApproval, ProjectApprovalPolicy } from "./types";
+
+/** One row of the table: a record type's own policy (`subtype` is `null`) or the policy limited to one type of its records. */
+interface ApprovalRow extends ProjectApprovalPolicy {
+  artefact_type: string;
+  label: string;
+  subtype: string | null;
+  /** `false` for a row whose type is no longer in the project's list. */
+  available: boolean;
+  /** The type names a new limited policy of the record type may name. */
+  options: string[];
+}
 
 /**
- * @param type One record type's policy.
- * @returns Where the type's approvers come from, in words.
+ * @param data The project's approval policy.
+ * @returns A row per record type, each followed by the rows limited to one type of its records.
  */
-function typeSource(type: ProjectApprovalType, allowed: boolean): string {
-  if (type.own !== null) return allowed ? "Own" : "Own (not in effect)";
-  if (type.inherited_from) return `Inherited from ${type.inherited_from}`;
-  return "Profiles only";
+function rowsOf(data: ProjectApproval): ApprovalRow[] {
+  return data.types.flatMap((type) => [
+    { ...type, subtype: null, available: true, options: type.subtype_options },
+    ...type.subtypes.map((sub) => ({ ...sub, artefact_type: type.artefact_type, label: type.label, options: type.subtype_options })),
+  ]);
+}
+
+/**
+ * @param row One row of the policy.
+ * @returns Where the row's approvers come from, in words.
+ */
+function typeSource(row: ApprovalRow, allowed: boolean): string {
+  if (row.own !== null) return allowed ? "Own" : "Own (not in effect)";
+  if (row.inherited_from) return `Inherited from ${row.inherited_from}`;
+  return row.subtype ? "Follows the policy for every type" : "Profiles only";
+}
+
+/** @param row One row of the policy. @returns The name the row's menu and messages use. */
+function rowName(row: ApprovalRow): string {
+  return row.subtype ? `${row.label} (${row.subtype})` : row.label;
 }
 
 /** @param entry An effective approver. @returns Its group's or role's name. */
@@ -53,10 +81,10 @@ function approverKey(entry: ApproverSource): string {
   return entry.role ? roleId(entry.role) : "";
 }
 
-/** @param type One record type's policy. @returns Its rule in words, empty when no approver is named. */
-function ruleText(type: ProjectApprovalType): string {
-  if (type.only_these_may_approve) return APPROVAL_RULE_LABEL.only;
-  return type.effective.length > 0 ? APPROVAL_RULE_LABEL.also : "";
+/** @param row One row of the policy. @returns Its rule in words, empty when no approver is named. */
+function ruleText(row: ApprovalRow): string {
+  if (row.only_these_may_approve) return APPROVAL_RULE_LABEL.only;
+  return row.effective.length > 0 ? APPROVAL_RULE_LABEL.also : "";
 }
 
 /** @param projectId The project whose approval policy is shown. */
@@ -64,8 +92,9 @@ export function ProjectApprovalPanel({ projectId }: { projectId: string }) {
   const { showToast } = useToast();
   const [data, setData] = useState<ProjectApproval | null>(null);
   const [failed, setFailed] = useState(false);
-  const [editing, setEditing] = useState<ProjectApprovalType | null>(null);
-  const [removing, setRemoving] = useState<ProjectApprovalType | null>(null);
+  const [editing, setEditing] = useState<ApprovalRow | null>(null);
+  const [adding, setAdding] = useState<ApprovalRow | null>(null);
+  const [removing, setRemoving] = useState<ApprovalRow | null>(null);
   const definition = useProjectDefinition(projectId, "approval");
 
   const load = useCallback(async () => {
@@ -78,17 +107,19 @@ export function ProjectApprovalPanel({ projectId }: { projectId: string }) {
   }, [projectId]);
   useLoadOnChange(load, [projectId]);
 
-  async function save(type: ProjectApprovalType, policy: ApprovalPolicyValues | null) {
-    setData(await projectGovernanceApi.setApprovalPolicy(projectId, type.artefact_type, policy));
-    showToast(policy === null ? `Approvers of ${type.label} now follow the inherited value.` : `Approvers of ${type.label} saved.`);
+  async function save(row: ApprovalRow, policy: ApprovalPolicyValues | null, subtype: string | null = row.subtype) {
+    setData(await projectGovernanceApi.setApprovalPolicy(projectId, row.artefact_type, policy, subtype));
+    const name = subtype ? `${row.label} (${subtype})` : row.label;
+    showToast(policy === null ? `Approvers of ${name} now follow the inherited value.` : `Approvers of ${name} saved.`);
     setEditing(null);
+    setAdding(null);
     await definition.reload();
   }
 
-  async function removeOwn(type: ProjectApprovalType) {
+  async function removeOwn(row: ApprovalRow) {
     setRemoving(null);
     try {
-      await save(type, null);
+      await save(row, null);
     } catch (err) {
       showToast(toErrorMessage(err, "The approvers could not be removed."), "error");
     }
@@ -96,13 +127,18 @@ export function ProjectApprovalPanel({ projectId }: { projectId: string }) {
 
   if (failed && !data) return <LoadFailed message="The approval policy could not be loaded." onRetry={() => void load()} />;
   if (!data) return <Spinner />;
+  const rows = rowsOf(data);
+  /** The type names of a record type that have no policy of the project's own yet. */
+  const freeNames = (row: ApprovalRow) => row.options.filter(
+    (name) => !rows.some((r) => r.artefact_type === row.artefact_type && r.subtype === name && r.own !== null),
+  );
 
   return (
     <div className="stack">
       <ProjectDefinitionNotice definition={definition} />
       <PolicyTable
         ariaLabel="Approval policy by record type"
-        rows={data.types}
+        rows={rows}
         emptyText="No record type of this organisation has an approval gate."
         columns={[
           {
@@ -136,6 +172,7 @@ export function ProjectApprovalPanel({ projectId }: { projectId: string }) {
                   <CellText lines={2} maxWidth="12rem" className="text-muted">{`Set by ${row.restricted_by.map(sourceLabel).join(", ")}`}</CellText>
                 )}
                 {row.no_approver && <Badge tone="warning">Nobody can approve</Badge>}
+                {!row.available && <Badge tone="warning">Type no longer in the list</Badge>}
               </div>
             ),
           },
@@ -145,22 +182,34 @@ export function ProjectApprovalPanel({ projectId }: { projectId: string }) {
           },
         ]}
         rowMenu={data.can_manage ? (row) => {
-          if (definition.allowed) return [{ label: "Edit approvers", onSelect: () => setEditing(row) }];
-          return row.own === null ? null : [{ label: "Remove own approvers", danger: true, onSelect: () => setRemoving(row) }];
+          if (!definition.allowed) return row.own === null ? null : [{ label: "Remove own approvers", danger: true, onSelect: () => setRemoving(row) }];
+          const items = [{ label: "Edit approvers", onSelect: () => setEditing(row) }];
+          return row.subtype === null && freeNames(row).length > 0
+            ? [...items, { label: `Add approvers limited to one ${row.label} type`, onSelect: () => setAdding(row) }]
+            : items;
         } : undefined}
-        rowMenuLabel={(row) => `Actions for ${row.label} approvers`}
+        rowMenuLabel={(row) => `Actions for ${rowName(row)} approvers`}
       />
       {editing && (
         <ApprovalPolicyModal
-          artefactType={editing.artefact_type} typeLabel={editing.label} options={data.role_options} groups={data.group_options}
+          artefactType={editing.artefact_type} typeLabel={editing.label} subtype={editing.subtype}
+          options={data.role_options} groups={data.group_options}
           initial={editing.own ?? EMPTY_APPROVAL_POLICY}
           onSave={(policy) => save(editing, policy)} onClose={() => setEditing(null)}
           allowFollowParent own={editing.own !== null} inheritedFrom={editing.inherited_from}
+          fallbackLabel={editing.subtype ? `Follows the policy for every ${editing.label} type` : undefined}
+        />
+      )}
+      {adding && (
+        <ApprovalPolicyModal
+          artefactType={adding.artefact_type} typeLabel={adding.label} options={data.role_options} groups={data.group_options}
+          initial={EMPTY_APPROVAL_POLICY} subtypeChoices={freeNames(adding)}
+          onSave={(policy, subtype) => save(adding, policy, subtype ?? null)} onClose={() => setAdding(null)}
         />
       )}
       {removing && (
         <ConfirmDialog
-          title={`Remove the project's own ${removing.label} approvers?`}
+          title={`Remove the project's own ${rowName(removing)} approvers?`}
           message="They are not in effect. Removed, they cannot be recovered if the project is allowed its own policy again."
           confirmLabel="Remove" onConfirm={() => void removeOwn(removing)} onCancel={() => setRemoving(null)}
         />

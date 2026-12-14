@@ -94,6 +94,11 @@ export const GOVERNANCE_HELP = {
     "May also approve: they approve beside whoever may approve this record type already.",
     "Only these may approve: nobody else may, project managers included, unless they are chosen. The creator of a record may still be barred by approval separation.",
   ].join("\n"),
+  approvalSubtype: [
+    "The type of record the approvers are limited to, such as one workflow type.",
+    "A policy for one type decides for records of that type; records of every other type follow the policy for all of them.",
+    "Another source never has its restriction relaxed by a policy for one type.",
+  ].join("\n"),
   approvalRoles: "Roles whose holders may approve this record type, for example Quality Lead.",
   approvalGroups: "Groups whose members may approve this record type, nested groups included. A project manager who manages a project group's members thereby controls who approves; an organisation group avoids that. Individual people are not named.",
   approvalChangeRequests: "A change request can change an approved requirement. On: approving one also needs one of these approvers. Off: whoever may decide change requests can do so.",

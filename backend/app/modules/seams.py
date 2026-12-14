@@ -337,10 +337,12 @@ class PolicyResolver:
 
     Attributes:
         seam: The seam it answers for.
-        resolve: `resolve(db, project_id, artefact_type)` returns the seam's policy object for the type in the project,
-            or `None` when the module has no policy there, in which case the next resolver or the type's built-in default
-            applies. It reads only and never commits. The policy object's shape belongs to the seam. Used by a seam that
-            asks one type at a time (approval, review).
+        resolve: `resolve(db, project_id, artefact_type, subtype)` returns the seam's policy object for the type in the
+            project, or `None` when the module has no policy there, in which case the next resolver or the type's built-in
+            default applies. `subtype` names the record's sub-type (a requirement, decision or workflow type) or is `None`
+            for the type as a whole; a seam whose policy does not differ by sub-type ignores it. It reads only and never
+            commits. The policy object's shape belongs to the seam. Used by a seam that asks one type at a time (approval,
+            review).
         sub_component: The sub-component of the registering module that must be effective in the project for the resolver
             to be asked; `None` means the whole module being on is enough.
         resolve_project: `resolve_project(db, project_id)` returns the seam's policy for the whole project (every type at
@@ -352,7 +354,7 @@ class PolicyResolver:
     """
 
     seam: GovernanceSeam
-    resolve: Callable[[Session, uuid.UUID, str], Any | None] | None = None
+    resolve: Callable[[Session, uuid.UUID, str, str | None], Any | None] | None = None
     sub_component: str | None = None
     resolve_project: Callable[[Session, uuid.UUID], Any | None] | None = None
 

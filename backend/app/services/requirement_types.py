@@ -68,6 +68,7 @@ REQUIREMENT_TYPES = TypeVocabulary(
     inherit_from_ancestors=True,
     extra_columns=("rank",),
     clean_extra=lambda column, value: check_rank(value),
+    subtype_of="requirement",
 )
 
 

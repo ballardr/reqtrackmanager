@@ -12,6 +12,9 @@ Design decisions:
   copies the inherited configuration into it (`materialize_inherited`).
 - Organisation types are never deleted while referenced (cross-project reassignment has no single correct target); a
   project stops using one or it is disabled.
+- A vocabulary that classifies the records of a registered type (`subtype_of`) refuses to rename, delete or hide a type
+  another module's settings name (an approval policy limited to one type), through
+  `registry.run_subtype_removal_hooks`, so the name never dangles. Disabling keeps the name and is allowed.
 - `EffectiveType.id` is an organisation type id or a project type row id; `get_or_create_project_type` resolves either,
   creating a passthrough row on first selection.
 - A project can hide an organisation type (`hide_org_type`, a `definition_suppression` tombstone) and restore it. Hidden
@@ -32,6 +35,10 @@ from app.services import definition_suppression
 
 #: How many ancestors `configuration_source` will walk (a guard against a corrupt tree).
 _ANCESTOR_CAP = 50
+
+
+class SubtypeInUse(ValueError):
+    """A type cannot be renamed, deleted or hidden because a module's settings name it."""
 
 
 @dataclass(frozen=True)
@@ -79,6 +86,8 @@ class TypeVocabulary:
             row references the org type directly.
         project_type_in_use: `(db, project_type_id) -> bool`, whether any
             artefact row references the project type row.
+        subtype_of: The registered record type whose records this list classifies (a record's sub-type is the type's name),
+            or `None`. A type that settings of another module name by that name cannot be renamed, deleted or hidden.
     """
 
     def __init__(
@@ -86,8 +95,9 @@ class TypeVocabulary:
         org_type_in_use: Callable[[Session, uuid.UUID], bool],
         project_type_in_use: Callable[[Session, uuid.UUID], bool],
         inherit_from_ancestors: bool = False, extra_columns: tuple[str, ...] = (),
-        clean_extra: Callable[[str, Any], Any] | None = None,
+        clean_extra: Callable[[str, Any], Any] | None = None, subtype_of: str | None = None,
     ) -> None:
+        self.subtype_of = subtype_of
         self.inherit_from_ancestors = inherit_from_ancestors
         self.extra_columns = extra_columns
         self.clean_extra = clean_extra
@@ -99,6 +109,35 @@ class TypeVocabulary:
         self._org_type_in_use = org_type_in_use
         self._project_type_in_use = project_type_in_use
         definition_suppression.register_definition_kind(kind)
+
+    def require_name_free(
+        self, db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None, name: str,
+    ) -> None:
+        """Refuses a change that takes `name` out of the list while some module's settings name it.
+
+        Args:
+            db: Active session (read only).
+            organization_id: The organisation.
+            project_id: The project whose own list changes, `None` for the organisation's list.
+            name: The effective name that is renamed, deleted or hidden.
+
+        Raises:
+            SubtypeInUse: When the list classifies records (`subtype_of`) and a module's hook names the type.
+        """
+        if self.subtype_of is None:
+            return
+        from app.modules import registry
+
+        message = registry.run_subtype_removal_hooks(db, self.subtype_of, organization_id, project_id, name)
+        if message is not None:
+            raise SubtypeInUse(message)
+
+    def row_name(self, db: Session, row) -> str:
+        """The name a project type row currently shows: its own, else its organisation type's."""
+        if row.name_override:
+            return row.name_override
+        org_type = db.get(self.org_model, row.org_type_id) if row.org_type_id is not None else None
+        return org_type.name if org_type is not None else ""
 
     def seed_defaults(self, db: Session, organization_id: uuid.UUID) -> None:
         """Adds the default org types for a new organisation. The caller owns
@@ -128,6 +167,7 @@ class TypeVocabulary:
         Raises:
             ValueError: If a project row or an artefact still references it.
         """
+        self.require_name_free(db, org_type.organization_id, None, org_type.name)
         referenced = db.scalar(select(self.project_model.id).where(self.project_model.org_type_id == org_type.id).limit(1))
         if referenced is not None or self._org_type_in_use(db, org_type.id):
             raise ValueError(
@@ -324,6 +364,8 @@ class TypeVocabulary:
             return "deleted", row.id
         try:
             return "hidden", self.hide_org_type(db, project_id, organization_id, type_ref_id).id
+        except SubtypeInUse:
+            raise
         except ValueError as exc:
             raise LookupError(str(exc)) from exc
 
@@ -347,6 +389,9 @@ class TypeVocabulary:
         org_type = db.get(self.org_model, org_type_id) if org_type_id is not None else None
         if org_type is None or org_type.organization_id != organization_id:
             raise ValueError(f"This is not an organisation {self.label} that can be hidden here.")
+        self.require_name_free(
+            db, organization_id, project_id, self.row_name(db, row) if row is not None and row.project_id == project_id else org_type.name,
+        )
         definition_suppression.hide_definition(db, project_id, self.kind, org_type.id)
         return org_type
 
@@ -450,6 +495,12 @@ class TypeVocabulary:
         Raises:
             ValueError: If an artefact still references the row.
         """
+        if self.subtype_of is not None:
+            from app.models.project import Project
+
+            organization_id = db.scalar(select(Project.organization_id).where(Project.id == row.project_id))
+            if organization_id is not None:
+                self.require_name_free(db, organization_id, row.project_id, self.row_name(db, row))
         if self._project_type_in_use(db, row.id):
             raise ValueError(f"This {self.label} is still in use and cannot be removed.")
         db.delete(row)

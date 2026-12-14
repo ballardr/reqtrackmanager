@@ -75,6 +75,26 @@ Profiles, the project's own policy and (when the project has none of its own) th
 
 The Approval policy page lists every record type with an approval step, the **effective approvers**, their **source**, the **rule** and who set it. An ignored approver is marked. A person with **Manage project governance** selects **Edit approvers** on a row. Leaving the value unset follows the nearest ancestor project; a policy that names nobody stops the ancestor's applying, but never removes anything a profile names.
 
+### Limiting a policy to one type of record
+
+A policy may be limited to one type of a record type: a requirement type, a decision type or a workflow type. Select **Add approvers limited to one Requirement type** on the record type's row, choose the type under **Limited to** and name the approvers. The row appears under its record type.
+
+- For a record of that type, the row for the type applies in place of the policy for the whole record type, within the same source. A record of any other type follows the policy for the whole record type.
+- Sources combine as above. A row for one type never relaxes a restriction another source sets, and an Enforced profile is never relaxed.
+- A change request is judged under the type of the requirement it changes. A baseline check of required approvals judges each requirement under its own type.
+- Moving a locked stage reads the policy for the whole record type only, because it concerns no single record.
+- A type that a policy names cannot be renamed, deleted or hidden until the policy for it is removed. It can be disabled.
+- A project's policy for a type that its list no longer offers is marked **Type no longer in the list** and applies to no record.
+
+```mermaid
+flowchart LR
+    R["Record of type T"] --> A{"This source has a row<br/>limited to T?"}
+    A -->|yes| U["Use that row"]
+    A -->|no| W["Use the row for the whole record type"]
+    U --> M["Merge with the other sources"]
+    W --> M
+```
+
 ### Where a restriction applies
 
 - Every approval action of the record type, in the application, the API and the MCP server. A record page offers approval only to those who may use it, and otherwise states who may.

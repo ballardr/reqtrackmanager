@@ -1795,7 +1795,8 @@ def seed_governance_profiles(
 ) -> None:
     """Switches on Traceability & Governance and creates one profile of each mode: an Enforced profile reaching every
     project with one named exemption, a Default profile and an Opt-in profile offered to one project. The Enforced
-    profile requires the Reviewed step of a requirement, lets Stakeholders decide change requests, sends a requirement's
+    profile requires the Reviewed step of a requirement, lets Stakeholders decide change requests, lets Safety Assurance
+    also approve requirements of the Business Requirement type, sends a requirement's
     review reminder 14 days ahead with a 90-day review interval and refuses a stage baseline that holds a requirement
     with no description or one the person taking the baseline may not approve; the Opt-in profile forbids skipping steps
     and makes new stages start in a safety-critical workflow. Its Required rule expects every requirement to have a
@@ -1910,6 +1911,12 @@ def seed_governance_profiles(
         f"{base}/{enforced.json()['id']}/required-groups",
         json={"org_group_id": assurance.json()["id"], "roles": [{"kind": "project", "key": "member"}]},
         headers=headers, timeout=60,
+    ).raise_for_status()
+    # The group may also approve requirements of one type, Business Requirement, beside the usual approvers.
+    web.put(
+        f"{base}/{enforced.json()['id']}/approval/requirement",
+        json={"subtype": "Business Requirement", "groups": [{"kind": "org_group", "id": assurance.json()["id"]}]},
+        headers=headers, timeout=30,
     ).raise_for_status()
     # The group may accept risks beside the Risk Acceptors.
     web.put(

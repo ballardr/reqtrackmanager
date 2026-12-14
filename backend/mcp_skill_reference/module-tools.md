@@ -2793,7 +2793,7 @@ Write workflow (needs write mode and the caller's own governance right):
 - Organisation: `traceability_create_governance_profile`, `traceability_update_governance_profile`, `traceability_set_governance_profile_targets`, `traceability_set_profile_lifecycle_required`, `traceability_set_profile_lifecycle_skip`, `traceability_set_profile_stage_workflow_policy`, `traceability_set_profile_approval_policy`, `traceability_set_profile_review_policy`, `traceability_set_profile_baseline_policy` and `traceability_set_governance_health_defaults`.
 
 Rules and gotchas:
-- An approval policy tool sends the whole policy of a type: read it first. Never set `only_these_may_approve` without confirming with the user, because people who approve today lose the right and a restriction naming an empty group lets nobody approve (`no_approver`). Loosening one (turning it off, naming more approvers) is refused with 403: a person does it in the application.
+- An approval policy tool sends the whole policy of a type, or of one kind of record of it when `subtype` is given (a requirement, decision or workflow type from the read's `subtype_options`): read it first. A type a policy names cannot be renamed, deleted or hidden until its policy is removed (`roles` null on a project's policy). Never set `only_these_may_approve` without confirming with the user, because people who approve today lose the right and a restriction naming an empty group lets nobody approve (`no_approver`). Loosening one (turning it off, naming more approvers) is refused with 403: a person does it in the application.
 - `traceability_list_profile_required_groups` shows the groups a profile requires. No tool changes them, and a profile change (targets, mode, a project's choice) that would grant or withdraw access through them is refused with 403: a person makes it in the application.
 - Where the organisation checks the right to grant a required group's roles, a profile mode, target or project choice change that would widen one is refused with 403 naming the roles and projects. Report the message; no tool changes that setting.
 - A project's own profile is changed with the same profile tools as an organisation's, given the project's organisation id and the profile id; the caller needs the owning project's governance right, not the organisation's, and a refusal with 409 names what the organisation decided. Its changes tell the managers of the projects it reaches.
@@ -2937,7 +2937,7 @@ Parameters: `project_id*` (uuid, in path)
 
 Sets who may approve one record type in the project: roles and groups beside the usual approvers, or only these. Sends the whole policy, so read it first and repeat what must stay. Never performs an approval. Replaces the stored values: an argument you leave out returns to its default.
 
-Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `roles` (array, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
+Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `roles` (array, in body), `subtype` (string, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
 
 #### `traceability_get_project_review_policies` (read)
 
@@ -3051,7 +3051,7 @@ Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 
 Sets who may approve one record type in every project the profile applies to: beside the usual approvers, or only these. Sends the whole policy. Never performs an approval. Replaces the stored values: an argument you leave out returns to its default.
 
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `artefact_type*` (string, in path), `roles*` (array, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `artefact_type*` (string, in path), `roles*` (array, in body), `subtype` (string, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
 
 #### `traceability_get_profile_review_policy` (read)
 

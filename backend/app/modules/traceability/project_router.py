@@ -108,6 +108,7 @@ from app.modules.traceability.schemas import (
     ProjectReviewOut,
     ProjectReviewSettingsSet,
     ProjectReviewTypeOut,
+    ProjectSubtypeApprovalOut,
     RequiredGroupSummaryOut,
 )
 from app.routers import setup_files as setup_files_routes
@@ -289,7 +290,9 @@ def _approval_response(db: Session, project: Project, user: User) -> ProjectAppr
     groups = group_option_outs(approval_policy.group_options(db, project.organization_id, project_id=project.id))
     entries = approval_policy.project_policy(db, project)
     # A policy can name a group that is not one of this project's options (an ancestor's or a required group).
-    names = approval_policy.group_name_map(db, [p.own for p in entries if p.own is not None])
+    names = approval_policy.group_name_map(
+        db, [spec for p in entries for spec in (p.own, *(s.own for s in p.subtypes)) if spec is not None],
+    )
     known = {(g.kind, g.id) for g in groups}
     own_groups = groups + [
         ApproverGroupOut(kind=ref.kind, id=ref.id, name=name) for ref, name in names.items() if (ref.kind, ref.id) not in known
@@ -307,6 +310,15 @@ def _approval_response(db: Session, project: Project, user: User) -> ProjectAppr
             sources=list(entry.sources), applies=entry.applies,
         )
 
+    def subtype_out(entry: approval_policy.ProjectSubtypePolicy) -> ProjectSubtypeApprovalOut:
+        return ProjectSubtypeApprovalOut(
+            subtype=entry.subtype, own=None if entry.own is None else approval_policy_out(entry.own, labels, own_groups),
+            inherited_from=entry.inherited_from, effective=[source(e) for e in entry.effective.approvers],
+            only_these_may_approve=entry.effective.only, restricted_by=list(entry.effective.restricted_by),
+            covers_change_requests=entry.effective.only and entry.effective.change_requests,
+            no_approver=entry.no_approver, available=entry.available,
+        )
+
     return ProjectApprovalOut(
         can_manage=permission_satisfied(held, MANAGE_PROJECT_GOVERNANCE),
         types=[
@@ -317,6 +329,7 @@ def _approval_response(db: Session, project: Project, user: User) -> ProjectAppr
                 effective=[source(e) for e in p.effective.approvers],
                 only_these_may_approve=p.effective.only, restricted_by=list(p.effective.restricted_by),
                 covers_change_requests=p.effective.only and p.effective.change_requests, no_approver=p.no_approver,
+                subtypes=[subtype_out(sub) for sub in p.subtypes], subtype_options=list(p.subtype_options),
             )
             for p in entries
         ],
@@ -341,9 +354,9 @@ def set_project_approval_policy(
     current_user: User = Depends(_manage), by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
 ) -> ProjectApprovalOut:
-    """Sets the project's own approvers of one record type: beside the type's usual approvers or only these; naming
-    nobody without a restriction means no extra approvers, and `roles: null` follows the nearest ancestor project. A
-    personal access token cannot loosen a restriction."""
+    """Sets the project's own approvers of one record type, or of one kind of record of it (`subtype`): beside the usual
+    approvers or only these; naming nobody without a restriction means no extra approvers, and `roles: null` follows the
+    nearest ancestor project. A personal access token cannot loosen a restriction."""
     project = project_or_404(db, project_id)
     with approval_policy.loosening_guard(db, project.organization_id, by_token=by_token):
         approval_policy.set_project_policy(
@@ -351,7 +364,7 @@ def set_project_approval_policy(
             spec=None if payload.roles is None else policy_spec(
                 payload.roles, payload.groups, only=payload.only_these_may_approve, covers=payload.covers_change_requests,
             ),
-            actor_id=current_user.id,
+            actor_id=current_user.id, subtype=payload.subtype,
         )
     db.commit()
     return _approval_response(db, project, current_user)

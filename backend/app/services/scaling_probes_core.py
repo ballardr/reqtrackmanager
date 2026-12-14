@@ -88,7 +88,7 @@ def _action_edit(api: Any, record: str) -> dict[str, Any]:
 CORE_SCALING_PROBES: dict[str, ScalingProbe] = {
     "requirement": ScalingProbe(
         list_path="requirements", create=_create_requirements,
-        writes=WriteCeilings(create=58, tags=39, steps=(WriteStep("approve", 64), WriteStep("complete", 21))),
+        writes=WriteCeilings(create=58, tags=39, steps=(WriteStep("approve", 65), WriteStep("complete", 21))),
     ),
     "requirement_action": ScalingProbe(
         list_path="actions", create=_create_actions,

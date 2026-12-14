@@ -24,7 +24,7 @@
 
 ## Status / Resume Here
 
-58 / 68 phases complete (Phase 0, the sign-off, is not counted). 426 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49", D397 to D399 in "Phase 50", D400 to D418 in "Phase 51", D419 to D426 in "Phase 52"). Phases 22 to 52 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 52"). Next are the two Governance phases the type leads to (52a, 52b), the review Phases 53 to 55, then 56 (docs), 57 (MCP), 58 (security) and 59 (local CI); the user starts each (see the phase notes for what Phases 56 and 57 inherit). Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 56 to 59.
+59 / 68 phases complete (Phase 0, the sign-off, is not counted). 439 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49", D397 to D399 in "Phase 50", D400 to D418 in "Phase 51", D419 to D426 in "Phase 52", D427 to D439 in "Phase 52a"). Phases 22 to 52a are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 52a"). Next are the Governance required-fields phase (52b), the review Phases 53 to 55, then 56 (docs), 57 (MCP), 58 (security) and 59 (local CI); the user starts each (see the phase notes for what Phases 56 and 57 inherit). Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 56 to 59.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -88,7 +88,7 @@
 | 50 | New workflow description: three lines when empty, growing as the text grows | [x] Complete (2026-12-14), see Phase 50 notes |
 | 51 | Workflow types, design sign-off: a project vocabulary of types (Data flow, User interaction, People and systems), how traceability rules and governance select by type, nesting and organisation defaults; no code | [x] Complete (2026-12-14), see Phase 51 notes |
 | 52 | Workflow types, build: the type on a workflow, its vocabulary, filters, Traceability rules per type, bundles, MCP tools and skill, seeds and tests | [x] |
-| 52a | Approval policies by record type: a Governance approval policy may be limited to one sub-type (the most specific row wins within a source), for every record type that has sub-types | [ ] |
+| 52a | Approval policies by record type: a Governance approval policy may be limited to one sub-type (the most specific row wins within a source), for every record type that has sub-types | [x] |
 | 52b | Required fields before submit or approval: a Governance profile or project policy naming fields a record must have filled to be submitted or approved, for every record type; Workflow type is the first use | [ ] |
 | 53 | Versions tree in the list: the expanded workflow draws its versions as a tree (a guide line from the chevron down the versions, with a branch to each) and the In use pill lines up with the other pills | [ ] |
 | 54 | Element type chooser and event triggers: a short common list with the rest a level down, each type with its symbol and meaning, the shown list configurable if the user chooses it, and an optional trigger on an Event (message or input, timer, condition) so a mid-flow wait says what it waits for | [ ] |
@@ -708,6 +708,14 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **Traps:** `QuickLinkField` renders nothing without link options, so a story cannot assert its position; Owner is not a textbox; `--project=default` needs `--no-deps` or the `global-state-mutators` project (Keycloak cases) also runs; e2e stack as in Phase 47 (override.yml, DB `reqtrack_wc_44b`, `build frontend`, `up -d --no-deps frontend`); to measure accessibility across stories raise `test: "todo"` to `"error"` in `.storybook/preview.tsx` temporarily.
 - **For 56:** screenshots of the dialog with the section closed, open and with a changed value. **For 57:** nothing new.
 
+
+## Phase 52a notes (2026-12-14)
+
+- Account, decisions D427 to D439 and the security review: `docs/decisions.md`, "Phase 52a". Migration `0221` is new (`0210` is on `main`).
+- **User input (asked interactively):** the baseline check, change request and status route read each record's own type, a stage lock reads the whole-type row only; the screens nest a type's rows under the record type with an add menu item and a **Limited to** field; a type a policy names cannot be renamed, deleted or hidden (disable is allowed).
+- **Extension points added:** the `PolicyResolver.resolve` signature gains `subtype`; `ModuleDefinition.validate_subtype_removal` and `TypeVocabulary(subtype_of=...)`; the Decisions module registers `record_subtypes` and `record_subtype_options`.
+- **Traps:** two modules registering `record_subtypes` for one type keep the first (a fake test module must use its own type); stakeholders hold Member rights, so use a custom role or the member probe to show a refusal; the organisation administrator holds every project role, so a change request test needs a custom role; `lines={1}` in a table cell made long text scroll the table sideways; `api.ts` sends `subtype` only when not null so older story assertions hold.
+- **For 52b:** the required-fields policy follows the same owner and sub-type pattern (`source_subtype`). **For 56 (docs):** screenshots of the nested row, the add dialog with **Limited to** and the **Type no longer in the list** badge. **For 57:** `set_project_approval_policy` and `set_profile_approval_policy` take `subtype`; exercise a limited policy, a refused loosening and a refused rename.
 
 ## Phase 52 notes (2026-12-14)
 

@@ -16,10 +16,11 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.project import Project
 from app.models.user import User
+from app.modules import registry
 from app.modules.decisions.models import Decision, DecisionTypeDefinition
 from app.modules.decisions.project_router._shared import _require_view
 from app.modules.decisions.schemas import DecisionTypeCreate, DecisionTypeOut, DecisionTypeUpdate
-from app.modules.decisions.service import resolve_effective_decision_types
+from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, resolve_effective_decision_types
 from app.schemas.project import MoveDirection
 from app.services.audit import log_event
 from app.services.definitions import delete_definition_with_reassignment
@@ -32,6 +33,17 @@ router = APIRouter(tags=["decisions-types"])
 # every other module router in this codebase (`modules.compliance.
 # project_router`'s own comment on this).
 _require_owner_role = require_module_role("decisions", "decision_owner")
+
+
+def _require_name_free(db: Session, project_id: UUID, name: str) -> None:
+    """409 while a module's settings (an approval policy limited to this Decision Type) name the type, so a rename or a
+    removal never leaves them naming something that no longer exists."""
+    organization_id = db.scalar(select(Project.organization_id).where(Project.id == project_id))
+    if organization_id is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
+    message = registry.run_subtype_removal_hooks(db, DECISION_ARTEFACT_TYPE, organization_id, project_id, name)
+    if message is not None:
+        raise HTTPException(status.HTTP_409_CONFLICT, message)
 
 
 def _get_decision_type_in_project(db: Session, project_id: UUID, decision_type_id: UUID) -> DecisionTypeDefinition:
@@ -96,6 +108,8 @@ def rename_decision_type(
     )
     if existing is not None:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, "A decision type with this name already exists.")
+    if payload.name != decision_type.name:
+        _require_name_free(db, project_id, decision_type.name)
     decision_type.name = payload.name
     log_event(db, entity_type="decision_type_definition", entity_id=decision_type.id, action="renamed",
               actor_id=current_user.id, project_id=project_id)
@@ -132,6 +146,9 @@ def delete_decision_type(
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
+    doomed = db.get(DecisionTypeDefinition, decision_type_id)
+    if doomed is not None and doomed.project_id == project_id:
+        _require_name_free(db, project_id, doomed.name)
     delete_definition_with_reassignment(
         db, definition_model=DecisionTypeDefinition, scope_column=DecisionTypeDefinition.project_id,
         scope_id=project_id, item_id=decision_type_id, reassign_to_id=reassign_to_id,

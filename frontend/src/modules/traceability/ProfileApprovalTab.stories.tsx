@@ -5,7 +5,7 @@ import { api } from "../../api/client";
 import { expectStressStable } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { withRouter, withToast } from "../../testing/storybook-helpers";
-import { approvalPolicy, profileApproval } from "./approvalFixtures";
+import { approvalPolicy, profileApproval, profileApprovalWithSubtype } from "./approvalFixtures";
 import { ProfileApprovalTab } from "./ProfileApprovalTab";
 
 const ORG_ID = "org-1";
@@ -43,6 +43,7 @@ export const EditsOneTypesApprovers: Story = {
       types: [{
         artefact_type: "requirement", label: "Requirement", module_key: "",
         policy: approvalPolicy({ roles: [{ kind: "project", key: "project_manager", label: "Project Manager" }] }),
+        subtypes: [], subtype_options: [],
       }],
     }));
   },
@@ -59,6 +60,57 @@ export const EditsOneTypesApprovers: Story = {
       roles: [{ kind: "project", key: "project_manager" }], groups: [], only_these_may_approve: false, covers_change_requests: true,
     }));
     await expect(await body.findByText("Approvers of Requirement saved.")).toBeInTheDocument();
+  },
+};
+
+/** A policy limited to one type of record is a row under its record type. */
+export const ListsAPolicyLimitedToOneType: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue(profileApprovalWithSubtype());
+  },
+  play: async ({ canvasElement }) => {
+    const table = within(await within(canvasElement).findByRole("table", { name: "Approval policy by record type" }));
+    await expect(table.getByText("Limited to Business Requirement")).toBeInTheDocument();
+    await expect(table.getByRole("button", { name: "Actions for Requirement (Business Requirement) approvers" })).toBeInTheDocument();
+  },
+};
+
+/** Adding approvers for one type asks which type and sends it with the policy. */
+export const AddsApproversLimitedToOneType: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue(profileApproval());
+    spyOn(api, "put").mockResolvedValue(profileApprovalWithSubtype());
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Actions for Requirement approvers" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Add approvers limited to one Requirement type" }));
+    const dialog = within(await body.findByRole("dialog", { name: "Approvers: Requirement" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Approver roles" }));
+    await userEvent.click(await body.findByRole("checkbox", { name: "Approver roles: Project Manager" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${URL}/requirement`, {
+      roles: [{ kind: "project", key: "project_manager" }], groups: [], only_these_may_approve: false,
+      covers_change_requests: true, subtype: "Business Requirement",
+    }));
+    await expect(await body.findByText("Approvers of Requirement (Business Requirement) saved.")).toBeInTheDocument();
+  },
+};
+
+/** Removing the approvers of one type asks first, then sends an empty policy for that type. */
+export const RemovesTheApproversOfOneType: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue(profileApprovalWithSubtype());
+    spyOn(api, "put").mockResolvedValue(profileApproval());
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Actions for Requirement (Business Requirement) approvers" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Remove approvers" }));
+    await userEvent.click(await body.findByRole("button", { name: "Remove" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(
+      `${URL}/requirement`, expect.objectContaining({ roles: [], subtype: "Business Requirement" }),
+    ));
   },
 };
 
@@ -94,6 +146,7 @@ export const LongText: Story = {
     spyOn(api, "get").mockImplementation(async (path: string) => profileApproval({
       types: ["Risk", "Decision", "Requirement"].map((label, i) => ({
         artefact_type: `type-${i}`, label: path.includes("p-long") ? `${long} ${i}` : label, module_key: "",
+        subtypes: [], subtype_options: [],
         policy: approvalPolicy({
           roles: [{ kind: "custom" as const, key: `r${i}`, label: path.includes("p-long") ? role : "Lead" }],
           groups: [{ kind: "org_group" as const, id: `g${i}`, name: path.includes("p-long") ? long : "Team", member_count: 1 }],

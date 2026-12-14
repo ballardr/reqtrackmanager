@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import enum
 import uuid
+from collections.abc import Sequence
 from dataclasses import dataclass
 
 from sqlalchemy import select
@@ -181,6 +182,45 @@ def resolve_effective_decision_types(db: Session, project_id: uuid.UUID) -> list
             return list(own)
         current_id = db.scalar(select(Project.parent_project_id).where(Project.id == current_id))
     return []
+
+
+def decision_record_subtypes(
+    db: Session, project_id: uuid.UUID, record_ids: Sequence[uuid.UUID],
+) -> dict[uuid.UUID, str]:
+    """`ModuleDefinition.record_subtypes["decision"]`: each decision's Decision Type name, for the decisions of
+    `project_id` among `record_ids`, in one statement.
+
+    Args:
+        db: An active database session.
+        project_id: The project the decisions belong to.
+        record_ids: Decision ids.
+
+    Returns:
+        `{decision id: Decision Type name}`.
+    """
+    rows = db.execute(  # query-order-ok: fills a dict keyed by decision id
+        select(Decision.id, DecisionTypeDefinition.name)
+        .join(DecisionTypeDefinition, DecisionTypeDefinition.id == Decision.decision_type_id)
+        .where(Decision.id.in_(record_ids), Decision.project_id == project_id)
+    ).tuples()
+    return {decision_id: name for decision_id, name in rows}
+
+
+def decision_subtype_options(db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None) -> list[str]:
+    """`ModuleDefinition.record_subtype_options["decision"]`: the Decision Type names a rule or policy may name: the
+    project's effective list, or for a profile (no project) every name used in the organisation.
+
+    Args:
+        db: An active database session.
+        organization_id: The organisation.
+        project_id: The project, `None` for the organisation.
+
+    Returns:
+        The names.
+    """
+    if project_id is None:
+        return list_decision_type_names_for_organization(db, organization_id)
+    return [t.name for t in resolve_effective_decision_types(db, project_id)]
 
 
 def list_decision_type_names_for_organization(db: Session, organization_id: uuid.UUID) -> list[str]:

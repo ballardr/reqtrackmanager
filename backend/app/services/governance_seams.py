@@ -50,7 +50,9 @@ def registration_active(db: Session, project_id: uuid.UUID, module_key: str, sub
     return registry.is_module_subcomponent_enabled(db, project_id, module_key, sub_component)
 
 
-def resolve_policy(db: Session, project_id: uuid.UUID, seam: GovernanceSeam, artefact_type: str) -> Any | None:
+def resolve_policy(
+    db: Session, project_id: uuid.UUID, seam: GovernanceSeam, artefact_type: str, subtype: str | None = None,
+) -> Any | None:
     """The policy that applies to `artefact_type` in the project at `seam`.
 
     Args:
@@ -58,6 +60,7 @@ def resolve_policy(db: Session, project_id: uuid.UUID, seam: GovernanceSeam, art
         project_id: The project.
         seam: The engine seam asking.
         artefact_type: The registered artefact type being governed.
+        subtype: The record's sub-type name, `None` for the type as a whole.
 
     Returns:
         The first active resolver's non-`None` answer, in registry order; `None` when no resolver answers, which means
@@ -66,7 +69,7 @@ def resolve_policy(db: Session, project_id: uuid.UUID, seam: GovernanceSeam, art
     for module_key, resolver in registry.get_policy_resolvers(seam):
         if resolver.resolve is None or not registration_active(db, project_id, module_key, resolver.sub_component):
             continue
-        policy = resolver.resolve(db, project_id, artefact_type)
+        policy = resolver.resolve(db, project_id, artefact_type, subtype)
         if policy is not None:
             return policy
     return None

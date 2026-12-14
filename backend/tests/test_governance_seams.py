@@ -37,11 +37,11 @@ KEY = "fake_seams_test_module"
 RECORD_ID = uuid_lib.UUID("00000000-0000-0000-0000-0000000000aa")
 
 
-def _lifecycle_policy(db, project_id, artefact_type):
+def _lifecycle_policy(db, project_id, artefact_type, subtype=None):
     return {"seam": "lifecycle", "type": artefact_type} if artefact_type == "decision" else None
 
 
-def _approval_policy(db, project_id, artefact_type):
+def _approval_policy(db, project_id, artefact_type, subtype=None):
     return "approval-policy"
 
 
@@ -81,7 +81,7 @@ def _definition(**overrides) -> ModuleDefinition:
             BaselineCheckProvider(key="fake_check", name="Fake check", artefact_types=("decision",), check=_check, sub_component="checks"),
         ),
         review_adapters={"decision": ReviewAdapter(schedule="review_record", due_reviews=_due)},
-        record_subtypes={"decision": _subtypes},
+        record_subtypes={"fake_subtyped": _subtypes},
     )
     defaults.update(overrides)
     return ModuleDefinition(**defaults)
@@ -234,8 +234,8 @@ def test_module_record_subtype_resolver_applies_while_its_module_is_on(client, a
     project_id = uuid_lib.UUID(create_project(client, admin_token, org_id, "Seam Subtype Project")["id"])
     db = SessionLocal()
     try:
-        assert resolve_record_subtypes(db, project_id, "decision", [RECORD_ID]) == {RECORD_ID: "Verification"}
-        assert resolve_record_subtypes(db, project_id, "decision", []) == {}
+        assert resolve_record_subtypes(db, project_id, "fake_subtyped", [RECORD_ID]) == {RECORD_ID: "Verification"}
+        assert resolve_record_subtypes(db, project_id, "fake_subtyped", []) == {}
         assert resolve_record_subtypes(db, project_id, "risk", [RECORD_ID]) == {}
     finally:
         db.close()

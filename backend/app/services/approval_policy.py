@@ -26,6 +26,9 @@ Design decisions:
   project administrator that composes with it elsewhere (`rbac.user_holds_module_role`).
 - The `approve_baseline` atom of a type is consulted for every governed type; of the fixed roles only project managers
   hold it.
+- A record's sub-type (`subtype`) selects the policy row for that kind of record (the governance resolver falls back to the
+  whole-type row), and also scopes the permission atom. A check with no record in hand (a stage move, a project screen)
+  passes none and reads the whole-type row.
 - A role of a module that is off for the project, or no longer registered, admits nobody; the policy row is kept.
 - A record owned by an organisation (no project) has no project policy; only the default and the atom apply.
 - A policy names no individual people: it holds roles and groups, so approval does not rest on one account.
@@ -166,15 +169,20 @@ def holds_group(db: Session, user: User, group: ApproverGroup, *, organization_i
     return user.id in rbac.effective_project_group_member_ids(db, group.group_id)
 
 
-def project_policy(db: Session, project_id: uuid.UUID, artefact_type: str) -> ApprovalPolicy | None:
-    """The project's approval policy for a record type (`None` when Governance is off or nothing is set)."""
-    policy = governance_seams.resolve_policy(db, project_id, GovernanceSeam.APPROVAL, artefact_type)
+def project_policy(
+    db: Session, project_id: uuid.UUID, artefact_type: str, subtype: str | None = None,
+) -> ApprovalPolicy | None:
+    """The project's approval policy for a record type, or for one sub-type of it (`None` when Governance is off or
+    nothing is set)."""
+    policy = governance_seams.resolve_policy(db, project_id, GovernanceSeam.APPROVAL, artefact_type, subtype)
     return policy if isinstance(policy, ApprovalPolicy) else None
 
 
-def restriction(db: Session, project_id: uuid.UUID, artefact_type: str) -> ApprovalPolicy | None:
-    """The project's policy for a record type when only its approvers may approve it, else `None`."""
-    policy = project_policy(db, project_id, artefact_type)
+def restriction(
+    db: Session, project_id: uuid.UUID, artefact_type: str, subtype: str | None = None,
+) -> ApprovalPolicy | None:
+    """The project's policy for a record type (or one sub-type) when only its approvers may approve it, else `None`."""
+    policy = project_policy(db, project_id, artefact_type, subtype)
     return policy if policy is not None and policy.only else None
 
 
@@ -189,6 +197,7 @@ def admits(
 
 def policy_allows(
     db: Session, user: User, *, artefact_type: str, organization_id: uuid.UUID, project_id: uuid.UUID | None,
+    subtype: str | None = None,
 ) -> bool:
     """Whether the project's approval policy names `user` as an approver of the record type.
 
@@ -198,13 +207,14 @@ def policy_allows(
         artefact_type: The registered record type.
         organization_id: The project's organisation.
         project_id: The project, `None` for a record the organisation owns (it has no project policy).
+        subtype: The record's sub-type, `None` for the type as a whole.
 
     Returns:
         `True` when the user holds a role or belongs to a group the policy names.
     """
     if project_id is None:
         return False
-    policy = project_policy(db, project_id, artefact_type)
+    policy = project_policy(db, project_id, artefact_type, subtype)
     return policy is not None and admits(db, user, policy, organization_id=organization_id, project_id=project_id)
 
 
@@ -222,14 +232,15 @@ def may_approve(
         project_id: The record's project, `None` for a record the organisation owns.
         default: Whether the type's own check already admits the person (computed by the caller, so each type keeps its
             own rule).
-        subtype: The record's sub-type (a Decision Type name) when its approval permission is scoped to one.
+        subtype: The record's sub-type name (a requirement, decision or workflow type): it selects the project's policy row
+            for that kind of record and scopes the approval permission.
 
     Returns:
         Under a restriction, `True` only when the policy names the person. Otherwise `True` when the default admits them,
         they hold the type's `approve_baseline` permission atom (for the sub-type, or the sub-type wildcard) or the policy
         names them.
     """
-    policy = None if project_id is None else project_policy(db, project_id, artefact_type)
+    policy = None if project_id is None else project_policy(db, project_id, artefact_type, subtype)
     if policy is not None and policy.only:
         assert project_id is not None
         return admits(db, user, policy, organization_id=organization_id, project_id=project_id)
@@ -294,13 +305,15 @@ def require_approver(
         default=default, subtype=subtype,
     ):
         return
-    restricted = None if project_id is None else restriction(db, project_id, artefact_type)
+    restricted = None if project_id is None else restriction(db, project_id, artefact_type, subtype)
     raise HTTPException(
         status.HTTP_403_FORBIDDEN, denied if restricted is None else restriction_message(db, organization_id, restricted),
     )
 
 
-def change_request_refusal(db: Session, user: User, project: Project, artefact_type: str) -> str | None:
+def change_request_refusal(
+    db: Session, user: User, project: Project, artefact_type: str, target_subtype: str | None = None,
+) -> str | None:
     """Why `user` may not approve a change request of the project because of a restriction on the records it changes.
 
     Args:
@@ -308,6 +321,8 @@ def change_request_refusal(db: Session, user: User, project: Project, artefact_t
         user: The person deciding.
         project: The project.
         artefact_type: The type of the request (`change_request`).
+        target_subtype: The sub-type of the record the request changes (its requirement type), `None` for a request with
+            no such record (it creates one) or when the caller has none.
 
     Returns:
         The reason, or `None` when the restriction (if any) does not cover change requests or names the person.
@@ -315,7 +330,7 @@ def change_request_refusal(db: Session, user: User, project: Project, artefact_t
     target = CHANGE_REQUEST_TARGETS.get(artefact_type)
     if target is None:
         return None
-    policy = restriction(db, project.id, target)
+    policy = restriction(db, project.id, target, target_subtype)
     if policy is None or not policy.change_requests:
         return None
     if admits(db, user, policy, organization_id=project.organization_id, project_id=project.id):
@@ -326,13 +341,21 @@ def change_request_refusal(db: Session, user: User, project: Project, artefact_t
     )
 
 
-def require_change_request_approver(db: Session, user: User, project: Project) -> None:
+def require_change_request_approver(
+    db: Session, user: User, project: Project, target_subtype: str | None = None,
+) -> None:
     """Refuses approving a change request when a restriction on the records it changes does not name the person.
+
+    Args:
+        db: Active session (read only).
+        user: The person deciding.
+        project: The project.
+        target_subtype: The sub-type of the record the request changes, `None` when it has none.
 
     Raises:
         HTTPException: 403 naming who may approve.
     """
-    reason = change_request_refusal(db, user, project, "change_request")
+    reason = change_request_refusal(db, user, project, "change_request", target_subtype)
     if reason is not None:
         raise HTTPException(status.HTTP_403_FORBIDDEN, reason)
 

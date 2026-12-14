@@ -203,6 +203,8 @@ def register_org_vocabulary(
             ))
             if clash is not None:
                 raise HTTPException(status.HTTP_400_BAD_REQUEST, f"A {label.lower()} with this name already exists.")
+            if payload.name != row.name:
+                _as_conflict(vocabulary.require_name_free, db, organization_id, None, row.name)
             row.name = payload.name
         if payload.is_active is not None:
             row.is_active = payload.is_active
@@ -305,6 +307,8 @@ def register_project_vocabulary(
         except ValueError as exc:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
         before = _audit_values(vocabulary, row)
+        if payload.name is not None and payload.name != vocabulary.row_name(db, row):
+            _as_conflict(vocabulary.require_name_free, db, project.organization_id, project_id, vocabulary.row_name(db, row))
         vocabulary.set_override(
             db, row, name=payload.name, display_order=payload.display_order, is_enabled=payload.is_enabled,
             extras=_extras_of(vocabulary, payload),

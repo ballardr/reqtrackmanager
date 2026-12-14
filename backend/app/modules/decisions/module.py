@@ -102,6 +102,20 @@ def _decision_subtypes(db: Session, organization_id: uuid.UUID) -> list[str]:
     return list_decision_type_names_for_organization(db, organization_id)
 
 
+def _decision_record_subtypes(db: Session, project_id: uuid.UUID, record_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """This module's `ModuleDefinition.record_subtypes[DECISION_ARTEFACT_TYPE]` hook (imported lazily, as the others)."""
+    from app.modules.decisions.service import decision_record_subtypes
+
+    return decision_record_subtypes(db, project_id, record_ids)
+
+
+def _decision_subtype_options(db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None) -> list[str]:
+    """This module's `ModuleDefinition.record_subtype_options[DECISION_ARTEFACT_TYPE]` hook."""
+    from app.modules.decisions.service import decision_subtype_options
+
+    return decision_subtype_options(db, organization_id, project_id)
+
+
 def _seed_new_project(db: Session, project: Project, actor_id: uuid.UUID) -> None:
     """This module's `ModuleDefinition.on_project_created` hook, imported lazily
     to avoid an import cycle. Seeds only a root project
@@ -224,6 +238,8 @@ MODULE_DEFINITION = ModuleDefinition(
     get_project_router=get_project_router,
     resolve_file_owner_project_id=resolve_file_owner_project_id,
     subtype_providers={DECISION_ARTEFACT_TYPE: _decision_subtypes},
+    record_subtypes={DECISION_ARTEFACT_TYPE: _decision_record_subtypes},
+    record_subtype_options={DECISION_ARTEFACT_TYPE: _decision_subtype_options},
     models_import_path="app.modules.decisions.models",
     migrations_dir="app/modules/decisions/migrations",
     on_project_created=_seed_new_project,

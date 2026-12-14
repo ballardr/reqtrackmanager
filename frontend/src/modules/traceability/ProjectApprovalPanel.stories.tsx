@@ -6,7 +6,7 @@ import { buildProjectDefinitions, buildRefusedStatus } from "../../testing/proje
 import { expectStressStable } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import { withRouter, withToast } from "../../testing/storybook-helpers";
-import { projectApproval, restrictedProjectApproval } from "./approvalFixtures";
+import { projectApproval, projectApprovalWithSubtypes, restrictedProjectApproval } from "./approvalFixtures";
 import { ProjectApprovalPanel } from "./ProjectApprovalPanel";
 
 const PROJECT_ID = "project-1";
@@ -90,6 +90,58 @@ export const ReturnsToTheInheritedValue: Story = {
   },
 };
 
+/** A policy limited to one type of record is a row under its record type, and a type missing from the list is flagged. */
+export const ShowsPoliciesLimitedToOneType: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue(projectApprovalWithSubtypes());
+  },
+  play: async ({ canvasElement }) => {
+    const table = within(await within(canvasElement).findByRole("table", { name: "Approval policy by record type" }));
+    await expect(table.getByText("Limited to Business Requirement")).toBeInTheDocument();
+    await expect(table.getByText("Limited to Retired Requirement")).toBeInTheDocument();
+    await expect(table.getByText("Type no longer in the list")).toBeInTheDocument();
+    await expect(table.getByRole("button", { name: "Actions for Requirement (Business Requirement) approvers" })).toBeInTheDocument();
+  },
+};
+
+/** Adding approvers for one type asks which type, sends it with the policy and names it in the confirmation. */
+export const AddsApproversLimitedToOneType: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue(projectApproval());
+    spyOn(api, "put").mockResolvedValue(projectApprovalWithSubtypes());
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Actions for Requirement approvers" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Add approvers limited to one Requirement type" }));
+    const dialog = within(await body.findByRole("dialog", { name: "Approvers: Requirement" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Approver roles" }));
+    await userEvent.click(await body.findByRole("checkbox", { name: "Approver roles: Governance Manager" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${URL}/requirement`, {
+      roles: [{ kind: "module", key: "traceability:governance_manager" }], groups: [], only_these_may_approve: false,
+      covers_change_requests: true, subtype: "Business Requirement",
+    }));
+    await expect(await body.findByText("Approvers of Requirement (Business Requirement) saved.")).toBeInTheDocument();
+  },
+};
+
+/** A type's own policy can be removed, which sends `null` roles for that type only. */
+export const RemovesThePolicyOfOneType: Story = {
+  beforeEach: () => {
+    spyOn(api, "get").mockResolvedValue(projectApprovalWithSubtypes());
+    spyOn(api, "put").mockResolvedValue(projectApproval());
+  },
+  play: async ({ canvasElement }) => {
+    const body = within(document.body);
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Actions for Requirement (Business Requirement) approvers" }));
+    await userEvent.click(await body.findByRole("menuitem", { name: "Edit approvers" }));
+    const dialog = within(await body.findByRole("dialog", { name: "Approvers: Requirement (Business Requirement)" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Use inherited value" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${URL}/requirement`, { roles: null, subtype: "Business Requirement" }));
+  },
+};
+
 /** Without the permission to manage governance the table is read-only: no row menu. */
 export const ReadOnlyWithoutPermission: Story = {
   beforeEach: () => {
@@ -133,12 +185,20 @@ export const LongText: Story = {
       const isLong = path.includes("project-long");
       return projectApproval({
         types: ["Risk", "Decision", "Requirement"].map((label, i) => ({
-          artefact_type: `type-${i}`, label: isLong ? `${long} ${i}` : label, module_key: "", own: null,
+          artefact_type: `type-${i}`, label: isLong ? `${long} ${i}` : label, module_key: "", own: null, subtype_options: [],
           only_these_may_approve: true, restricted_by: [isLong ? long : "Profile"], covers_change_requests: false, no_approver: true,
           inherited_from: isLong ? `Programme ${word}` : "Alpha",
           effective: [{
             role: { kind: "custom" as const, key: `r${i}`, label: isLong ? word : "Lead" }, group: null,
             sources: [isLong ? long : "Profile"], applies: true,
+          }],
+          subtypes: i !== 0 ? [] : [{
+            subtype: isLong ? `${long} type` : "Safety", own: null, available: false, inherited_from: isLong ? `Programme ${word}` : "Alpha",
+            only_these_may_approve: true, restricted_by: [isLong ? long : "Profile"], covers_change_requests: false, no_approver: true,
+            effective: [{
+              role: { kind: "custom" as const, key: "rs", label: isLong ? word : "Lead" }, group: null,
+              sources: [isLong ? long : "Profile"], applies: true,
+            }],
           }],
         })),
       });
