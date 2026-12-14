@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { useState } from "react";
-import { expect, userEvent, within } from "storybook/test";
+import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { buildUser, withRouter, withStatefulAuth } from "../../testing/storybook-helpers";
 import { DEFAULT_SETTINGS, type WorkflowValues } from "./types";
@@ -75,5 +75,30 @@ export const EveryField: Story = {
     await expect(within(position).getAllByRole("option").map((o) => o.textContent)).toEqual(["On the edge", "Outside the edge"]);
     await userEvent.type(canvas.getByRole("textbox", { name: "Workflow title" }), " a turbine");
     await expect(canvas.getByRole("textbox", { name: "Workflow title" })).toHaveValue("Inspect a turbine");
+  },
+};
+
+const LINES = (count: number) => Array.from({ length: count }, (_, index) => `Line ${index + 1}`).join("\n");
+
+/** A box's height in whole pixels. */
+const heightOf = (element: HTMLElement) => Math.round(element.getBoundingClientRect().height);
+
+/** An empty Description is three lines high, taller than the two-line Purpose, and grows as lines are typed. */
+export const DescriptionIsThreeLinesAndGrows: Story = {
+  beforeEach: () => { localStorage.setItem("reqtrack.markdownEditorView", "write"); },
+  render: () => <Held />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const description = canvas.getByRole("textbox", { name: "Description" });
+    const purpose = canvas.getByRole("textbox", { name: "Purpose" });
+    const lineHeight = parseFloat(getComputedStyle(description).lineHeight);
+    const empty = heightOf(description);
+    await expect(Math.round((empty - heightOf(purpose)) / lineHeight)).toBe(1);
+    await expect(empty).toBeLessThan(lineHeight * 4 + 40);
+    await userEvent.click(description);
+    await userEvent.paste(LINES(6));
+    await waitFor(() => expect(heightOf(description)).toBeGreaterThan(empty + lineHeight * 2));
+    await userEvent.clear(description);
+    await waitFor(() => expect(heightOf(description)).toBe(empty));
   },
 };

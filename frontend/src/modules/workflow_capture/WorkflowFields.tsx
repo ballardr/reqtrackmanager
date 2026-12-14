@@ -10,6 +10,8 @@
  * Design decisions:
  * - Most workflows keep the default settings, so they sit in a closed section after the core fields; the bar carries no
  *   count of changed values (the section is read by opening it).
+ * - The Description is three lines when empty and grows with its text like a requirement's description; the box is the shared
+ *   field's own, so no fixed height or per-dialog style holds it at a set size.
  * - The step that handles failures is offered when editing, since a new workflow has no steps.
  *
  * Dependencies: the module's API, `PrincipalFormField`, the organisation's member list.
@@ -31,6 +33,9 @@ import { failureHandlerOptions } from "./failureHandlers";
 import { WORKFLOW_HELP } from "./help";
 import { NAME_MAX, TEXT_MAX, type WorkflowDetail, type WorkflowValues } from "./types";
 import { WorkflowFailureFields, WorkflowSettingChoices } from "./WorkflowSettingFields";
+
+/** Lines an empty Description holds; the field grows with its text from there (the shared field's rule). */
+export const DESCRIPTION_ROWS = 3;
 
 interface People {
   organizationId: string | undefined;
@@ -106,7 +111,7 @@ export function WorkflowFields({
       </FormGridFull>
       <FormGridFull>
         <TextAreaField
-          markdown label="Description" help={WORKFLOW_HELP.description} rows={6} value={values.description}
+          markdown label="Description" help={WORKFLOW_HELP.description} rows={DESCRIPTION_ROWS} value={values.description}
           onChange={(description) => set("description", description)} inputProps={{ maxLength: TEXT_MAX }}
         />
       </FormGridFull>

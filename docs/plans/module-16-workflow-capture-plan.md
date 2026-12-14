@@ -22,7 +22,7 @@
 
 ## Status / Resume Here
 
-55 / 66 phases complete (Phase 0, the sign-off, is not counted). 396 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49"). Phases 22 to 49 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 49"). Next are the review Phases 50 to 55, then 56 (docs), 57 (MCP), 58 (security) and 59 (local CI); the user starts each (see the phase notes for what Phases 56 and 57 inherit). Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 56 to 59.
+56 / 66 phases complete (Phase 0, the sign-off, is not counted). 399 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49", D397 to D399 in "Phase 50"). Phases 22 to 50 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 50"). Next are the review Phases 51 to 55, then 56 (docs), 57 (MCP), 58 (security) and 59 (local CI); the user starts each (see the phase notes for what Phases 56 and 57 inherit). Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 56 to 59.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -83,7 +83,7 @@
 | 47 | Workflows list versions: expand a workflow to open a version, Steps hidden by default, Status and Perspective tidied | [x] Complete (2026-12-13), see Phase 47 notes |
 | 48 | New workflow Advanced options: the core fields first, the rest in a closed section | [x] Complete (2026-12-13), see Phase 48 notes |
 | 49 | Workflow settings page: the project settings for workflows rebuilt on the shared settings patterns so it reads like the other modules' pages | [x] Complete (2026-12-14), see Phase 49 notes |
-| 50 | New workflow description: three lines when empty, growing as the text grows | [ ] |
+| 50 | New workflow description: three lines when empty, growing as the text grows | [x] Complete (2026-12-14), see Phase 50 notes |
 | 51 | Workflow types, design sign-off: a project vocabulary of types (Data flow, User interaction, People and systems), how traceability rules and governance select by type, nesting and organisation defaults; no code | [ ] |
 | 52 | Workflow types, build: the type on a workflow, its vocabulary, filters, Traceability rules per type, bundles, MCP tools and skill, seeds and tests | [ ] |
 | 53 | Versions tree in the list: the expanded workflow draws its versions as a tree (a guide line from the chevron down the versions, with a branch to each) and the In use pill lines up with the other pills | [ ] |
@@ -699,6 +699,14 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **Traps:** `QuickLinkField` renders nothing without link options, so a story cannot assert its position; Owner is not a textbox; `--project=default` needs `--no-deps` or the `global-state-mutators` project (Keycloak cases) also runs; e2e stack as in Phase 47 (override.yml, DB `reqtrack_wc_44b`, `build frontend`, `up -d --no-deps frontend`); to measure accessibility across stories raise `test: "todo"` to `"error"` in `.storybook/preview.tsx` temporarily.
 - **For 56:** screenshots of the dialog with the section closed, open and with a changed value. **For 57:** nothing new.
 
+
+## Phase 50 notes (2026-12-14)
+
+- Account, decisions D397 to D399 and the security review: `docs/decisions.md`, "Phase 50". Frontend only; no migration, API, seed or tool change.
+- **Cause:** the field already grew; Phase 48 had set its minimum to `rows={6}`. Now `DESCRIPTION_ROWS = 3` in `WorkflowFields.tsx`, shared by the create and edit forms.
+- **Built:** story `DescriptionIsThreeLinesAndGrows` (fails with six rows) and a Playwright case in the New workflow dialog.
+- **Traps:** the story must set `reqtrack.markdownEditorView` to `write` to get a textarea (the default is Visual); the Playwright case measures the `.md-box` ancestor, which is the same box in every view.
+- **For 56:** a screenshot of the dialog with a long description. **For 57:** nothing new.
 
 ## Phase 49 notes (2026-12-14)
 

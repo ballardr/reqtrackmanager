@@ -2600,6 +2600,32 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("combobox", { name: "Boundary event symbol" })).toHaveValue("bolt");
   });
 
+  test("the New workflow Description is three lines when empty and grows with its text", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await page.goto(`/projects/${world.projectId}/modules/workflow_capture`);
+
+    await page.getByRole("button", { name: "New workflow" }).click();
+    const form = page.getByRole("dialog", { name: "New workflow" });
+    const box = (name: string) => form.getByRole("textbox", { name }).first()
+      .locator("xpath=ancestor-or-self::*[contains(@class,'md-box')][1]");
+    const height = async (name: string) => Math.round((await box(name).boundingBox())?.height ?? 0);
+
+    // Empty: one line taller than the two-line Purpose, not the six lines the field once held.
+    const purpose = await height("Purpose");
+    const empty = await height("Description");
+    const lineHeight = await box("Description").evaluate((el) => parseFloat(getComputedStyle(el).lineHeight));
+    expect(Math.round((empty - purpose) / lineHeight)).toBe(1);
+
+    // Typed lines grow the box, and clearing them returns it to three lines.
+    await form.getByRole("textbox", { name: "Description" }).first().click();
+    await page.keyboard.type(["First", "Second", "Third", "Fourth", "Fifth", "Sixth"].join("\n"));
+    await expect.poll(() => height("Description")).toBeGreaterThan(empty + lineHeight * 2);
+    await page.keyboard.press("ControlOrMeta+a");
+    await page.keyboard.press("Delete");
+    await expect.poll(() => height("Description")).toBe(empty);
+  });
+
   test("creates an organisation workflow on Org Resources and writes its first step", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);

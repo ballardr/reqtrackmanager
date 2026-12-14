@@ -25014,3 +25014,26 @@ A workflow with a pending revision has the status Draft and still serves its App
 - Other forms in the product draw a single field at the full width of the page; the new pattern and check are written for them, and the sweep of existing forms has not been done (321 `LabeledSelect` uses, not measured).
 
 **For Phase 56 (docs).** Screenshots of the project page (default, inherited from the organisation, own value, locked) and the organisation page. **For Phase 57.** Nothing new for the tools.
+
+## Module 16 (Workflow Capture) Phase 50: New workflow Description is three lines and grows (2026-12-14)
+
+**Status.** Built. Frontend only: no migration, API, seed or tool change. D397 is **Decided by: User** (the review item); D398 and D399 are **Decided by: Agent**.
+
+**Cause.** The shared `TextAreaField` already grows with its text (`MarkdownEditor` over `AutoGrowTextarea`, with `rows` as the minimum). Phase 48 left the Description with `rows={6}`, so an empty box held six lines and looked like a fixed-height field; no `fixedHeight`, dialog style or private textarea was involved. The fix is the minimum, not the field.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D397 | An empty New workflow Description is three lines high and grows with its text, as a requirement's description does. | User |
+| D398 | The minimum is one constant (`DESCRIPTION_ROWS`, `WorkflowFields.tsx`). The edit form uses the same field group, so it has the same minimum (create and edit share one field group). Purpose keeps the shared default of two lines. | Agent |
+| D399 | The shared field is not changed: a markdown field's `rows` is a minimum in every view (Visual, Write and Preview), so no growth code was added. | Agent |
+
+**Tests.** Story `DescriptionIsThreeLinesAndGrows`: empty, the Description is one line taller than the Purpose and under four lines; six pasted lines grow it by at least two lines; clearing returns it to the empty height (shown to fail with `rows={6}`). Playwright: the same checks in the New workflow dialog, in the Visual view that people see by default.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a presentation change to one field's minimum height.
+- *Verify:* the value, its `maxLength` (`TEXT_MAX`) and the payload are unchanged.
+- *Remediate:* nothing outstanding; Phase 58 repeats the review.
+
+**Found on the way.** The `BlueprintView` flake recorded in Phase 49 did not occur: the whole `workflow_capture` story folder (48 files, 423 tests) passed in one run. It stays open until it recurs and its message is captured.
+
+**For Phase 56 (docs).** Screenshot of the New workflow dialog with a long description (three lines when empty, grown). **For Phase 57.** Nothing new for the tools.
