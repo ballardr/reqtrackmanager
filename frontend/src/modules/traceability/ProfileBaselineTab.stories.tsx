@@ -62,8 +62,8 @@ export const SavingSendsTheWholePolicy: Story = {
     await userEvent.click(canvas.getByRole("checkbox", { name: "Required approvals" }));
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(profileBaselineUrl, {
-      applies_to_stage: true, applies_to_manual: true, approval_checks: "off", notify_managers: true, checks: ["traceability:required_approvals"],
-      required_fields: [{ artefact_type: "requirement", field_key: "reasoning" }],
+      applies_to_stage: true, applies_to_manual: true, applies_to_moves: false, approval_checks: "off", notify_managers: true, checks: ["traceability:required_approvals"],
+      required_fields: [{ artefact_type: "requirement", field_key: "reasoning", subtype: null }],
     }));
     await expect(await within(document.body).findByText("Baseline policy saved.")).toBeInTheDocument();
   },

@@ -342,6 +342,51 @@ test.describe("Governance", () => {
     });
   });
 
+  test("a project's required field refuses a forward status change and names the field", async ({ page }) => {
+    test.setTimeout(90_000);
+    const { project, adminHeaders } = await setUpOrg(page, "GovMoves", false, MODULE_NAME);
+    const base = `${API_BASE_URL}/api/v1/projects/${project.id}`;
+    const send = async (url: string, method: "post" | "put", data: unknown) => {
+      const response = await page.request[method](url, { headers: adminHeaders, data });
+      expect(response.ok(), await response.text()).toBeTruthy();
+      return response.json();
+    };
+    const component = await send(`${base}/components`, "post", { name: "Airframe", prefix: "AF" });
+    const category = await send(`${base}/categories`, "post", { name: "Function", prefix: "FN", component_id: component.id });
+    const requirement = await send(`${base}/requirements`, "post", {
+      name: "Show the registration number", component_id: component.id, category_id: category.id,
+    });
+
+    await test.step("the project requires a description before a record moves forward", async () => {
+      await page.goto(projectAdminUrl(project.id));
+      await selectProjectAdminGroup(page, "Baseline policy", "Governance");
+      const policy = page.getByRole("region", { name: "Project policy" });
+      await policy.getByRole("checkbox", { name: "Check forward status changes" }).check();
+      await policy.getByRole("checkbox", { name: "Required fields" }).check();
+      await policy.getByRole("button", { name: "Add required field" }).click();
+      const dialog = page.getByRole("dialog", { name: "Add required field" });
+      await dialog.getByLabel("Record type").selectOption({ label: "Requirement" });
+      await dialog.getByRole("combobox", { name: "Field" }).selectOption({ label: "Description" });
+      await dialog.getByRole("button", { name: "Add" }).click();
+      await policy.getByRole("button", { name: "Save" }).click();
+      await expect(page.getByText("Baseline policy saved.")).toBeVisible();
+      const fields = page.getByRole("table", { name: "Required fields in force" });
+      await expect(fields.getByRole("row", { name: /Description/ })).toContainText("status changes");
+    });
+
+    await test.step("approving a requirement with no description is refused, naming the field, and changes nothing", async () => {
+      const refused = await page.request.post(`${base}/requirements/${requirement.id}/approve`, { headers: adminHeaders, data: {} });
+      expect(refused.status()).toBe(409);
+      const detail = (await refused.json()).detail;
+      expect(detail.message).toContain("The status change was refused.");
+      expect(detail.failures).toEqual([
+        expect.objectContaining({ code: requirement.unique_code, message: "The field Description is required and is blank." }),
+      ]);
+      const current = await (await page.request.get(`${base}/requirements/${requirement.id}`, { headers: adminHeaders })).json();
+      expect(current.status).toBe("draft");
+    });
+  });
+
   test("governance health is a tab of Project status and refreshes in a snapshot mode", async ({ page }) => {
     const { org, project, adminHeaders } = await setUpOrg(page, "GovHealth", false, MODULE_NAME);
     const healthTab = page.getByRole("tab", { name: "Governance health" });

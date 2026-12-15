@@ -32,6 +32,6 @@ def _create(api: Any, project_id: str, start: int, count: int) -> list[str]:
 SCALING_PROBES = {
     "enhancement_request": ScalingProbe(
         list_path=f"{_BASE}/requests", create=_create,
-        writes=WriteCeilings(create=98, tags=44, steps=(WriteStep("transition", 93, {"status": "under_review", "comment": "Write guard"}),)),
+        writes=WriteCeilings(create=98, tags=44, steps=(WriteStep("transition", 94, {"status": "under_review", "comment": "Write guard"}),)),
     ),
 }

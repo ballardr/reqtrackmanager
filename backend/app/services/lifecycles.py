@@ -12,6 +12,8 @@ Responsibilities:
 - Work out the legal moves from a state with turned-off states stepped over (`effective_moves`) and enforce them
   (`check_move`), so the UI, the API and MCP share one rule; the skipped states come back so a type can still apply
   the checks of a state a move passes over.
+- Run the checks a governance policy asks for when a record moves forward on its path (`check_move`, through
+  `services.baseline.check_record_move`), so every type is covered by this one call.
 - Carry the configuration in project and organisation bundles and to a project made from a template
   (`export_project`, `import_project`, `copy_project`, `export_org`, `import_org`).
 - Write the three tiers (`set_project_disabled`, `set_org_required`, `add_exemption`, `remove_exemption`), validating
@@ -47,7 +49,8 @@ from __future__ import annotations
 import enum
 import uuid
 from collections import deque
-from collections.abc import Callable, Iterable, Mapping
+from collections.abc import Callable, Iterable, Iterator, Mapping
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from typing import Literal
 
@@ -78,13 +81,14 @@ from app.modules.registry import (
 from app.modules.seams import GovernanceSeam, LifecyclePolicy
 from app.services import project_definitions
 from app.services.audit import change_detail, log_event
-from app.services.governance_seams import resolve_project_policy
+from app.services.governance_seams import policy_may_apply, resolve_project_policy
 from app.services.project_hierarchy import get_project_chain_ids
 
 AUDIT_ENTITY_TYPE = "lifecycle_settings"
 Source = Literal["project", "parent_project", "default"]
 
 SKIP_REQUEST_KEY = "lifecycle_skip_request"
+MOVES_CHECKED_KEY = "lifecycle_moves_checked"
 SKIP_REASON_MAX_LENGTH = 500
 SKIP_AUDIT_ACTION = "steps_skipped"
 
@@ -463,6 +467,50 @@ def available_lifecycles(db: Session, project: Project) -> list[ResolvedLifecycl
     ]
 
 
+@contextmanager
+def moves_checked(db: Session) -> Iterator[None]:
+    """Marks the moves made inside the block as already judged by the checks of the project's baseline policy, so
+    `check_move` does not run them again for each record (a stage baseline judges every requirement it approves at once
+    before it approves the first)."""
+    previous = db.info.get(MOVES_CHECKED_KEY)
+    db.info[MOVES_CHECKED_KEY] = True
+    try:
+        yield
+    finally:
+        if previous is None:
+            db.info.pop(MOVES_CHECKED_KEY, None)
+        else:
+            db.info[MOVES_CHECKED_KEY] = previous
+
+
+def _check_forward_move(
+    db: Session, project_id: uuid.UUID | None, artefact_type: str, record_id: uuid.UUID | None,
+    definition: LifecycleDefinition, current: str, target: str,
+) -> None:
+    """Runs the project's move checks (`services.baseline.check_record_move`) when the move goes forward along the path.
+
+    A move off the path (a withdrawal, a rejection, an archive, a retirement) and a backward move are never checked, nor is
+    a record the organisation owns or one with no id yet. A record off the path counts as at the start of it.
+
+    Raises:
+        HTTPException: 409 naming each failure, from `check_record_move`.
+    """
+    if project_id is None or record_id is None or db.info.get(MOVES_CHECKED_KEY):
+        return
+    path = definition.path
+    # A record off the path (an archived one) counts as at the start, so restoring it to the start is not a forward move.
+    if target not in path or path.index(target) <= (path.index(current) if current in path else 0):
+        return
+    if not policy_may_apply(db, project_id, GovernanceSeam.BASELINE, "move"):
+        return
+    project = db.get(Project, project_id)
+    if project is not None:
+        # Imported here: `services.baseline` imports `services.requirements`, which imports this module.
+        from app.services.baseline import check_record_move
+
+        check_record_move(db, project, artefact_type, record_id)
+
+
 def _article(label: str) -> str:
     """`a` or `an` for a record type label."""
     return "an" if label[:1].lower() in "aeiou" else "a"
@@ -493,7 +541,8 @@ def check_move(
 
     Raises:
         ValueError: When the move is not legal here; the message names the states that are.
-        HTTPException: 403 when a skip passes over a step the person may not enter.
+        HTTPException: 403 when a skip passes over a step the person may not enter; 409 when the move goes forward along the
+            path and a check of the project's baseline policy refuses it (a required field is blank).
         KeyError: When the type has no registered lifecycle (a programming error).
     """
     skip_request: SkipRequest | None = db.info.get(SKIP_REQUEST_KEY)
@@ -506,6 +555,7 @@ def check_move(
         definition, disabled, enforced = resolved.definition, resolved.disabled, resolved.enforced
     moves = effective_moves(definition, disabled, current)
     if target in moves:
+        _check_forward_move(db, project_id, artefact_type, record_id, definition, current, target)
         return moves[target]
     label = definition.label
 
@@ -533,6 +583,7 @@ def check_move(
                     "skipped_labels": [name(state) for state in skipped], "reason": skip_request.reason,
                 },
             )
+            _check_forward_move(db, project_id, artefact_type, record_id, definition, current, target)
             return passed
 
     head = f"Cannot move {_article(label)} {label} from '{name(current)}' to '{name(target)}'."

@@ -59,8 +59,8 @@ SCALING_PROBES = {
         writes=WriteCeilings(create=74, tags=45, steps=(
             WriteStep("", 64, _quoting(title=_RENAMED), method="PUT"),
             WriteStep("versions", 36, {"comment": "Write guard"}),
-            WriteStep("transition", 97, _quoting(to="in_review")),
-            WriteStep("transition", 108, _quoting(to="approved")),
+            WriteStep("transition", 98, _quoting(to="in_review")),
+            WriteStep("transition", 109, _quoting(to="approved")),
             WriteStep("start-revision", 80, _quoting()),
             WriteStep("", 65, _quoting(title=f"{_RENAMED} again"), method="PUT"),
             WriteStep("discard-revision", 82, _quoting()),

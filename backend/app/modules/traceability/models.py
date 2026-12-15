@@ -407,6 +407,7 @@ class GovernanceBaselinePolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base)
         applies_to_stage: Whether the checks run before a stage baseline (a stage entering a locked phase).
         applies_to_manual: Whether the checks run before a manual baseline.
         approval_checks: An `ApprovalCheckMode` value: which approvals the checks also run before.
+        applies_to_moves: Whether the checks that support it run when a record moves forward on its state path.
         notify_managers: Whether the project's managers are told when the automatic approval of a stage is refused by a check.
     """
 
@@ -414,7 +415,8 @@ class GovernanceBaselinePolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base)
     __table_args__ = (
         CheckConstraint("(profile_id IS NULL) <> (project_id IS NULL)", name="ck_governance_baseline_policies_one_owner"),
         CheckConstraint(
-            "applies_to_stage OR applies_to_manual OR approval_checks <> 'off'", name="ck_governance_baseline_policies_applies",
+            "applies_to_stage OR applies_to_manual OR applies_to_moves OR approval_checks <> 'off'",
+            name="ck_governance_baseline_policies_applies",
         ),
         UniqueConstraint("profile_id", name="uq_governance_baseline_policies_profile"),
         UniqueConstraint("project_id", name="uq_governance_baseline_policies_project"),
@@ -429,6 +431,7 @@ class GovernanceBaselinePolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base)
     applies_to_stage: Mapped[bool] = mapped_column(Boolean, default=True)
     applies_to_manual: Mapped[bool] = mapped_column(Boolean, default=False)
     approval_checks: Mapped[str] = mapped_column(String(24), default="off")
+    applies_to_moves: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     notify_managers: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -456,19 +459,28 @@ class GovernanceBaselineRequiredField(UUIDPKMixin, TimestampMixin, RequestCached
     Attributes:
         policy_id: The policy.
         artefact_type: The registered record type.
+        subtype: A sub-type of that type (`record_subtypes`) the field is required for, or `None` for every record of it.
         field_key: The key of one of the type's list columns (`RecordColumn.key`), including a project's custom fields
             (`cf_<name>`); a key the project's type has no column for is skipped when the check runs.
     """
 
     __tablename__ = "governance_baseline_required_fields"
     __table_args__ = (
-        UniqueConstraint("policy_id", "artefact_type", "field_key", name="uq_governance_baseline_required_fields"),
+        Index(
+            "uq_governance_baseline_required_fields", "policy_id", "artefact_type", "field_key", unique=True,
+            postgresql_where=text("subtype IS NULL"),
+        ),
+        Index(
+            "uq_governance_baseline_required_fields_subtype", "policy_id", "artefact_type", "subtype", "field_key",
+            unique=True, postgresql_where=text("subtype IS NOT NULL"),
+        ),
     )
 
     policy_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("governance_baseline_policies.id", ondelete="CASCADE"), index=True
     )
     artefact_type: Mapped[str] = mapped_column(String(64))
+    subtype: Mapped[str | None] = mapped_column(String(200), nullable=True)
     field_key: Mapped[str] = mapped_column(String(100))
 
 

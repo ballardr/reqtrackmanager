@@ -426,13 +426,15 @@ def _baseline_response(db: Session, project: Project, user: User) -> ProjectBase
     policy = baseline_policy.project_policy(db, project)
     fields = baseline_policy.field_options(db, project)
     labels = {(t, o.key): o.label for t, options in fields.items() for o in options}
+    kinds = baseline_policy.subtype_options_by_type(db, project.organization_id, project.id)
     return ProjectBaselineOut(
         can_manage=permission_satisfied(held, MANAGE_PROJECT_GOVERNANCE),
         own=None if policy.own is None else baseline_settings_out(policy.own), inherited_from=policy.inherited_from,
         checks=[
             EffectiveBaselineCheckOut(
                 key=c.key, name=c.name, available=c.available, stage=c.stage, manual=c.manual,
-                manual_approval=c.manual_approval, automated_approval=c.automated_approval, sources=list(c.sources),
+                manual_approval=c.manual_approval, automated_approval=c.automated_approval, move=c.move,
+                sources=list(c.sources),
             )
             for c in policy.checks
         ],
@@ -440,14 +442,17 @@ def _baseline_response(db: Session, project: Project, user: User) -> ProjectBase
             EffectiveBaselineFieldOut(
                 artefact_type=f.field.artefact_type, field_key=f.field.field_key,
                 field_label=labels.get((f.field.artefact_type, f.field.field_key)), stage=f.stage, manual=f.manual,
-                manual_approval=f.manual_approval, automated_approval=f.automated_approval, sources=list(f.sources),
+                manual_approval=f.manual_approval, automated_approval=f.automated_approval, move=f.move,
+                subtype=f.field.subtype, subtype_available=f.field.subtype is None or f.field.subtype in kinds.get(f.field.artefact_type, ()),
+                sources=list(f.sources),
             )
             for f in policy.required_fields
         ],
         notify_managers=policy.notify_managers,
         check_options=baseline_check_options_out(baseline_policy.check_options(db, project.organization_id)),
-        types=baseline_types_out(baseline_policy.baseline_types(db, project.organization_id)),
+        types=baseline_types_out(baseline_policy.required_field_types(db, project.organization_id)),
         field_options=baseline_fields_out(fields),
+        subtype_options=kinds,
     )
 
 
@@ -470,8 +475,8 @@ def set_project_baseline_policy(
         db, project=project, actor_id=current_user.id,
         settings=None if given is None else baseline_policy.BaselineSettings(
             given.applies_to_stage, given.applies_to_manual, tuple(given.checks),
-            tuple(baseline_policy.RequiredField(f.artefact_type, f.field_key) for f in given.required_fields),
-            given.notify_managers, given.approval_checks,
+            tuple(baseline_policy.RequiredField(f.artefact_type, f.field_key, f.subtype) for f in given.required_fields),
+            given.notify_managers, given.approval_checks, given.applies_to_moves,
         ),
     )
     db.commit()

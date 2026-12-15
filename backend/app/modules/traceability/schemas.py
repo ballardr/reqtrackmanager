@@ -692,12 +692,15 @@ class RequiredFieldIn(BaseModel):
     """A field a record of a type must have filled.
 
     Attributes:
-        artefact_type: The registered record type a baseline can hold.
+        artefact_type: The registered record type a field can be required of.
         field_key: The key of one of the type's list columns (as the export names it).
+        subtype: The kind of record (a name in the owner's list for the type) the field is required of; `null` for every
+            record of the type.
     """
 
     artefact_type: str = Field(min_length=1, max_length=64)
     field_key: str = Field(min_length=1, max_length=100)
+    subtype: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class BaselineSettingsIn(BaseModel):
@@ -709,6 +712,8 @@ class BaselineSettingsIn(BaseModel):
         approval_checks: Which approvals the checks also run before: `off`, `manual` (a person approving one record),
             `automated` (a stage approved because its review deadline passed) or `manual_and_automated`. At least one
             baseline kind or approval must be chosen.
+        applies_to_moves: Whether the checks that support it (the required-fields check) run when a record moves forward on
+            its state path.
         notify_managers: Whether the project's managers are told when a check refuses the automatic approval of a stage.
         checks: The namespaced keys (`<module key>:<check key>`) of the checks to run.
         required_fields: The fields the required-fields check demands.
@@ -717,6 +722,7 @@ class BaselineSettingsIn(BaseModel):
     applies_to_stage: bool = True
     applies_to_manual: bool = False
     approval_checks: ApprovalCheckMode = ApprovalCheckMode.OFF
+    applies_to_moves: bool = False
     notify_managers: bool = True
     checks: list[str] = Field(default_factory=list, max_length=100)
     required_fields: list[RequiredFieldIn] = Field(default_factory=list, max_length=500)
@@ -728,6 +734,7 @@ class BaselineSettingsOut(BaseModel):
     applies_to_stage: bool
     applies_to_manual: bool
     approval_checks: ApprovalCheckMode
+    applies_to_moves: bool
     notify_managers: bool
     checks: list[str]
     required_fields: list[RequiredFieldIn]
@@ -750,7 +757,7 @@ class BaselineCheckOptionOut(BaseModel):
 
 
 class BaselineTypeOut(BaseModel):
-    """A record type a baseline can hold.
+    """A record type a field can be required of: one a baseline can hold, or any other with a state path and a list.
 
     Attributes:
         artefact_type: The registered record type.
@@ -786,12 +793,14 @@ class ProfileBaselineOut(BaseModel):
     Attributes:
         settings: What the profile gives.
         check_options: The checks the organisation can enable.
-        types: The record types a baseline can hold that the organisation can use.
+        types: The record types a field can be required of that the organisation can use.
+        subtype_options: `{record type: the kinds of record the organisation offers}`; a type with none is absent.
     """
 
     settings: BaselineSettingsOut
     check_options: list[BaselineCheckOptionOut]
     types: list[BaselineTypeOut]
+    subtype_options: dict[str, list[str]]
 
 
 class ProjectBaselineSet(BaseModel):
@@ -816,6 +825,7 @@ class EffectiveBaselineCheckOut(BaseModel):
         manual: Whether it runs before a manual baseline.
         manual_approval: Whether it runs when a person approves a record.
         automated_approval: Whether it runs when the review deadline approves a stage.
+        move: Whether it runs when a record moves forward on its state path.
         sources: Profile names, then `project` or `parent_project`, that enable it.
     """
 
@@ -826,6 +836,7 @@ class EffectiveBaselineCheckOut(BaseModel):
     manual: bool
     manual_approval: bool
     automated_approval: bool
+    move: bool
     sources: list[str]
 
 
@@ -840,6 +851,9 @@ class EffectiveBaselineFieldOut(BaseModel):
         manual: Whether it is demanded before a manual baseline.
         manual_approval: Whether it is demanded when a person approves a record.
         automated_approval: Whether it is demanded when the review deadline approves a stage.
+        move: Whether it is demanded when a record moves forward on its state path.
+        subtype: The kind of record it is limited to, `null` for every record of the type.
+        subtype_available: Whether the owner's list still offers that kind (`false` shows the field as no longer applying).
         sources: Profile names, then `project` or `parent_project`, that name it.
     """
 
@@ -850,6 +864,9 @@ class EffectiveBaselineFieldOut(BaseModel):
     manual: bool
     manual_approval: bool
     automated_approval: bool
+    move: bool
+    subtype: str | None
+    subtype_available: bool
     sources: list[str]
 
 
@@ -864,8 +881,9 @@ class ProjectBaselineOut(BaseModel):
         required_fields: Every required field that applies, with its sources.
         notify_managers: Whether the managers are told when a check refuses the automatic approval of a stage.
         check_options: The checks the organisation can enable.
-        types: The record types a baseline can hold.
+        types: The record types a field can be required of.
         field_options: `{record type: fields it offers in this project}`.
+        subtype_options: `{record type: the kinds of record the project offers}`; a type with none is absent.
     """
 
     can_manage: bool
@@ -877,6 +895,7 @@ class ProjectBaselineOut(BaseModel):
     check_options: list[BaselineCheckOptionOut]
     types: list[BaselineTypeOut]
     field_options: dict[str, list[BaselineFieldOptionOut]]
+    subtype_options: dict[str, list[str]]
 
 
 class BaselineFailureOut(BaseModel):

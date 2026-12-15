@@ -2803,6 +2803,7 @@ Rules and gotchas:
 - There is no tool to delete a profile or to add or remove an exemption: those lift a control an organisation enforces and stay a person's act in the application. There is no tool to approve, reject or finalise a baseline.
 - A required stage workflow changes which workflow new stages start in and, in `restrict` mode, which workflows a project may use; existing stages are never moved. Removing the requirement is a person's act in the application.
 - A baseline policy's `approval_checks` extends its checks to approvals: `manual` (a person approving one record), `automated` (a stage approved at its review deadline) or `manual_and_automated`. The check `traceability:traceability_rules` makes the project's Required traceability rules refuse; without it a Required rule is not enforced.
+- A baseline policy's `applies_to_moves` makes the `traceability:required_fields` check refuse a record's move forward on its state path (submitting it for review, approving it or any later step) while a required field is blank; the 409 names each blank field. Give a required field a `subtype` (a name from `subtype_options`) to require it of one kind of record only, such as one workflow type. A move off the path (reject, withdraw, retire, revert) is never refused, and a draft can always be saved.
 - A policy tool names a record type by its registered type string and the read lists the valid ones; do not invent role keys or check keys, read the `role_options` and `check_options`.
 - A `roles: null`, `settings: null` or `mode: null` follows the default or the nearest ancestor project; an empty list or settings with nothing set is a choice of none and stops the ancestor applying.
 - `set_governance_health_settings` replaces every field: send the ones you want to keep. A check runner must be an active user holding a role in the project.
@@ -3075,7 +3076,7 @@ Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 
 Sets the baseline policy a profile gives its projects. Replaces the stored values: an argument you leave out returns to its default.
 
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `applies_to_stage` (boolean, in body), `applies_to_manual` (boolean, in body), `approval_checks` (string, in body), `notify_managers` (boolean, in body), `checks` (array, in body), `required_fields` (array, in body)
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `applies_to_stage` (boolean, in body), `applies_to_manual` (boolean, in body), `applies_to_moves` (boolean, in body), `approval_checks` (string, in body), `notify_managers` (boolean, in body), `checks` (array, in body), `required_fields` (array, in body)
 
 #### `traceability_list_profile_required_groups` (read)
 

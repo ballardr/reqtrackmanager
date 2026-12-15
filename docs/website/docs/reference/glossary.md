@@ -52,7 +52,7 @@ A permanent snapshot of every requirement that was in draft or reviewed status a
 
 #### Baseline check
 
-A test that must pass before a baseline is taken and, if the project's baseline policy chooses, before a record is approved. A failing check refuses the whole baseline or the approval and lists what failed. See [Baseline policies](../modules/traceability-governance-module/baseline-policies.md).
+A test that must pass before a baseline is taken and, if the project's baseline policy chooses, before a record is approved or moves forward along its status path. A failing check refuses the whole baseline, the approval or the status change and lists what failed. See [Baseline policies](../modules/traceability-governance-module/baseline-policies.md).
 
 #### Boundary box
 

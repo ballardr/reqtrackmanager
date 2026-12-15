@@ -24,7 +24,7 @@
 
 ## Status / Resume Here
 
-59 / 68 phases complete (Phase 0, the sign-off, is not counted). 439 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49", D397 to D399 in "Phase 50", D400 to D418 in "Phase 51", D419 to D426 in "Phase 52", D427 to D439 in "Phase 52a"). Phases 22 to 52a are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 52a"). Next are the Governance required-fields phase (52b), the review Phases 53 to 55, then 56 (docs), 57 (MCP), 58 (security) and 59 (local CI); the user starts each (see the phase notes for what Phases 56 and 57 inherit). Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 56 to 59.
+60 / 68 phases complete (Phase 0, the sign-off, is not counted). 452 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49", D397 to D399 in "Phase 50", D400 to D418 in "Phase 51", D419 to D426 in "Phase 52", D427 to D439 in "Phase 52a", D440 to D452 in "Phase 52b"). Phases 22 to 52b are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 52b"). Next are the review Phases 53 to 55, then 56 (docs), 57 (MCP), 58 (security) and 59 (local CI); the user starts each (see the phase notes for what Phases 56 and 57 inherit). Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 56 to 59.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -89,7 +89,7 @@
 | 51 | Workflow types, design sign-off: a project vocabulary of types (Data flow, User interaction, People and systems), how traceability rules and governance select by type, nesting and organisation defaults; no code | [x] Complete (2026-12-14), see Phase 51 notes |
 | 52 | Workflow types, build: the type on a workflow, its vocabulary, filters, Traceability rules per type, bundles, MCP tools and skill, seeds and tests | [x] |
 | 52a | Approval policies by record type: a Governance approval policy may be limited to one sub-type (the most specific row wins within a source), for every record type that has sub-types | [x] |
-| 52b | Required fields before submit or approval: a Governance profile or project policy naming fields a record must have filled to be submitted or approved, for every record type; Workflow type is the first use | [ ] |
+| 52b | Required fields before submit or approval: a Governance profile or project policy naming fields a record must have filled to be submitted or approved, for every record type; Workflow type is the first use | [x] |
 | 53 | Versions tree in the list: the expanded workflow draws its versions as a tree (a guide line from the chevron down the versions, with a branch to each) and the In use pill lines up with the other pills | [ ] |
 | 54 | Element type chooser and event triggers: a short common list with the rest a level down, each type with its symbol and meaning, the shown list configurable if the user chooses it, and an optional trigger on an Event (message or input, timer, condition) so a mid-flow wait says what it waits for | [ ] |
 | 55 | Step create flow: no "Same as step above" hint on the first step, and no side panel flash after saving a step in the outline | [ ] |
@@ -1414,3 +1414,8 @@ Anything found while building is raised with the user, not decided silently.
 | Several proposals and old currents pile up | Archive stays available; the Adopt dialog offers the old-current archive; the current workflow's page lists its proposals. |
 
 When the table reads 66/66: move this file to `docs/plans/completed/` and run `scripts/check_doc_links.py` (see CLAUDE.md "Plan Lifecycle").
+
+### Phase 52b notes (2026-12-15)
+
+- **Done:** the baseline policy gains a record-move kind (D440 to D452): forward status changes of any governed type are refused naming the blank fields; required fields may be limited to one record sub-type; Workflow type is the first use.
+- **For 56 (docs):** screenshots of the **Check forward status changes** checkbox and the Add required field dialog with **Limited to**; the glossary entry for a baseline check mentions status changes. **For 57 (MCP):** exercise `applies_to_moves` and `required_fields[].subtype` on the project and profile baseline tools, and a refused submit of a workflow that names the missing Type.

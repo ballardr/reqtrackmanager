@@ -814,8 +814,11 @@ def baseline_settings_out(settings: baseline_policy.BaselineSettings) -> Baselin
     """Baseline settings as the API shape."""
     return BaselineSettingsOut(
         applies_to_stage=settings.applies_to_stage, applies_to_manual=settings.applies_to_manual,
-        approval_checks=settings.approval_checks, notify_managers=settings.notify_managers, checks=list(settings.checks),
-        required_fields=[RequiredFieldIn(artefact_type=f.artefact_type, field_key=f.field_key) for f in settings.required_fields],
+        approval_checks=settings.approval_checks, applies_to_moves=settings.applies_to_moves,
+        notify_managers=settings.notify_managers, checks=list(settings.checks),
+        required_fields=[
+            RequiredFieldIn(artefact_type=f.artefact_type, field_key=f.field_key, subtype=f.subtype) for f in settings.required_fields
+        ],
     )
 
 
@@ -842,7 +845,8 @@ def _baseline_out(db: Session, profile: GovernanceProfile) -> ProfileBaselineOut
     return ProfileBaselineOut(
         settings=baseline_settings_out(baseline_policy.profile_policy(db, profile)),
         check_options=baseline_check_options_out(baseline_policy.check_options(db, profile.organization_id)),
-        types=baseline_types_out(baseline_policy.baseline_types(db, profile.organization_id)),
+        types=baseline_types_out(baseline_policy.required_field_types(db, profile.organization_id)),
+        subtype_options=baseline_policy.subtype_options_by_type(db, profile.organization_id),
     )
 
 
@@ -866,8 +870,8 @@ def set_profile_baseline(
         db, profile=profile, actor_id=current_user.id,
         settings=baseline_policy.BaselineSettings(
             payload.applies_to_stage, payload.applies_to_manual, tuple(payload.checks),
-            tuple(baseline_policy.RequiredField(f.artefact_type, f.field_key) for f in payload.required_fields),
-            payload.notify_managers, payload.approval_checks,
+            tuple(baseline_policy.RequiredField(f.artefact_type, f.field_key, f.subtype) for f in payload.required_fields),
+            payload.notify_managers, payload.approval_checks, payload.applies_to_moves,
         ),
     )
     announce(db, profile, current_user, "has a changed baseline policy")

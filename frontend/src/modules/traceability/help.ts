@@ -120,6 +120,16 @@ export const GOVERNANCE_HELP = {
     "Manual and automated approvals: both.",
     "A stage approved at its review deadline is also checked whenever Stage baseline is selected.",
   ].join("\n"),
+  baselineMoves: [
+    "Whether the Required fields check also runs before a record moves forward along its status path, such as submitting or approving it.",
+    "On: a forward move is refused while a required field is empty, and the refusal names the field.",
+    "Saving a draft, a move backward and a move to a status off the path are never refused.",
+  ].join("\n"),
+  baselineFieldSubtype: [
+    "Limits the field to one type of record, such as one workflow type.",
+    "With no limit, the field is required of every record of the type.",
+    "Fields required by another source still apply, so a limit never relaxes them.",
+  ].join("\n"),
   baselineNotify: "Tells the project managers when a failing check stops the automatic approval of a stage at its review deadline.",
   baselineChecks: "The checks that must pass before a baseline. A failing check refuses the whole baseline and lists every record and check at fault.",
   baselineRequiredFields: "Fields that every record of the type must have filled before a baseline. Used by the Required fields check.",

@@ -1996,11 +1996,11 @@ def add_required_group_member(headers: dict, project_id: str, group_name: str, u
 
 def seed_project_baseline_policy(headers: dict, project_id: str) -> None:
     """Gives a project its own baseline policy beside its profiles': a stage baseline is also refused when a requirement
-    has no owner."""
+    has no owner, and so is any requirement's move forward along its status path."""
     web.put(
         f"{BASE}/projects/{project_id}/modules/traceability/baseline-policy",
         json={"settings": {
-            "applies_to_stage": True, "applies_to_manual": False, "notify_managers": True,
+            "applies_to_stage": True, "applies_to_manual": False, "applies_to_moves": True, "notify_managers": True,
             "checks": ["traceability:required_fields"],
             "required_fields": [{"artefact_type": "requirement", "field_key": "owner"}],
         }},

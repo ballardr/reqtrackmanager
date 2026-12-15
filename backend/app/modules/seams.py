@@ -348,6 +348,11 @@ class PolicyResolver:
         resolve_project: `resolve_project(db, project_id)` returns the seam's policy for the whole project (every type at
             once), or `None`. Used by a seam that reads all types in one pass (lifecycle), so the answer costs a fixed
             number of statements however many types are registered.
+        may_apply: `may_apply(db, project_id, scope)` is a conservative test the engine makes before it resolves the policy
+            on a path every write takes (`scope` names the path, `move` for a record moving forward). It returns `False`
+            only when the module certainly holds no policy that could apply, from one statement at most and without
+            checking that the module is on, so a project with no policy pays one statement instead of resolving the policy.
+            `None` means the engine always resolves it.
 
     Raises:
         ValueError: If neither or both of `resolve` and `resolve_project` are given.
@@ -357,6 +362,7 @@ class PolicyResolver:
     resolve: Callable[[Session, uuid.UUID, str, str | None], Any | None] | None = None
     sub_component: str | None = None
     resolve_project: Callable[[Session, uuid.UUID], Any | None] | None = None
+    may_apply: Callable[[Session, uuid.UUID, str], bool] | None = None
 
     def __post_init__(self) -> None:
         if (self.resolve is None) == (self.resolve_project is None):
@@ -552,6 +558,8 @@ class BaselinePolicy:
         manual_approval_checks: The keys of the checks that run when a person approves one record.
         automated_approval_checks: The keys of the checks that run, beside `stage_checks`, when the product approves a
             stage itself because its review deadline passed.
+        move_checks: The keys of the checks that run when a record moves forward on its state path (submitted for review,
+            approved or any later step). Only a provider with `BaselineCheckProvider.at_moves` runs there.
         notify_managers: Whether the project's managers are told when the automatic approval of a stage is refused by a
             check (the review-deadline sweep, which retries daily).
         A check key names a registered `BaselineCheckProvider`; one that is not registered or not in effect for the project
@@ -562,11 +570,15 @@ class BaselinePolicy:
     manual_checks: tuple[str, ...] = ()
     manual_approval_checks: tuple[str, ...] = ()
     automated_approval_checks: tuple[str, ...] = ()
+    move_checks: tuple[str, ...] = ()
     notify_managers: bool = True
 
-    def checks_for(self, kind: Literal["stage", "manual", "approval"], *, automated: bool = False) -> tuple[str, ...]:
-        """The check keys that run before a baseline of `kind`, or before a person's approval of a record (`approval`).
-        `automated` marks a stage baseline taken by the review deadline, which also runs the automated approval checks."""
+    def checks_for(self, kind: Literal["stage", "manual", "approval", "move"], *, automated: bool = False) -> tuple[str, ...]:
+        """The check keys that run before a baseline of `kind`, before a person's approval of a record (`approval`) or when a
+        record moves forward on its state path (`move`). `automated` marks a stage baseline taken by the review deadline,
+        which also runs the automated approval checks."""
+        if kind == "move":
+            return self.move_checks
         if kind == "approval":
             return self.manual_approval_checks
         if kind == "manual":
@@ -582,14 +594,15 @@ class BaselineCheckContext:
 
     Attributes:
         project_id: The project.
-        kind: `stage` (a stage entering a locked phase, which is itself the approval act for drafts), `manual`, or
-            `approval` (one person approving one record; no baseline is written).
+        kind: `stage` (a stage entering a locked phase, which is itself the approval act for drafts), `manual`,
+            `approval` (one person approving one record; no baseline is written) or `move` (one record moving forward on
+            its state path; no baseline is written and `actor_id` is `None`).
         actor_id: The person who triggered it (a project manager standing in for the product when `automated`).
         automated: The product is approving a stage because its review deadline passed.
     """
 
     project_id: uuid.UUID
-    kind: Literal["stage", "manual", "approval"]
+    kind: Literal["stage", "manual", "approval", "move"]
     actor_id: uuid.UUID | None
     automated: bool = False
 
@@ -625,6 +638,8 @@ class BaselineCheckProvider:
         check: `check(db, context, record_ids)` takes the baseline's records of `artefact_types` keyed by type and returns
             every failure. It reads only and never commits.
         sub_component: As `PolicyResolver.sub_component`.
+        at_moves: Whether the check can also run when one record moves forward on its state path (`context.kind == "move"`,
+            no actor, one record). A check that needs a baseline's whole record set leaves it `False`.
     """
 
     key: str
@@ -632,6 +647,7 @@ class BaselineCheckProvider:
     artefact_types: tuple[str, ...]
     check: Callable[[Session, BaselineCheckContext, dict[str, Sequence[uuid.UUID]]], Sequence[BaselineCheckFailure]]
     sub_component: str | None = None
+    at_moves: bool = False
 
 
 @dataclass(frozen=True)

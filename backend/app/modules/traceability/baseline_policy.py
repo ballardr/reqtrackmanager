@@ -51,11 +51,12 @@ from typing import Any, Literal
 
 from fastapi import HTTPException, status
 from sqlalchemy import or_, select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, aliased
 
 from app.models.project import Project
 from app.modules import registry
 from app.modules.seams import BaselinePolicy
+from app.modules.traceability import rule_fields
 from app.modules.traceability._shared import BASELINE_DEFINITION_KIND, removal_actor_id
 from app.modules.traceability.enums import ApprovalCheckMode
 from app.modules.traceability.models import (
@@ -68,7 +69,7 @@ from app.modules.traceability.profile_resolution import applicable_profiles
 from app.services import governance_seams, lifecycles, project_definitions
 from app.services.audit import change_detail, log_event
 from app.services.baseline import REQUIREMENT_ITEM_TYPE
-from app.services.project_hierarchy import get_project_chain_ids
+from app.services.project_hierarchy import get_descendant_project_ids, get_project_chain_ids
 
 PROFILE_AUDIT_ENTITY_TYPE = "governance_profile"
 PROJECT_AUDIT_ENTITY_TYPE = "governance_baseline_policy"
@@ -76,23 +77,30 @@ KIND_BASELINE = "baseline"
 PROJECT_ROW_KEY = "governance_baseline_policy"
 FIELD_KEY_MAX_LENGTH = 100
 
-BaselineKindName = Literal["stage", "manual", "approval"]
+BaselineKindName = Literal["stage", "manual", "approval", "move"]
 #: The column kinds that can be blank, so a required field makes sense for them (a flag is never blank and an instant is
 #: set by the system).
 _FILLABLE_KINDS = frozenset({"text", "enum", "principal", "date", "number", "list"})
 
 
-@dataclass(frozen=True, order=True)
+@dataclass(frozen=True)
 class RequiredField:
     """One field a record of a type must have filled.
 
     Attributes:
         artefact_type: The registered record type.
         field_key: The key of one of the type's list columns.
+        subtype: The sub-type of that type (`record_subtypes`) the field is required of, `None` for every record of it.
     """
 
     artefact_type: str
     field_key: str
+    subtype: str | None = None
+
+    @property
+    def sort_key(self) -> tuple[str, str, str]:
+        """The order fields are stored, shown and compared in: type, the whole type before its sub-types, then field."""
+        return (self.artefact_type, "" if self.subtype is None else f"\0{self.subtype.casefold()}", self.field_key)
 
 
 @dataclass(frozen=True)
@@ -106,6 +114,7 @@ class BaselineSettings:
         checks: The enabled namespaced check keys, sorted.
         required_fields: The fields the required-fields check demands, sorted.
         notify_managers: Whether the project's managers are told when a check refuses the automatic approval of a stage.
+        applies_to_moves: Whether the checks that support it also run when a record moves forward on its state path.
     """
 
     applies_to_stage: bool = True
@@ -114,6 +123,7 @@ class BaselineSettings:
     required_fields: tuple[RequiredField, ...] = ()
     notify_managers: bool = True
     approval_checks: ApprovalCheckMode = ApprovalCheckMode.OFF
+    applies_to_moves: bool = False
 
     @property
     def is_empty(self) -> bool:
@@ -123,6 +133,8 @@ class BaselineSettings:
     def applies_to(self, kind: BaselineKindName, *, automated: bool = False) -> bool:
         """Whether the checks run before a baseline of `kind` or a person's approval (`approval`); `automated` marks a stage
         baseline taken by the review deadline."""
+        if kind == "move":
+            return self.applies_to_moves
         if kind == "approval":
             return self.approval_checks.manual
         if kind == "manual":
@@ -131,10 +143,11 @@ class BaselineSettings:
 
     @property
     def kinds(self) -> set[str]:
-        """The names of what the checks run before: `stage`, `manual`, `manual_approval`, `automated_approval`."""
+        """The names of what the checks run before: `stage`, `manual`, `manual_approval`, `automated_approval`, `move`."""
         chosen = (
             ("stage", self.applies_to_stage), ("manual", self.applies_to_manual),
             ("manual_approval", self.approval_checks.manual), ("automated_approval", self.approval_checks.automated),
+            ("move", self.applies_to_moves),
         )
         return {name for name, on in chosen if on}
 
@@ -142,7 +155,8 @@ class BaselineSettings:
         """The settings with checks and fields de-duplicated and sorted."""
         return BaselineSettings(
             self.applies_to_stage, self.applies_to_manual, tuple(sorted(set(self.checks))),
-            tuple(sorted(set(self.required_fields))), self.notify_managers, self.approval_checks,
+            tuple(sorted(set(self.required_fields), key=lambda f: f.sort_key)), self.notify_managers, self.approval_checks,
+            self.applies_to_moves,
         )
 
 
@@ -203,6 +217,7 @@ class EffectiveCheck:
         manual: Whether it runs before a manual baseline.
         manual_approval: Whether it runs when a person approves a record.
         automated_approval: Whether it runs when the review deadline approves a stage.
+        move: Whether it runs when a record moves forward on its state path.
         sources: Profile names, then `"project"` or `"parent_project"`, that enable it.
     """
 
@@ -214,6 +229,7 @@ class EffectiveCheck:
     sources: tuple[str, ...]
     manual_approval: bool = False
     automated_approval: bool = False
+    move: bool = False
 
 
 @dataclass(frozen=True)
@@ -226,6 +242,7 @@ class EffectiveField:
         manual: Whether it is demanded before a manual baseline.
         manual_approval: Whether it is demanded when a person approves a record.
         automated_approval: Whether it is demanded when the review deadline approves a stage.
+        move: Whether it is demanded when a record moves forward on its state path.
         sources: Profile names, then `"project"` or `"parent_project"`, that name it.
     """
 
@@ -235,6 +252,7 @@ class EffectiveField:
     sources: tuple[str, ...]
     manual_approval: bool = False
     automated_approval: bool = False
+    move: bool = False
 
 
 @dataclass(frozen=True)
@@ -287,12 +305,52 @@ def baseline_types(db: Session, organization_id: uuid.UUID) -> list[BaselineType
     return found
 
 
+def required_field_types(db: Session, organization_id: uuid.UUID) -> list[BaselineType]:
+    """The record types a field can be required of that are in effect for the organisation: the types a baseline can hold
+    and every other type with a state path and a record table (a field is also required when such a record moves forward),
+    in type-name order.
+
+    Args:
+        db: Active session (read only).
+        organization_id: The organisation.
+
+    Returns:
+        The types, each once; the requirement first when it is offered.
+    """
+    found = {t.artefact_type: t for t in baseline_types(db, organization_id)}
+    providers = registry.get_record_table_providers()
+    for artefact_type, (module_key, _) in sorted(registry.get_lifecycles().items()):
+        if artefact_type in found or artefact_type not in providers:
+            continue
+        if lifecycles.enabled_for_organization(db, organization_id, artefact_type, module_key):
+            found[artefact_type] = BaselineType(artefact_type, registry.get_artefact_type_label(artefact_type), module_key)
+    return sorted(found.values(), key=lambda t: (t.artefact_type != REQUIREMENT_ITEM_TYPE, t.artefact_type))
+
+
+def subtype_options_by_type(db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None = None) -> dict[str, list[str]]:
+    """The kinds of record a required field can be limited to, for each type a field can be required of.
+
+    Args:
+        db: Active session (read only).
+        organization_id: The organisation.
+        project_id: The project whose own kinds apply, `None` for the organisation's (a profile's).
+
+    Returns:
+        `{record type: kind names}`; a type with no kinds is absent.
+    """
+    found = {
+        t.artefact_type: rule_fields.subtype_options(db, organization_id, t.artefact_type, project_id)
+        for t in required_field_types(db, organization_id)
+    }
+    return {t: names for t, names in found.items() if names}
+
+
 def field_options(db: Session, project: Project) -> dict[str, list[FieldOption]]:
-    """The fields of each baseline type that a project can require, in column order: the type's list columns that can be
+    """The fields of each type that a project can require, in column order: the type's list columns that can be
     blank, including the project's custom fields. A type with no record table or no fillable column is absent."""
     providers = registry.get_record_table_providers()
     options: dict[str, list[FieldOption]] = {}
-    for baseline_type in baseline_types(db, project.organization_id):
+    for baseline_type in required_field_types(db, project.organization_id):
         provider = providers.get(baseline_type.artefact_type)
         if provider is None:
             continue
@@ -311,21 +369,29 @@ def _validated(
     """`settings` normalised, after checking the baseline kinds, the checks, the types and the field keys.
 
     Raises:
-        HTTPException: 422 when no baseline kind and no approval is chosen, a check is not available to the organisation, a type is
-            not one a baseline can hold, a field key is empty or too long, or (for a project) a field is not a column of
-            the type.
+        HTTPException: 422 when no baseline kind, move or approval is chosen, a check is not available to the organisation, a
+            type has no list to read a field from, a sub-type is not one the type offers, a field key is empty or too long, or
+            (for a project) a field is not a column of the type.
     """
     if not settings.kinds:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose at least one kind of baseline or approval for the checks.")
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT, "Choose at least one kind of baseline, approval or record move for the checks.",
+        )
     offered = {o.key for o in check_options(db, organization_id)}
     for key in settings.checks:
         if key not in offered:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A baseline check named is not available to this organisation.")
-    types = {t.artefact_type for t in baseline_types(db, organization_id)}
+    types = {t.artefact_type for t in required_field_types(db, organization_id)}
     columns = field_options(db, project) if project is not None else {}
     for required in settings.required_fields:
         if required.artefact_type not in types:
-            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A required field names a record type that a baseline cannot hold.")
+            raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A required field names a record type that has no list to read it from.")
+        if required.subtype is not None and required.subtype not in rule_fields.subtype_options(
+            db, organization_id, required.artefact_type, None if project is None else project.id,
+        ):
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT, "A required field is limited to a kind of record that the record type does not offer.",
+            )
         if not required.field_key.strip() or len(required.field_key) > FIELD_KEY_MAX_LENGTH:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "A required field key must be 1 to 100 characters.")
         if project is not None and required.field_key not in {o.key for o in columns.get(required.artefact_type, [])}:
@@ -363,16 +429,20 @@ def _write(
         policy = GovernanceBaselinePolicy(
             profile_id=profile_id, project_id=project_id, applies_to_stage=settings.applies_to_stage,
             applies_to_manual=settings.applies_to_manual, notify_managers=settings.notify_managers,
-            approval_checks=settings.approval_checks.value,
+            approval_checks=settings.approval_checks.value, applies_to_moves=settings.applies_to_moves,
         )
         db.add(policy)
         db.flush()
-    elif (policy.applies_to_stage, policy.applies_to_manual, policy.notify_managers, policy.approval_checks) != (
+    elif (
+        policy.applies_to_stage, policy.applies_to_manual, policy.notify_managers, policy.approval_checks, policy.applies_to_moves,
+    ) != (
         settings.applies_to_stage, settings.applies_to_manual, settings.notify_managers, settings.approval_checks.value,
+        settings.applies_to_moves,
     ):
         policy.applies_to_stage, policy.applies_to_manual = settings.applies_to_stage, settings.applies_to_manual
         policy.notify_managers = settings.notify_managers
         policy.approval_checks = settings.approval_checks.value
+        policy.applies_to_moves = settings.applies_to_moves
         changed = True
     checks = {r.check_key: r for r in db.scalars(select(GovernanceBaselineCheck).where(GovernanceBaselineCheck.policy_id == policy.id))}
     for key, row in checks.items():
@@ -384,8 +454,10 @@ def _write(
             db.add(GovernanceBaselineCheck(policy_id=policy.id, check_key=key))
             changed = True
     fields = {
-        RequiredField(r.artefact_type, r.field_key): r
-        for r in db.scalars(select(GovernanceBaselineRequiredField).where(GovernanceBaselineRequiredField.policy_id == policy.id))
+        RequiredField(r.artefact_type, r.field_key, r.subtype): r
+        for r in db.scalars(  # query-order-ok: indexed into a dict
+            select(GovernanceBaselineRequiredField).where(GovernanceBaselineRequiredField.policy_id == policy.id)
+        )
     }
     for field, field_row in fields.items():
         if field not in settings.required_fields:
@@ -393,7 +465,9 @@ def _write(
             changed = True
     for field in settings.required_fields:
         if field not in fields:
-            db.add(GovernanceBaselineRequiredField(policy_id=policy.id, artefact_type=field.artefact_type, field_key=field.field_key))
+            db.add(GovernanceBaselineRequiredField(
+                policy_id=policy.id, artefact_type=field.artefact_type, subtype=field.subtype, field_key=field.field_key,
+            ))
             changed = True
     db.flush()
     return changed
@@ -406,10 +480,10 @@ def _values(settings: BaselineSettings | None) -> dict[str, Any] | None:
         return None
     by_type: dict[str, list[str]] = defaultdict(list)
     for field in settings.required_fields:
-        by_type[field.artefact_type].append(field.field_key)
+        by_type[field.artefact_type if field.subtype is None else f"{field.artefact_type}/{field.subtype}"].append(field.field_key)
     return {
         "applies_to_stage": settings.applies_to_stage, "applies_to_manual": settings.applies_to_manual,
-        "approval_checks": settings.approval_checks.value,
+        "approval_checks": settings.approval_checks.value, "applies_to_moves": settings.applies_to_moves,
         "notify_managers": settings.notify_managers, "checks": list(settings.checks), "required_fields": dict(by_type),
     }
 
@@ -485,17 +559,17 @@ def _settings_by_policy(db: Session, policies: Sequence[GovernanceBaselinePolicy
             select(GovernanceBaselineCheck.policy_id, GovernanceBaselineCheck.check_key).where(GovernanceBaselineCheck.policy_id.in_(ids))
         ).tuples():
             checks[policy_id].append(key)
-        for policy_id, artefact_type, field_key in db.execute(  # query-order-ok: `normalised` sorts the fields
+        for policy_id, artefact_type, subtype, field_key in db.execute(  # query-order-ok: `normalised` sorts the fields
             select(
                 GovernanceBaselineRequiredField.policy_id, GovernanceBaselineRequiredField.artefact_type,
-                GovernanceBaselineRequiredField.field_key,
+                GovernanceBaselineRequiredField.subtype, GovernanceBaselineRequiredField.field_key,
             ).where(GovernanceBaselineRequiredField.policy_id.in_(ids))
         ).tuples():
-            fields[policy_id].append(RequiredField(artefact_type, field_key))
+            fields[policy_id].append(RequiredField(artefact_type, field_key, subtype))
     return {
         p.id: BaselineSettings(
             p.applies_to_stage, p.applies_to_manual, tuple(checks[p.id]), tuple(fields[p.id]), p.notify_managers,
-            ApprovalCheckMode(p.approval_checks),
+            ApprovalCheckMode(p.approval_checks), p.applies_to_moves,
         ).normalised()
         for p in policies
     }
@@ -534,6 +608,40 @@ def _sources(
     return sources, own, ancestor
 
 
+@registry.lookup_memo
+def may_apply(db: Session, project_id: uuid.UUID, scope: str) -> bool:
+    """`PolicyResolver.may_apply` for `GovernanceSeam.BASELINE`: whether a baseline policy of the project's organisation could
+    apply on the path `scope` names, from one statement.
+
+    The answer is conservative: it looks at every profile of the organisation and every project in it, whether or not the
+    profile reaches this project, so it never answers `False` when the policy resolves to something. It reads only
+    request-cached policy tables, so a write request asks once however many moves it makes.
+
+    Args:
+        db: Active session (read only).
+        project_id: The project.
+        scope: `move` asks about a record moving forward; any other scope is always answered `True`.
+
+    Returns:
+        `False` when no policy of the organisation applies to moves, so the engine skips resolving it; `True` otherwise.
+    """
+    if scope != "move":
+        return True
+    owner = aliased(Project)
+    organization_id = select(Project.organization_id).where(Project.id == project_id).scalar_subquery()
+    found = db.scalar(
+        select(GovernanceBaselinePolicy.id)
+        .outerjoin(GovernanceProfile, GovernanceProfile.id == GovernanceBaselinePolicy.profile_id)
+        .outerjoin(owner, owner.id == GovernanceBaselinePolicy.project_id)
+        .where(
+            GovernanceBaselinePolicy.applies_to_moves.is_(True),
+            or_(GovernanceProfile.organization_id == organization_id, owner.organization_id == organization_id),
+        )
+        .limit(1)
+    )
+    return found is not None
+
+
 def resolve_project_policy(db: Session, project_id: uuid.UUID) -> BaselinePolicy | None:
     """`PolicyResolver.resolve_project` for `GovernanceSeam.BASELINE`: the checks that run before each baseline kind and
     approval.
@@ -560,7 +668,7 @@ def resolve_project_policy(db: Session, project_id: uuid.UUID) -> BaselinePolicy
 
     return BaselinePolicy(
         stage_checks=keys("stage"), manual_checks=keys("manual"), manual_approval_checks=keys("manual_approval"),
-        automated_approval_checks=keys("automated_approval"), notify_managers=_notifies(sources),
+        automated_approval_checks=keys("automated_approval"), move_checks=keys("move"), notify_managers=_notifies(sources),
     )
 
 
@@ -573,25 +681,28 @@ def _notifies(sources: Sequence[tuple[str, BaselineSettings]]) -> bool:
 
 def required_fields(
     db: Session, project_id: uuid.UUID, kind: BaselineKindName, *, automated: bool = False,
-) -> dict[str, tuple[str, ...]]:
-    """The fields the required-fields check demands before a baseline of `kind` or an approval (`approval`).
+) -> dict[str, dict[str | None, tuple[str, ...]]]:
+    """The fields the required-fields check demands before a baseline of `kind`, an approval (`approval`) or a move of a
+    record along its state path (`move`).
 
     Args:
         db: Active session (read only).
         project_id: The project.
-        kind: `stage`, `manual` or `approval`.
+        kind: `stage`, `manual`, `approval` or `move`.
         automated: A stage baseline taken by the review deadline.
 
     Returns:
-        `{record type: field keys}`: the union over every source that applies to `kind`; empty when none names a field.
+        `{record type: {sub-type or None: field keys}}`: the union over every source that applies to `kind`, where the
+        `None` entry holds the fields of the whole type and a sub-type's entry the fields only that kind of record needs
+        (so a record of the sub-type is judged by both); empty when none names a field.
     """
     sources, _, _ = _sources(db, project_id, get_project_chain_ids(db, project_id))
-    found: dict[str, set[str]] = defaultdict(set)
+    found: dict[str, dict[str | None, set[str]]] = defaultdict(lambda: defaultdict(set))
     for _, settings in sources:
         if settings.applies_to(kind, automated=automated):
             for field in settings.required_fields:
-                found[field.artefact_type].add(field.field_key)
-    return {t: tuple(sorted(keys)) for t, keys in found.items()}
+                found[field.artefact_type][field.subtype].add(field.field_key)
+    return {t: {sub: tuple(sorted(keys)) for sub, keys in by_sub.items()} for t, by_sub in found.items()}
 
 
 def profile_policy(db: Session, profile: GovernanceProfile) -> BaselineSettings:
@@ -635,15 +746,16 @@ def project_policy(db: Session, project: Project) -> ProjectBaselinePolicy:
             EffectiveCheck(
                 key, names.get(key), key in running, "stage" in check_kinds[key], "manual" in check_kinds[key],
                 tuple(check_sources[key]), "manual_approval" in check_kinds[key], "automated_approval" in check_kinds[key],
+                "move" in check_kinds[key],
             )
             for key in sorted(check_sources)
         ],
         required_fields=[
             EffectiveField(
                 f, "stage" in field_kinds[f], "manual" in field_kinds[f], tuple(field_sources[f]),
-                "manual_approval" in field_kinds[f], "automated_approval" in field_kinds[f],
+                "manual_approval" in field_kinds[f], "automated_approval" in field_kinds[f], "move" in field_kinds[f],
             )
-            for f in sorted(field_sources)
+            for f in sorted(field_sources, key=lambda f: f.sort_key)
         ],
     )
 
@@ -672,15 +784,18 @@ def count_rows(db: Session, profile_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID,
 
 
 def _entry(settings: BaselineSettings) -> dict[str, Any]:
-    """The settings as a bundle entry: required fields grouped by type."""
-    by_type: dict[str, list[str]] = defaultdict(list)
+    """The settings as a bundle entry: required fields grouped by type and sub-type (the sub-type named by its name)."""
+    groups: dict[tuple[str, str | None], list[str]] = defaultdict(list)
     for field in settings.required_fields:
-        by_type[field.artefact_type].append(field.field_key)
+        groups[(field.artefact_type, field.subtype)].append(field.field_key)
     return {
         "applies_to_stage": settings.applies_to_stage, "applies_to_manual": settings.applies_to_manual,
-        "approval_checks": settings.approval_checks.value,
+        "approval_checks": settings.approval_checks.value, "applies_to_moves": settings.applies_to_moves,
         "notify_managers": settings.notify_managers, "checks": list(settings.checks),
-        "required_fields": [{"artefact_type": t, "fields": keys} for t, keys in sorted(by_type.items())],
+        "required_fields": [
+            {"artefact_type": t, **({} if sub is None else {"subtype": sub}), "fields": keys}
+            for (t, sub), keys in sorted(groups.items(), key=lambda item: (item[0][0], item[0][1] or ""))
+        ],
     }
 
 
@@ -692,13 +807,26 @@ def export_rows(db: Session, profile_id: uuid.UUID) -> list[dict[str, Any]]:
     return [{"kind": KIND_BASELINE, **_entry(_settings_by_policy(db, [policy])[policy.id])}]
 
 
+def _installed_field_types() -> set[str]:
+    """The record types a field can be required of in any organisation: those a baseline can hold and every other type
+    with a state path and a record table, whether or not its module is switched on."""
+    providers = registry.get_record_table_providers()
+    return {
+        REQUIREMENT_ITEM_TYPE, *registry.get_baseline_snapshot_providers(),
+        *(t for t in registry.get_lifecycles() if t in providers),
+    }
+
+
 def _import_settings(
-    db: Session, entry: Mapping[str, Any], *, project: Project | None, warn: Callable[[str], None],
+    db: Session, entry: Mapping[str, Any], *, project: Project | None, warn: Callable[[str], None], limited: bool | None = None,
 ) -> BaselineSettings:
-    """The bundle entry's settings resolved here. A check no installed module registers, a type a baseline cannot hold and
-    (for a project) a field the type has no column for are reported through `warn` and left out; a policy that names
-    no baseline kind and no approval takes the default (stage baselines). A check or type of a module that is installed but not yet
-    switched on for the organisation is kept, as stored data is whenever its module is off.
+    """The bundle entry's settings resolved here. A check no installed module registers, a type with no list and (for a
+    project) a field or kind of record the type has no column or name for are reported through `warn` and left out; a
+    policy that names no baseline kind, move or approval takes the default (stage baselines). A check or type of a module
+    that is installed but not yet switched on for the organisation is kept, as stored data is whenever its module is off.
+
+    `limited` chooses which required fields are read: `False` the ones that apply to a whole type, `True` the ones limited to
+    one kind of record (a project imports those late, once every module has imported the kinds it names), `None` both.
     """
     registered = {f"{module_key}:{provider.key}" for module_key, provider in registry.get_baseline_check_providers()}
     checks = []
@@ -707,13 +835,21 @@ def _import_settings(
             checks.append(str(key))
         else:
             warn(f"The baseline check {str(key)!r} was not imported: no installed module provides it.")
-    types = {REQUIREMENT_ITEM_TYPE, *registry.get_baseline_snapshot_providers()}
+    types = _installed_field_types()
     columns = field_options(db, project) if project is not None else {}
     fields: list[RequiredField] = []
     for group in entry.get("required_fields") or []:
         artefact_type = str(group.get("artefact_type", ""))
+        if limited is not None and bool(group.get("subtype")) != limited:
+            continue
         if artefact_type not in types:
-            warn(f"The required fields for {artefact_type or 'an unnamed type'} were not imported: a baseline cannot hold the type here.")
+            warn(f"The required fields for {artefact_type or 'an unnamed type'} were not imported: the type has no list here.")
+            continue
+        subtype = None if group.get("subtype") in (None, "") else str(group["subtype"])[:200]
+        if subtype is not None and project is not None and subtype not in rule_fields.subtype_options(
+            db, project.organization_id, artefact_type, project.id,
+        ):
+            warn(f"The required fields for {artefact_type} limited to {subtype!r} were not imported: the type has no such kind of record here.")
             continue
         known = {o.key for o in columns.get(artefact_type, [])}
         for key in group.get("fields") or []:
@@ -721,16 +857,17 @@ def _import_settings(
             if not text.strip() or len(text) > FIELD_KEY_MAX_LENGTH or (project is not None and text not in known):
                 warn(f"The required field {text[:FIELD_KEY_MAX_LENGTH]!r} of {artefact_type} was not imported: the type has no such field here.")
             else:
-                fields.append(RequiredField(artefact_type, text))
+                fields.append(RequiredField(artefact_type, text, subtype))
     stage, manual = bool(entry.get("applies_to_stage", True)), bool(entry.get("applies_to_manual", False))
+    moves = bool(entry.get("applies_to_moves", False))
     approvals = str(entry.get("approval_checks") or ApprovalCheckMode.OFF.value)
     if approvals not in {m.value for m in ApprovalCheckMode}:
         warn(f"The approval check setting {approvals[:40]!r} is not recognised; approvals are not checked by this policy.")
         approvals = ApprovalCheckMode.OFF.value
-    if not (stage or manual or approvals != ApprovalCheckMode.OFF.value):
+    if not (stage or manual or moves or approvals != ApprovalCheckMode.OFF.value):
         stage = True
     return BaselineSettings(
-        stage, manual, tuple(checks), tuple(fields), bool(entry.get("notify_managers", True)), ApprovalCheckMode(approvals),
+        stage, manual, tuple(checks), tuple(fields), bool(entry.get("notify_managers", True)), ApprovalCheckMode(approvals), moves,
     ).normalised()
 
 
@@ -763,8 +900,25 @@ def import_project_row(db: Session, project: Project, entry: Mapping[str, Any] |
     hold and a field the type has no column for are reported through `warn` and left out."""
     if not entry:
         return
-    settings = _import_settings(db, entry, project=project, warn=warn)
+    settings = _import_settings(db, entry, project=project, warn=warn, limited=False)
     _write(db, profile_id=None, project_id=project.id, settings=settings)
+
+
+def import_project_limited_fields(
+    db: Session, project: Project, entry: Mapping[str, Any] | None, warn: Callable[[str], None],
+) -> None:
+    """Adds the bundle's required fields limited to one kind of record to the project's own row, once every module has
+    imported the kinds they name. A kind the project does not offer is reported through `warn` and left out."""
+    stored = _stored(db, None, project.id)
+    if not entry or stored is None:
+        return
+    extra = _import_settings(db, entry, project=project, warn=warn, limited=True).required_fields
+    if extra:
+        merged = BaselineSettings(
+            stored.applies_to_stage, stored.applies_to_manual, stored.checks, (*stored.required_fields, *extra),
+            stored.notify_managers, stored.approval_checks, stored.applies_to_moves,
+        ).normalised()
+        _write(db, profile_id=None, project_id=project.id, settings=merged)
 
 
 def row_key(row: Mapping[str, Any]) -> str:
@@ -779,9 +933,11 @@ def export_project(db: Session, project: Project) -> list[dict[str, Any]]:
 
 
 def import_project(db: Session, project: Project, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
-    """`ProfileContributor.import_project`: writes the file's baseline row as the project's own."""
+    """`ProfileContributor.import_project`: writes the file's baseline row as the project's own, with the fields limited to
+    one kind of record (the project's own kinds exist already)."""
     for entry in rows:
         import_project_row(db, project, entry, warn)
+        import_project_limited_fields(db, project, entry, warn)
 
 
 def remove_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
@@ -805,3 +961,44 @@ def remove_project(db: Session, project: Project, rows: Sequence[dict[str, Any]]
         set_project_settings(db, project=project, settings=None, actor_id=removal_actor_id())
     except HTTPException as error:
         warn(f"The baseline policy was not removed: {error.detail}")
+
+
+# --- kinds of record a policy names ----------------------------------------------------------------
+
+
+def subtype_in_use_message(
+    db: Session, artefact_type: str, organization_id: uuid.UUID, project_id: uuid.UUID | None, name: str,
+) -> str | None:
+    """`ModuleDefinition.validate_subtype_removal` for the baseline policy: why a kind of record a required field is
+    limited to cannot be renamed or removed.
+
+    Args:
+        db: Active session (read only).
+        artefact_type: The record type the kind belongs to.
+        organization_id: The organisation.
+        project_id: The project whose own list changes: its own policy and its nested projects' policies are checked.
+            `None` for the organisation's list: every profile's and every project's policy of the organisation.
+        name: The kind of record.
+
+    Returns:
+        The reason, naming the profiles and projects whose required fields name the kind, or `None` when none does.
+    """
+    query = (
+        select(GovernanceProfile.name, Project.name)
+        .select_from(GovernanceBaselineRequiredField)
+        .join(GovernanceBaselinePolicy, GovernanceBaselinePolicy.id == GovernanceBaselineRequiredField.policy_id)
+        .outerjoin(GovernanceProfile, GovernanceProfile.id == GovernanceBaselinePolicy.profile_id)
+        .outerjoin(Project, Project.id == GovernanceBaselinePolicy.project_id)
+        .where(GovernanceBaselineRequiredField.artefact_type == artefact_type, GovernanceBaselineRequiredField.subtype == name)
+    )
+    if project_id is None:
+        query = query.where(or_(GovernanceProfile.organization_id == organization_id, Project.organization_id == organization_id))
+    else:
+        query = query.where(GovernanceBaselinePolicy.project_id.in_({project_id, *get_descendant_project_ids(db, project_id)}))
+    owners = sorted({f"the {profile} profile" if profile else f"the project {project}" for profile, project in db.execute(query).tuples()})
+    if not owners:
+        return None
+    return (
+        f"The required fields of {', '.join(owners)} are limited to this kind of record, so it cannot be renamed or removed. "
+        "Remove those required fields first."
+    )

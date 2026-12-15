@@ -383,6 +383,8 @@ export interface ProjectReview {
 export interface RequiredField {
   artefact_type: string;
   field_key: string;
+  /** The record sub-type the field is limited to; `null` for every record of the type. */
+  subtype: string | null;
 }
 
 /** Which approvals a baseline policy's checks also run before. */
@@ -399,6 +401,8 @@ export const APPROVAL_CHECK_LABEL: Record<ApprovalCheckMode, string> = {
 export interface BaselineSettings {
   applies_to_stage: boolean;
   applies_to_manual: boolean;
+  /** Whether the checks also run before a record moves forward along its status path. */
+  applies_to_moves: boolean;
   approval_checks: ApprovalCheckMode;
   notify_managers: boolean;
   checks: string[];
@@ -428,6 +432,8 @@ export interface ProfileBaseline {
   settings: BaselineSettings;
   check_options: BaselineCheckOption[];
   types: BaselineType[];
+  /** The record sub-types a required field can be limited to, keyed by record type. */
+  subtype_options: Record<string, string[]>;
 }
 
 export interface BaselineFields {
@@ -442,6 +448,7 @@ export interface EffectiveBaselineCheck {
   manual: boolean;
   manual_approval: boolean;
   automated_approval: boolean;
+  move: boolean;
   sources: string[];
 }
 
@@ -449,10 +456,15 @@ export interface EffectiveBaselineField {
   artefact_type: string;
   field_key: string;
   field_label: string | null;
+  /** The record sub-type the field is limited to; `null` for every record of the type. */
+  subtype: string | null;
+  /** Whether the sub-type is still defined for the project. */
+  subtype_available: boolean;
   stage: boolean;
   manual: boolean;
   manual_approval: boolean;
   automated_approval: boolean;
+  move: boolean;
   sources: string[];
 }
 
@@ -466,6 +478,7 @@ export interface ProjectBaseline {
   check_options: BaselineCheckOption[];
   types: BaselineType[];
   field_options: Record<string, BaselineFieldOption[]>;
+  subtype_options: Record<string, string[]>;
 }
 
 export type BaselineKind = "stage" | "manual";

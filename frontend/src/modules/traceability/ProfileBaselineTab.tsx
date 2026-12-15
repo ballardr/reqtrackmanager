@@ -89,7 +89,7 @@ export function ProfileBaselineTab({ orgId, profileId }: { orgId: string; profil
   return (
     <SettingsForm dirty={!sameBaseline(draft, data.settings) && baselineProblem(draft) === null} onSave={save} successMessage="Baseline policy saved.">
       <BaselineSettingsFields
-        settings={draft} onChange={setDraft} checkOptions={data.check_options} types={data.types} fieldOptions={fieldOptions}
+        settings={draft} onChange={setDraft} checkOptions={data.check_options} types={data.types} fieldOptions={fieldOptions} subtypeOptions={data.subtype_options}
         fieldsSlot={(
           <>
             <LabeledSelect

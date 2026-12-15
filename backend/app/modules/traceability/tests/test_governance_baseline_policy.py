@@ -32,8 +32,8 @@ ORG = "/api/v1/orgs/{org}/modules/traceability"
 PROJECT = "/api/v1/projects/{project}/modules/traceability"
 FIELDS = "traceability:required_fields"
 APPROVALS = "traceability:required_approvals"
-DESCRIPTION = {"artefact_type": "requirement", "field_key": "description"}
-REASONING = {"artefact_type": "requirement", "field_key": "reasoning"}
+DESCRIPTION = {"artefact_type": "requirement", "field_key": "description", "subtype": None}
+REASONING = {"artefact_type": "requirement", "field_key": "reasoning", "subtype": None}
 
 
 def _profile_url(org_id, profile_id, suffix="") -> str:
@@ -44,9 +44,10 @@ def _project_url(project_id, suffix="/baseline-policy") -> str:
     return PROJECT.format(project=project_id) + suffix
 
 
-def _settings(checks=(), fields=(), stage=True, manual=False, notify=True, approvals="off") -> dict:
+def _settings(checks=(), fields=(), stage=True, manual=False, notify=True, approvals="off", moves=False) -> dict:
     return {
-        "applies_to_stage": stage, "applies_to_manual": manual, "approval_checks": approvals, "notify_managers": notify,
+        "applies_to_stage": stage, "applies_to_manual": manual, "approval_checks": approvals, "applies_to_moves": moves,
+        "notify_managers": notify,
         "checks": list(checks),
         "required_fields": list(fields),
     }
@@ -197,7 +198,11 @@ def test_the_policy_offers_the_modules_checks_and_the_types_a_baseline_can_hold(
         (FIELDS, "Required fields", "traceability", []), (APPROVALS, "Required approvals", "traceability", ["requirement"]),
         ("traceability:traceability_rules", "Traceability rules", "traceability", []),
     ]
-    assert [(t["artefact_type"], t["label"]) for t in out["types"]] == [("requirement", "Requirement")]
+    offered = [(t["artefact_type"], t["label"]) for t in out["types"]]
+    # A field can be required of the requirement first, then of any other type with a state path and a list, so that it can
+    # also be required when such a record moves forward.
+    assert offered[0] == ("requirement", "Requirement")
+    assert "change_request" in {artefact_type for artefact_type, _ in offered}
     fields = _policy(client, token, project["id"])["field_options"]["requirement"]
     assert {"description", "reasoning", "owner"} <= {f["key"] for f in fields}
     assert "keywords" in {f["key"] for f in fields}
@@ -252,8 +257,8 @@ def test_every_change_writes_one_audit_event_with_the_values_before_and_after(cl
     assert events[0].detail == {
         "name": "Regulated", "before": None,
         "after": {
-            "applies_to_stage": True, "applies_to_manual": True, "approval_checks": "off", "notify_managers": True,
-            "checks": [FIELDS], "required_fields": {"requirement": ["description"]},
+            "applies_to_stage": True, "applies_to_manual": True, "approval_checks": "off", "applies_to_moves": False,
+            "notify_managers": True, "checks": [FIELDS], "required_fields": {"requirement": ["description"]},
         },
     }
     _set_project(client, token, project["id"], _settings(checks=[APPROVALS]))
@@ -285,8 +290,8 @@ def test_each_source_keeps_the_baseline_kinds_it_chose_and_is_named(client, admi
     with SessionLocal() as db:
         resolved = governance_seams.resolve_project_policy(db, uuid.UUID(project["id"]), GovernanceSeam.BASELINE)
         assert resolved == BaselinePolicy(stage_checks=(FIELDS,), manual_checks=(APPROVALS, FIELDS))
-        assert baseline_policy.required_fields(db, uuid.UUID(project["id"]), "stage") == {"requirement": ("description",)}
-        assert baseline_policy.required_fields(db, uuid.UUID(project["id"]), "manual") == {"requirement": ("reasoning",)}
+        assert baseline_policy.required_fields(db, uuid.UUID(project["id"]), "stage") == {"requirement": {None: ("description",)}}
+        assert baseline_policy.required_fields(db, uuid.UUID(project["id"]), "manual") == {"requirement": {None: ("reasoning",)}}
 
 
 def test_managers_are_notified_unless_every_applying_policy_switches_it_off(client, admin_token):
@@ -520,8 +525,8 @@ def test_a_projects_own_policy_travels_in_its_bundle(client, admin_token):
     assert exported.status_code == 200, exported.text
     data = json.loads(zipfile.ZipFile(io.BytesIO(exported.content)).read("project.json"))
     assert data[bundle.BASELINE_POLICY_KEY] == {
-        "applies_to_stage": True, "applies_to_manual": True, "approval_checks": "off", "notify_managers": True,
-        "checks": [APPROVALS, FIELDS],
+        "applies_to_stage": True, "applies_to_manual": True, "approval_checks": "off", "applies_to_moves": False,
+        "notify_managers": True, "checks": [APPROVALS, FIELDS],
         "required_fields": [{"artefact_type": "requirement", "fields": ["description"]}],
     }
     imported = client.post(
@@ -569,8 +574,9 @@ def test_a_project_import_leaves_out_what_the_organisation_cannot_use_and_says_s
         db.rollback()
     # A policy naming neither baseline kind takes the default (stage baselines).
     assert stored == {
-        "applies_to_stage": True, "applies_to_manual": False, "approval_checks": "off", "notify_managers": True,
-        "checks": [FIELDS], "required_fields": [{"artefact_type": "requirement", "fields": ["description"]}],
+        "applies_to_stage": True, "applies_to_manual": False, "approval_checks": "off", "applies_to_moves": False,
+        "notify_managers": True, "checks": [FIELDS],
+        "required_fields": [{"artefact_type": "requirement", "fields": ["description"]}],
     }
 
 

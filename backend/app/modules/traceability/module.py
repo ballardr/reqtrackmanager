@@ -179,6 +179,19 @@ def resolve_file_owner_project_id(db: Session, file_id: UUID) -> UUID | None:
     return resolve_file_project_id(db, ATTACHMENTS, TraceabilityException, file_id)
 
 
+def _subtype_in_use(db: Session, artefact_type: str, organization_id: UUID, project_id: UUID | None, name: str) -> str | None:
+    """Why a kind of record cannot be renamed or removed: an approval policy or a required field is limited to it.
+
+    Returns:
+        The reasons of both policies joined, or `None` when neither names the kind.
+    """
+    reasons = (
+        approval_policy.subtype_in_use_message(db, artefact_type, organization_id, project_id, name),
+        baseline_policy.subtype_in_use_message(db, artefact_type, organization_id, project_id, name),
+    )
+    return " ".join(r for r in reasons if r) or None
+
+
 def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUID]:
     """`ModuleDefinition.artefact_ids_in_organization`: every exception in the organisation's projects."""
     from app.models.project import Project
@@ -260,6 +273,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         PolicyResolver(
             seam=GovernanceSeam.BASELINE, resolve_project=baseline_policy.resolve_project_policy, sub_component=BASELINE_POLICIES,
+            may_apply=baseline_policy.may_apply,
         ),
         PolicyResolver(seam=GovernanceSeam.PROJECT_DEFINITION, resolve_project=definition_control.resolve_policy),
     ),
@@ -268,7 +282,7 @@ MODULE_DEFINITION = ModuleDefinition(
     baseline_check_providers=(
         BaselineCheckProvider(
             key=baseline_checks.REQUIRED_FIELDS_KEY, name="Required fields", artefact_types=(),
-            check=baseline_checks.check_required_fields, sub_component=BASELINE_POLICIES,
+            check=baseline_checks.check_required_fields, sub_component=BASELINE_POLICIES, at_moves=True,
         ),
         BaselineCheckProvider(
             key=baseline_checks.REQUIRED_APPROVALS_KEY, name="Required approvals",
@@ -283,7 +297,7 @@ MODULE_DEFINITION = ModuleDefinition(
     managed_group_providers=(required_groups.PROVIDER,),
     validate_org_group_deletion=approval_policy.org_group_block_message,
     validate_project_group_deletion=approval_policy.project_group_block_message,
-    validate_subtype_removal=approval_policy.subtype_in_use_message,
+    validate_subtype_removal=_subtype_in_use,
     hold_provider=hold.PROVIDER,
     profile_contributors=(
         ProfileContributor(

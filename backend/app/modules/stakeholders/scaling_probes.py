@@ -69,16 +69,16 @@ SCALING_PROBES = {
     "stakeholder": ScalingProbe(
         list_path=f"{_BASE}/stakeholders",
         create=_typed_creator("stakeholders", "stakeholder-types", "stakeholder_type_id", lambda n: {"name": f"Probe stakeholder {n}"}),
-        writes=WriteCeilings(create=41, tags=46, steps=_activate_and_retire(48)),
+        writes=WriteCeilings(create=41, tags=46, steps=_activate_and_retire(49)),
     ),
     "persona": ScalingProbe(
         list_path=f"{_BASE}/personas",
         create=_typed_creator("personas", "persona-types", "persona_type_id", lambda n: {"name": f"Probe persona {n}"}),
-        writes=WriteCeilings(create=42, tags=46, steps=_activate_and_retire(49)),
+        writes=WriteCeilings(create=42, tags=46, steps=_activate_and_retire(50)),
     ),
     "stakeholder_need": ScalingProbe(
         list_path=f"{_BASE}/needs", create=_creator("needs", lambda n: {"name": f"Probe need {n}"}),
-        writes=WriteCeilings(create=32, tags=44, steps=_activate_and_retire(44)),
+        writes=WriteCeilings(create=32, tags=44, steps=_activate_and_retire(45)),
     ),
     "stakeholder_group": ScalingProbe(
         list_path=f"{_BASE}/stakeholder-groups", create=_creator("stakeholder-groups", lambda n: {"name": f"Probe group {n}"}),
