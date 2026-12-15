@@ -2887,6 +2887,12 @@ td:has(.tree-row) {
   --tree-pad-y: var(--space-3);
   --tree-host-edge: 1px;
 }
+/* `.tree-host`: a box that holds one tree row inside a cell that holds several, so its lines run the height of that row. */
+.tree-host {
+  --tree-host-edge: 0px;
+  --tree-pad-y: 0px;
+  position: relative;
+}
 .tree-row {
   --tree-elbow-y: calc(var(--tree-pad-y, 0px) + var(--tree-toggle-size) / 2);
   --tree-line: color-mix(in srgb, var(--color-text-muted) 60%, transparent);

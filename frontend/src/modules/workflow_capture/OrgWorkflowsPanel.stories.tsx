@@ -94,6 +94,52 @@ export const ARevisedWorkflowLinksEveryVersionWithItsChoice: Story = {
   },
 };
 
+/** The versions of a workflow hang from its chevron: one line runs to the last version with a branch to each, and the In use marker has its own slot. */
+function treeStory(count: number, served: number): Story {
+  return {
+    args: {
+      client: fakeWorkflowApi({
+        list: async () => [buildWorkflow({
+          id: "workflow-9", unique_code: "WFL-009", status: "approved", has_pending_revision: true, version_count: count,
+          organization_id: ORG_ID, project_id: null,
+        })],
+        versions: async () => Array.from({ length: count }, (_, i) => count - i).map((n) => buildVersion({
+          id: `v-${n}`, version_no: n, event: n === 1 ? "submitted" : "approved", is_served: n === served,
+          created_by: { type: "user", id: "u", label: n % 2 === 0 ? "Priya Natarajan-Featherstonehaugh" : "Jo", member_count: null, exists: true },
+        })),
+      }),
+    },
+    play: async ({ canvasElement }) => {
+      const canvas = within(canvasElement);
+      const toggle = await canvas.findByRole("button", { name: `Show the ${count} kept versions of WFL-009` });
+      await userEvent.click(toggle);
+      const list = await canvas.findByRole("list", { name: "Versions of WFL-009" });
+      const rows = Array.from(list.querySelectorAll("li"));
+      await expect(rows).toHaveLength(count);
+      const lines = rows.map((li) => li.querySelector(".tree-row__line")!.getBoundingClientRect());
+      const stem = canvasElement.querySelector(".tree-row__stem")!.getBoundingClientRect();
+      const glyph = toggle.getBoundingClientRect();
+      // One line, centred under the chevron, with no gap between the chevron's stem and the first version.
+      for (const line of lines) await expect(Math.abs(line.left - (glyph.left + glyph.width / 2))).toBeLessThan(2);
+      await expect(Math.abs(lines[0].top - stem.bottom)).toBeLessThan(3);
+      // It runs through every version but the last and stops at the last version's branch, level with its text.
+      rows.slice(0, -1).forEach((li, i) => { expect(Math.abs(lines[i].bottom - li.getBoundingClientRect().bottom)).toBeLessThan(2); });
+      const last = rows[rows.length - 1].querySelector("a")!.getBoundingClientRect();
+      await expect(Math.abs(lines[lines.length - 1].bottom - (last.top + last.height / 2))).toBeLessThan(3);
+      // The marker sits in the slot after the number, whatever the length of the summary beside it.
+      const pill = within(list).getByText("In use").getBoundingClientRect();
+      const link = rows[count - served].querySelector("a")!;
+      const gap = parseFloat(getComputedStyle(link).columnGap);
+      const slot = link.getBoundingClientRect().left + 5.5 * parseFloat(getComputedStyle(document.documentElement).fontSize) + gap;
+      await expect(Math.abs(pill.left - slot)).toBeLessThan(8);
+    },
+  };
+}
+
+export const TwoVersionsDrawAsATree: Story = treeStory(2, 2);
+export const ThreeVersionsDrawAsATree: Story = treeStory(3, 2);
+export const ManyVersionsDrawAsATree: Story = treeStory(8, 5);
+
 export const HeaderSortOrdersByTitle: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

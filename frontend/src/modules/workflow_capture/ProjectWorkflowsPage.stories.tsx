@@ -70,9 +70,9 @@ export const AWorkflowOpensItsVersionsInPlace: Story = {
     const base = `/projects/${PROJECT_ID}/modules/workflow_capture/workflow-2`;
     const links = within(list).getAllByRole("link");
     await expect(links.map((link) => link.getAttribute("href"))).toEqual([`${base}?version=version-2`, `${base}?version=version-1`]);
-    // The panel starts under the Title column, level with the title text.
-    const title = within(table).getByText("Inspect with automatic upload").getBoundingClientRect();
-    await expect(Math.abs(list.getBoundingClientRect().left - title.left)).toBeLessThan(2);
+    // The panel starts under the Title column, where the chevron is, so its branches hang from the chevron.
+    const chevron = within(table).getByRole("button", { name: /kept versions? of WFL-002/ }).getBoundingClientRect();
+    await expect(Math.abs(list.getBoundingClientRect().left - chevron.left)).toBeLessThan(2);
   },
 };
 

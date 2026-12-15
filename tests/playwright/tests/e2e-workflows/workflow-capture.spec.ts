@@ -14,7 +14,7 @@ import {
  * A workflow is submitted and approved, and no setting turns approval off; a workflow submitted by one person and approved by a
  * second shows no self-approval, lists both versions, and a revision of it shows the approved version read-only (no Save);
  * an Approved workflow is read-only with one action, Start revision, and the server refuses any other change; a revision keeps
- * the approved version in use until it is discarded; a kept version restores deleted steps; a list row opens its kept versions.
+ * the approved version in use until it is discarded; a kept version restores deleted steps; a list row opens its kept versions, drawn as a tree hanging from the row's chevron.
  * A step is moved by dragging its grip with a mouse (up, down, into a parent and out of one), by lifting it with the keyboard,
  * by holding it on a touch screen, or from the grip's menu; the order is kept after a reload, a drag near the window's edge
  * scrolls the page, a move saved after another session renamed the step keeps the rename, and the grip is unavailable while the outline is sorted by another column.
@@ -841,6 +841,18 @@ test.describe("Workflow Capture", () => {
     await expect(versions.getByRole("link")).toHaveCount(2);
     await expect(versions).toContainText("Submitted for review");
     await expect(versions).toContainText("Approved");
+
+    // The versions hang from the chevron: one guide line per version, centred under it, the last ending at its own branch.
+    const lines = versions.locator(".tree-row__line");
+    await expect(lines).toHaveCount(2);
+    const chevron = (await table.getByRole("button", { name: /^Hide the 2 kept versions of / }).boundingBox())!;
+    const first = (await lines.nth(0).boundingBox())!;
+    const last = (await lines.nth(1).boundingBox())!;
+    const lastRow = (await versions.getByRole("link").nth(1).boundingBox())!;
+    expect(Math.abs(first.x - (chevron.x + chevron.width / 2))).toBeLessThan(2);
+    expect(Math.abs(last.x - first.x)).toBeLessThan(1);
+    expect(Math.abs(first.y + first.height - last.y)).toBeLessThan(2);
+    expect(Math.abs(last.y + last.height - (lastRow.y + lastRow.height / 2))).toBeLessThan(3);
 
     // A kept version opens the workflow at that version: read-only, with the way back to the current content.
     await versions.getByRole("link", { name: /^Version 1/ }).click();

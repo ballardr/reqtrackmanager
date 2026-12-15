@@ -378,7 +378,10 @@ export const LongTextKeepsTheEditorWithinItsWidth: Story = {
       [grid.getAllByRole("button", { name: /STP-001|STP-002/ })[0], /^Edit step/],
     ] as const) {
       await userEvent.click(button);
-      await expectEditorFits(await body.findByRole("dialog", { name: dialog }));
+      const open = await body.findByRole("dialog", { name: dialog });
+      await expectEditorFits(open);
+      // The dialog takes focus and listens for Escape in an effect that runs after it is drawn; a key sent before then is lost.
+      await waitFor(() => expect(open).toContainElement(document.activeElement as HTMLElement));
       await userEvent.keyboard("{Escape}");
       await waitFor(() => expect(body.queryByRole("dialog", { name: dialog })).not.toBeInTheDocument());
     }

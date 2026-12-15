@@ -25208,3 +25208,26 @@ flowchart LR
 - *Not changed.* No SOC 2 control weakens; the change adds a preventive check.
 
 **Verification (Agent).** Backend: the Traceability module suite, the Workflow Capture suite, lifecycle, baseline, governance seam, bundle hook, template content, module registry, governed records, write ceiling, scaling shape, perf dataset, MCP reference, comment style and doc link suites pass; mypy and ruff report nothing. The full backend suite was not run; the plan's local CI phase runs it. Frontend: type-check, lint, the field-help, required-marker, select, menu, grid, headed-section, title and help-beside-button checks report nothing; Storybook for the baseline settings, project panel and profile tab stories passes. Playwright: `governance.spec.ts` (19 tests, including the refused forward move) and `governance-layout.spec.ts` pass on a database named `reqtrack_wc_52a`. The SSO specs need Keycloak, which was not running.
+
+## Module 16 (Workflow Capture) Phase 53: Versions tree in the list (2026-12-16)
+
+**Status.** The kept versions under a workflow's row in a workflow list (project list and organisation panel) are drawn as a tree: one guide line runs from the workflow's chevron down to the last version, with a branch to each, and the In use marker sits in a slot of its own. Frontend only: no API, migration, seed, MCP tool or bundle change.
+
+| ID | Decision | Decided by |
+|---|---|---|
+| D453 | **A version is a depth-1 `TreeRow` of its workflow's row**, with guides from `treeGuides` (every version `through`, the last `end`), so the line and branches come from the shared tree row and no bespoke line is drawn. The panel starts at the Title column's edge (the chevron's column), so the branches hang from the chevron; the loading and error messages keep `TreeRowDetails`. | Agent |
+| D454 | **`.tree-host` is defined.** The `TreeRow` documentation named it as the box a line runs the height of, but no rule existed, and a cell holding several tree rows drew every line the height of the cell. The class sets `position: relative` and clears the cell's top padding and edge allowance, so a list of tree rows in one cell (the versions panel is one table cell) draws each row's line from that row. | Agent |
+| D455 | **The In use marker has a fixed slot, not a place in the Status column.** A version line is a grid of fixed tracks (`5.5rem` number, `4rem` marker, the summary), so the marker is at one offset on every line and is never placed by the length of a summary. The Status column was not used because the panel is one cell spanning Title to Owner and cannot know where the Status column starts; a row-per-version table would need a new `DirectoryTable` feature for one list. | Agent |
+| D456 | **Version rows carry a story for two, three and eight versions** (line under the chevron, no gap to the chevron's stem, line through every version but the last and ending level with the last version's text, the marker in its slot beside a long and a short summary) and the Playwright list test asserts the same geometry. | Agent |
+
+**Found and fixed in passing (Agent).**
+- *`BlueprintView` story "Long Text Keeps The Editor Within Its Width" failed once in a full directory run (the dialog was still open after Escape).* Cause: the story pressed Escape as soon as the dialog was in the document, but `useDialogA11y` moves focus into the dialog and registers its Escape listener in an effect that runs after the first draw, so under load the key arrived first and was lost. The story now waits for focus to be inside the dialog before sending Escape; no timeout changed. The failure did not recur in two further full runs of the directory or three runs of six parallel copies of the file before the change, which is consistent with a load-dependent ordering race, and the directory run after the change passed.
+- *An empty tracked file `frontend/src/modules/workflow_capture/orkflowFixtures.ts`* (a mistyped `sed -i` in the Phase 47 commit) is removed; nothing referenced it.
+
+**Checks (Agent).**
+- *Modular boundary.* The change is inside the module except for the generic `.tree-host` rule and its use of the existing shared `TreeRow`; no core file names a module.
+- *Users and groups, time, bundles, search, codes.* No person, time, record, column or table is added.
+- *Security review.* No data access, authorisation, secret, log or audit path changed; the panel reads the same versions endpoint through the same client. No finding.
+- *Style guide.* "Pattern: tree" gains the rule for several tree rows in one cell.
+
+**Verification (Agent).** `tsc -b` and `eslint` clean; the Workflow Capture and shared component story directories pass (456 files, 3690 tests); the list Playwright spec passes against a rebuilt frontend image; `check_grid_long_text`, `check_comment_style` and `check_doc_links` pass. The full pipeline runs in the plan's local CI phase.

@@ -24,7 +24,7 @@
 
 ## Status / Resume Here
 
-60 / 68 phases complete (Phase 0, the sign-off, is not counted). 452 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49", D397 to D399 in "Phase 50", D400 to D418 in "Phase 51", D419 to D426 in "Phase 52", D427 to D439 in "Phase 52a", D440 to D452 in "Phase 52b"). Phases 22 to 52b are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 52b"). Next are the review Phases 53 to 55, then 56 (docs), 57 (MCP), 58 (security) and 59 (local CI); the user starts each (see the phase notes for what Phases 56 and 57 inherit). Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 56 to 59.
+61 / 68 phases complete (Phase 0, the sign-off, is not counted). 456 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49", D397 to D399 in "Phase 50", D400 to D418 in "Phase 51", D419 to D426 in "Phase 52", D427 to D439 in "Phase 52a", D440 to D452 in "Phase 52b", D453 to D456 in "Phase 53"). Phases 22 to 53 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 53"). Next are the review Phases 54 and 55, then 56 (docs), 57 (MCP), 58 (security) and 59 (local CI); the user starts each (see the phase notes for what Phases 56 and 57 inherit). Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 56 to 59.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -90,7 +90,7 @@
 | 52 | Workflow types, build: the type on a workflow, its vocabulary, filters, Traceability rules per type, bundles, MCP tools and skill, seeds and tests | [x] |
 | 52a | Approval policies by record type: a Governance approval policy may be limited to one sub-type (the most specific row wins within a source), for every record type that has sub-types | [x] |
 | 52b | Required fields before submit or approval: a Governance profile or project policy naming fields a record must have filled to be submitted or approved, for every record type; Workflow type is the first use | [x] |
-| 53 | Versions tree in the list: the expanded workflow draws its versions as a tree (a guide line from the chevron down the versions, with a branch to each) and the In use pill lines up with the other pills | [ ] |
+| 53 | Versions tree in the list: the expanded workflow draws its versions as a tree (a guide line from the chevron down the versions, with a branch to each) and the In use pill lines up with the other pills | [x] Complete (2026-12-16), see Phase 53 notes |
 | 54 | Element type chooser and event triggers: a short common list with the rest a level down, each type with its symbol and meaning, the shown list configurable if the user chooses it, and an optional trigger on an Event (message or input, timer, condition) so a mid-flow wait says what it waits for | [ ] |
 | 55 | Step create flow: no "Same as step above" hint on the first step, and no side panel flash after saving a step in the outline | [ ] |
 | 56 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
@@ -699,6 +699,13 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
 - **For 56:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
+## Phase 53 notes (2026-12-16)
+
+- Account, decisions D453 to D456 and the security review: `docs/decisions.md`, "Phase 53". Frontend only (no API, migration, seed or tool change).
+- **Built:** `WorkflowVersionRows` draws each version as a depth-1 `TreeRow` inside a `.tree-host` list item, guides from `treeGuides`; `.tree-host` is a new rule in `theme.css` (the `TreeRow` docs named it, no rule existed); a version line is a grid of fixed tracks (number, In use slot, summary). Stories for two, three and eight versions in `OrgWorkflowsPanel.stories.tsx`; the list Playwright test asserts the line geometry.
+- **Traps:** a tree row's lines are positioned against its host, so several rows in one cell each need a `.tree-host`; the pill is placed by a fixed slot, not by the Status column (the panel is one cell); a story that presses Escape right after a dialog appears loses the key under load (`useDialogA11y` focuses and listens in an effect), so wait for focus inside the dialog first; a mistyped `sed -i` had left an empty tracked file `orkflowFixtures.ts` (removed); the e2e stack had a full Docker disk, `docker builder prune -af` fixed it.
+- **For 56:** the list screenshot with a workflow expanded shows the tree. **For 57:** nothing new.
 
 ## Phase 48 notes (2026-12-13)
 

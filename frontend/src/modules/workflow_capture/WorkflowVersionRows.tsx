@@ -6,27 +6,37 @@
  * Responsibilities:
  * - Read the workflow's versions when the panel appears (the list itself carries only `version_count`, so it does not
  *   grow with the number of versions) and again when `version_count` changes (an approval made meanwhile).
- * - Draw one link per version, newest first.
+ * - Draw one link per version, newest first, as the children of the workflow's row in the shared tree (`TreeRow`): one line
+ *   runs from the workflow's chevron to the last version, with a branch to each.
  *
  * Design decisions:
  * - A version's link is the workflow's own address with `?version=<id>`, the address the version control of the workflow
  *   page writes, so a list row and the page's control reach the same view.
- * - The panel is placed level with the Title column and indented past the chevron (`TreeRowDetails`). It is a stacked
- *   list of one-line rows, each a single link, so it opts out of the grid check's one-line-per-row rule (`data-wrap-ok`);
- *   a row's text is cut with `CellText` and its badge and number keep their line.
+ * - The panel starts at the Title column's edge, so its branches sit under the workflow's chevron. Each version is its own
+ *   `.tree-host` (the box its guide line runs the height of), because the panel is one table cell holding every row.
+ * - A version's line is a grid of fixed tracks (number, marker, summary): the In use marker has its own slot, so it is
+ *   never placed by the length of a summary. The summary is cut with `CellText`.
+ * - The panel is a stacked list of one-line rows, each a single link, so it opts out of the grid check's
+ *   one-line-per-row rule (`data-wrap-ok`).
  *
- * External dependencies: `TreeRowDetails`, `CellText`, `Badge`, the module's `WorkflowApi`.
+ * External dependencies: `TreeRow`, `treeGuides`, `CellText`, `Badge`, the module's `WorkflowApi`.
  */
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 
 import { Badge } from "../../components/Badge";
 import { CellText } from "../../components/CellText";
-import { TreeRowDetails } from "../../components/TreeRow";
+import { TreeRow, TreeRowDetails } from "../../components/TreeRow";
+import { treeGuides } from "../../components/treeGuides";
 import { toErrorMessage } from "../../context/ToastContext";
 import { useLatest } from "../../hooks/useLatest";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { versionSummary, type Workflow, type WorkflowVersion } from "./types";
+
+/** A version's line: its number, a fixed slot for the In use marker, then the summary, so the markers line up down the list. */
+const VERSION_LINK_STYLE = {
+  display: "grid", gridTemplateColumns: "5.5rem 4rem minmax(0, 1fr)", columnGap: "var(--space-2)", alignItems: "center", minWidth: 0,
+} as const;
 
 /**
  * The panel under a workflow's row.
@@ -51,26 +61,28 @@ export function WorkflowVersionRows({
       .catch((err) => { if (live) setVersions(toErrorMessage(err, "Could not load the versions.")); });
     return () => { live = false; };
   }, [client, latestScope, owner, workflow.id, workflow.version_count]);
+  if (!Array.isArray(versions)) {
+    return (
+      <TreeRowDetails depth={0} guides={[]}>
+        {versions === null && <p className="text-muted" role="status">Loading versions…</p>}
+        {typeof versions === "string" && <p role="alert" style={{ color: "var(--color-danger)" }}>{versions}</p>}
+      </TreeRowDetails>
+    );
+  }
+  const guides = treeGuides(versions.map(() => 1));
   return (
-    <TreeRowDetails depth={0} guides={[]}>
-      {versions === null && <p className="text-muted" role="status">Loading versions…</p>}
-      {typeof versions === "string" && <p role="alert" style={{ color: "var(--color-danger)" }}>{versions}</p>}
-      {Array.isArray(versions) && (
-        <ul data-wrap-ok aria-label={`Versions of ${workflow.unique_code}`} style={{ listStyle: "none", margin: 0, padding: 0 }}>
-          {versions.map((version) => (
-            <li key={version.id}>
-              <Link
-                to={`${href}?version=${version.id}`}
-                className="row" style={{ gap: "var(--space-2)", minWidth: 0, padding: "var(--space-1) 0", flexWrap: "nowrap" }}
-              >
-                <strong style={{ flex: "none" }}>Version {version.version_no}</strong>
-                <CellText className="text-muted">{versionSummary(version)}</CellText>
-                {version.is_served && <span style={{ flex: "none" }}><Badge tone="accent">In use</Badge></span>}
-              </Link>
-            </li>
-          ))}
-        </ul>
-      )}
-    </TreeRowDetails>
+    <ul data-wrap-ok aria-label={`Versions of ${workflow.unique_code}`} style={{ listStyle: "none", margin: 0, padding: 0 }}>
+      {versions.map((version, index) => (
+        <li key={version.id} className="tree-host">
+          <TreeRow depth={1} guides={guides[index]} name={`Version ${version.version_no}`}>
+            <Link to={`${href}?version=${version.id}`} style={VERSION_LINK_STYLE}>
+              <strong>Version {version.version_no}</strong>
+              <span>{version.is_served && <Badge tone="accent">In use</Badge>}</span>
+              <CellText className="text-muted">{versionSummary(version)}</CellText>
+            </Link>
+          </TreeRow>
+        </li>
+      ))}
+    </ul>
   );
 }
