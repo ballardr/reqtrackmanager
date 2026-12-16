@@ -198,6 +198,21 @@ export const ComponentsColumnShowsWhereRowsArePlaced: Story = {
   },
 };
 
+/** A row whose record is not stored yet (made in the browser) is left out of the page read. */
+export const ComponentsReadSkipsRowsNotStoredYet: Story = {
+  args: {
+    placements: {
+      projectId: PLACEMENTS_PROJECT_ID, artefactType: "pain_point", rowId: (row: DemoRow) => row.id,
+      stored: (row: DemoRow) => row.id !== "u-priya",
+      api: buildPlacementsApi(undefined, { page: fn(async () => ({ "u-alex": [buildPlace("c-sw")] })) }),
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    await expect(await within(canvasElement).findByRole("columnheader", { name: "Components" })).toBeInTheDocument();
+    await expect(args.placements!.api!.page).toHaveBeenCalledWith(PLACEMENTS_PROJECT_ID, "pain_point", ["u-alex", "u-jordan"]);
+  },
+};
+
 /** No column when nothing on the page is placed, so a project that does not use components sees nothing new. */
 export const NoComponentsColumnWhenNothingIsPlaced: Story = {
   args: {

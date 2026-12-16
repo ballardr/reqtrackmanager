@@ -115,11 +115,12 @@ function cellProps<Row>(column: DirectoryColumn<Row>, outer = false): { classNam
 /** The row ids on the page grouped by record type, for the Components column's read (one type unless the list mixes several). */
 function placementIdsByType<Row>(
   rows: Row[],
-  placements: { artefactType: string | ((row: Row) => string); rowId: (row: Row) => string } | undefined,
+  placements: { artefactType: string | ((row: Row) => string); rowId: (row: Row) => string; stored?: (row: Row) => boolean } | undefined,
 ): Record<string, string[]> {
   const found: Record<string, string[]> = {};
   if (!placements) return found;
   for (const row of rows) {
+    if (placements.stored && !placements.stored(row)) continue;
     const type = typeof placements.artefactType === "string" ? placements.artefactType : placements.artefactType(row);
     (found[type] ??= []).push(placements.rowId(row));
   }
@@ -192,6 +193,8 @@ export function DirectoryTable<Row>({
     /** The record type of the rows, or (a list of several types) a function giving each row's type. */
     artefactType: string | ((row: Row) => string);
     rowId: (row: Row) => string;
+    /** Whether the row's record exists on the server; a row that is not stored yet (made in the browser) is not read for. */
+    stored?: (row: Row) => boolean;
     api?: RecordPlacementsApi;
     referencesApi?: RecordReferencesApi;
     /** The sort keys of the Components and External references headers, when the list's server orders by them; the

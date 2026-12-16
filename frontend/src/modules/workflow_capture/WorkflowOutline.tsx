@@ -411,7 +411,7 @@ export function WorkflowOutline({
             rowKey={(s) => s.id}
             alignTop
             rowExtras={flowing ? (s) => ({ rowId: s.id, className: lit.rows.has(s.id) ? "flow-row--linked" : undefined }) : undefined}
-            placements={projectId ? { projectId, artefactType: "workflow_step", rowId: (s) => s.id } : undefined}
+            placements={projectId ? { projectId, artefactType: "workflow_step", rowId: (s) => s.id, stored: (s) => !isNew(s.id) } : undefined}
             emptyState={<p className="text-muted">This workflow has no steps.</p>}
           />
         </div>

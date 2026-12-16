@@ -85,7 +85,7 @@ import { useContentSaving } from "./useContentSaving";
 import { useFlowCheck } from "./useFlowCheck";
 import { useWorkflowEditor } from "./useWorkflowEditor";
 import { useWorkflowLifecycle } from "./useWorkflowLifecycle";
-import { type ViewSelection } from "./viewSelection";
+import { selectionExists, type ViewSelection } from "./viewSelection";
 import { WorkflowFormModal } from "./WorkflowFormModal";
 import { WorkflowOutline } from "./WorkflowOutline";
 import { WorkflowSettingsPanel } from "./WorkflowSettingsPanel";
@@ -240,6 +240,12 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
     setParams(changed, { replace: true });
     if (user) writeRememberedTab(user.id, workflowId, next);
   };
+
+  // A save gives a record made here the server's id; what the views have selected follows it.
+  const { model: editedContent, settledId } = editor;
+  const settledSelection = selection ? { ...selection, id: settledId(selection.id) } : null;
+  const shownSelection = selection && settledSelection && editedContent && settledSelection.id !== selection.id
+    && !selectionExists(editedContent, selection) && selectionExists(editedContent, settledSelection) ? settledSelection : selection;
 
   const openStep = params.get("step");
   const showStep = (stepId: string | null) => {
@@ -496,7 +502,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         <div {...tabPanelProps("workflow-views", "bpmn")}>
           <BpmnView
             content={content} editor={editor} editable={editsContent} client={client} scope={scope} workflow={workflow}
-            projectId={projectId} codeOf={code} selection={selection} onSelect={setSelection} dirty={editor.dirty}
+            projectId={projectId} codeOf={code} selection={shownSelection} onSelect={setSelection} dirty={editor.dirty}
             requestedStepId={openStep} onRequestClosed={() => showStep(null)}
             downloading={downloading} onExport={exportView("bpmn")}
           />
@@ -506,7 +512,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         <div {...tabPanelProps("workflow-views", "blueprint")}>
           <BlueprintView
             content={content} editor={editor} editable={editsContent} client={client} scope={scope} workflow={workflow}
-            versionId={versionId} projectId={projectId} codeOf={code} selection={selection} onSelect={setSelection} dirty={editor.dirty}
+            versionId={versionId} projectId={projectId} codeOf={code} selection={shownSelection} onSelect={setSelection} dirty={editor.dirty}
             requestedStepId={openStep} onRequestClosed={() => showStep(null)}
             downloading={downloading} onExport={exportView("blueprint")}
           />

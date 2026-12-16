@@ -2554,6 +2554,86 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("status", { name: "Save status" })).not.toHaveText(/^Unsaved changes/);
   });
 
+  test("never sends a browser-only identifier: a lane made in the New step form survives an automatic save while the form is open, and unsaved steps are not read from the server", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const repair = await post<{ id: string }>(
+      request, headers, `/projects/${world.projectId}/modules/workflow_capture/workflows`, { title: "Repair a blade" },
+    );
+    const browserOnly: string[] = [];
+    page.on("request", (r) => {
+      const text = `${decodeURIComponent(r.url())} ${r.postData() ?? ""}`;
+      if (text.includes("new:")) browserOnly.push(`${r.method()} ${text}`);
+    });
+    await loginAs(page, world.email);
+    await openTab(page, world, "outline", repair.id);
+
+    await page.getByRole("button", { name: "New step" }).click();
+    const dialog = page.getByRole("dialog", { name: "New step" });
+    await dialog.getByRole("textbox", { name: /^Name/ }).fill("Sand the surface");
+    await dialog.getByRole("textbox", { name: /^Name/ }).press("Tab");
+    const lane = dialog.getByRole("combobox", { name: "Lane" });
+    await lane.fill("Technician");
+    await page.getByRole("option", { name: /Create .Technician./ }).click();
+    // The lane is stored by the automatic save while the form is still open.
+    const saved = page.getByRole("status", { name: "Save status" });
+    await expect(saved).toHaveText(/^Saved /, { timeout: 15_000 });
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toBeHidden();
+    await expect(saved).toHaveText(/^Saved /, { timeout: 15_000 });
+    await expect(saved).not.toHaveText(/Not saved/);
+
+    const stored = await (await request.get(
+      `${API}/projects/${world.projectId}/modules/workflow_capture/workflows/${repair.id}`, { headers },
+    )).json() as { content: { lanes: { id: string; name: string }[]; steps: { name: string; lane_id: string | null }[] } };
+    expect(stored.content.lanes.map((l) => l.name)).toEqual(["Technician"]);
+    expect(stored.content.steps.map((s) => [s.name, s.lane_id])).toEqual([["Sand the surface", stored.content.lanes[0].id]]);
+    expect(browserOnly).toEqual([]);
+  });
+
+  test("reads nothing from the server about a step that is not stored yet", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await saveManually(request, world.email);
+    const browserOnly: string[] = [];
+    page.on("request", (r) => {
+      const text = `${decodeURIComponent(r.url())} ${r.postData() ?? ""}`;
+      if (text.includes("new:")) browserOnly.push(`${r.method()} ${text}`);
+    });
+    await loginAs(page, world.email);
+    await openTab(page, world, "outline");
+    await page.getByRole("button", { name: "New step" }).click();
+    const dialog = page.getByRole("dialog", { name: "New step" });
+    await dialog.getByRole("textbox", { name: /^Name/ }).fill("Land the drone");
+    await dialog.getByRole("textbox", { name: /^Name/ }).press("Tab");
+    await dialog.getByRole("button", { name: "Save" }).click();
+    await expect(dialog).toBeHidden();
+    const outline = page.getByRole("table", { name: "Steps" });
+    await expect(outline.getByRole("row").filter({ hasText: "Land the drone" })).toBeVisible();
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText("Unsaved changes kept in this browser");
+    expect(browserOnly).toEqual([]);
+  });
+
+  test("keeps the editor of a step made in the BPMN view open when the automatic save stores the step", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    await openTab(page, world, "bpmn");
+    const nodes = page.locator(".react-flow__node");
+    await expect(nodes.filter({ hasText: "Plan the flight" })).toBeVisible();
+    await page.getByRole("button", { name: "Add step" }).click();
+    await page.getByRole("menuitem", { name: "Task", exact: true }).click();
+    const form = page.getByRole("dialog", { name: "New step" });
+    await form.getByRole("textbox", { name: /^Name/ }).fill("Check the weather");
+    await form.getByRole("button", { name: "Save" }).click();
+    const added = nodes.filter({ hasText: "Check the weather" });
+    await expect(added).toBeVisible();
+    await added.click();
+    const editor = page.getByRole("dialog", { name: /^Edit step/ });
+    await expect(editor).toBeVisible();
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 15_000 });
+    await expect(editor).toBeVisible();
+    await expect(editor.getByRole("heading", { name: /Check the weather/ })).toBeVisible();
+  });
+
   test("keeps changes in the browser with Auto-save off, until Save or sign out", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);

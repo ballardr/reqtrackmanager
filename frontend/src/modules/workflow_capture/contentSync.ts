@@ -21,7 +21,9 @@
  * - The places of the automatic start and end events and of the error boundary events are written once the steps they name
  *   exist, under the ids the server gave to the steps that were new.
  * - A removal of something already gone is not an error, and a record created in an earlier attempt is not created again
- *   (`created` maps the browser's id to the server's), so a failed save can be tried again.
+ *   (`created` maps the browser's id to the server's, and an attempt that follows one starts from what the server now
+ *   holds), so a failed save can be tried again.
+ * - A reference to a browser-only id with no record behind it is emptied before anything is sent (`settleReferences`).
  *
  * Dependencies: the module's API, `contentModel`.
  */
@@ -29,6 +31,7 @@ import { ApiError } from "../../api/client";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { actorChange, actorChoiceOf } from "./actorChoice";
 import { isNew } from "./contentModel";
+import { settleReferences } from "./contentIds";
 import { samePlaces, storedPlaces } from "./drawingPlaces";
 import { stepsInUse } from "./stepsInUse";
 import type { Area, Flow, Lane, Stage, Step, WorkflowContent } from "./types";
@@ -240,12 +243,15 @@ async function pass(
 export async function syncContent(
   deps: SyncDeps, baseline: WorkflowContent, local: WorkflowContent, created: Created, choice?: "keep" | "delete",
 ): Promise<void> {
-  let current = baseline;
-  let wanted = local;
+  // A record made in an earlier attempt is already stored, so the first pass compares with what the server holds now.
+  let current = created.size > 0 ? await deps.load() : baseline;
+  // Nothing refers to a browser-only id that has no record behind it, so no such id can be sent.
+  const edited = settleReferences(local, new Map());
+  let wanted = created.size > 0 ? adoptOthersEdits(baseline, current, edited) : edited;
   for (let attempt = 0; attempt < 4; attempt += 1) {
     if ((await pass(deps, current, wanted, created, choice)) === 0) return;
     current = await deps.load();
-    wanted = adoptOthersEdits(baseline, current, local);
+    wanted = adoptOthersEdits(baseline, current, edited);
   }
   throw new Error("The changes could not be stored consistently. Reload the workflow and make them again.");
 }

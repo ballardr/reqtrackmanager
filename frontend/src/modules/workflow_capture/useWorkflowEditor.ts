@@ -18,7 +18,8 @@
  * - The visible views are stored when they are chosen, so `model` takes their list from the stored workflow, never from the
  *   edits.
  * - After a save the content is read again and the history starts afresh: a record made here has the server's id from then
- *   on.
+ *   on. An edit made while the save ran is kept under those ids, and a reference to a record's earlier id (a form left open
+ *   across the save) is carried to the server's id when the edit is made (`settleReferences`).
  *
  * External dependencies: the module's API, `contentModel`, `contentSync`, `utils/editHistory`, `utils/editorDrafts`.
  */
@@ -29,6 +30,7 @@ import { commitStep, isDirtyBy, redoStep, startHistoryOf, undoStep, type History
 import { readEditorDraft, removeEditorDraft } from "../../utils/editorDrafts";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { saveRefusal, workflowDraftKey, type ContentEditor, type SaveOutcome } from "./contentEditor";
+import { renameIds, settleReferences } from "./contentIds";
 import { contentSignature } from "./contentModel";
 import { syncContent, type Created } from "./contentSync";
 import { resolveContent } from "./outline";
@@ -58,6 +60,8 @@ export function useWorkflowEditor(
   const [serverChanged, setServerChanged] = useState(false);
   const base = useRef<WorkflowContent | null>(null);
   const created = useRef<Created>(new Map());
+  /** The server's id for each browser id of the saves so far, for a form that still holds the id of a record made before one. */
+  const settled = useRef<Created>(new Map());
   const loadedId = useRef<string | null>(null);
   const historyRef = useRef<History<WorkflowContent> | null>(null);
   /** Holds the history in state and in `historyRef`, which a change reads straight after another without a render between. */
@@ -86,6 +90,7 @@ export function useWorkflowEditor(
     base.current = stored;
     loadedId.current = workflowId;
     created.current = new Map();
+    settled.current = new Map();
     setServerChanged(false);
     const draft = editable && draftKey && first ? readEditorDraft(userId, draftKey, isContent) : null;
     const started = startHistoryOf(stored);
@@ -105,7 +110,7 @@ export function useWorkflowEditor(
   const edit = useCallback((change: (content: WorkflowContent) => WorkflowContent): WorkflowContent | null => {
     const held = historyRef.current;
     if (!held) return null;
-    const next = commitStep(held, change(held.present), contentSignature);
+    const next = commitStep(held, settleReferences(change(held.present), settled.current), contentSignature);
     put(next);
     return next.present;
   }, [put]);
@@ -127,6 +132,9 @@ export function useWorkflowEditor(
     void refresh();
   }, [refresh, userId, workflowId, put]);
 
+  /** The id a record made here has now: the server's once a save has stored it, else the one given. */
+  const settledId = useCallback((id: string): string => settled.current.get(id) ?? id, []);
+
   const dirty = history !== null && isDirtyBy(history, contentSignature);
 
   async function save(linkedSteps?: "keep" | "delete"): Promise<SaveOutcome> {
@@ -141,10 +149,15 @@ export function useWorkflowEditor(
       const fresh = await refresh();
       const stored = resolveContent(fresh.content);
       base.current = stored;
+      for (const [made, kept] of created.current) settled.current.set(made, kept);
+      // What was changed while the save ran is kept, under the server's ids, as the edits still to store.
+      const latest = historyRef.current?.present ?? held.present;
+      const started = startHistoryOf(stored);
+      put(contentSignature(latest) === contentSignature(held.present)
+        ? started : commitStep(started, renameIds(latest, created.current), contentSignature));
       created.current = new Map();
       setServerChanged(false);
       setStaleVersion(null);
-      put(startHistoryOf(stored));
       return { kind: "saved" };
     } catch (err) {
       return saveRefusal(err);
@@ -169,6 +182,7 @@ export function useWorkflowEditor(
     canUndo: (history?.past.length ?? 0) > 0,
     canRedo: (history?.future.length ?? 0) > 0,
     dirty, saving, edit, undo, redo, discard, save, reload,
+    settledId,
   } satisfies ContentEditor<WorkflowContent> & Record<string, unknown>;
 }
 
