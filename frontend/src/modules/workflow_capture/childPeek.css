@@ -5,7 +5,11 @@
   display: flex;
 }
 
+/* The host sets --graph-pin-scale (1 at full size). The trigger scales about its centre, which sits on the step's corner, and
+   keeps its count at 9px or more; the invisible hit area is never below 24px across. */
 .child-peek__trigger {
+  position: relative;
+  scale: var(--graph-pin-scale, 1);
   display: inline-flex;
   align-items: center;
   gap: 2px;
@@ -13,13 +17,23 @@
   height: 20px;
   padding: 0 3px;
   font: inherit;
-  font-size: 0.6875rem;
+  font-size: max(0.6875rem, calc(9px / var(--graph-pin-scale, 1)));
   line-height: 1;
   color: var(--color-text);
   background: var(--color-surface-alt);
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
   cursor: pointer;
+}
+
+.child-peek__trigger::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, calc(24px / var(--graph-pin-scale, 1)));
+  height: max(100%, calc(24px / var(--graph-pin-scale, 1)));
+  transform: translate(-50%, -50%);
 }
 
 .child-peek__trigger:hover,

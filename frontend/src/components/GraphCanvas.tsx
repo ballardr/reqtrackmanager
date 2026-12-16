@@ -21,6 +21,7 @@ import { Component, lazy, Suspense, useState, type ReactNode } from "react";
 import { useStrings } from "../context/TerminologyContext";
 import type { AttachPoint } from "./graphAttachPoints";
 import type { LinePoint, LineShape } from "./graphLinePath";
+import type { GraphPinScaling } from "./graphPinScale";
 import { Spinner } from "./Spinner";
 
 /**
@@ -228,6 +229,11 @@ export interface GraphCanvasPin {
   anchor?: { kind: "node" | "edge"; id: string };
   /** Whether a person may drag it (and `onPinMove` is called). */
   movable?: boolean;
+  /**
+   * How its size follows the zoom (`pinScale`). The canvas sets `--graph-pin-scale` on the pin and draws nothing below the
+   * hiding zoom. Omit to keep one screen size at every zoom, as a comment does.
+   */
+  scaling?: GraphPinScaling;
 }
 
 /** What `renderPin` is told besides the pin: whether its anchor is missing from the canvas (the pin sits at its last place). */

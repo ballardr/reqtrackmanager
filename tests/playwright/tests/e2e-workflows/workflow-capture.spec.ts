@@ -1133,6 +1133,23 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("group", { name: "BPMN view" })).toBeVisible();
     await page.keyboard.press("Escape");
 
+    // Zoomed out far enough the marker is not offered; zoomed back in it is, and it still opens the list.
+    const zoomOut = page.getByRole("button", { name: "Zoom Out" });
+    for (let clicks = 0; clicks < 20 && await peek.count() > 0; clicks += 1) {
+      await zoomOut.click();
+      await page.waitForTimeout(250);
+    }
+    await expect(peek).toHaveCount(0);
+    const zoomIn = page.getByRole("button", { name: "Zoom In" });
+    for (let clicks = 0; clicks < 20 && await peek.count() === 0; clicks += 1) {
+      await zoomIn.click();
+      await page.waitForTimeout(250);
+    }
+    await expect(peek).toBeVisible();
+    await peek.click();
+    await expect(list).toBeVisible();
+    await page.keyboard.press("Escape");
+
     // Open sub-process drills into the parent as the toolbar does.
     await peek.click();
     await list.getByRole("menuitem", { name: "Open sub-process" }).click();

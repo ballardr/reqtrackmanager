@@ -582,6 +582,55 @@ export const AStepWithChildStepsCarriesAPeek: Story = {
   },
 };
 
+/** The marker shrinks as the canvas zooms out and is not offered once the diagram is small; zooming back in offers it again. */
+export const TheChildStepMarkerShrinksThenIsNotOffered: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const marker = () => canvas.queryByRole("button", { name: /^Show 2 child steps of / });
+    const full = (await canvas.findByRole("button", { name: /^Show 2 child steps of / })).getBoundingClientRect().height;
+    let smallest = full;
+    for (let step = 0; step < 14 && marker(); step += 1) {
+      await userEvent.click(canvas.getByRole("button", { name: /zoom out/i }));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+      const now = marker();
+      if (now) smallest = Math.min(smallest, now.getBoundingClientRect().height);
+    }
+    await waitFor(() => expect(marker()).not.toBeInTheDocument());
+    // Before it went, the marker was smaller than at full size, but never under 60 per cent of it.
+    await expect(smallest).toBeLessThan(full);
+    await expect(smallest).toBeGreaterThanOrEqual(full * 0.6 - 1);
+    // The step stays and still opens its sub-process.
+    await expect(canvas.getByRole("group", { name: "BPMN view" })).toBeInTheDocument();
+    for (let step = 0; step < 14 && !marker(); step += 1) {
+      await userEvent.click(canvas.getByRole("button", { name: /zoom in/i }));
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+    await waitFor(() => expect(marker()).toBeInTheDocument());
+  },
+};
+
+/** Four steps with child steps: at the opening fit no marker covers another. */
+export const SeveralMarkersStayApart: Story = {
+  args: (() => {
+    const base = buildBpmnContent();
+    const child = (id: string, parent: string) => buildStep({ id, unique_code: `STP-1${id.slice(-1)}`, name: `Part ${id}`, parent_step_id: parent, position: 0, lane_id: null });
+    return { content: { ...base, steps: [...base.steps, child("c-1", "step-1"), child("c-2", "step-2"), child("c-6", "step-6")] } };
+  })(),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findAllByRole("button", { name: /^Show 1 child step of / });
+    await canvas.findByRole("button", { name: /^Show 2 child steps of / });
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    const rects = [...canvasElement.querySelectorAll<HTMLElement>(".child-peek__trigger")].map((marker) => marker.getBoundingClientRect());
+    await expect(rects.length).toBe(4);
+    for (const [index, a] of rects.entries()) {
+      for (const b of rects.slice(index + 1)) {
+        await expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
+      }
+    }
+  },
+};
+
 /** The peek opens from the keyboard, and a child step's row opens that step's editor without drilling in. */
 export const ThePeekOpensAChildStepFromTheKeyboard: Story = {
   play: async ({ canvasElement }) => {

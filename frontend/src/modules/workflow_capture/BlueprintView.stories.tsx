@@ -541,6 +541,78 @@ export const LongTextWithConnectionsInBothDirections: Story = {
   },
 };
 
+/** A blueprint with six steps that have two child steps each, so their markers sit close together. */
+const manyParents = () => {
+  const base = buildBlueprintContent();
+  const parents = base.steps.filter((step) => step.parent_step_id === null).slice(0, 5);
+  const children = parents.flatMap((parent) => [0, 1].map((position) => buildStep({
+    id: `${parent.id}-child-${position}`, unique_code: `STP-9${parents.indexOf(parent)}${position}`, name: `Child ${position} of ${parent.name}`,
+    parent_step_id: parent.id, position, lane_id: null,
+  })));
+  return { ...base, steps: [...base.steps, ...children] };
+};
+
+/** The rectangle of every child step marker on screen. */
+const markerRects = (canvasElement: HTMLElement) => [...canvasElement.querySelectorAll<HTMLElement>(".child-peek__trigger")].map((marker) => marker.getBoundingClientRect());
+
+/** Zooms the grid out with the toolbar until the zoom button reads `percent`. */
+const zoomOutTo = async (canvasElement: HTMLElement, percent: number) => {
+  const canvas = within(canvasElement);
+  for (let guard = 0; guard < 12 && !canvas.queryByRole("button", { name: `Zoom ${percent}%, reset to 100%` }); guard += 1) {
+    await userEvent.click(canvas.getByRole("button", { name: "Zoom out" }));
+  }
+  await canvas.findByRole("button", { name: `Zoom ${percent}%, reset to 100%` });
+};
+
+/** The marker shrinks as the grid zooms out, never above its step's size, and is not offered below 40 per cent. */
+export const TheChildStepMarkerShrinksThenIsNotOffered: Story = {
+  args: { content: manyParents() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const markers = () => canvasElement.querySelectorAll<HTMLElement>(".child-peek__trigger");
+    await canvas.findByRole("group", { name: "Service blueprint" });
+    await waitFor(() => expect(markers().length).toBe(5));
+    const full = markers()[0].getBoundingClientRect().height;
+    // Zoom 80%: smaller than full size on screen and still offered.
+    await zoomOutTo(canvasElement, 80);
+    await expect(markers()[0].getBoundingClientRect().height).toBeLessThan(full);
+    // Just above the hiding zoom (41 per cent) the marker is at its minimum, clickable, and smaller than the step it is on.
+    await zoomOutTo(canvasElement, 41);
+    await expect(markers().length).toBe(5);
+    const rects = markerRects(canvasElement);
+    for (const marker of rects) await expect(marker.height).toBeGreaterThanOrEqual(11);
+    const steps = [...canvasElement.querySelectorAll<HTMLElement>(".blueprint__step")].map((card) => card.getBoundingClientRect());
+    const shortest = Math.min(...steps.map((rect) => rect.height));
+    for (const marker of rects) await expect(marker.height).toBeLessThan(shortest);
+    // No marker covers another.
+    for (const [index, a] of rects.entries()) {
+      for (const b of rects.slice(index + 1)) {
+        const apart = a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top;
+        await expect(apart).toBe(true);
+      }
+    }
+    // Below 40 per cent no marker is offered; the step is still there and opens its editor.
+    await userEvent.click(canvas.getByRole("button", { name: "Zoom out" }));
+    await waitFor(() => expect(markers().length).toBe(0));
+    await expect(canvas.getAllByRole("button", { name: /^STP-/ }).length).toBeGreaterThan(0);
+    // Zooming back in offers them again.
+    await userEvent.click(canvas.getByRole("button", { name: "Zoom in" }));
+    await waitFor(() => expect(markers().length).toBe(5));
+    // At 200 per cent the marker is back at full size and still clear of its neighbours.
+    for (let guard = 0; guard < 12 && !canvas.queryByRole("button", { name: "Zoom 200%, reset to 100%" }); guard += 1) {
+      await userEvent.click(canvas.getByRole("button", { name: "Zoom in" }));
+    }
+    await canvas.findByRole("button", { name: "Zoom 200%, reset to 100%" });
+    await expect(markers()[0].getBoundingClientRect().height).toBeCloseTo(full, 0);
+    const wide = markerRects(canvasElement);
+    for (const [index, a] of wide.entries()) {
+      for (const b of wide.slice(index + 1)) {
+        await expect(a.right <= b.left || b.right <= a.left || a.bottom <= b.top || b.bottom <= a.top).toBe(true);
+      }
+    }
+  },
+};
+
 /** A step with child steps carries a peek control on the corner of its card; its rows open a child step, and there is no drill-in. */
 export const AStepWithChildStepsCarriesAPeek: Story = {
   args: {

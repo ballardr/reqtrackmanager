@@ -38,6 +38,7 @@ import { useLatest } from "../../hooks/useLatest";
 import { Tooltip } from "../../components/Tooltip";
 import "./blueprint.css";
 import { blueprintContent, HEADER_WIDTH, layout, LABEL_SIZE, LABEL_STEP, LINE_NAME_SIZE, LINE_NAME_STEP, STAGE_HEIGHT, type Layout } from "./blueprintLayout";
+import { blueprintMarkerScale } from "./childPeekScale";
 import { clampZoom, fitZoom, pinchZoom, scrollToKeepPoint, stepZoom } from "./blueprintZoom";
 import { WORKFLOW_HELP } from "./help";
 import type { LineNames, WorkflowContent } from "./types";
@@ -192,6 +193,8 @@ export function BlueprintGrid({
   const [boxElement, setBoxElement] = useState<HTMLDivElement | null>(null);
   const boxRef = useCallback((element: HTMLDivElement | null) => { scroller.current = element; setBoxElement(element); }, []);
   const [zoom, setZoom] = useState(1);
+  /** The scale of a child step marker at this zoom, or null where none is offered. */
+  const markerScale = blueprintMarkerScale(zoom);
   const zoomNow = useRef(1);
   const zoomReported = useLatest(onZoomChange);
   // The grid point that stays under the pointer through a zoom change, applied once the new size is drawn.
@@ -408,7 +411,7 @@ export function BlueprintGrid({
                       <span key={`marker-${number}`} className={number === 0 ? "blueprint__marker blueprint__marker--first" : "blueprint__marker"}>{line} </span>
                     ))}
                   </button>
-                  {peek?.(box.id, { className: "child-peek--on-grid", style: { left: box.x + box.width, top: box.y } })}
+                  {markerScale !== null && peek?.(box.id, { className: "child-peek--on-grid", style: { left: box.x + box.width, top: box.y, "--graph-pin-scale": markerScale } as CSSProperties })}
                 </Fragment>
               );
             })}

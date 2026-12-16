@@ -43,6 +43,7 @@ import { useSnapToGrid } from "../../hooks/useSnapToGrid";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { boundaryFlowOf, canvasEdges, canvasNodes, isAutomatic } from "./bpmnCanvas";
 import { ChildStepPeek } from "./ChildStepPeek";
+import { CHILD_PEEK_SCALING } from "./childPeekScale";
 import { isNotConnected } from "./connectionPlan";
 import { ElementEditorDialog } from "./ElementEditorDialog";
 import { exportItems, formatsOf, type ExportFormat } from "./bpmnExport";
@@ -288,7 +289,7 @@ export function BpmnView({
   const pins = useMemo<GraphCanvasPin[]>(() => {
     const parents = new Set(content.steps.map((s) => s.parent_step_id));
     return content.steps.filter((s) => s.parent_step_id === level && parents.has(s.id))
-      .map((s) => ({ id: s.id, x: 0, y: 0, anchor: { kind: "node" as const, id: s.id } }));
+      .map((s) => ({ id: s.id, x: 0, y: 0, anchor: { kind: "node" as const, id: s.id }, scaling: CHILD_PEEK_SCALING }));
   }, [content.steps, level]);
   const selectedStep = selection?.kind === "step" ? content.steps.find((s) => s.id === selection.id) : undefined;
   const typeItem = (type: StepType): ActionMenuItem => ({

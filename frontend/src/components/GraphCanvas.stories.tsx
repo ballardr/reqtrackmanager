@@ -996,6 +996,38 @@ export const CommentModeReportsWhatAClickLandedOn: Story = {
   },
 };
 
+/** A pin with a scaling rule shrinks with the diagram and is not drawn below its hiding zoom; a pin without one keeps its size and stays. */
+export const AScalingPinShrinksAndIsHiddenWhenZoomedOut: Story = {
+  render: () => (
+    <GraphCanvas
+      nodes={NODES} edges={EDGES} ariaLabel="Scaling pins" showViewToggle={false}
+      pins={[
+        { id: "fixed", x: 0, y: 0, anchor: { kind: "node", id: "gateway" } },
+        { id: "scaled", x: 0, y: 0, anchor: { kind: "node", id: "gateway" }, scaling: { hideBelowZoom: 0.5, minScale: 0.6 } },
+      ]}
+      renderPin={(pin) => <button type="button" aria-label={`Pin ${pin.id}`}>{pin.id}</button>}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const scaleOf = (name: string) => (canvas.getByRole("button", { name }).closest(".graph-pin") as HTMLElement).style.getPropertyValue("--graph-pin-scale");
+    await canvas.findByRole("button", { name: "Pin scaled" });
+    await expect(scaleOf("Pin fixed")).toBe("");
+    // Zoom out until the scaling pin is withdrawn; it shrinks on the way and the fixed pin is untouched.
+    let smallest = 1;
+    for (let step = 0; step < 12 && canvas.queryByRole("button", { name: "Pin scaled" }); step += 1) {
+      smallest = Math.min(smallest, Number(scaleOf("Pin scaled") || 1));
+      await userEvent.click(canvas.getByRole("button", { name: /zoom out/i }));
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    }
+    await waitFor(() => expect(canvas.queryByRole("button", { name: "Pin scaled" })).not.toBeInTheDocument());
+    await expect(smallest).toBeLessThan(1);
+    await expect(smallest).toBeGreaterThanOrEqual(0.6);
+    await expect(canvas.getByRole("button", { name: "Pin fixed" })).toBeInTheDocument();
+    await expect(scaleOf("Pin fixed")).toBe("");
+  },
+};
+
 /** A pin is drawn by the consumer's render function at its place, anchored pins follow their node, and a pin whose node is not drawn is detached. */
 export const PinsAreDrawnAtOneSizeAndFollowTheirNode: Story = {
   render: () => (

@@ -69,6 +69,7 @@ import { lineHops, type HopLine } from "./graphLineHops";
 import { insertWaypoint, lineMiddle, linePath, moveWaypoint, removeWaypoint, segmentMiddles, type LineDirections, type LinePoint, type LineShape } from "./graphLinePath";
 import { GraphNodeBadges } from "./GraphNodeBadges";
 import { DEFAULT_BOX_HEIGHT, DEFAULT_BOX_WIDTH, assignLineAnchors, canvasLines, type LineAnchor } from "./graphLineAnchors";
+import { pinScale } from "./graphPinScale";
 import { selfLoop, selfLoopPath, type LoopPoint } from "./graphSelfLoop";
 import { invertKeyHeld, snapApplies, snapCoordinate, snapResize } from "./graphSnap";
 import { sidewaysPan } from "./graphWheel";
@@ -516,6 +517,7 @@ function PinItem({
   const justDragged = useRef(false);
   const draggable = place.pin.movable === true && onMove !== undefined;
   const at = drag ?? place;
+  const scale = pinScale(zoom, place.pin.scaling);
   const down = (event: ReactPointerEvent<HTMLDivElement>) => {
     // A portalled pop-over's events bubble through React to here; only a press on the marker itself starts a drag.
     if (!draggable || event.button !== 0 || !event.currentTarget.contains(event.target as globalThis.Node)) return;
@@ -539,10 +541,12 @@ function PinItem({
     setDrag(null);
     onMove?.(place.pin.id, screenToFlowPosition({ x: event.clientX, y: event.clientY }));
   };
+  // Below the pin's hiding zoom nothing is drawn, so no marker covers a step it is too large for.
+  if (scale === null) return null;
   return (
     <div
       className={draggable ? "graph-pin graph-pin-movable" : "graph-pin"}
-      style={{ left: at.x * zoom + vx, top: at.y * zoom + vy }}
+      style={{ left: at.x * zoom + vx, top: at.y * zoom + vy, ...(place.pin.scaling ? { "--graph-pin-scale": scale } as CSSProperties : {}) }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { press.current = null; setDrag(null); }}
       onClickCapture={(event) => {
         if (!justDragged.current) return;

@@ -19,6 +19,7 @@
  * - Screen only; the drawings and downloads keep the "N child steps" words.
  * - The rows are an `ActionMenuList`, so a row reads and moves as every other list a control opens.
  * - The trigger is positioned by its host (a pin of the BPMN canvas, a corner of a blueprint card), never by this component.
+ *   The host also sizes it, through `--graph-pin-scale` (`childPeekScale`), and omits it when the diagram is zoomed out too far.
  *
  * External dependencies: `HoverCard`, `Popover`, `ActionMenuList`, `ChildFlowDiagram`, `contentModel`.
  */
