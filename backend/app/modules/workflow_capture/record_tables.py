@@ -9,7 +9,8 @@ Responsibilities:
   the rules the API uses (`records`).
 
 Design decisions:
-- A workflow's status is exported and never imported: moving a workflow is a lifecycle action, not a file's cell.
+- A workflow's status is exported (the status readers see: Approved beside a pending revision) and never imported:
+  moving a workflow is a lifecycle action, not a file's cell.
 - A step is placed by its workflow's code and, in the outline, its parent step's code (blank for the top level); an
   import creates it there. Its lane and stage are named. A blank lane or stage continues the previous step's, as in the
   outline. An update never moves a step to another workflow; a changed parent or position moves it within its workflow.
@@ -390,7 +391,7 @@ def _workflow_columns(db: Session, scope: Scope) -> list[RecordColumn]:
             "owner", "Owner", lambda t, r: t.people.text(r.owner_type, r.owner_id), person_parser("owner"), kind="principal",
         ),
         RecordColumn(
-            "status", "Status", lambda t, r: WORKFLOW_STATUS_LABEL[r.status], kind="enum", tones=_STATUS_TONES,
+            "status", "Status", lambda t, r: WORKFLOW_STATUS_LABEL[r.served_status], kind="enum", tones=_STATUS_TONES,
         ),
         RecordColumn("steps", "Steps", lambda t, r: str(t.steps.get(r.id, 0)), kind="number"),
         _tags_column(),

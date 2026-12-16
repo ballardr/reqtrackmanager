@@ -45,6 +45,7 @@ from typing import Any
 from sqlalchemy import (
     Boolean,
     CheckConstraint,
+    ColumnElement,
     DateTime,
     ForeignKey,
     Index,
@@ -52,9 +53,11 @@ from sqlalchemy import (
     String,
     Text,
     UniqueConstraint,
+    case,
     text,
 )
 from sqlalchemy.dialects.postgresql import JSONB, UUID
+from sqlalchemy.ext.hybrid import hybrid_property
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
@@ -159,6 +162,18 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
     row_version: Mapped[int] = mapped_column(Integer, default=1, server_default="1")
     review_editor_ids: Mapped[list[str]] = mapped_column(JSONB, default=list, server_default="[]")
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
+
+    @hybrid_property
+    def served_status(self) -> str:
+        """The status readers see: `approved` while an approved version is still served beside a pending revision (whose
+        own stage, draft or in review, is `status`), otherwise `status`. In a query it is the matching SQL expression."""
+        return "approved" if self.approved_version_id is not None else self.status
+
+    @served_status.inplace.expression
+    @classmethod
+    def _served_status_expression(cls) -> ColumnElement[str]:
+        """The SQL form of `served_status`."""
+        return case((cls.approved_version_id.is_not(None), "approved"), else_=cls.status)
 
 
 class WorkflowTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):

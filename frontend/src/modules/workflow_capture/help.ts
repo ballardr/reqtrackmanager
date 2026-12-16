@@ -24,7 +24,7 @@ export const WORKFLOW_HELP = {
   laneActor:
     "The Persona, Stakeholder, Stakeholder Group or architecture element the lane stands for. The workflow is linked to that record, and the link appears in the Links panel of both. A downloaded picture names a Stakeholder only where the organisation's policy and your permissions allow personal data, and otherwise shows the record's code.",
   status:
-    "Draft: still being written.\nIn review: waiting for a decision.\nApproved: approved by an approver and in use. It is read-only until a revision is started.\nArchived: kept for the record and no longer used.\nRevision pending: a draft change to an approved workflow is being written; the approved version is still in use.",
+    "Draft: still being written.\nIn review: waiting for a decision.\nApproved: approved by an approver and in use. It is read-only until a revision is started.\nArchived: kept for the record and no longer used.\nDraft revision and Revision in review: shown beside Approved while a change to an approved workflow is written or reviewed; the approved version is still in use. The list's status filter counts such a workflow as Approved.",
   copySource:
     "Approved content: the version that is in use.\nDraft content: the workflow as it stands now, including changes that have not been approved. It is available only for a workflow that belongs to this project or organisation.",
   copyTitle: "The copy's title. Left empty, it is the source's title followed by (copy).",

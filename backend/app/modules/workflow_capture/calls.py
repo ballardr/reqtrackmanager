@@ -363,7 +363,7 @@ def refs(
         if in_reach(db, owner, workflow) and _may_open(db, actor, owner, workflow):
             found[workflow.id] = CallRef(
                 locked=False, workflow_id=workflow.id, unique_code=workflow.unique_code, title=workflow.title,
-                project_id=workflow.project_id, organization_id=workflow.organization_id, status=workflow.status,
+                project_id=workflow.project_id, organization_id=workflow.organization_id, status=workflow.served_status,
                 from_project_code=project_code,
             )
     return {i: found.get(i, CallRef(locked=True)) for i in ids}
@@ -399,7 +399,7 @@ def targets(db: Session, owner: RecordOwner, actor: User, workflow: Workflow) ->
     return [
         CallTarget(
             workflow_id=c.id, unique_code=c.unique_code, title=c.title, project_id=c.project_id,
-            organization_id=c.organization_id, status=c.status, from_project_code=codes.get(c.project_id),
+            organization_id=c.organization_id, status=c.served_status, from_project_code=codes.get(c.project_id),
         )
         for c in candidates
     ]

@@ -237,7 +237,7 @@ def collect_comparison(db: Session, req: ReportContext) -> ReportResult:
         fields = held.fields
         workflow_rows.append([
             name, SERVED if held.version is None else f"Version {held.version.version_no}",
-            WORKFLOW_STATUS_LABEL.get(held.workflow.status, held.workflow.status), _owner_text(db, held),
+            WORKFLOW_STATUS_LABEL.get(held.workflow.served_status, held.workflow.served_status), _owner_text(db, held),
             plain_text(fields["purpose"], limit=_TEXT_CLIP), plain_text(fields["description"], limit=_TEXT_CLIP),
         ])
         words = lane_words(db, user, held, override)

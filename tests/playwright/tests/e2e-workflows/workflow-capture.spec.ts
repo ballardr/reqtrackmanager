@@ -837,7 +837,7 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("dialog", { name: "Start a revision?" }).getByRole("button", { name: "Start revision" }).click();
     await expect(page.getByText("Revision started.")).toBeVisible();
     await expect(notice).toBeHidden();
-    await expect(page.getByText("Revision pending")).toBeVisible();
+    await expect(page.getByText("Draft revision", { exact: true })).toBeVisible();
 
     const renamed = await request.put(`${API}${base}/steps/${world.stepId}`, {
       headers, data: { row_version: step.row_version, name: "Fly the new pattern" },
@@ -865,8 +865,29 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("menuitem", { name: "Discard revision" }).click();
     await page.getByRole("dialog", { name: "Discard this revision?" }).getByRole("button", { name: "Discard revision" }).click();
     await expect(page.getByText("Revision discarded.")).toBeVisible();
-    await expect(page.getByText("Revision pending")).toBeHidden();
+    await expect(page.getByText("Draft revision", { exact: true })).toBeHidden();
     await expect(outline.getByText("Fly the pattern")).toBeVisible();
+  });
+
+  test("lists a workflow with a pending revision as Approved with a Draft revision badge, and the Status filter follows it", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await loginAs(page, world.email);
+    const list = `/projects/${world.projectId}/modules/workflow_capture`;
+    await moveTo(request, world, world.workflowId, "approved");
+    await startRevision(request, world, world.workflowId);
+
+    await page.goto(list);
+    const table = page.getByRole("table", { name: "Workflows" });
+    const row = table.getByRole("row").filter({ hasText: "Inspect a turbine" });
+    await expect(row.getByText("Approved", { exact: true })).toBeVisible();
+    await expect(row.getByText("Draft revision", { exact: true })).toBeVisible();
+    await expect(row.getByText("Draft", { exact: true })).toHaveCount(0);
+
+    // The filter reads the status shown: Approved keeps the workflow and Draft does not.
+    await page.goto(`${list}?status=approved`);
+    await expect(table.getByRole("row").filter({ hasText: "Inspect a turbine" })).toHaveCount(1);
+    await page.goto(`${list}?status=draft`);
+    await expect(page.getByRole("table", { name: "Workflows" }).getByRole("row").filter({ hasText: "Inspect a turbine" })).toHaveCount(0);
   });
 
   test("opens a workflow's kept versions from its row in the list, with Steps hidden by default", async ({ page, request }) => {
@@ -967,7 +988,7 @@ test.describe("Workflow Capture", () => {
     });
     expect(renamed.ok()).toBeTruthy();
     await page.reload();
-    await expect(page.getByText("Revision pending")).toBeVisible();
+    await expect(page.getByText("Draft revision", { exact: true })).toBeVisible();
     await expect(save).toBeVisible();
     await page.getByRole("button", { name: /^Version \d+, all versions$/ }).click();
     await expect(page.getByRole("dialog", { name: "Versions" })).toContainText("Approved by E2E Workflow Approver");

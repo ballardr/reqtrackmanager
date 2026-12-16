@@ -171,7 +171,11 @@ def _reads() -> list[McpToolDefinition]:
             "GET", "/workflows",
             [
                 _INCLUDE_ARCHIVED, _SEARCH,
-                _query("status", "string", "Only workflows in this state: draft, in_review, approved or archived."),
+                _query(
+                    "status", "string",
+                    "Only workflows in this state: draft, in_review, approved or archived. An approved workflow with a "
+                    "pending revision counts as approved.",
+                ),
                 _query("type", "string", "Only workflows of the workflow type with this name (as `list_workflow_types` names it)."),
             ],
         ),

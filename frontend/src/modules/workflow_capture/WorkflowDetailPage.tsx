@@ -77,7 +77,7 @@ import { RelatedRecordsPanel } from "./RelatedRecordsPanel";
 import { ReplacesDialog } from "./ReplacesDialog";
 import { ORG_WORKFLOWS_SECTION_KEY } from "./sections";
 import {
-  VIEW_KIND_LABEL, VIEW_KINDS, codeRecord, type Capabilities, type FlowProblem, type ViewKind,
+  VIEW_KIND_LABEL, VIEW_KINDS, codeRecord, revisionBadgeLabel, type Capabilities, type FlowProblem, type ViewKind,
   type WorkflowDetail, type WorkflowValues,
 } from "./types";
 import { useConfirmedDelete } from "./useConfirmedDelete";
@@ -327,7 +327,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         ]}
         badges={
           <>
-            {workflow.revision && <Badge tone="warning">Revision pending</Badge>}
+            {workflow.revision && <Badge tone="warning">{revisionBadgeLabel(workflow)}</Badge>}
             {workflow.changed_since_submission && <Badge tone="warning">Changed since submission</Badge>}
             {noLongerValid && (
               <span ref={invalidBadgeRef} style={{ display: "inline-flex" }}>

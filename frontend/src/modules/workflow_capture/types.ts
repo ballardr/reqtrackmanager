@@ -97,6 +97,27 @@ export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
   draft: "Draft", in_review: "In review", approved: "Approved", archived: "Archived",
 };
 
+/**
+ * The status readers see: an approved workflow with a pending revision is Approved (its `status` is the revision's own
+ * stage); the list shows, sorts and filters on this.
+ *
+ * @param workflow The workflow row.
+ * @returns `approved` while a revision is pending, otherwise the stored status.
+ */
+export function servedStatus(workflow: Pick<Workflow, "status" | "has_pending_revision">): WorkflowStatus {
+  return workflow.has_pending_revision ? "approved" : workflow.status;
+}
+
+/**
+ * The badge beside Approved for a workflow being revised.
+ *
+ * @param workflow A workflow with a pending revision.
+ * @returns The revision's stage, by name.
+ */
+export function revisionBadgeLabel(workflow: Pick<Workflow, "status">): string {
+  return workflow.status === "in_review" ? "Revision in review" : "Draft revision";
+}
+
 export const WORKFLOW_STATUS_DESCRIPTION: Record<WorkflowStatus, string> = {
   draft: "Being written.",
   in_review: "Submitted and waiting for an approver.",

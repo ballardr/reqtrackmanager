@@ -76,6 +76,26 @@ export const AWorkflowOpensItsVersionsInPlace: Story = {
   },
 };
 
+/** A workflow with an Approved version in use and a pending revision reads Approved, with the revision's stage beside it. */
+export const ARevisionReadsApprovedWithItsStage: Story = {
+  beforeEach: () => mockApis([
+    buildWorkflow({ id: "workflow-3", unique_code: "WFL-003", title: "Revised draft", status: "draft", has_pending_revision: true }),
+    buildWorkflow({ id: "workflow-4", unique_code: "WFL-004", title: "Revised in review", status: "in_review", has_pending_revision: true }),
+    buildWorkflow({ id: "workflow-5", unique_code: "WFL-005", title: "Plain draft", status: "draft" }),
+  ]),
+  play: async ({ canvasElement }) => {
+    const table = within(await within(canvasElement).findByRole("table", { name: "Workflows" }));
+    const row = (code: string) => within(table.getByRole("link", { name: code }).closest("tr") as HTMLElement);
+    await expect(row("WFL-003").getByText("Approved")).toBeInTheDocument();
+    await expect(row("WFL-003").getByText("Draft revision")).toBeInTheDocument();
+    await expect(row("WFL-003").queryByText("Draft")).not.toBeInTheDocument();
+    await expect(row("WFL-004").getByText("Approved")).toBeInTheDocument();
+    await expect(row("WFL-004").getByText("Revision in review")).toBeInTheDocument();
+    await expect(row("WFL-005").getByText("Draft")).toBeInTheDocument();
+    await expect(row("WFL-005").queryByText("Approved")).not.toBeInTheDocument();
+  },
+};
+
 /** An author imports a BPMN 2.0 file from the list's actions menu; the file is read before anything is created. */
 export const AnAuthorImportsABpmnFile: Story = {
   beforeEach: () => mockApis(),

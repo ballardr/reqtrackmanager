@@ -109,7 +109,7 @@ def _by_project(held: list[Held]) -> dict[uuid.UUID, list[Held]]:
 
 
 def _status(held: Held) -> str:
-    return WORKFLOW_STATUS_LABEL.get(held.workflow.status, held.workflow.status)
+    return WORKFLOW_STATUS_LABEL.get(held.workflow.served_status, held.workflow.served_status)
 
 
 def collect_steps_without_requirement(db: Session, req: ReportContext) -> ReportResult:

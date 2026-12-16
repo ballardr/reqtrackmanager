@@ -124,7 +124,7 @@ export const PendingRevision: Story = {
   },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(await canvas.findByText("Revision pending")).toBeInTheDocument();
+    await expect(await canvas.findByText("Draft revision")).toBeInTheDocument();
     await expect(canvas.queryByRole("note", { name: "Version shown" })).not.toBeInTheDocument();
     await userEvent.click(await canvas.findByRole("button", { name: /all versions$/ }));
     const popover = within(await within(document.body).findByRole("dialog", { name: "Versions" }));

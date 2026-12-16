@@ -4,7 +4,7 @@
  * The columns of a workflow list, shared by the project list and the organisation list so the two cannot differ.
  *
  * Title carries the chevron that opens a row's kept versions in place (`useWorkflowVersionRows`) for a workflow that has
- * some; Type is the name of the workflow's type; Steps is off until chosen; Status is the one state column (a pending revision is a badge under it).
+ * some; Type is the name of the workflow's type; Steps is off until chosen; Status is the one state column: the status readers see, with a pending revision as a badge beside it.
  */
 import { Badge } from "../../components/Badge";
 import { BadgeList } from "../../components/BadgeList";
@@ -15,7 +15,7 @@ import { ProjectScopeLabel } from "../../components/ProjectScopeLabel";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import { TreeRow } from "../../components/TreeRow";
 import {
-  WORKFLOW_STATUS_LABEL, WORKFLOW_STATUS_TONE, codeRecord, type Workflow,
+  WORKFLOW_STATUS_LABEL, WORKFLOW_STATUS_TONE, codeRecord, revisionBadgeLabel, servedStatus, type Workflow,
 } from "./types";
 import type { WorkflowVersionExpansion } from "./useWorkflowVersionRows";
 
@@ -52,8 +52,8 @@ export function workflowColumns(
       render: (w) => (
         <span className="stack" style={{ gap: "var(--space-1)" }}>
           <BadgeList>
-            <Badge tone={WORKFLOW_STATUS_TONE[w.status]}>{WORKFLOW_STATUS_LABEL[w.status]}</Badge>
-            {w.has_pending_revision && <Badge tone="warning">Revision pending</Badge>}
+            <Badge tone={WORKFLOW_STATUS_TONE[servedStatus(w)]}>{WORKFLOW_STATUS_LABEL[servedStatus(w)]}</Badge>
+            {w.has_pending_revision && <Badge tone="warning">{revisionBadgeLabel(w)}</Badge>}
           </BadgeList>
         </span>
       ),

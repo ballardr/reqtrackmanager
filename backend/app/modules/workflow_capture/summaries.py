@@ -51,13 +51,13 @@ def _summary(record: Workflow | WorkflowStep, label: str, status: str) -> Artefa
 def _workflows(db: Session, *conditions: Any) -> list[ArtefactSummary]:
     """Summaries of the workflows meeting `conditions`, ordered by code."""
     rows = db.scalars(select(Workflow).where(*conditions).order_by(Workflow.unique_code, Workflow.id))
-    return [_summary(w, f"{w.unique_code} {w.title}", w.status) for w in rows]
+    return [_summary(w, f"{w.unique_code} {w.title}", w.served_status) for w in rows]
 
 
 def _steps(db: Session, *conditions: Any) -> list[ArtefactSummary]:
     """Summaries of the live steps meeting `conditions`, ordered by code, with their workflows' statuses."""
     rows = db.execute(
-        select(WorkflowStep, Workflow.status)
+        select(WorkflowStep, Workflow.served_status)
         .join(Workflow, Workflow.id == WorkflowStep.workflow_id)
         .where(WorkflowStep.removed_at.is_(None), *conditions)
         .order_by(WorkflowStep.unique_code, WorkflowStep.id)

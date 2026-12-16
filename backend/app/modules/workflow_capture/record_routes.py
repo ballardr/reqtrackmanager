@@ -179,13 +179,14 @@ def _matches(text: str | None, *haystack: str) -> bool:
 def filter_workflows(
     rows: list[Workflow], *, status_: str | None = None, include_archived: bool = False, search: str | None = None,
 ) -> list[Workflow]:
-    """The workflows the list's filters keep. Archived ones are left out unless asked for, by `include_archived` or by
-    filtering on that status."""
+    """The workflows the list's filters keep. A status filter reads the status readers see (`Workflow.served_status`), so
+    an approved workflow with a pending revision is found under Approved, not Draft. Archived ones are left out unless
+    asked for, by `include_archived` or by filtering on that status."""
     archived = WorkflowStatus.ARCHIVED.value
     return [
         w for w in rows
-        if (status_ is None or w.status == status_)
-        and (include_archived or status_ == archived or w.status != archived)
+        if (status_ is None or w.served_status == status_)
+        and (include_archived or status_ == archived or w.served_status != archived)
         and _matches(search, w.unique_code, w.title, w.purpose, w.description)
     ]
 
