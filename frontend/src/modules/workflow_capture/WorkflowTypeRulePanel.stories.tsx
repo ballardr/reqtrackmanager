@@ -5,6 +5,7 @@ import { fieldWidthViolations } from "../../testing/fieldWidths";
 import { withToast } from "../../testing/storybook-helpers";
 import type { WorkflowTypeSettingsApi } from "./api";
 import { OrgWorkflowTypeRulePanel, ProjectWorkflowTypeRulePanel } from "./WorkflowTypeRulePanel";
+import { withOpenSettingCards } from "./settingCardsStory";
 import { ORG_ID, PROJECT_ID } from "./workflowFixtures";
 
 const OPTIONS = ["Optional", "Required to submit or approve", "Required when created"];
@@ -24,7 +25,7 @@ function client(overrides: Partial<WorkflowTypeSettingsApi> = {}): WorkflowTypeS
 /** The "Workflow type" group of Workflow Settings: whether a workflow needs a type, and from when. */
 const meta: Meta = {
   title: "Modules/WorkflowCapture/WorkflowTypeRulePanel",
-  decorators: [withToast()],
+  decorators: [withOpenSettingCards, withToast()],
   parameters: { a11y: { test: "error" } },
 };
 export default meta;

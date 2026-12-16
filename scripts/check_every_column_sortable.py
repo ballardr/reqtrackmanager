@@ -52,6 +52,13 @@ UNSORTABLE: dict[tuple[str, str], str] = {
         )
         for key in ("name", "kind", "pool", "actor", "area", "line", "line_label")
     },
+    **{
+        ("modules/workflow_capture/WorkflowStepTypePanel.tsx", key): (
+            "the step types are in the categories and order the type chooser offers them in, under a heading row per category; "
+            "ordering a column would break the categories"
+        )
+        for key in ("symbol", "type", "meaning", "common")
+    },
     ("modules/traceability/MatrixResult.tsx", "record"): (
         "a generated matrix grid: its rows are the first column's records in the matrix's own order, a page at a time"
     ),

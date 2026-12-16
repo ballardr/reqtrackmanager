@@ -2,7 +2,7 @@ import { type APIRequestContext, expect, type Locator, type Page, test } from "@
 
 import { openAddLinkDialog } from "../modules/linksPanel";
 import {
-  apiHeaders, deleteOrgOnCleanup, expectCurrentStep, installCleanupHook, loginAs, logout, PASSWORD, recordCodeText,
+  apiHeaders, deleteOrgOnCleanup, ensureExpanded, expectCurrentStep, installCleanupHook, loginAs, logout, PASSWORD, recordCodeText,
   SERVER_ADMIN_LOGIN,
 } from "./helpers";
 
@@ -2706,7 +2706,7 @@ test.describe("Workflow Capture", () => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
     await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
-    await expect(page.getByRole("heading", { name: "Review", exact: true })).toBeVisible();
+    await ensureExpanded(page, "Review");
     await page.getByRole("combobox", { name: "Changes during review" }).selectOption("guarded");
     await expect(page.getByRole("button", { name: "Use inherited value" })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Changes during review" })).toHaveValue("guarded");
@@ -2799,7 +2799,7 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByText("No longer valid")).toBeHidden();
 
     await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
-    await expect(page.getByRole("heading", { name: "Approval", exact: true })).toBeVisible();
+    await ensureExpanded(page, "Approval");
     await page.getByRole("combobox", { name: "Content needed to approve" }).selectOption("steps_required");
     await expect(page.getByRole("button", { name: "Use inherited value" })).toBeVisible();
     await expect(page.getByRole("combobox", { name: "Content needed to approve" })).toHaveValue("steps_required");

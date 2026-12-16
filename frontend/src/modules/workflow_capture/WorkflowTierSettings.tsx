@@ -6,8 +6,8 @@
  * (the default and the lock that stops projects choosing).
  *
  * Responsibilities:
- * - Draw each setting as a `HeadedSection` whose heading stays while the value loads, with a failed load shown as a
- *   message and a Retry.
+ * - Draw each setting as a `WorkflowSettingsCard` (a heading that closes), loading the value when the card is opened, with
+ *   a failed load shown as a message and a Retry.
  * - Project: the value in effect in one select, a pill naming where it comes from, a way back to the inherited value,
  *   and the reason when the organisation's lock makes the select unavailable.
  * - Organisation: the default's control and the lock beneath it.
@@ -20,12 +20,14 @@
  * - The module's settings differ only in their value and its control, so the frame (heading, pill, load, store) is one
  *   component: `ProjectTierSetting` draws a select, `ProjectTierControlSetting` the control its caller gives.
  *
- * External dependencies: `HeadedSection`, `OverridePill`, `LabeledSelect`, `CheckboxField`.
+ * - The pill naming where the value comes from, and its way back, are the first line of the card's body, not on the
+ *   heading's bar: a closed card shows only its title.
+ *
+ * External dependencies: `WorkflowSettingsCard`, `OverridePill`, `LabeledSelect`, `CheckboxField`.
  */
 import { useState, type ReactNode } from "react";
 
 import { CheckboxField } from "../../components/FormFields";
-import { HeadedSection } from "../../components/HeadedSection";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { LoadFailed } from "../../components/LoadFailed";
 import { OverridePill } from "../../components/OverridePill";
@@ -34,6 +36,7 @@ import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { APPROVAL_SOURCE_PILL, type ApprovalSource } from "./types";
+import { WorkflowSettingsCard } from "./WorkflowSettingsCard";
 
 /** The width of the settings' selects: the same for every setting of the page, wide enough for the longest option. */
 export const FIELD_WIDTH = "14rem";
@@ -65,8 +68,8 @@ interface GroupText {
 }
 
 /**
- * The frame of one project setting: its heading with the pill naming where the value comes from and the way back to the
- * inherited value, the load and its failure, and the stored state the control reads.
+ * The frame of one project setting: a card whose body opens with the pill naming where the value comes from and the way
+ * back to the inherited value, then the load and its failure, and the stored state the control reads.
  *
  * @param text The group's words.
  * @param load Reads the setting.
@@ -75,6 +78,23 @@ interface GroupText {
  * @param children Draws the value from the state, with the call that stores a changed one.
  */
 function ProjectTierFrame<V>({
+  text, load, save, scopeId, children,
+}: {
+  text: GroupText;
+  load: () => Promise<ProjectTierState<V>>;
+  save: (value: V | null) => Promise<ProjectTierState<V>>;
+  scopeId: string;
+  children: (state: ProjectTierState<V>, change: (value: V | null) => void) => ReactNode;
+}) {
+  return (
+    <WorkflowSettingsCard scope="project" title={text.title}>
+      <ProjectTierBody<V> text={text} load={load} save={save} scopeId={scopeId}>{children}</ProjectTierBody>
+    </WorkflowSettingsCard>
+  );
+}
+
+/** The body of a project setting's card: it loads when the card is opened, so a closed card makes no request. */
+function ProjectTierBody<V>({
   text, load, save, scopeId, children,
 }: {
   text: GroupText;
@@ -107,19 +127,21 @@ function ProjectTierFrame<V>({
   }
 
   return (
-    <HeadedSection
-      title={text.title}
-      titleExtra={state && (
-        <OverridePill
-          custom={state.source === "project"} onReset={() => void change(null)} resetLabel="Use inherited value"
-          defaultLabel={APPROVAL_SOURCE_PILL[state.source]}
-        />
-      )}
-    >
+    <>
       {failure && !state && <LoadFailed message={failure} onRetry={() => { setFailure(null); void reload(); }} />}
       {!failure && !state && <Spinner />}
-      {state && children(state, (value) => void change(value))}
-    </HeadedSection>
+      {state && (
+        <>
+          <div className="row">
+            <OverridePill
+              custom={state.source === "project"} onReset={() => void change(null)} resetLabel="Use inherited value"
+              defaultLabel={APPROVAL_SOURCE_PILL[state.source]}
+            />
+          </div>
+          {children(state, (value) => void change(value))}
+        </>
+      )}
+    </>
   );
 }
 
@@ -214,6 +236,24 @@ export function OrgTierSetting<S extends { locked: boolean }>({
   lock: { label: string; help: string };
   scopeId: string;
 }) {
+  return (
+    <WorkflowSettingsCard scope="organization" title={text.title}>
+      <OrgTierBody<S> text={text} load={load} save={save} control={control} lock={lock} scopeId={scopeId} />
+    </WorkflowSettingsCard>
+  );
+}
+
+/** The body of an organisation setting's card: it loads when the card is opened. */
+function OrgTierBody<S extends { locked: boolean }>({
+  text, load, save, control, lock, scopeId,
+}: {
+  text: Pick<GroupText, "title" | "saved" | "loadFailed" | "saveFailed">;
+  load: () => Promise<S>;
+  save: (next: S) => Promise<S>;
+  control: (settings: S, change: (next: S) => void) => ReactNode;
+  lock: { label: string; help: string };
+  scopeId: string;
+}) {
   const { showToast } = useToast();
   const [settings, setSettings] = useState<S | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
@@ -238,7 +278,7 @@ export function OrgTierSetting<S extends { locked: boolean }>({
   }
 
   return (
-    <HeadedSection title={text.title}>
+    <>
       {failure && !settings && <LoadFailed message={failure} onRetry={() => { setFailure(null); void reload(); }} />}
       {!failure && !settings && <Spinner />}
       {settings && (
@@ -250,6 +290,6 @@ export function OrgTierSetting<S extends { locked: boolean }>({
           />
         </>
       )}
-    </HeadedSection>
+    </>
   );
 }

@@ -2,11 +2,12 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { fieldWidthViolations } from "../../testing/fieldWidths";
-import { withToast } from "../../testing/storybook-helpers";
+import { buildUser, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import type { WorkflowStepTypeSettingsApi } from "./api";
-import { DEFAULT_COMMON_STEP_TYPES } from "./stepTypes";
+import { DEFAULT_COMMON_STEP_TYPES, STEP_TYPE_MEANING } from "./stepTypes";
 import type { ProjectStepTypeSettings } from "./types";
 import { OrgWorkflowStepTypePanel, ProjectWorkflowStepTypePanel } from "./WorkflowStepTypePanel";
+import { withOpenSettingCards } from "./settingCardsStory";
 import { ORG_ID, PROJECT_ID } from "./workflowFixtures";
 
 const project = (overrides: Partial<ProjectStepTypeSettings> = {}): ProjectStepTypeSettings => ({
@@ -24,10 +25,12 @@ const client = (settings: ProjectStepTypeSettings, locked = false): WorkflowStep
   setOrganization: fn(async (_id: string, next) => next),
 });
 
+const readCounted = { ...client(project()), project: fn(async () => project()) };
+
 /** The Workflow Settings group that chooses which step types the type chooser lists first. */
 const meta: Meta = {
   title: "Modules/WorkflowCapture/WorkflowStepTypePanel",
-  decorators: [withToast()],
+  decorators: [withOpenSettingCards, withToast()],
   parameters: { a11y: { test: "error" } },
 };
 export default meta;
@@ -45,7 +48,11 @@ export const ProjectFollowsTheDefault: Story = {
     await canvas.findByRole("checkbox", { name: "Task is a common type" });
     await expect(canvas.getByRole("heading", { name: "Common step types" })).toBeInTheDocument();
     await expect(checked(canvasElement)).toHaveLength(DEFAULT_COMMON_STEP_TYPES.length);
-    for (const group of ["Activities", "Events", "Gateways", "Data and notes"]) await expect(canvas.getByRole("group", { name: group })).toBeInTheDocument();
+    const categories = Array.from(canvasElement.querySelectorAll(".directory-table-group > th")).map((th) => th.textContent);
+    await expect(categories).toEqual(["Activities", "Events", "Gateways", "Data and notes"]);
+    await expect(canvas.getByRole("columnheader", { name: /Common/ })).toBeInTheDocument();
+    await expect(canvas.getByText(STEP_TYPE_MEANING.task)).toBeInTheDocument();
+    await expect(canvas.getByRole("checkbox", { name: "Task is a common type" }).closest("tr")).toContainElement(canvas.getByText("Task", { selector: ".cell-text" }));
     await expect(canvas.getByText("Module default")).toBeInTheDocument();
     await expect(fieldWidthViolations(canvasElement)).toEqual([]);
   },
@@ -96,5 +103,36 @@ export const OrganisationSetsTheDefaultAndLock: Story = {
     await expect(await within(document.body).findByText("Common step types saved.")).toBeInTheDocument();
     await expect(canvas.getByRole("checkbox", { name: "Projects cannot change the common step types" })).not.toBeChecked();
     await expect(fieldWidthViolations(canvasElement)).toEqual([]);
+  },
+};
+
+/** In the room a Configuration-style page gives a table beside its menu (44rem), no row scrolls the table sideways or splits a row. */
+export const TableInANarrowRoom: Story = {
+  render: () => <div style={{ width: 710 }}><ProjectWorkflowStepTypePanel projectId={PROJECT_ID} client={client(project())} /></div>,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("checkbox", { name: "Task is a common type" });
+    const table = canvas.getByRole("table", { name: "Common step types" });
+    await expect(table.scrollWidth).toBeLessThanOrEqual(table.parentElement!.clientWidth);
+    const rows = Array.from(table.querySelectorAll("tbody tr:not(.directory-table-group)")) as HTMLElement[];
+    await expect(new Set(rows.map((row) => Math.round(row.getBoundingClientRect().height))).size).toBeLessThanOrEqual(2);
+    await expect(fieldWidthViolations(canvasElement)).toEqual([]);
+  },
+};
+
+/** A closed card makes no request: the list is read when it is opened. */
+export const ClosedCardReadsNothingUntilOpened: Story = {
+  decorators: [withStatefulAuth(buildUser({ ui_preferences: {} }))],
+  render: () => <ProjectWorkflowStepTypePanel projectId={PROJECT_ID} client={readCounted} />,
+  beforeEach: () => { readCounted.project.mockClear(); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const bar = canvas.getByRole("button", { name: "Common step types section" });
+    await expect(bar).toHaveAttribute("aria-expanded", "false");
+    await expect(canvas.queryByRole("checkbox", { name: "Task is a common type" })).not.toBeInTheDocument();
+    await expect(readCounted.project).not.toHaveBeenCalled();
+    await userEvent.click(bar);
+    await expect(await canvas.findByRole("checkbox", { name: "Task is a common type" })).toBeInTheDocument();
+    await expect(readCounted.project).toHaveBeenCalledTimes(1);
   },
 };

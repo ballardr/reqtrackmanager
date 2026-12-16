@@ -6,6 +6,7 @@ import { withToast } from "../../testing/storybook-helpers";
 import type { WorkflowReviewSettingsApi } from "./api";
 import type { ProjectReviewSettings } from "./types";
 import { OrgWorkflowReviewPanel, ProjectWorkflowReviewPanel } from "./WorkflowReviewPanel";
+import { withOpenSettingCards } from "./settingCardsStory";
 import { ORG_ID, PROJECT_ID } from "./workflowFixtures";
 
 function project(overrides: Partial<ProjectReviewSettings> = {}): ProjectReviewSettings {
@@ -31,7 +32,7 @@ function fakeSettings(overrides: Partial<WorkflowReviewSettingsApi> = {}): Workf
 const meta: Meta<typeof ProjectWorkflowReviewPanel> = {
   title: "Modules/WorkflowCapture/WorkflowReviewPanel",
   component: ProjectWorkflowReviewPanel,
-  decorators: [withToast()],
+  decorators: [withOpenSettingCards, withToast()],
   args: { projectId: PROJECT_ID, client: fakeSettings() },
   parameters: { a11y: { test: "error" } },
 };

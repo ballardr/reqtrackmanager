@@ -155,6 +155,7 @@ export function DirectoryTable<Row>({
   stackedSort,
   rowExtras,
   rowDetails,
+  groupHeading,
 }: {
   /** Accessible name for the `<table>` itself. */
   ariaLabel: string;
@@ -217,6 +218,10 @@ export function DirectoryTable<Row>({
    * panel, or `null` for a record whose panel is closed; the panel spans from the column `from` (a column key) to the last
    * column, so it starts level with that column's cells. Not used with `tier` columns. */
   rowDetails?: { from: string; render: (row: Row) => ReactNode };
+  /** For a table whose rows fall into named groups (step types by category): the group a row belongs to. A heading row naming
+   * the group is drawn before the first row of each run of one group, so the rows must already be in group order. Not used
+   * with `tier` columns. */
+  groupHeading?: (row: Row) => string;
   /** For a two-line table whose fields are short (a role picker, a status, a date): its lines stack as cards under 36rem of
    * its own room instead of 49rem, so a table in a panel beside a navigation menu keeps its columns. */
   compactLines?: boolean;
@@ -393,7 +398,18 @@ export function DirectoryTable<Row>({
           {tiered ? (
             rows.map((row) => <tbody key={rowKey(row)}>{bodyRows(row)}</tbody>)
           ) : (
-            <tbody>{rows.map((row) => <Fragment key={rowKey(row)}>{bodyRows(row)}</Fragment>)}</tbody>
+            <tbody>
+              {rows.map((row, index) => {
+                const group = groupHeading?.(row);
+                const heading = group !== undefined && (index === 0 || groupHeading?.(rows[index - 1]) !== group) ? group : null;
+                return (
+                  <Fragment key={rowKey(row)}>
+                    {heading !== null && <tr className="directory-table-group"><th scope="colgroup" colSpan={columnCount}>{heading}</th></tr>}
+                    {bodyRows(row)}
+                  </Fragment>
+                );
+              })}
+            </tbody>
           )}
         </table>
       </div>

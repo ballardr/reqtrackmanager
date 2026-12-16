@@ -21,6 +21,11 @@
  * sent only when it changed, so renaming an organisation type in a project does not copy the organisation's definition
  * into that project as an override. A blank value clears.
  *
+ * The list's Add control is drawn in the heading row of the card the panel is in (`CollapsibleSection headingActions`), or in
+ * the heading of the panel's own `HeadedSection` where no card offers one; the explanation of the list is the `help` of
+ * that heading (the card passes the same text to its own), never a paragraph above the table. The project tier's Source
+ * and Enabled, and the organisation tier's Active, are headed columns of their own (`DefinitionList extraColumns`).
+ *
  * Gating is server-side (403 surfaces through `DefinitionList`'s error handling), so both panels render their controls
  * unconditionally. The `api` adapter must be a stable reference (a module-level constant), since a change of identity refetches.
  */
@@ -28,7 +33,11 @@ import { type ReactNode, useEffect, useState } from "react";
 
 import { blockedError } from "../utils/blockedError";
 import { toErrorMessage, useToast } from "../context/ToastContext";
+import { Badge } from "./Badge";
 import { DefinitionList, type DefinitionListField } from "./DefinitionList";
+import { HeadedSection } from "./HeadedSection";
+import { HeadingActionsProvider } from "./headingActions";
+import { useHasHeadingActions } from "./headingActionsContext";
 import { RestoreOrgDefaultsButton, type HiddenDefinition } from "./RestoreOrgDefaultsButton";
 import { Spinner } from "./Spinner";
 import { ToggleSwitch } from "./ToggleSwitch";
@@ -106,7 +115,8 @@ export interface VocabularyTextField {
 function definitionTextField(noun: string, scope: string): VocabularyTextField {
   return {
     key: "definition",
-    label: "Definition (what belongs under it)",
+    label: "Definition",
+    help: "What belongs under this type. It is shown under the Type field of a record, so the right type is a quick choice.",
     placeholder: `${scope}${noun} type definition (what belongs under it)`,
     ariaLabel: `${scope}${noun} type definition`,
     multiline: true,
@@ -121,12 +131,34 @@ function textFieldColumn<T extends { definition?: string | null; url_template?: 
     label: field.label,
     placeholder: field.placeholder,
     ariaLabel: field.ariaLabel,
-    track: field.track ?? (field.multiline ? "minmax(14rem, 2.5fr)" : "minmax(14rem, 2fr)"),
+    track: field.track ?? (field.multiline ? "minmax(12rem, 2.5fr)" : "minmax(14rem, 2fr)"),
     multiline: field.multiline,
     optional: true,
     help: field.help,
     inputType: field.inputType,
   };
+}
+
+/**
+ * The heading a vocabulary list stands under: none inside a card (the card's own heading carries the help and the Add
+ * control), else its own headed group with the help beside the title and the Add control on the right.
+ *
+ * @param noun The artefact's singular name ("Pain Point").
+ * @param help What the list is made of and what a change affects, shown as the heading's `(?)`.
+ * @param children The list (or its loading and failure states).
+ */
+function VocabularyFrame({ noun, help, children }: { noun: string; help?: string; children: ReactNode }) {
+  const inCard = useHasHeadingActions();
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  if (inCard) return <>{children}</>;
+  return (
+    <HeadedSection
+      title={`${noun} types`} help={help}
+      actions={<span ref={setSlot} className="row" style={{ gap: "var(--space-2)", flexWrap: "nowrap" }} />}
+    >
+      <HeadingActionsProvider target={slot}>{children}</HeadingActionsProvider>
+    </HeadedSection>
+  );
 }
 
 const SOURCE_LABEL: Record<EffectiveTypeRow["source"], string> = {
@@ -143,7 +175,7 @@ function isOrgBacked(item: EffectiveTypeRow | undefined): boolean {
 export function OrgTypeVocabularyPanel<T extends OrgTypeRow>({
   orgId,
   noun,
-  description,
+  help,
   api,
   withDefinition = false,
   textField,
@@ -152,8 +184,8 @@ export function OrgTypeVocabularyPanel<T extends OrgTypeRow>({
   orgId: string;
   /** Singular artefact name used in labels and toasts, e.g. "Pain Point". */
   noun: string;
-  /** A sentence above the list; omit when the page explains the list in its section help. */
-  description?: ReactNode;
+  /** What the list is made of and what a change affects: the `(?)` of the list's heading. */
+  help?: string;
   api: OrgTypeVocabularyApi<T>;
   /** Each type also has an optional definition. */
   withDefinition?: boolean;
@@ -186,14 +218,14 @@ export function OrgTypeVocabularyPanel<T extends OrgTypeRow>({
     };
   }, [api, noun, orgId, refreshKey]);
 
-  if (loadError) return <div style={{ color: "var(--color-danger)" }}>{loadError}</div>;
-  if (items === null) return <Spinner />;
+  if (loadError) return <VocabularyFrame noun={noun} help={help}><div style={{ color: "var(--color-danger)" }}>{loadError}</div></VocabularyFrame>;
+  if (items === null) return <VocabularyFrame noun={noun} help={help}><Spinner /></VocabularyFrame>;
 
   return (
-    <div className="stack">
-      {description && <p className="text-muted">{description}</p>}
+    <VocabularyFrame noun={noun} help={help}>
       <DefinitionList<T>
         layout="grid"
+        addInHeading
         items={items}
         fields={[
           { key: "name", getValue: (item) => item.name, label: "Name", placeholder: `${noun} type name`, ariaLabel: `${noun} type name`, track: "minmax(10rem, 1fr)" },
@@ -229,10 +261,9 @@ export function OrgTypeVocabularyPanel<T extends OrgTypeRow>({
         }}
         deleteLabel={`Delete ${noun} type`}
         addLabel={`Add ${noun} type`}
-        extraContent="controls"
-        renderExtra={(item) => (
-          <span key="is-active" className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
-            <span className="text-muted" style={{ fontSize: "0.8rem" }}>Active</span>
+        extraColumns={[{
+          key: "active", label: "Active",
+          render: (item) => (
             <ToggleSwitch
               checked={item.is_active}
               label={`Active: ${item.name}`}
@@ -245,17 +276,17 @@ export function OrgTypeVocabularyPanel<T extends OrgTypeRow>({
                 }
               }}
             />
-          </span>
-        )}
+          ),
+        }]}
       />
-    </div>
+    </VocabularyFrame>
   );
 }
 
 export function ProjectTypeVocabularyPanel({
   projectId,
   noun,
-  description,
+  help,
   api,
   withDefinition = false,
   textField,
@@ -263,8 +294,8 @@ export function ProjectTypeVocabularyPanel({
   projectId: string;
   /** Singular artefact name used in labels and toasts, e.g. "Pain Point". */
   noun: string;
-  /** A sentence above the list; omit when the page explains the list in its section help. */
-  description?: ReactNode;
+  /** What the list is made of and what a change affects: the `(?)` of the list's heading. */
+  help?: string;
   api: ProjectTypeVocabularyApi;
   /** Each type also has an optional definition. */
   withDefinition?: boolean;
@@ -297,14 +328,14 @@ export function ProjectTypeVocabularyPanel({
     };
   }, [api, noun, projectId, refreshKey]);
 
-  if (loadError) return <div style={{ color: "var(--color-danger)" }}>{loadError}</div>;
-  if (items === null) return <Spinner />;
+  if (loadError) return <VocabularyFrame noun={noun} help={help}><div style={{ color: "var(--color-danger)" }}>{loadError}</div></VocabularyFrame>;
+  if (items === null) return <VocabularyFrame noun={noun} help={help}><Spinner /></VocabularyFrame>;
 
   return (
-    <div className="stack">
-      {description && <p className="text-muted">{description}</p>}
+    <VocabularyFrame noun={noun} help={help}>
       <DefinitionList<EffectiveTypeRow>
         layout="grid"
+        addInHeading
         items={items}
         fields={[
           { key: "name", getValue: (item) => item.name, label: "Name", placeholder: `Project ${noun} type name`, ariaLabel: `Project ${noun} type name`, track: "minmax(10rem, 1fr)" },
@@ -363,26 +394,26 @@ export function ProjectTypeVocabularyPanel({
         }
         minItems={0}
         addLabel={`Add project-only ${noun} type`}
-        extraContent="controls"
-        renderExtra={(item) => (
-          <span key="type-extra" className="row" style={{ gap: "var(--space-3)", alignItems: "center" }}>
-            {/* A fixed width, so the toggles line up whichever label a row has. */}
-            <span className="text-muted" style={{ fontSize: "0.75rem", minWidth: "10.5rem", textAlign: "right" }}>{SOURCE_LABEL[item.source]}</span>
-            <span className="text-muted" style={{ fontSize: "0.8rem" }}>Enabled</span>
-            <ToggleSwitch
-              checked={item.is_enabled}
-              label={`Enabled: ${item.name}`}
-              onChange={async (next) => {
-                try {
-                  await api.override(projectId, item.id, { is_enabled: next });
-                  reload();
-                } catch (err) {
-                  showToast(toErrorMessage(err, `Could not update this ${noun} type.`), "error");
-                }
-              }}
-            />
-          </span>
-        )}
+        extraColumns={[
+          { key: "source", label: "Source", render: (item) => <Badge>{SOURCE_LABEL[item.source]}</Badge> },
+          {
+            key: "enabled", label: "Enabled",
+            render: (item) => (
+              <ToggleSwitch
+                checked={item.is_enabled}
+                label={`Enabled: ${item.name}`}
+                onChange={async (next) => {
+                  try {
+                    await api.override(projectId, item.id, { is_enabled: next });
+                    reload();
+                  } catch (err) {
+                    showToast(toErrorMessage(err, `Could not update this ${noun} type.`), "error");
+                  }
+                }}
+              />
+            ),
+          },
+        ]}
       />
       <div className="row">
         <RestoreOrgDefaultsButton
@@ -395,6 +426,6 @@ export function ProjectTypeVocabularyPanel({
           }}
         />
       </div>
-    </div>
+    </VocabularyFrame>
   );
 }

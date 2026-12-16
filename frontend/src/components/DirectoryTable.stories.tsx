@@ -148,6 +148,24 @@ export const RowDetailsOpenUnderARowFromANamedColumn: Story = {
   },
 };
 
+/** `groupHeading` draws one heading row before each run of rows in the same group, spanning every column. */
+export const GroupHeadingsNameEachRunOfRows: Story = {
+  render: () => (
+    <DirectoryTable
+      ariaLabel="Grouped" columns={COLUMNS} rows={[...ROWS].sort((a, b) => a.status.localeCompare(b.status))} rowKey={(r) => r.id}
+      emptyState={<p>None</p>} groupHeading={(r) => (r.status === "active" ? "Active people" : "Invited people")}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const headings = Array.from(canvasElement.querySelectorAll(".directory-table-group > th"));
+    await expect(headings.map((h) => h.textContent)).toEqual(["Active people", "Invited people"]);
+    await expect(headings[0]).toHaveAttribute("colspan", "3");
+    await expect(headings[0].closest("tr")?.nextElementSibling).toContainElement(canvas.getByText("Alex Morgan"));
+    await expect(headings[1].closest("tr")?.nextElementSibling).toContainElement(canvas.getByText("Jordan Lee"));
+  },
+};
+
 /** Each cell after the first carries its column's text label, which the stacked phone layout draws above the value. */
 export const CellsAfterTheFirstCarryTheirColumnLabel: Story = {
   render: () => <SortDemo />,

@@ -1,9 +1,10 @@
 import { ChevronDown, ChevronUp } from "lucide-react";
-import { useId, type ReactNode } from "react";
+import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 
 import { useUiPreference } from "../hooks/useUiPreference";
 import { Badge } from "./Badge";
 import { FieldHelp } from "./FieldHelp";
+import { HeadingActionsProvider } from "./headingActions";
 
 /**
  * A section that can be collapsed to its title, remembering the choice per `sectionKey` in the user's
@@ -16,6 +17,11 @@ import { FieldHelp } from "./FieldHelp";
  * `problem`, a danger pill that keeps the section open (toggle inert) while it holds something the person must see; its
  * text is part of the bar's accessible name, so the visible words are in the name.
  *
+ * A bar with a `(?)` or `headingActions` keeps both beside the toggle, never inside it (a control inside a button cannot be
+ * operated by assistive technology); a pointer press anywhere on the bar still toggles, the keyboard uses the toggle.
+ * `headingActions` offers a place in the open bar's heading row for the one Add control of a list in the section
+ * (`InHeading`, `DefinitionList addInHeading`); a closed section shows no actions.
+ *
  * `collapsible={false}` draws a headed card with no toggle, for the only or every section of a page (style guide
  * Principle 1). `help` puts a `(?)` beside the heading, in the open and collapsed forms alike.
  */
@@ -27,6 +33,7 @@ export function CollapsibleSection({
   problem,
   collapsible = true,
   help,
+  headingActions = false,
   children,
 }: {
   sectionKey: string;
@@ -39,8 +46,11 @@ export function CollapsibleSection({
   collapsible?: boolean;
   /** Help text for a `(?)` beside the heading; `title` must then be a string. */
   help?: string;
+  /** True: the open bar has a place for the section's Add control (see `InHeading`). */
+  headingActions?: boolean;
   children: ReactNode;
 }) {
+  const [actionsTarget, setActionsTarget] = useState<HTMLElement | null>(null);
   const [stored, setCollapsed] = useUiPreference<boolean>(`section_collapsed:${sectionKey}`, defaultCollapsed);
   const locked = problem !== undefined;
   const collapsed = locked ? false : stored;
@@ -57,25 +67,62 @@ export function CollapsibleSection({
     ) : (
       <strong>{title}</strong>
     );
-  // The help button sits in the toggle bar, so its clicks and keys must not also toggle the section.
+  // The help button is beside the toggle on a bar that also toggles with a press, so its clicks and keys must not toggle it.
   const helpButton = help && typeof title === "string" ? (
     <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
       <FieldHelp label={title} help={help} />
     </span>
   ) : null;
-  const header = problem || helpButton ? (
+  const header = problem ? (
     <span className="row" style={{ gap: "var(--space-2)" }}>
       {heading}
-      {helpButton}
-      {problem && <Badge tone="danger">{problem}</Badge>}
+      <Badge tone="danger">{problem}</Badge>
     </span>
   ) : heading;
 
   if (!collapsible) {
     return (
       <div className={variant === "card" ? "card stack" : "stack"}>
-        {header}
+        {helpButton ? <span className="row" style={{ gap: "var(--space-2)" }}>{header}{helpButton}</span> : header}
         <div className="stack">{children}</div>
+      </div>
+    );
+  }
+
+  const toggleKeys = (e: KeyboardEvent) => {
+    if (e.key === "Enter" || e.key === " ") {
+      e.preventDefault();
+      toggle();
+    }
+  };
+
+  if (helpButton !== null || headingActions) {
+    // The (?) and the actions are beside the toggle, not inside it: a control inside a button is not operable by assistive
+    // technology. A press anywhere on the bar still toggles with the pointer; the keyboard uses the toggle.
+    const expanded = !collapsed;
+    return (
+      <div className={variant === "card" ? (expanded ? "card stack" : "card") : (expanded ? "stack" : undefined)}>
+        <div className="row" onClick={toggle} style={{ justifyContent: "space-between", flexWrap: "nowrap", width: "100%", cursor: "pointer" }}>
+          <div className="row" style={{ flex: "1 1 auto", minWidth: 0, gap: "var(--space-2)", flexWrap: "nowrap" }}>
+            <div
+              onKeyDown={toggleKeys} role="button" tabIndex={0} className="row" style={{ textAlign: "left", color: "inherit" }}
+              aria-expanded={expanded} aria-controls={expanded ? contentId : undefined} aria-disabled={locked || undefined} aria-label={label}
+            >
+              {heading}
+              {problem && <Badge tone="danger">{problem}</Badge>}
+            </div>
+            {helpButton}
+          </div>
+          {expanded && headingActions && (
+            <span ref={setActionsTarget} className="row" style={{ flex: "none", gap: "var(--space-2)", flexWrap: "nowrap" }} />
+          )}
+          {expanded ? <ChevronUp size={16} style={{ flex: "none" }} /> : <ChevronDown size={16} style={{ flex: "none" }} />}
+        </div>
+        {expanded && (
+          <div id={contentId} className="stack">
+            {headingActions ? <HeadingActionsProvider target={actionsTarget}>{children}</HeadingActionsProvider> : children}
+          </div>
+        )}
       </div>
     );
   }

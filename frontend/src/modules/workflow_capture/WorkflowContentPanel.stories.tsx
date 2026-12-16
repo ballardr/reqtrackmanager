@@ -6,6 +6,7 @@ import { withToast } from "../../testing/storybook-helpers";
 import type { WorkflowContentSettingsApi } from "./api";
 import type { ProjectContentSettings } from "./types";
 import { OrgWorkflowContentPanel, ProjectWorkflowContentPanel } from "./WorkflowContentPanel";
+import { withOpenSettingCards } from "./settingCardsStory";
 import { ORG_ID, PROJECT_ID } from "./workflowFixtures";
 
 function project(overrides: Partial<ProjectContentSettings> = {}): ProjectContentSettings {
@@ -31,7 +32,7 @@ function fakeSettings(overrides: Partial<WorkflowContentSettingsApi> = {}): Work
 const meta: Meta<typeof ProjectWorkflowContentPanel> = {
   title: "Modules/WorkflowCapture/WorkflowContentPanel",
   component: ProjectWorkflowContentPanel,
-  decorators: [withToast()],
+  decorators: [withOpenSettingCards, withToast()],
   args: { projectId: PROJECT_ID, client: fakeSettings() },
 };
 export default meta;

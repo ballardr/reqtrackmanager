@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
-import { apiHeaders, deleteOrgOnCleanup, installCleanupHook, loginAs, PASSWORD, SERVER_ADMIN_LOGIN } from "./helpers";
+import { apiHeaders, deleteOrgOnCleanup, ensureExpanded, installCleanupHook, loginAs, PASSWORD, SERVER_ADMIN_LOGIN } from "./helpers";
 
 /**
  * Workflow step types: the Type field lists the common types first, each with its symbol and meaning, and the rest under
@@ -141,14 +141,15 @@ test.describe("Workflow step types", () => {
     await loginAs(page, world.email);
     await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
 
-    const group = page.getByRole("region", { name: "Common step types" });
+    await ensureExpanded(page, "Common step types");
+    const group = page.getByRole("table", { name: "Common step types" });
     await expect(group.getByRole("checkbox", { name: "Task is a common type", exact: true })).toBeChecked();
     await expect(group.getByRole("checkbox", { name: "Manual task is a common type" })).not.toBeChecked();
     // The list is stored first and the box follows the stored value, so a click and then an assertion.
     await group.getByRole("checkbox", { name: "Manual task is a common type" }).click();
     await expect(page.getByText("Common step types saved.")).toBeVisible();
     await expect(group.getByRole("checkbox", { name: "Manual task is a common type" })).toBeChecked();
-    await expect(group.getByRole("button", { name: "Use inherited value" })).toBeVisible();
+    await expect(page.getByRole("button", { name: "Use inherited value" })).toBeVisible();
 
     await page.goto(`${world.base}/${world.workflowId}?tab=bpmn`);
     await page.getByRole("button", { name: "Add step" }).click();
@@ -167,6 +168,7 @@ test.describe("Workflow step types", () => {
     expect(only.ok(), `PUT step-type-settings: ${only.status()}`).toBeTruthy();
     await loginAs(page, world.email);
     await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
+    await ensureExpanded(page, "Common step types");
     await expect(page.getByRole("checkbox", { name: "Task is a common type", exact: true })).toBeDisabled();
   });
 });

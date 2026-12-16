@@ -17,13 +17,7 @@ export function OrgPersonaTypesPanel({ orgId }: { orgId: string }) {
       noun="Persona"
       api={orgPersonaTypeApi}
       inUseMessage="This type is still used by at least one project or persona. Disable it instead of deleting it."
-      description={
-        <>
-          The shared Persona type vocabulary every project in this organisation sees by default (Primary, Secondary
-          and Negative are seeded for a new organisation). A project may locally rename, disable, or add its own
-          types without affecting this list or any other project.
-        </>
-      }
+      help="The shared Persona type vocabulary every project in this organisation sees by default (Primary, Secondary and Negative are seeded for a new organisation). A project may locally rename, disable, or add its own types without affecting this list or any other project."
     />
   );
 }

@@ -2604,6 +2604,96 @@ a.figure-projects-link:hover {
     justify-content: flex-start;
     padding-top: 0;
   }
+
+  /* A headed extra column keeps its caption beside the control once the heading row is hidden. */
+  .definition-list--extra .definition-grid__row > .definition-grid__column {
+    order: 3;
+    flex: 0 1 auto;
+    padding-right: var(--space-3);
+  }
+
+  .definition-grid__column[data-label]::before {
+    content: attr(data-label);
+    margin-right: var(--space-2);
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+  }
+}
+
+/* A list with headed extra columns (`definition-list--columns`) needs about 43rem for its columns and buttons, so it
+   gives way at 44rem, the same flowing rows as above. */
+@container (max-width: 44rem) {
+  .definition-list--columns .definition-grid {
+    display: flex;
+    flex-direction: column;
+    /* The grid's own `start` would size a row to its widest control, so a long select option widened the whole row. */
+    align-items: stretch;
+  }
+
+  .definition-list--columns .definition-grid__head {
+    display: none;
+  }
+
+  .definition-list--columns .definition-grid__row {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .definition-list--columns .definition-grid__cell {
+    flex: 1 1 8rem;
+    padding-right: 0;
+  }
+
+  /* A second text field (a definition) keeps a readable width and sends the row's controls to the next line instead. */
+  .definition-list--columns .definition-grid__cell:nth-child(2):not(.definition-grid__column) {
+    flex-basis: 14rem;
+  }
+
+  .definition-list--columns .definition-grid__row > .definition-grid__actions {
+    order: 2;
+    margin-left: auto;
+    padding-top: 0;
+  }
+
+  .definition-list--columns .definition-grid__row > .definition-grid__extra {
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: flex-start;
+    padding-top: 0;
+  }
+
+  /* A headed extra column keeps its caption beside the control once the heading row is hidden. */
+  .definition-list--columns .definition-grid__row > .definition-grid__column {
+    order: 3;
+    flex: 0 1 auto;
+    padding-right: var(--space-3);
+  }
+
+  .definition-list--columns .definition-grid__column[data-label]::before {
+    content: attr(data-label);
+    margin-right: var(--space-2);
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+  }
+}
+
+/* A headed extra column (`DefinitionList extraColumns`) holds fixed-size controls or a short mark, started at the left. */
+.definition-grid__column {
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+}
+
+/* The heading row of a category in a table (`DirectoryTable groupHeading`): the name of the rows that follow. */
+.directory-table-group > th {
+  text-align: left;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  padding-block: var(--space-3) var(--space-1);
+  border-bottom: 1px solid var(--color-border);
 }
 
 /* A card with a height cap (`DetailCard maxHeight`): the heading stays, the content scrolls inside and does not carry

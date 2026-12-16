@@ -5,6 +5,7 @@ import { ApiError, api } from "../../api/client";
 import { openAddDialog, withToast } from "../../testing/storybook-helpers";
 import type { WorkflowTypeDefinition, WorkflowTypeOption } from "./types";
 import { OrgWorkflowTypesPanel, ProjectWorkflowTypesPanel } from "./WorkflowTypePanels";
+import { withOpenSettingCards } from "./settingCardsStory";
 import { ORG_ID, PROJECT_ID } from "./workflowFixtures";
 
 const PROJECT_BASE = `/api/v1/projects/${PROJECT_ID}/modules/workflow_capture/workflow-types`;
@@ -60,7 +61,7 @@ const meta: Meta<typeof ProjectWorkflowTypesPanel> = {
   title: "Modules/WorkflowCapture/WorkflowTypePanels",
   component: ProjectWorkflowTypesPanel,
   args: { projectId: PROJECT_ID },
-  decorators: [withToast()],
+  decorators: [withOpenSettingCards, withToast()],
   parameters: { a11y: { test: "error" } },
 };
 export default meta;
@@ -77,6 +78,24 @@ export const ProjectList: Story = {
     await expect(canvas.getAllByRole("textbox", { name: "Project Workflow type definition" }).length).toBeGreaterThan(0);
     await expect(canvas.getByText("Org default")).toBeInTheDocument();
     await expect(canvas.getByText("Project only")).toBeInTheDocument();
+  },
+};
+
+/** The card's heading carries the explanation as its (?) and the Add control; the table has Source and Enabled as headed
+ * columns and no paragraph above it. */
+export const ProjectCardHeading: Story = {
+  beforeEach: () => mockProject([DATA_FLOW, FIELD]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByDisplayValue("Data flow")).toBeInTheDocument());
+    const bar = canvas.getByRole("button", { name: "Workflow types section" });
+    const add = canvas.getByRole("button", { name: "Add project-only Workflow type" });
+    await expect(bar).not.toContainElement(add);
+    await expect(add.closest(".card")).toBe(bar.closest(".card"));
+    await expect(canvas.getByRole("button", { name: "Help: Workflow types" })).toBeInTheDocument();
+    for (const heading of ["Name", "Definition", "Source", "Enabled"]) await expect(canvas.getByText(heading, { selector: ".definition-grid__head" })).toBeInTheDocument();
+    await expect(canvas.queryByText(/This project's workflow types:/)).not.toBeInTheDocument();
+    await expect(canvas.getByRole("switch", { name: "Enabled: Data flow" })).toBeInTheDocument();
   },
 };
 

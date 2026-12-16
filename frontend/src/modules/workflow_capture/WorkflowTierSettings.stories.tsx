@@ -1,11 +1,12 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, within } from "storybook/test";
+import { expect, userEvent, within } from "storybook/test";
 
 import { fieldWidthViolations } from "../../testing/fieldWidths";
-import { withToast } from "../../testing/storybook-helpers";
+import { buildUser, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import type { WorkflowContentSettingsApi, WorkflowReviewSettingsApi } from "./api";
 import { OrgWorkflowContentPanel, ProjectWorkflowContentPanel } from "./WorkflowContentPanel";
 import { OrgWorkflowReviewPanel, ProjectWorkflowReviewPanel } from "./WorkflowReviewPanel";
+import { withOpenSettingCards } from "./settingCardsStory";
 import { ORG_ID, PROJECT_ID } from "./workflowFixtures";
 
 const review: WorkflowReviewSettingsApi = {
@@ -24,7 +25,7 @@ const content: WorkflowContentSettingsApi = {
 /** The Workflow Settings page as the project and organisation admin menus draw it: one headed group per setting. */
 const meta: Meta = {
   title: "Modules/WorkflowCapture/WorkflowSettingsPage",
-  decorators: [withToast()],
+  decorators: [withOpenSettingCards, withToast()],
   parameters: { a11y: { test: "error" } },
 };
 export default meta;
@@ -64,5 +65,29 @@ export const OrganisationPage: Story = {
     await expect(canvas.getAllByRole("heading").map((h) => h.textContent)).toEqual(["Review", "Approval"]);
     await expect(canvas.getByRole("checkbox", { name: "Projects cannot change the content rule" })).toBeChecked();
     await expect(fieldWidthViolations(canvasElement)).toEqual([]);
+  },
+};
+
+/** Each group is a card whose heading closes and that starts closed, remembered per person; a closed card shows only its title,
+ * and the pill naming where the value comes from is the first line of the open card. */
+export const CardsStartClosedAndOpenOnRequest: Story = {
+  decorators: [withStatefulAuth(buildUser({ ui_preferences: {} }))],
+  render: () => (
+    <div className="stack">
+      <ProjectWorkflowReviewPanel projectId={PROJECT_ID} client={review} />
+      <ProjectWorkflowContentPanel projectId={PROJECT_ID} client={content} />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const bar = canvas.getByRole("button", { name: "Review section" });
+    await expect(bar).toHaveAttribute("aria-expanded", "false");
+    await expect(canvas.queryByText("Inherited from parent project")).not.toBeInTheDocument();
+    await userEvent.click(bar);
+    await expect(await canvas.findByText("Inherited from parent project")).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Review section" })).toHaveAttribute("aria-expanded", "true");
+    await expect(canvas.getByRole("button", { name: "Approval section" })).toHaveAttribute("aria-expanded", "false");
+    await userEvent.click(canvas.getByRole("button", { name: "Review section" }));
+    await expect(canvas.getByRole("button", { name: "Review section" })).toHaveAttribute("aria-expanded", "false");
   },
 };
