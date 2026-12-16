@@ -8,7 +8,7 @@ import { stepTypeHelpText } from "./stepTypes";
 
 export const WORKFLOW_HELP = {
   flowColumn:
-    "A branch graph of how the steps connect, drawn beside the rows. Each step is a dot; the main line joins a step to the one below it, and a connection that skips ahead or returns to an earlier step runs in a lane to the side, with an arrow at the step it reaches.\nSolid: on completion.\nDashed: on failure.\nDotted: a message, or an association with no arrow.\nConnections beyond four lanes are counted as +n.\nPoint at a row or a line to highlight the connection and the steps it joins.",
+    "A branch graph of how the steps connect, drawn beside the rows. Each step is a dot; the main line joins a step to the one below it, and a connection that skips ahead or returns to an earlier step runs in a lane to the side, with an arrow at the step it reaches.\nSolid: on completion.\nDashed: on failure.\nDotted: a message, or an association with no arrow.\nWith a step's child steps shown, its connections run through them: thin lines enter its first child steps and leave its last ones for the step after it. Fold the step to see the direct line.\nConnections beyond four lanes are counted as +n.\nPoint at a row or a line to highlight the connection and the steps it joins.",
   flowColumnUnavailable:
     "Unavailable while the steps are sorted by another column: the graph follows the order of the outline. Sort by Step, ascending, to draw it.",
   laneLabel:

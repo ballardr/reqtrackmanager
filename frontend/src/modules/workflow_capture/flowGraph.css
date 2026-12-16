@@ -30,6 +30,8 @@ td:has(.flow-cell) {
 }
 .flow-piece--failure { --flow-colour: var(--color-danger); }
 .flow-piece--message { --flow-colour: var(--color-info); }
+/* A connection run through an expanded parent's sub-steps is thinner than one of its own. */
+.flow-piece--through { --flow-stroke: 1px; }
 .flow-piece.is-active { --flow-colour: var(--color-accent); --flow-stroke: 2.5px; z-index: 1; }
 /* Lines are shaped by their border; dashes and dots carry the kind without the colour. */
 .flow-line,

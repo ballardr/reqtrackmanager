@@ -77,7 +77,7 @@ import { ConnectionGroups } from "./StepConnections";
 import { NOT_CONNECTED } from "./bpmnCanvas";
 import { isNotConnected } from "./connectionPlan";
 import { connectionsOf } from "./connectionsOf";
-import { flowEdges, layoutFlowGraph, visibleAnchors, type PlacedEdge } from "./flowGraph";
+import { flowEdges, layoutFlowGraph, routeThroughSubSteps, visibleAnchors, type PlacedEdge } from "./flowGraph";
 import { FlowGraphCell } from "./FlowGraphCell";
 import { codeRecord, EVENT_TRIGGER_LABEL, stepKindLabel, type Step, type WorkflowContent } from "./types";
 import { useWorkflowCode } from "./useWorkflowCode";
@@ -230,7 +230,11 @@ export function WorkflowOutline({
     return new Map(rows.map((row, i) => [row.id, guides[i]]));
   }, [rows, inOrder]);
   const graph = useMemo(
-    () => (inOrder ? layoutFlowGraph(rows.map((r) => r.id), flowEdges(content), visibleAnchors(content.steps, new Set(rows.map((r) => r.id)))) : null),
+    () => {
+      if (!inOrder) return null;
+      const visible = new Set(rows.map((r) => r.id));
+      return layoutFlowGraph(rows.map((r) => r.id), routeThroughSubSteps(flowEdges(content), content.steps, visible), visibleAnchors(content.steps, visible));
+    },
     [content, rows, inOrder],
   );
   // The connections and rows to highlight for what the pointer or focus is on.
@@ -240,7 +244,10 @@ export function WorkflowOutline({
     if (!graph || !active) return { edges, rows: joined };
     const order = rows.map((r) => r.id);
     for (const edge of graph.edges) {
-      const on = active.kind === "edge" ? edge.keys.includes(active.key) : order[edge.from] === active.id || order[edge.to] === active.id;
+      // A line drawn through sub-steps also belongs to the parent whose connection it is.
+      const on = active.kind === "edge"
+        ? edge.keys.includes(active.key)
+        : order[edge.from] === active.id || order[edge.to] === active.id || (edge.through === true && edge.sourceId === active.id);
       if (!on) continue;
       edges.add(edge);
       joined.add(order[edge.from]);

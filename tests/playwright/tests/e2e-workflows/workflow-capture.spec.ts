@@ -24,7 +24,8 @@ import {
  * The outline's Flow column draws the connections as a branch graph: the first data column and on at a fresh visit, a person's
  * choice to hide it kept, lines that meet from row to row, a failure dashed and a loop arriving with an arrowhead, highlighted on
  * hover, a line opening its connection's editor, and unavailable while the outline is sorted by another column. The Step column
- * beside it is thin, so the width goes to the name.
+ * beside it is thin, so the width goes to the name. A step shown with its child steps has its connection to the next step drawn
+ * through them (thin lines in and out of the child steps); folding the step brings its direct line back.
  * The steps and the pools and lanes are tree rows: a plain chevron, a line from it to the last child, no child-count badge,
  * and pools that fold.
  * A step with child steps carries a peek control in the BPMN view and on the Service blueprint: hover or focus previews the child
@@ -217,6 +218,13 @@ async function linkedPainPoints(request: APIRequestContext, world: World, workfl
   );
   expect(response.ok(), `GET linked-records: ${response.status()}`).toBeTruthy();
   return ((await response.json()).records as { title: string }[]).map((record) => record.title);
+}
+
+/** The id of the step called `name` on the world's workflow. */
+async function childId(request: APIRequestContext, headers: Record<string, string>, world: { projectId: string; workflowId: string }, name: string): Promise<string> {
+  const listed = await request.get(`${API}/projects/${world.projectId}/modules/workflow_capture/steps?workflow_id=${world.workflowId}`, { headers });
+  const steps = await listed.json() as { id: string; name: string }[];
+  return steps.find((s) => s.name === name)!.id;
 }
 
 /** Starts a revision of an Approved workflow, as the page's Start revision action does. */
@@ -1481,6 +1489,41 @@ test.describe("Workflow Capture", () => {
     await expect(page.locator(".flow-dot")).toHaveCount(4);
     // Its choice never reaches the outline's sort keys or export.
     expect(await page.locator("th", { hasText: /^Flow/ }).locator("button.th-sort").count()).toBe(0);
+  });
+
+  test("draws an expanded step's connection to its next step through its child steps, and folding it brings the direct line back", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const base = `/projects/${world.projectId}/modules/workflow_capture/workflows/${world.workflowId}`;
+    const parent = await post<{ id: string }>(request, headers, `${base}/steps`, { name: "Survey the site", step_type: "task" });
+    for (const name of ["Walk the fence", "Photograph the gate"]) {
+      await post(request, headers, `${base}/steps`, { name, step_type: "task", parent_step_id: parent.id });
+    }
+    const next = await post<{ id: string }>(request, headers, `${base}/steps`, { name: "File the report", step_type: "task" });
+    const connection = await post<{ id: string }>(request, headers, `${base}/flows`, {
+      source_step_id: parent.id, target_step_id: next.id, flow_kind: "sequence", label: "Surveyed",
+    });
+    await loginAs(page, world.email);
+    await openTab(page, world, "outline");
+    const outline = page.getByRole("table", { name: "Steps" });
+    const row = (name: string) => outline.getByRole("row").filter({ hasText: name });
+
+    // Expanded: the parent's own line is not drawn; thin lines enter the first child step and leave the last for the next step.
+    await expect(outline.locator(`[data-flow-edge="${connection.id}"]`)).toHaveCount(0);
+    await expect(row("Walk the fence").locator(".flow-piece--through")).not.toHaveCount(0);
+    await expect(row("Photograph the gate").locator(`.flow-line--down[data-flow-edge="${connection.id}@${await childId(request, headers, world, "Photograph the gate")}"]`)).toHaveCount(1);
+    expect(await row("Photograph the gate").locator(".flow-line--down").evaluate((el) => getComputedStyle(el).borderLeftWidth)).toBe("1px");
+    // The line is the parent's connection, so it opens the parent's editor.
+    await row("Photograph the gate").locator(".flow-line--down").click({ force: true });
+    await expect(page.getByRole("dialog", { name: /^Step/ }).getByRole("group", { name: /^Goes to/ })).toBeVisible();
+    await page.keyboard.press("Escape");
+
+    // Folded: the direct line is back, drawn at full width, and nothing runs through.
+    await outline.getByRole("button", { name: "Hide the 2 child steps of Survey the site" }).click();
+    await expect(outline.locator(".flow-piece--through")).toHaveCount(0);
+    await expect(outline.locator(`.flow-line--down[data-flow-edge="${connection.id}"]`)).toHaveCount(1);
+    await outline.getByRole("button", { name: "Show the 2 child steps of Survey the site" }).click();
+    await expect(outline.locator(`[data-flow-edge="${connection.id}"]`)).toHaveCount(0);
   });
 
   test("draws the steps and the pools and lanes as trees: the line runs from the chevron to the last child, pools fold", async ({ page, request }) => {

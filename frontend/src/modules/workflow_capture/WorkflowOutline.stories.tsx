@@ -728,6 +728,32 @@ export const FlowColumnDrawsAFoldedParentsConnectionsOnItsRow: Story = {
   },
 };
 
+/** Expanded, Review's connection to Done runs through its child steps (thin lines, opening Review); folded, the direct line returns. */
+export const FlowColumnRunsAnExpandedParentsConnectionsThroughItsSubSteps: Story = {
+  render: () => <Editable content={buildFlowContent()} />,
+  play: async ({ canvasElement }) => {
+    const through = () => [...canvasElement.querySelectorAll(".flow-piece--through")];
+    // The parent's own line is replaced by one from the child step that leads nowhere inside it (the order implies
+    // Collect evidence leads to Assess); the line into the first child step is thin too.
+    await expect(canvasElement.querySelector('.flow-line[data-flow-edge="flow-5"]')).toBeNull();
+    await expect(canvasElement.querySelector('[data-flow-edge="flow-5@step-8"]')).toBeNull();
+    await expect(canvasElement.querySelector('[data-flow-edge="flow-5@step-9"]')).not.toBeNull();
+    await expect(canvasElement.querySelector('[data-flow-edge="step-7>step-8:enter"]')).not.toBeNull();
+    await expect(through().length).toBeGreaterThan(0);
+    await expect(getComputedStyle(through()[0]).getPropertyValue("--flow-stroke")).toBe("1px");
+    // A thin line opens Review's editor, since the connection is Review's.
+    await userEvent.click(canvasElement.querySelector('.flow-line[data-flow-edge="flow-5@step-9"]') as HTMLElement);
+    const dialog = await within(document.body).findByRole("dialog", { name: /^Step STP-007/ });
+    await expect(within(dialog).getByDisplayValue("Reviewed")).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument());
+    // Folded, its direct line is back and nothing is drawn through.
+    await userEvent.click(within(canvasElement).getByRole("button", { name: /^Hide the 2 child steps of Review/ }));
+    await expect(through()).toHaveLength(0);
+    await expect(canvasElement.querySelector('[data-flow-edge="flow-5"]')).not.toBeNull();
+  },
+};
+
 /** The graph follows the outline's order: sorted by another column it is unavailable and says why, and it returns with the order. */
 export const FlowColumnIsUnavailableWhileSortedAway: Story = {
   args: { content: buildFlowContent() },

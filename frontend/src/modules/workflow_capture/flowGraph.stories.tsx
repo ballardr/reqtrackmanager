@@ -2,12 +2,13 @@
  * Module: modules/workflow_capture/flowGraph.stories
  *
  * The lane rules of the outline's branch graph, as a table of cases: a sequence, a branch and merge, a loop, parallel
- * branches, a failure beside the sequence, a folded parent and the lane cap.
+ * branches, a failure beside the sequence, a folded parent, an expanded parent's connections drawn through its
+ * sub-steps and the lane cap.
  */
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect } from "storybook/test";
 
-import { flowEdges, layoutFlowGraph, MAX_FLOW_LANES, visibleAnchors, type FlowEdge } from "./flowGraph";
+import { flowEdges, layoutFlowGraph, MAX_FLOW_LANES, routeThroughSubSteps, visibleAnchors, type FlowEdge } from "./flowGraph";
 import type { FlowKind } from "./types";
 
 const meta: Meta = { title: "Modules/WorkflowCapture/FlowGraph" };
@@ -188,5 +189,127 @@ export const ConnectionsToMissingStepsAreLeftOut: Story = {
     const graph = layoutFlowGraph(["a", "b"], [edge("1", "a", "gone"), edge("2", "a", "a")], same(["a", "b"]));
     await expect(graph.edges).toEqual([]);
     await expect(graph.laneCount).toBe(1);
+  },
+};
+
+/** The graph of `rows` (in order, all shown) with each expanded parent's connections run through its sub-steps. */
+const through = (parents: Record<string, string | null>, rows: string[], edges: FlowEdge[]) => {
+  const steps = Object.entries(parents).map(([id, parent_step_id]) => ({ id, parent_step_id }));
+  const visible = new Set(rows);
+  return layoutFlowGraph(rows, routeThroughSubSteps(edges, steps, visible), visibleAnchors(steps, visible));
+};
+
+/** `[from, to, lane, through, stored step it belongs to]` of every connection, in the graph's order. */
+const drawn = (graph: ReturnType<typeof layoutFlowGraph>, rows: string[]) =>
+  graph.edges.map((e) => [rows[e.from], rows[e.to], e.lane, Boolean(e.through), e.sourceId]);
+
+export const AnExpandedParentRunsIntoItsFirstSubStepAndOutOfItsLast: Story = {
+  render: () => note,
+  play: async () => {
+    const parents = { p: null, c1: "p", c2: "p", n: null };
+    const rows = ["p", "c1", "c2", "n"];
+    const edges = [edge("1", "c1", "c2"), edge("2", "p", "n")];
+    // Expanded: the parent's own line to its next step is not drawn; it enters c1 and leaves c2.
+    await expect(drawn(through(parents, rows, edges), rows)).toEqual([
+      ["p", "c1", 0, true, "p"], ["c1", "c2", 0, false, "c1"], ["c2", "n", 0, true, "p"],
+    ]);
+    // Folded: the direct line is back, and it is the connection itself.
+    const folded = ["p", "n"];
+    await expect(drawn(through(parents, folded, edges), folded)).toEqual([["p", "n", 0, false, "p"]]);
+  },
+};
+
+export const SeveralFirstAndLastSubStepsEachGetALine: Story = {
+  render: () => note,
+  play: async () => {
+    const parents = { p: null, c1: "p", c2: "p", c3: "p", n: null };
+    const rows = ["p", "c1", "c2", "c3", "n"];
+    const graph = through(parents, rows, [edge("1", "c1", "c2"), edge("2", "p", "n")]);
+    // c1 and c3 have nothing leading to them inside; c2 and c3 lead nowhere inside.
+    await expect(drawn(graph, rows).map(([from, to]) => `${from}>${to}`).sort()).toEqual(["c1>c2", "c2>n", "c3>n", "p>c1", "p>c3"]);
+    await expect(graph.edges.filter((e) => e.through).every((e) => e.sourceId === "p")).toBe(true);
+  },
+};
+
+export const ABranchInsideTheParentLeavesOnlyFromItsEnd: Story = {
+  render: () => note,
+  play: async () => {
+    const parents = { p: null, c1: "p", c2: "p", c3: "p", n: null };
+    const rows = ["p", "c1", "c2", "c3", "n"];
+    const graph = through(parents, rows, [edge("1", "c1", "c2"), edge("2", "c1", "c3"), edge("3", "c2", "c3"), edge("4", "p", "n")]);
+    await expect(graph.edges.filter((e) => e.through).map((e) => [rows[e.from], rows[e.to]])).toEqual([["p", "c1"], ["c3", "n"]]);
+  },
+};
+
+export const AFailureLeavingTheParentLeavesFromItsLastSubStepsWithItsKind: Story = {
+  render: () => note,
+  play: async () => {
+    const parents = { p: null, c1: "p", c2: "p", n: null, r: null };
+    const rows = ["p", "c1", "c2", "n", "r"];
+    const graph = through(parents, rows, [edge("1", "c1", "c2"), edge("2", "p", "n"), edge("3", "p", "r", "failure")]);
+    const failure = graph.edges.find((e) => e.kind === "failure");
+    await expect(failure).toMatchObject({ from: 2, to: 4, through: true, sourceId: "p" });
+    await expect(failure?.flow).toBeNull();
+  },
+};
+
+export const AParentWithNoNextStepOnlyEntersItsSubSteps: Story = {
+  render: () => note,
+  play: async () => {
+    const parents = { p: null, c1: "p", c2: "p" };
+    const rows = ["p", "c1", "c2"];
+    await expect(drawn(through(parents, rows, [edge("1", "c1", "c2")]), rows)).toEqual([["p", "c1", 0, true, "p"], ["c1", "c2", 0, false, "c1"]]);
+  },
+};
+
+export const NestedParentsRunThroughEachLevel: Story = {
+  render: () => note,
+  play: async () => {
+    const parents = { p: null, q: "p", a: "q", b: "q", c: "p", n: null };
+    const rows = ["p", "q", "a", "b", "c", "n"];
+    // q leads to its sibling c, and p to n: each leaves from the innermost last sub-step.
+    const graph = through(parents, rows, [edge("1", "a", "b"), edge("2", "q", "c"), edge("3", "p", "n")]);
+    await expect(drawn(graph, rows)).toEqual([
+      ["p", "q", 0, true, "p"], ["q", "a", 0, true, "q"], ["a", "b", 0, false, "a"], ["b", "c", 0, true, "q"], ["c", "n", 0, true, "p"],
+    ]);
+    // With q folded its own connection is whole again, and p's still leaves from c.
+    const folded = ["p", "q", "c", "n"];
+    await expect(drawn(through(parents, folded, [edge("1", "a", "b"), edge("2", "q", "c"), edge("3", "p", "n")]), folded)).toEqual([
+      ["p", "q", 0, true, "p"], ["q", "c", 0, false, "q"], ["c", "n", 0, true, "p"],
+    ]);
+  },
+};
+
+export const AConnectionOfTheSubStepStandsForTheDrawnOne: Story = {
+  render: () => note,
+  play: async () => {
+    const parents = { p: null, c1: "p", c2: "p", n: null };
+    const rows = ["p", "c1", "c2", "n"];
+    const graph = through(parents, rows, [edge("1", "c1", "c2"), edge("2", "p", "n"), edge("3", "c2", "n")]);
+    const last = graph.edges.find((e) => e.from === 2 && e.to === 3);
+    await expect(last).toMatchObject({ key: "3", sourceId: "c2" });
+    await expect(last?.through).toBeFalsy();
+    await expect(last?.keys.sort()).toEqual(["2@c2", "3"]);
+  },
+};
+
+export const AParentWhoseSubStepsAllLeadOnInsideKeepsItsDirectLine: Story = {
+  render: () => note,
+  play: async () => {
+    const parents = { p: null, c1: "p", c2: "p", n: null };
+    const rows = ["p", "c1", "c2", "n"];
+    // c1 and c2 lead to each other, so neither is a first or a last sub-step: nothing is rerouted.
+    const graph = through(parents, rows, [edge("1", "c1", "c2"), edge("2", "c2", "c1"), edge("3", "p", "n")]);
+    await expect(graph.edges.some((e) => e.through)).toBe(false);
+    await expect(graph.edges.find((e) => e.key === "3")).toMatchObject({ from: 0, to: 3 });
+  },
+};
+
+export const AParentWhoseSubStepsAreFoldedAwayIsNotRerouted: Story = {
+  render: () => note,
+  play: async () => {
+    const parents = { p: null, c1: "p", n: null };
+    const rows = ["p", "n"];
+    await expect(drawn(through(parents, rows, [edge("1", "p", "n")]), rows)).toEqual([["p", "n", 0, false, "p"]]);
   },
 };

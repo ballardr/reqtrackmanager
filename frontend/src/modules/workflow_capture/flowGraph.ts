@@ -8,6 +8,7 @@
  * - `visibleAnchors`: for every step, the visible row it is drawn against (the step itself, or its nearest visible
  *   ancestor when a folded parent hides it).
  * - `flowEdges`: the connections of a content, explicit and implied.
+ * - `routeThroughSubSteps`: for a parent shown expanded, redraw the connections of the whole step through its sub-steps.
  * - `layoutFlowGraph`: from the visible rows in order and the connections between them, give each connection a lane and
  *   each row the piece of every connection that passes through it.
  *
@@ -24,6 +25,11 @@
  *   lane would read as a single line.
  * - Lanes past the cap are not drawn; each row an unseen connection starts or ends on counts it, so the mark can name how
  *   many are hidden.
+ * - An expanded parent's connections are drawn through its sub-steps, never invented: a line enters from the parent's
+ *   row to each sub-step with no incoming connection inside the parent, and the parent's connection to a step outside
+ *   leaves from each sub-step with no outgoing connection inside it, whatever its kind. These lines are marked `through`
+ *   and keep the parent as `sourceId`, so a click opens the parent's connections. Nothing stored changes; a parent whose
+ *   sub-steps all lead on inside it (no exit) keeps its direct line so no connection is lost from the drawing.
  * - A connection whose two ends are the same visible row (both inside a folded parent) is internal and is not drawn; one
  *   joining a hidden step is drawn against its visible ancestor, and duplicates after that are drawn once.
  *
@@ -46,6 +52,10 @@ export interface FlowEdge {
   kind: FlowKind;
   /** The stored connection, or `null` for one the order of the steps implies. */
   flow: Flow | null;
+  /** The step the line is drawn from when it is not `sourceId`: the sub-step an expanded parent's connection leaves from. */
+  drawnFrom?: string;
+  /** Whether it is the drawing of a parent's connection through its sub-steps, not a connection of its own. */
+  through?: boolean;
 }
 
 /** A connection once it has a lane. */
@@ -130,6 +140,63 @@ export function flowEdges(content: Pick<WorkflowContent, "flows" | "implied_flow
 
 const strength = (kind: FlowKind) => KIND_STRENGTH.indexOf(kind);
 
+/** How much an edge is a connection of its own: stored over implied over drawn through sub-steps. */
+const realness = (edge: Pick<FlowEdge, "flow" | "through">) => (edge.through ? 0 : edge.flow ? 2 : 1);
+
+/**
+ * Draws the connections of every expanded parent through its sub-steps (see the module notes).
+ *
+ * @param edges Every connection of the workflow (`flowEdges`).
+ * @param steps Every step of the workflow, in outline order.
+ * @param visible The ids of the rows shown; a parent with a shown sub-step is expanded.
+ * @returns The connections to lay out: those that do not leave an expanded parent unchanged, those that do replaced by
+ *   one line per exit sub-step, and one entry line from each expanded parent to each of its entry sub-steps.
+ */
+export function routeThroughSubSteps(
+  edges: readonly FlowEdge[], steps: readonly Pick<Step, "id" | "parent_step_id">[], visible: ReadonlySet<string>,
+): FlowEdge[] {
+  const parentOf = new Map(steps.map((s) => [s.id, s.parent_step_id]));
+  // The step and every ancestor of it, so "inside a parent" is one lookup.
+  const lineage = new Map<string, Set<string>>();
+  for (const { id } of steps) {
+    const chain = new Set<string>([id]);
+    for (let up = parentOf.get(id) ?? null; up !== null && !chain.has(up); up = parentOf.get(up) ?? null) chain.add(up);
+    lineage.set(id, chain);
+  }
+  const within = (id: string, root: string) => lineage.get(id)?.has(root) ?? false;
+  /** Whether `id` is in the parent's subtree and is not the parent. */
+  const under = (id: string, parent: string) => id !== parent && within(id, parent);
+
+  const entries = new Map<string, string[]>();
+  const exits = new Map<string, string[]>();
+  for (const { id: parent } of steps) {
+    const kids = steps.filter((s) => s.parent_step_id === parent && visible.has(s.id)).map((s) => s.id);
+    if (kids.length === 0) continue;
+    const joinsInside = (kid: string, own: (e: FlowEdge) => string, other: (e: FlowEdge) => string) =>
+      edges.some((e) => within(own(e), kid) && under(other(e), parent) && !within(other(e), kid));
+    entries.set(parent, kids.filter((k) => !joinsInside(k, (e) => e.targetId, (e) => e.sourceId)));
+    const leaving = kids.filter((k) => !joinsInside(k, (e) => e.sourceId, (e) => e.targetId));
+    if (leaving.length > 0) exits.set(parent, leaving);
+  }
+
+  /** The steps a connection from `source` to `target` leaves from: `source`, or the exits of an expanded parent, down to the innermost. */
+  const startsOf = (source: string, target: string, seen: ReadonlySet<string> = new Set()): string[] => {
+    const leaving = exits.get(source);
+    if (!leaving || seen.has(source) || within(target, source)) return [source];
+    return leaving.flatMap((k) => startsOf(k, target, new Set([...seen, source])));
+  };
+
+  const routed = edges.flatMap((edge): FlowEdge[] => {
+    const starts = startsOf(edge.sourceId, edge.targetId);
+    if (starts.length === 1 && starts[0] === edge.sourceId) return [edge];
+    return starts.map((start) => ({ ...edge, key: `${edge.key}@${start}`, drawnFrom: start, through: true }));
+  });
+  for (const [parent, first] of entries) {
+    for (const kid of first) routed.push({ key: `${parent}>${kid}:enter`, sourceId: parent, targetId: kid, kind: "sequence", flow: null, through: true });
+  }
+  return routed;
+}
+
 /**
  * @param order The ids of the visible rows, top to bottom.
  * @param edges Every connection of the workflow, explicit and implied.
@@ -144,15 +211,16 @@ export function layoutFlowGraph(
   // Draw each connection against its visible rows; one joining a row to itself is internal, and twins merge.
   const merged = new Map<string, PlacedEdge>();
   for (const edge of edges) {
-    const from = index.get(anchors.get(edge.sourceId) ?? "");
+    const from = index.get(anchors.get(edge.drawnFrom ?? edge.sourceId) ?? "");
     const to = index.get(anchors.get(edge.targetId) ?? "");
     if (from === undefined || to === undefined || from === to) continue;
     const id = `${from}>${to}:${edge.kind}`;
     const twin = merged.get(id);
     if (twin) {
       twin.keys.push(edge.key);
-      // An explicit connection stands for its implied twin, so the one that opens an editor is the stored one.
-      if (twin.flow === null && edge.flow !== null) Object.assign(twin, { key: edge.key, flow: edge.flow });
+      // A connection of its own stands for a twin drawn through sub-steps, and a stored one for its implied twin, so the
+      // one that opens an editor is the most real.
+      if (realness(edge) > realness(twin)) Object.assign(twin, { key: edge.key, flow: edge.flow, sourceId: edge.sourceId, through: edge.through });
       continue;
     }
     merged.set(id, { ...edge, from, to, lane: -1, loop: to < from, drawn: true, keys: [edge.key] });

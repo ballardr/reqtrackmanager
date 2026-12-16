@@ -7,6 +7,7 @@
  * Responsibilities:
  * - Draw the step's dot, the main sequence arriving and leaving, and each branch's start, through or end part with its
  *   arrowhead, and the count of connections hidden past the lane cap.
+ * - Draw a connection run through an expanded parent's sub-steps lighter than a connection of its own.
  * - Mark each line with its connection's key (`data-flow-edge`) so the outline can highlight it and open its editor.
  *
  * Design decisions:
@@ -25,7 +26,7 @@ import type { PlacedEdge, RowGraph } from "./flowGraph";
 import "./flowGraph.css";
 
 const lineClass = (edge: PlacedEdge, active: ReadonlySet<PlacedEdge>) =>
-  `flow-piece flow-piece--${edge.kind}${active.has(edge) ? " is-active" : ""}`;
+  `flow-piece flow-piece--${edge.kind}${edge.through ? " flow-piece--through" : ""}${active.has(edge) ? " is-active" : ""}`;
 
 /**
  * @param graph What the row draws.
