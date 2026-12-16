@@ -205,7 +205,8 @@ def _bundle(doc: BpmnDocument, title: str) -> dict[str, Any]:
             steps.append({
                 "ref": node.id, "name": node.name, "description": node.description,
                 "step_type": _READ_AS.get(node.step_type, node.step_type),
-                "flow_role": ROLE_OF_DRAWN.get(node.step_type, FlowRole.AUTOMATIC.value), "position": position,
+                "flow_role": ROLE_OF_DRAWN.get(node.step_type, FlowRole.AUTOMATIC.value),
+                "trigger": node.trigger, "trigger_detail": node.trigger_detail, "position": position,
                 "parent": parent,
                 "lane_ref": node.lane if parent is None else None,
             })

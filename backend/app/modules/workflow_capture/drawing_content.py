@@ -82,7 +82,7 @@ def bpmn_content(
 
     def entry(step: StepOut) -> dict[str, Any]:
         return {
-            "id": str(step.id), "name": step.name, "type": _type_of(step),
+            "id": str(step.id), "name": step.name, "type": _type_of(step), "trigger": step.trigger,
             "pool_id": None if nested or not step.effective_pool_id else str(step.effective_pool_id),
             "lane_id": lane_of(step), "x": step.bpmn_x, "y": step.bpmn_y,
         }

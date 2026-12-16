@@ -39,6 +39,23 @@ export const ReadOnlyForTheOrganisation: Story = {
   },
 };
 
+/** An event that waits for something names the trigger and what it waits for; an event with none shows no trigger. */
+export const AnEventShowsWhatItWaitsFor: Story = {
+  args: { step: buildStep({ step_type: "event", trigger: "timer", trigger_detail: "3 days" }) },
+  play: async () => {
+    const shown = await panel();
+    await expect(shown.getByText("Timer: 3 days")).toBeInTheDocument();
+  },
+};
+
+export const AnEventWithNoTriggerShowsNone: Story = {
+  args: { step: buildStep({ step_type: "event" }) },
+  play: async () => {
+    const shown = await panel();
+    await expect(shown.queryByText("Trigger")).not.toBeInTheDocument();
+  },
+};
+
 /** A step in a stage also names it. */
 export const InAStage: Story = {
   args: { step: buildStep({ stage_id: "stage-1", stage_name: "Arrive" }) },

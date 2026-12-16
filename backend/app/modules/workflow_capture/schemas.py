@@ -36,6 +36,7 @@ from app.modules.workflow_capture.enums import (
     BoundarySymbol,
     ConnectionRouting,
     ContentRule,
+    EventTrigger,
     FlowKind,
     FlowRole,
     LaneKind,
@@ -162,12 +163,14 @@ class StepCreate(BaseModel):
     or right after `after_step_id`. A step that sets no `lane_id` or `stage_id` continues the previous step's.
     `connections` are made in the same request, so a refused connection stores neither the step nor the others. A step
     placed after an event whose role ends the flow is not entered from the order, so that placement needs a connection into
-    the step. `flow_role` is for an event only."""
+    the step. `flow_role`, `trigger` and `trigger_detail` are for an event only."""
 
     name: str = _NAME
     description: str = Field(default="", max_length=TEXT_MAX)
     step_type: StepType = StepType.TASK
     flow_role: FlowRole = FlowRole.AUTOMATIC
+    trigger: EventTrigger = EventTrigger.NONE
+    trigger_detail: str = Field(default="", max_length=NAME_MAX)
     lane_id: uuid.UUID | None = None
     stage_id: uuid.UUID | None = None
     parent_step_id: uuid.UUID | None = None
@@ -186,6 +189,8 @@ class StepUpdate(BaseModel):
     description: str | None = Field(default=None, max_length=TEXT_MAX)
     step_type: StepType | None = None
     flow_role: FlowRole | None = None
+    trigger: EventTrigger | None = None
+    trigger_detail: str | None = Field(default=None, max_length=NAME_MAX)
     lane_id: uuid.UUID | None = None
     stage_id: uuid.UUID | None = None
     called_workflow_id: uuid.UUID | None = None
@@ -425,6 +430,9 @@ class StepOut(ProjectScopedRow):
     step_type: str
     #: What an event does to the flow where the order cannot say (`FlowRole`); `automatic` for a step that is not an event.
     flow_role: str = FlowRole.AUTOMATIC.value
+    #: What an event waits for (`EventTrigger`), with the words that say which; `none` and empty for a step that is not an event.
+    trigger: str = EventTrigger.NONE.value
+    trigger_detail: str = ""
     #: How an event is drawn (`DrawnEvent`), derived from its connections on every read; `None` for a step that is not an event.
     event_look: str | None = None
     parent_step_id: uuid.UUID | None = None
@@ -538,6 +546,8 @@ class WorkflowDetailOut(WorkflowOut):
     content: ContentOut
     #: Whether the owner uses the optional In review step (always true for an organisation's own workflow).
     review_step: bool = True
+    #: The step types the type chooser lists first for this workflow's owner (`settings.common_step_types`).
+    common_step_types: list[str] = Field(default_factory=list)
     allowed_next_statuses: list[str] = Field(default_factory=list)
     return_needs_comment: bool = False
     revision: RevisionOut | None = None
@@ -966,4 +976,34 @@ class OrgTypeSettingsUpdate(BaseModel):
     """The organisation's default and whether projects are bound by it."""
 
     type_rule: TypeRule
+    locked: bool = False
+
+
+class ProjectStepTypeSettingsOut(BaseModel):
+    """The step types the type chooser lists first in a project, and where that comes from."""
+
+    common_step_types: list[StepType]
+    source: Literal["project", "parent_project", "organization", "default"]
+    own_common_step_types: list[StepType] | None
+    organization_default: list[StepType]
+    locked: bool
+
+
+class ProjectStepTypeSettingsUpdate(BaseModel):
+    """A project's own list, at least one type; null inherits."""
+
+    common_step_types: list[StepType] | None = Field(default=None, min_length=1, max_length=len(StepType))
+
+
+class OrgStepTypeSettingsOut(BaseModel):
+    """The organisation's list and whether projects are bound by it."""
+
+    common_step_types: list[StepType]
+    locked: bool
+
+
+class OrgStepTypeSettingsUpdate(BaseModel):
+    """The organisation's list, at least one type, and whether projects are bound by it."""
+
+    common_step_types: list[StepType] = Field(min_length=1, max_length=len(StepType))
     locked: bool = False

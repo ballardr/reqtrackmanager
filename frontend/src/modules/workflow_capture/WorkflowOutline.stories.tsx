@@ -69,7 +69,7 @@ export const StartsWithTheColumnsAVisitNeeds: Story = {
     const table = within(canvasElement).getByRole("table", { name: "Steps" });
     await expect(within(table).getByRole("columnheader", { name: "Name" })).toBeInTheDocument();
     await expect(within(table).getByRole("columnheader", { name: "Description" })).toBeInTheDocument();
-    for (const hidden of ["Code", "Type", "Calls", "Stage", "Pool", "Lane"]) {
+    for (const hidden of ["Code", "Type", "Calls", "Stage", "Pool", "Lane", "Waits for"]) {
       await expect(within(table).queryByRole("columnheader", { name: hidden })).not.toBeInTheDocument();
     }
     await expect(within(table).queryByText("STP-001")).not.toBeInTheDocument();
@@ -79,6 +79,25 @@ export const StartsWithTheColumnsAVisitNeeds: Story = {
     const [, first, second] = within(table).getAllByRole("row");
     await expect(stepNumberOf(first)).toBe("1");
     await expect(stepNumberOf(second)).toBe("2");
+  },
+};
+
+/** The Waits for column says what a mid-flow event waits for, in one line, and a step with no trigger shows a dash. */
+export const ShowsWhatAnEventWaitsFor: Story = {
+  args: {
+    content: buildContent({
+      steps: [
+        buildStep({ id: "step-1", name: "Order placed", step_type: "event", trigger: "message", trigger_detail: "Order received", position: 0 }),
+        buildStep({ id: "step-2", name: "Pack", position: 1 }),
+        buildStep({ id: "step-3", name: "Cool down", step_type: "event", trigger: "timer", position: 2 }),
+      ],
+    }),
+  },
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole("table", { name: "Steps" });
+    await expect(within(table).getByRole("columnheader", { name: "Waits for" })).toBeInTheDocument();
+    await expect(within(table).getByText("Message or input: Order received")).toBeInTheDocument();
+    await expect(within(table).getByText("Timer")).toBeInTheDocument();
   },
 };
 

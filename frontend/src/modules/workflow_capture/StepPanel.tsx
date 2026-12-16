@@ -25,7 +25,7 @@ import type { WorkflowScope } from "./api";
 import { CallLink } from "./CallParts";
 import { useWorkflowCode } from "./useWorkflowCode";
 import { WORKFLOW_HELP } from "./help";
-import { FLOW_ROLE_LABEL, stepKindLabel, type Step } from "./types";
+import { EVENT_TRIGGER_LABEL, FLOW_ROLE_LABEL, stepKindLabel, type Step } from "./types";
 
 /** The comments of a step, as rows inside the panel. */
 function StepComments({ projectId, stepId }: { projectId: string; stepId: string }) {
@@ -80,6 +80,13 @@ export function StepPanel({
             <RecordFieldGroup label="Type" help={WORKFLOW_HELP.stepType}>{stepKindLabel(step)}</RecordFieldGroup>
             {step.step_type === "event" && (
               <RecordFieldGroup label="Flow role" help={WORKFLOW_HELP.stepFlowRole}>{FLOW_ROLE_LABEL[step.flow_role]}</RecordFieldGroup>
+            )}
+            {step.step_type === "event" && step.trigger !== "none" && (
+              <RecordFieldGroup label="Trigger" help={WORKFLOW_HELP.stepTrigger}>
+                <span style={{ overflowWrap: "anywhere" }}>
+                  {step.trigger_detail ? `${EVENT_TRIGGER_LABEL[step.trigger]}: ${step.trigger_detail}` : EVENT_TRIGGER_LABEL[step.trigger]}
+                </span>
+              </RecordFieldGroup>
             )}
             <RecordFieldGroup label="Pool" help={WORKFLOW_HELP.stepPool}>
               <span style={{ overflowWrap: "anywhere" }}>{step.pool_name ?? "No pool"}</span>

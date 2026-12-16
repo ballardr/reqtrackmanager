@@ -61,6 +61,7 @@ from app.modules.workflow_capture.enums import (
     BOUNDARY_POSITION_LABEL,
     BOUNDARY_SYMBOL_LABEL,
     CONNECTION_ROUTING_LABEL,
+    EVENT_TRIGGER_LABEL,
     FLOW_ROLE_LABEL,
     LANE_LABEL_LABEL,
     LINE_NAMES_LABEL,
@@ -69,6 +70,7 @@ from app.modules.workflow_capture.enums import (
     BoundaryPosition,
     BoundarySymbol,
     ConnectionRouting,
+    EventTrigger,
     FlowRole,
     LaneLabel,
     LineNames,
@@ -622,6 +624,25 @@ def _flow_role_parser(ctx: RecordImportContext, text: str) -> FlowRole | None:
     return found
 
 
+_TRIGGER_BY_TEXT = {
+    text.casefold(): EventTrigger(value) for value, label in EVENT_TRIGGER_LABEL.items() for text in (label, value)
+}
+
+
+def _trigger_parser(ctx: RecordImportContext, text: str) -> EventTrigger | None:
+    """A trigger cell written by its label (`Message or input`); the raw value is accepted too.
+
+    Raises:
+        RecordCellError: The text names no trigger.
+    """
+    if not text:
+        return None
+    found = _TRIGGER_BY_TEXT.get(text.casefold())
+    if found is None:
+        raise RecordCellError(f"Trigger '{text}' is not one of: {', '.join(EVENT_TRIGGER_LABEL.values())}.")
+    return found
+
+
 def _step_columns(db: Session, scope: Scope) -> list[RecordColumn]:
     return [
         RecordColumn("step_number", "Step number", lambda t, r: t.numbers.get(str(r.id), "")),
@@ -635,6 +656,11 @@ def _step_columns(db: Session, scope: Scope) -> list[RecordColumn]:
             "flow_role", "Flow role", lambda t, r: FLOW_ROLE_LABEL[r.flow_role], _flow_role_parser, kind="enum",
             editable=True, choices=tuple(FLOW_ROLE_LABEL.values()),
         ),
+        RecordColumn(
+            "trigger", "Trigger", lambda t, r: EVENT_TRIGGER_LABEL[r.trigger], _trigger_parser, kind="enum",
+            editable=True, choices=tuple(EVENT_TRIGGER_LABEL.values()),
+        ),
+        RecordColumn("trigger_detail", "Waits for", lambda t, r: r.trigger_detail, text_parser, editable=True),
         RecordColumn("workflow", "Workflow", lambda t, r: t.workflows[r.workflow_id], text_parser, required=True),
         RecordColumn(
             "parent", "Parent step", lambda t, r: t.parents.get(r.parent_step_id, "") if r.parent_step_id else "",
@@ -719,6 +745,7 @@ def _create_step(ctx: RecordImportContext, values: Mapping[str, Any]) -> Workflo
         "name": values.get("name", ""), "description": values.get("description", ""),
         "step_type": values.get("step_type") or StepType.TASK,
         "flow_role": values.get("flow_role") or FlowRole.AUTOMATIC,
+        "trigger": values.get("trigger") or EventTrigger.NONE, "trigger_detail": values.get("trigger_detail", ""),
         "parent_step_id": _parent_id(ctx, workflow.id, values.get("parent", "")),
         "lane_id": _lane_id(ctx, workflow.id, values.get("lane", "")),
         "stage_id": _stage_id(ctx, workflow.id, values.get("stage", "")),
@@ -732,7 +759,8 @@ def _update_step(ctx: RecordImportContext, step: WorkflowStep, values: Mapping[s
     code = _prepare_steps(ctx.db, ctx.project or ctx.organization, [step]).workflows[step.workflow_id]
     if values.get("workflow") and _workflow_by_code(ctx, values["workflow"]).unique_code != code:
         raise RecordCellError("A step cannot be moved to another workflow.")
-    fields: dict[str, Any] = {key: values[key] for key in ("name", "description", "step_type", "flow_role") if key in values}
+    settable = ("name", "description", "step_type", "flow_role", "trigger", "trigger_detail")
+    fields: dict[str, Any] = {key: values[key] for key in settable if key in values}
     if "lane" in values:
         fields["lane_id"] = _lane_id(ctx, step.workflow_id, values["lane"])
     if "stage" in values:

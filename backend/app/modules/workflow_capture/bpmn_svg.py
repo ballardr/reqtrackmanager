@@ -141,10 +141,10 @@ def _connection(canvas: _Canvas, link: Mapping[str, Any], points: Sequence[Seque
         canvas.parts.append(_lines(lines, x, top, "middle"))
 
 
-def _step(canvas: _Canvas, step_type: str, name: str, box: Box) -> None:
+def _step(canvas: _Canvas, step_type: str, name: str, box: Box, trigger: str = "none") -> None:
     x, y, w, h = box
     canvas.cover(x, y, w, h)
-    canvas.parts.append(f'<g transform="translate({n(x)} {n(y)})">{shapes.shape_body(step_type, w, h)}</g>')
+    canvas.parts.append(f'<g transform="translate({n(x)} {n(y)})">{shapes.shape_body(step_type, w, h, trigger)}</g>')
     lines, block = shapes.label_of(step_type, name, w, h)
     if not lines:
         return
@@ -186,7 +186,10 @@ def render_drawing(drawn: Mapping[str, Any]) -> str:
         data = "data_object" in (types.get(link["source"]), types.get(link["target"]))
         _connection(canvas, link, link["points"], data=data)
     for step in drawn["steps"]:
-        _step(canvas, step["type"], step["name"], (step["x"], step["y"], step["width"], step["height"]))
+        _step(
+            canvas, step["type"], step["name"], (step["x"], step["y"], step["width"], step["height"]),
+            step.get("trigger", "none"),
+        )
     for event in drawn["boundaries"]:
         _error_boundary(canvas, "", (event["x"], event["y"], event["width"], event["height"]), event["symbol"])
     return canvas.document()

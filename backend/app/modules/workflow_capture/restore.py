@@ -46,6 +46,7 @@ from app.modules.workflow_capture.enums import (
     BoundaryPosition,
     BoundarySymbol,
     ConnectionRouting,
+    EventTrigger,
     FlowRole,
     LaneLabel,
     LineNames,
@@ -293,6 +294,7 @@ def apply_content(
         step_values = {
             "name": entry["name"], "description": entry["description"], "step_type": entry["step_type"],
             "flow_role": entry.get("flow_role", FlowRole.AUTOMATIC.value),
+            "trigger": entry.get("trigger", EventTrigger.NONE.value), "trigger_detail": entry.get("trigger_detail", ""),
             "position": entry["position"], "parent_step_id": None,
             "lane_id": uuid.UUID(entry["lane_id"]) if entry["lane_id"] else None,
             "stage_id": uuid.UUID(entry["stage_id"]) if entry["stage_id"] else None,

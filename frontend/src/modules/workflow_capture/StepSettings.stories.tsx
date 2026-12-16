@@ -132,6 +132,44 @@ export const AnEventHasAFlowRole: Story = {
   },
 };
 
+/** An event says what it waits for: a trigger kind, and once one is chosen the words that name it. */
+export const AnEventTakesATrigger: Story = {
+  args: { stepId: "step-1" },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("combobox", { name: "Trigger" })).toHaveValue("none");
+    await expect(canvas.queryByRole("textbox", { name: /^Waits for/ })).not.toBeInTheDocument();
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Trigger" }), "timer");
+    const waits = await canvas.findByRole("textbox", { name: /^Waits for/ });
+    await userEvent.type(waits, "3 days");
+    await userEvent.tab();
+    await expect(await canvas.findByText("Unsaved changes")).toBeInTheDocument();
+    await expect(canvas.getByRole("textbox", { name: /^Waits for/ })).toHaveValue("3 days");
+  },
+};
+
+/** Setting the trigger back to None removes the words with it. */
+export const NoTriggerRemovesTheWords: Story = {
+  args: {
+    stepId: "step-1",
+    content: buildBpmnContent({ steps: [buildStep({ id: "step-1", name: "Wait", step_type: "event", trigger: "message", trigger_detail: "Order received" })] }),
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("textbox", { name: /^Waits for/ })).toHaveValue("Order received");
+    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Trigger" }), "none");
+    await waitFor(() => expect(canvas.queryByRole("textbox", { name: /^Waits for/ })).not.toBeInTheDocument());
+    await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+  },
+};
+
+/** Changing an event to another type removes its trigger field. */
+export const AStepThatIsNotAnEventHasNoTrigger: Story = {
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("combobox", { name: "Trigger" })).not.toBeInTheDocument();
+  },
+};
+
 export const AStepThatIsNotAnEventHasNoFlowRole: Story = {
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).queryByRole("combobox", { name: "Flow role" })).not.toBeInTheDocument();
@@ -142,7 +180,8 @@ export const ChoosingAnotherTypeRemovesTheFlowRole: Story = {
   args: { stepId: "step-1" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Type" }), "manual_task");
+    await userEvent.click(canvas.getByRole("button", { name: "Type: Event" }));
+    await userEvent.click(await within(document.body).findByRole("option", { name: /^Task/ }));
     await waitFor(() => expect(canvas.queryByRole("combobox", { name: "Flow role" })).not.toBeInTheDocument());
   },
 };
@@ -187,7 +226,7 @@ export const ReadOnly: Story = {
   args: { editable: false },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("combobox", { name: "Type" })).toBeDisabled();
+    await expect(canvas.getByRole("button", { name: /^Type:/ })).toBeDisabled();
     await expect(canvas.getByRole("combobox", { name: "Lane" })).toBeDisabled();
   },
 };
@@ -202,6 +241,27 @@ export const LongText: Story = {
             name: long ? STRESS_TEXT.name : "Check", description: long ? STRESS_TEXT.name : "",
             call: buildCall({ title: long ? STRESS_TEXT.name : "Check" }),
           })],
+        });
+        return <Host {...args} content={content} stepId="step-1" />;
+      }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelectorAll("[data-stress]")).toHaveLength(2));
+    for (const box of Array.from(canvasElement.querySelectorAll<HTMLElement>("[data-stress]"))) {
+      await expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
+    }
+  },
+};
+
+/** The trigger's words of an event keep the fields in their place at any length. */
+export const LongTriggerText: Story = {
+  render: (args) => (
+    <TextStress
+      width={380}
+      render={(long) => {
+        const content = buildBpmnContent({
+          steps: [buildStep({ step_type: "event", trigger: "condition", trigger_detail: long ? STRESS_TEXT.name : "Stock is low" })],
         });
         return <Host {...args} content={content} stepId="step-1" />;
       }}

@@ -1430,6 +1430,16 @@ One component per place a single-choice select appears; a `<select>` is never wr
 - **Checked** by `scripts/check_select_components.py` (pinned by `backend/tests/test_select_components.py`, empty baseline): a raw `<select` outside `FilterSelect.tsx` and `LabeledSelect.tsx` fails. Stories are excluded.
 - Reason: every select then has the same caption, "All" entry, accessible name and chevron, and a change to one (for example a new keyboard behaviour) reaches all of them.
 
+## Pattern: option picker (a choice that needs a picture or a meaning)
+
+A single choice whose options need more than a word (a symbol, a one-line meaning, a second level) is a `PickerField` over an `OptionListbox` (`components/PickerField.tsx`, `components/OptionListbox.tsx`), never a `<select>` and never a one-off popover. The Architecture symbol picker and the workflow Step type chooser are the two users.
+
+- **`PickerField` is the field**: the caption with its `(?)`, one button that shows the current choice (its picture and name, named "Caption: choice" for assistive technology) and a `Popover` as wide as the field. It holds no choice state; the caller says whether it is open, so the panel can close after a choice.
+- **`OptionListbox` is the panel**: a listbox of text rows (`menu-item`), each with an optional picture and a second line saying what the choice means, in headed groups, with an optional "More" row that expands a second level in place. The meaning is part of each row's accessible name. Up, Down, Home and End move between the visible rows (the More row included), Enter or Space chooses, and one row is in the Tab order.
+- **A short common list first, the rest one level down.** Offer the choices most steps need as the first level and the others under a labelled disclosure row grouped as the domain groups them; open the second level when the current choice is in it, so the choice is visible without a search.
+- **A setting may decide the first level** (the project's common step types), as a layered setting on the module's settings page (Pattern: headed settings group); the picker reads the resolved list from the record's page, never from its own request.
+- **Checked** by stories (`OptionListbox`, `StepTypeChooser`): meaning in the row's name, the second level, keys, the current choice in the second level, no More row when every choice is in the first level.
+
 ## Pattern: field width
 
 A single-line field is as wide as the value it holds, never the width of the page. A dropdown, a number, a date, a code or a short name stretched across a wide card reads as a form that was never laid out, and a row of them has no left edge to scan.

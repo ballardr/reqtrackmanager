@@ -69,6 +69,18 @@ class FlowRole(str, enum.Enum):
     END = "end"
 
 
+class EventTrigger(str, enum.Enum):
+    """What an event waits for, or what causes it: nothing in particular, a message or input, a point in time or a condition.
+
+    It is a marker inside the event's symbol and never changes how the event is drawn (`DrawnEvent`).
+    """
+
+    NONE = "none"
+    MESSAGE = "message"
+    TIMER = "timer"
+    CONDITION = "condition"
+
+
 class DrawnEvent(str, enum.Enum):
     """How an event is drawn, derived from its connections and never stored (`outline.Resolved.event_looks`)."""
 
@@ -204,8 +216,16 @@ STEP_TYPE_LABEL: dict[str, str] = {
     "event_based_gateway": "Event-based gateway", "complex_gateway": "Complex gateway", "transaction": "Transaction",
     "adhoc_sub_process": "Ad-hoc sub-process", "data_object": "Data object", "annotation": "Annotation",
 }
+#: The step types the type chooser lists first when nobody has chosen another list (`settings.COMMON_STEP_TYPES`), in the
+#: order of `StepType`.
+DEFAULT_COMMON_STEP_TYPES: tuple[str, ...] = (
+    "task", "user_task", "service_task", "event", "exclusive_gateway", "parallel_gateway",
+)
 FLOW_ROLE_LABEL: dict[str, str] = {
     "automatic": "Automatic", "start": "Starts the flow here", "end": "Ends the flow here",
+}
+EVENT_TRIGGER_LABEL: dict[str, str] = {
+    "none": "None", "message": "Message or input", "timer": "Timer", "condition": "Condition",
 }
 #: What an event is called once its look is known, the label shown beside it.
 EVENT_LOOK_LABEL: dict[str, str] = {"start": "Start event", "intermediate": "Intermediate event", "end": "End event"}

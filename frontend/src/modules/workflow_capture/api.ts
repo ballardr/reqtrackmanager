@@ -14,7 +14,8 @@ import type { DrawingPlace } from "./drawingPlaces";
 import type {
   ActorType, Area, AreaValues, BpmnFileFormat, CopyValues, BpmnImportPreview, CallTarget, Capabilities,
   ContentRule, Flow, FlowCheck, FlowValues, Lane, LaneActor, LaneValues, Marker,
-  OrgContentSettings, OrgReviewSettings, OrgTypeSettings, ProjectContentSettings, ProjectTypeSettings, TypeRule,
+  OrgContentSettings, OrgReviewSettings, OrgStepTypeSettings, OrgTypeSettings, ProjectContentSettings, ProjectStepTypeSettings,
+  ProjectTypeSettings, StepType, TypeRule,
   WorkflowTypeDefinition, WorkflowTypeOption,
   ProjectReviewSettings, PublishPreview, PublishSource, PublishValues, RelatedRecords, Stage, Step,
   SettingChanges, StepPlace, StepValues, ViewKind, Workflow, WorkflowDetail, WorkflowRef, WorkflowStatus, WorkflowValues,
@@ -282,6 +283,23 @@ export const workflowTypeSettingsApi = {
 };
 
 export type WorkflowTypeSettingsApi = typeof workflowTypeSettingsApi;
+
+export const workflowStepTypeSettingsApi = {
+  project(projectId: string) {
+    return api.get<ProjectStepTypeSettings>(`${base({ kind: "project", projectId })}/step-type-settings`);
+  },
+  setProject(projectId: string, types: StepType[] | null) {
+    return api.put<ProjectStepTypeSettings>(`${base({ kind: "project", projectId })}/step-type-settings`, { common_step_types: types });
+  },
+  organization(organizationId: string) {
+    return api.get<OrgStepTypeSettings>(`${base({ kind: "org", organizationId })}/step-type-settings`);
+  },
+  setOrganization(organizationId: string, settings: OrgStepTypeSettings) {
+    return api.put<OrgStepTypeSettings>(`${base({ kind: "org", organizationId })}/step-type-settings`, settings);
+  },
+};
+
+export type WorkflowStepTypeSettingsApi = typeof workflowStepTypeSettingsApi;
 
 /** The workflow type lists: what a form offers, and the calls the two administration panels make. */
 export const workflowTypeApi = {

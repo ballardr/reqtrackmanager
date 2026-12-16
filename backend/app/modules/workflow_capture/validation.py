@@ -19,6 +19,8 @@ Design decisions:
   last step leaves to an automatic end. An event drawn as a start (`outline.Resolved.event_looks`) is a further entry of
   its process, so a process may have more than one. Any other step with no way out is a dead end, so a branch that
   finishes the process needs an event drawn as an end.
+- An event that waits for a timer or a condition and ends the flow is a warning: BPMN has no such end event, so the
+  wait is probably missing the step after it.
 - Annotations and data objects take no part in the flow.
 - A call that cannot be followed is an error. A message names records by their name only and never repeats a description.
 
@@ -38,11 +40,13 @@ from sqlalchemy.orm import Session
 
 from app.modules.workflow_capture import calls, outline, settings
 from app.modules.workflow_capture._shared import RecordOwner
-from app.modules.workflow_capture.enums import ContentRule, DrawnEvent, FlowKind, TypeRule
+from app.modules.workflow_capture.enums import ContentRule, DrawnEvent, EventTrigger, FlowKind, TypeRule
 from app.modules.workflow_capture.errors import WorkflowInvalid
 
 Severity = Literal["error", "warning"]
 
+#: The triggers an event that ends the flow cannot have: BPMN lets an end event send a message only.
+_CANNOT_END = frozenset({EventTrigger.TIMER.value, EventTrigger.CONDITION.value})
 #: The connections along which a step is reached.
 _REACHING = frozenset({FlowKind.SEQUENCE.value, FlowKind.MESSAGE.value, FlowKind.FAILURE.value})
 
@@ -150,6 +154,11 @@ def check(
             found.append(_about(step, "no_outgoing", "has no outgoing sequence connection."))
         if step_id not in reached:
             found.append(_about(step, "unreachable", "cannot be reached from the start."))
+        if resolved.event_looks.get(step_id) == DrawnEvent.END.value and step.get("trigger") in _CANNOT_END:
+            found.append(_about(
+                step, "trigger_on_end", "waits for a timer or a condition but ends the flow; a wait needs a step after it.",
+                "warning",
+            ))
         if step_type in outline.BRANCHING:
             branches = [f for f in sequence if f["source_step_id"] == step_id]
             if len(branches) > 1 and any(not f["label"].strip() for f in branches):

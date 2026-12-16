@@ -3969,6 +3969,23 @@ th.directory-table-floor {
   font-size: 0.8rem;
 }
 
+/* A row of an option list (`OptionListbox`): an optional picture of a fixed width, then the choice's name over a second line
+   saying what it means. The text may be long, so it wraps inside the row and never widens it. */
+.menu-option-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+}
+
+.menu-option-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
 .menu-footer {
   padding: var(--space-2) var(--space-3) 0;
   max-width: 260px;

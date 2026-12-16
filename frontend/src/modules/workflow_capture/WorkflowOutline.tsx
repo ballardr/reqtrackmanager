@@ -32,7 +32,7 @@
  * - The Flow and Step columns have fixed widths (`FLOW_WIDTH`, `STEP_WIDTH`) so the room goes to the name; automatic table
  *   sizing would give the Step column the width of its unwrapped heading.
  * - Type, Calls and Code start hidden; Pool and Lane start hidden while every step has the same one, because a column that
- *   never differs says nothing. A saved column choice wins.
+ *   never differs says nothing; Waits for starts hidden until a step has a trigger. A saved column choice wins.
  * - The Code is optional because a step is a sub-record: it is found by its name, inside its workflow.
  * - The name is the control that opens a step, so it is the same whichever columns are shown; the row has no other
  *   trigger.
@@ -79,7 +79,7 @@ import { isNotConnected } from "./connectionPlan";
 import { connectionsOf } from "./connectionsOf";
 import { flowEdges, layoutFlowGraph, visibleAnchors, type PlacedEdge } from "./flowGraph";
 import { FlowGraphCell } from "./FlowGraphCell";
-import { codeRecord, stepKindLabel, type Step, type WorkflowContent } from "./types";
+import { codeRecord, EVENT_TRIGGER_LABEL, stepKindLabel, type Step, type WorkflowContent } from "./types";
 import { useWorkflowCode } from "./useWorkflowCode";
 import type { WorkflowEditor } from "./useWorkflowEditor";
 
@@ -92,7 +92,10 @@ const FLOW_WIDTH = "4.5rem";
 /** The Step column's width: its heading and a number a few levels deep, so the room goes to the name. */
 const STEP_WIDTH = "4.5rem";
 
-const STEP_SORT_KEYS = ["number", "code", "name", "type", "pool", "lane", "stage", "calls", "description"] as const;
+const STEP_SORT_KEYS = ["number", "code", "name", "type", "trigger", "pool", "lane", "stage", "calls", "description"] as const;
+
+/** What an event waits for as one line: its trigger, then the words that say which (`Timer: 3 days`). */
+const triggerText = (s: Step): string => (s.trigger_detail ? `${EVENT_TRIGGER_LABEL[s.trigger]}: ${s.trigger_detail}` : EVENT_TRIGGER_LABEL[s.trigger]);
 
 /** A number as text that sorts by value, so `10` follows `9` and `1.10` follows `1.9`. */
 const numberSortValue = (s: Step) => s.number.split(".").map((part) => part.padStart(6, "0")).join(".");
@@ -102,6 +105,7 @@ const stepSortValues = {
   code: (s: Step) => s.unique_code,
   name: (s: Step) => s.name,
   type: (s: Step) => stepKindLabel(s),
+  trigger: (s: Step) => (s.trigger === "none" ? null : triggerText(s)),
   pool: (s: Step) => s.pool_name,
   lane: (s: Step) => s.lane_name,
   stage: (s: Step) => s.stage_name,
@@ -249,6 +253,7 @@ export function WorkflowOutline({
   const sameForEvery = (value: (s: Step) => string | null) => new Set(content.steps.map(value)).size <= 1;
   const poolUniform = sameForEvery((s) => s.effective_pool_id);
   const laneUniform = sameForEvery((s) => s.effective_lane_id);
+  const noTriggers = content.steps.every((s) => s.trigger === "none");
 
   /** The step's name as the control that opens it, in its tree row (the fold control and the guide lines of its depth). */
   const nameCell = (s: Step) => {
@@ -321,6 +326,10 @@ export function WorkflowOutline({
     },
     { key: "name", label: "Name", sortable: true, render: nameCell },
     { key: "type", label: "Type", sortable: true, optional: true, defaultHidden: true, render: (s) => stepKindLabel(s) },
+    {
+      key: "trigger", label: "Waits for", sortable: true, optional: true, defaultHidden: noTriggers, minWidth: "8rem", help: WORKFLOW_HELP.stepTrigger,
+      render: (s) => (s.trigger === "none" ? <span className="text-muted">—</span> : <CellText lines={2}>{triggerText(s)}</CellText>),
+    },
     {
       key: "pool", label: "Pool", sortable: true, optional: true, defaultHidden: poolUniform, minWidth: "6rem",
       render: (s) => <CellText lines={2}><span className={s.lane_id === null ? "text-muted" : undefined}>{s.pool_name ?? "—"}</span></CellText>,

@@ -10,7 +10,7 @@
  * External dependencies: `contentModel`, `useWorkflowEditor` (type only).
  */
 import { addLane, addStage } from "./contentModel";
-import type { CallRef, FlowRole, Step, StepType } from "./types";
+import type { CallRef, EventTrigger, FlowRole, Step, StepType } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
 
 /** The values a step form holds. */
@@ -19,6 +19,9 @@ export interface StepDraft {
   step_type: StepType;
   /** For an event only; any other type holds `automatic`. */
   flow_role: FlowRole;
+  /** For an event only; any other type holds `none` and empty words. */
+  trigger: EventTrigger;
+  trigger_detail: string;
   description: string;
   /** A pool or lane; null continues the step above's. */
   lane_id: string | null;
@@ -26,11 +29,12 @@ export interface StepDraft {
   call: CallRef | null;
 }
 
-export const BLANK_STEP: StepDraft = { name: "", step_type: "task", flow_role: "automatic", description: "", lane_id: null, stage_id: null, call: null };
+export const BLANK_STEP: StepDraft = { name: "", step_type: "task", flow_role: "automatic", trigger: "none", trigger_detail: "", description: "", lane_id: null, stage_id: null, call: null };
 
 /** The draft a step of the content is edited through. */
 export const draftOf = (step: Step): StepDraft => ({
-  name: step.name, step_type: step.step_type, flow_role: step.flow_role, description: step.description, lane_id: step.lane_id,
+  name: step.name, step_type: step.step_type, flow_role: step.flow_role, trigger: step.trigger, trigger_detail: step.trigger_detail,
+  description: step.description, lane_id: step.lane_id,
   stage_id: step.stage_id, call: step.call,
 });
 

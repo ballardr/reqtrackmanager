@@ -21,7 +21,7 @@
 import type { GraphMarkerText } from "../../components/GraphCanvas";
 import { BOUNDARY_CLEARANCE, BOUNDARY_SIZE, isDrawnActivity } from "./bpmnNotation";
 import type { DrawnType } from "./outline";
-import type { BoundarySymbol } from "./types";
+import type { BoundarySymbol, EventTrigger } from "./types";
 
 const INK = "#64748b";
 /** The width of one character and the height of one line of a label, in canvas units. */
@@ -94,7 +94,33 @@ function activityBody(type: DrawnType, w: number, h: number): string {
   return body;
 }
 
-function shapeBody(type: DrawnType, w: number, h: number): string {
+/**
+ * The marker inside an event's rings for what it waits for: an envelope (`message`, filled when the event ends the flow, which
+ * sends it), a clock (`timer`) or a page of lines (`condition`); nothing for `none`.
+ */
+function triggerMark(trigger: EventTrigger, cx: number, cy: number, m: number, throwing: boolean): string {
+  if (trigger === "message") {
+    const top = cy - m * 0.68;
+    const bottom = cy + m * 0.68;
+    if (throwing) {
+      return `<rect x="${n(cx - m)}" y="${n(top)}" width="${n(m * 2)}" height="${n(bottom - top)}" fill="${INK}"/>`
+        + `<path d="M${n(cx - m)} ${n(top + 0.5)}L${n(cx)} ${n(cy + m * 0.1)}L${n(cx + m)} ${n(top + 0.5)}" fill="none" stroke="#fff" stroke-width="1.2"/>`;
+    }
+    return `<rect x="${n(cx - m)}" y="${n(top)}" width="${n(m * 2)}" height="${n(bottom - top)}" ${stroke(1.2)}/>`
+      + `<path d="M${n(cx - m)} ${n(top)}L${n(cx)} ${n(cy + m * 0.15)}L${n(cx + m)} ${n(top)}" ${stroke(1.2)}/>`;
+  }
+  if (trigger === "timer") {
+    return `<circle cx="${n(cx)}" cy="${n(cy)}" r="${n(m * 1.05)}" ${stroke(1.2)}/>`
+      + `<path d="M${n(cx)} ${n(cy - m * 0.75)}V${n(cy)}L${n(cx + m * 0.55)} ${n(cy + m * 0.3)}" ${stroke(1.2)}/>`;
+  }
+  if (trigger === "condition") {
+    return `<rect x="${n(cx - m * 0.75)}" y="${n(cy - m)}" width="${n(m * 1.5)}" height="${n(m * 2)}" ${stroke(1.2)}/>`
+      + `<path d="M${n(cx - m * 0.4)} ${n(cy - m * 0.5)}h${n(m * 0.8)}M${n(cx - m * 0.4)} ${n(cy)}h${n(m * 0.8)}M${n(cx - m * 0.4)} ${n(cy + m * 0.5)}h${n(m * 0.8)}" ${stroke(1)}/>`;
+  }
+  return "";
+}
+
+function shapeBody(type: DrawnType, w: number, h: number, trigger: EventTrigger = "none"): string {
   const cx = w / 2;
   const cy = h / 2;
   const radius = Math.min(w, h) / 2;
@@ -104,9 +130,10 @@ function shapeBody(type: DrawnType, w: number, h: number): string {
   const upright = `M${n(cx - d * 1.4)} ${n(cy)}h${n(d * 2.8)}M${n(cx)} ${n(cy - d * 1.4)}v${n(d * 2.8)}`;
   const crossed = (e: number) => `M${n(cx - e)} ${n(cy - e)}L${n(cx + e)} ${n(cy + e)}M${n(cx + e)} ${n(cy - e)}L${n(cx - e)} ${n(cy + e)}`;
   if (isDrawnActivity(type)) return activityBody(type, w, h);
-  if (type === "start_event") return circle(radius - 1.5, 2);
-  if (type === "intermediate_event") return circle(radius - 1, 1.5) + circle(radius - 4, 1.5);
-  if (type === "end_event") return circle(radius - 2.5, 4);
+  const mark = Math.min(w, h) * 0.25;
+  if (type === "start_event") return circle(radius - 1.5, 2) + triggerMark(trigger, cx, cy, mark, false);
+  if (type === "intermediate_event") return circle(radius - 1, 1.5) + circle(radius - 4, 1.5) + triggerMark(trigger, cx, cy, mark, false);
+  if (type === "end_event") return circle(radius - 2.5, 4) + triggerMark(trigger, cx, cy, mark, true);
   if (type === "exclusive_gateway") return `${diamond}<path d="${crossed(d)}" ${stroke(3)}/>`;
   if (type === "parallel_gateway") return `${diamond}<path d="${upright}" ${stroke(3)}/>`;
   if (type === "inclusive_gateway") return diamond + circle(d * 1.2, 2.5);
@@ -127,11 +154,11 @@ function shapeBody(type: DrawnType, w: number, h: number): string {
 const svgOf = (w: number, h: number, body: string) =>
   `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${n(w)} ${n(h)}" width="${n(w)}" height="${n(h)}">${body}</svg>`;
 
-/** @returns The SVG of one element at its size. */
-export function shapeSvg(type: DrawnType, width: number, height: number): string {
+/** @returns The SVG of one element at its size; an event carries the marker of its `trigger`. */
+export function shapeSvg(type: DrawnType, width: number, height: number, trigger: EventTrigger = "none"): string {
   const w = Math.max(10, width);
   const h = Math.max(10, height);
-  return svgOf(w, h, shapeBody(type, w, h));
+  return svgOf(w, h, shapeBody(type, w, h, trigger));
 }
 
 /** The corners of the lightning bolt, in units of a tenth of the event's smaller side. */

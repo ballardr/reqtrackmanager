@@ -67,6 +67,7 @@ from app.modules.workflow_capture.constants import (
 )
 from app.modules.workflow_capture.enums import (
     STANDARD_AREAS,
+    EventTrigger,
     FlowKind,
     FlowRole,
     LaneKind,
@@ -331,6 +332,18 @@ def _check_flow_role(step_type: str, role: str) -> None:
     """
     if role != FlowRole.AUTOMATIC.value and step_type != StepType.EVENT.value:
         raise RuleError("A flow role applies to an event only.", 400)
+
+
+def _check_trigger(step_type: str, trigger: str, detail: str) -> None:
+    """Rejects a trigger or its words on a step that is not an event, and words with no trigger.
+
+    Raises:
+        RuleError: 400.
+    """
+    if step_type != StepType.EVENT.value and (trigger != EventTrigger.NONE.value or detail):
+        raise RuleError("A trigger applies to an event only.", 400)
+    if trigger == EventTrigger.NONE.value and detail:
+        raise RuleError("Choose what the event waits for before saying which.", 400)
 
 
 def can_handle_failure(step_type: str) -> bool:
@@ -1132,6 +1145,8 @@ def add_step(
     if len(held.steps) >= MAX_STEPS:
         raise RuleError(f"A workflow holds at most {MAX_STEPS} steps.", 400)
     _check_flow_role(payload.step_type.value, payload.flow_role.value)
+    trigger_detail = payload.trigger_detail.strip()
+    _check_trigger(payload.step_type.value, payload.trigger.value, trigger_detail)
     _check_place(held, payload.lane_id, payload.stage_id)
     _check_not_after_end(held, payload)
     parent_id, index = _index_for(held, payload.parent_step_id, payload.position, payload.after_step_id)
@@ -1145,7 +1160,8 @@ def add_step(
         workflow_id=workflow.id, **owner.columns,
         unique_code=generate_unique_code(db, owner.code_owner, STEP_ARTEFACT_TYPE, STEP_CODE_PREFIX),
         name=name, description=payload.description, step_type=payload.step_type.value,
-        flow_role=payload.flow_role.value, parent_step_id=parent_id, position=len(siblings), lane_id=payload.lane_id,
+        flow_role=payload.flow_role.value, trigger=payload.trigger.value, trigger_detail=trigger_detail,
+        parent_step_id=parent_id, position=len(siblings), lane_id=payload.lane_id,
         stage_id=payload.stage_id, creator_id=actor.id,
         called_workflow_id=payload.called_workflow_id,
     )
@@ -1253,6 +1269,10 @@ def update_step(
         changes["step_type"] = payload.step_type.value
     if payload.flow_role is not None:
         changes["flow_role"] = payload.flow_role.value
+    if payload.trigger is not None:
+        changes["trigger"] = payload.trigger.value
+    if payload.trigger_detail is not None:
+        changes["trigger_detail"] = payload.trigger_detail.strip()
     wants: set[str] = {name for name in ("lane_id", "stage_id", "called_workflow_id") if name in given}
     if payload.step_type is not None:
         wants.add("step_type")
@@ -1270,6 +1290,17 @@ def update_step(
         _check_flow_role(step_type, changes["flow_role"])
     elif step_type != StepType.EVENT.value and step.flow_role != FlowRole.AUTOMATIC.value:
         changes["flow_role"] = FlowRole.AUTOMATIC.value
+    if step_type != StepType.EVENT.value and "trigger" not in changes and "trigger_detail" not in changes:
+        # A step that stops being an event drops the trigger it had.
+        if step.trigger != EventTrigger.NONE.value:
+            changes["trigger"] = EventTrigger.NONE.value
+        if step.trigger_detail:
+            changes["trigger_detail"] = ""
+    elif changes.get("trigger") == EventTrigger.NONE.value and "trigger_detail" not in changes:
+        changes["trigger_detail"] = ""
+    _check_trigger(
+        step_type, changes.get("trigger", step.trigger), changes.get("trigger_detail", step.trigger_detail),
+    )
     has_children = held is not None and str(step.id) in held.resolved.containers
     if payload.step_type is not None and has_children and step_type not in _PARENTS:
         raise RuleError("A step with child steps must stay a task, a transaction or an ad-hoc sub-process.", 400)

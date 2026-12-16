@@ -17,8 +17,8 @@
  * - The select has one fixed width for every setting, never the width of the page (docs/ux-style-guide.md, "Pattern:
  *   field width"), and holds no "Inherit" option: the pill and its reset button are the way back, as in Baseline policy.
  * - A project the organisation has locked sees the value as text with the reason, not a select it cannot use.
- * - The module's two settings (review guard, content rule) differ only in their value type, so one generic component
- *   serves both and a third setting needs no new layout.
+ * - The module's settings differ only in their value and its control, so the frame (heading, pill, load, store) is one
+ *   component: `ProjectTierSetting` draws a select, `ProjectTierControlSetting` the control its caller gives.
  *
  * External dependencies: `HeadedSection`, `OverridePill`, `LabeledSelect`, `CheckboxField`.
  */
@@ -39,7 +39,7 @@ import { APPROVAL_SOURCE_PILL, type ApprovalSource } from "./types";
 export const FIELD_WIDTH = "14rem";
 
 /** A project setting as the server resolves it, reduced to what the group draws. A `source` of `project` is the project's own choice. */
-export interface ProjectTierState<T extends string> {
+export interface ProjectTierState<T> {
   /** The value in effect. */
   value: T;
   /** The tier the value in effect comes from. */
@@ -65,27 +65,26 @@ interface GroupText {
 }
 
 /**
- * One project setting.
+ * The frame of one project setting: its heading with the pill naming where the value comes from and the way back to the
+ * inherited value, the load and its failure, and the stored state the control reads.
  *
  * @param text The group's words.
- * @param options The values the select offers, in order.
  * @param load Reads the setting.
  * @param save Stores the project's own choice (`null` returns to the inherited value) and resolves the new state.
- * @param lockedNote What the unavailable select says when the organisation's lock applies.
  * @param scopeId The project the setting is read for; a new id loads again.
+ * @param children Draws the value from the state, with the call that stores a changed one.
  */
-export function ProjectTierSetting<T extends string>({
-  text, options, load, save, lockedNote, scopeId,
+function ProjectTierFrame<V>({
+  text, load, save, scopeId, children,
 }: {
   text: GroupText;
-  options: { value: T; label: string }[];
-  load: () => Promise<ProjectTierState<T>>;
-  save: (value: T | null) => Promise<ProjectTierState<T>>;
-  lockedNote: string;
+  load: () => Promise<ProjectTierState<V>>;
+  save: (value: V | null) => Promise<ProjectTierState<V>>;
   scopeId: string;
+  children: (state: ProjectTierState<V>, change: (value: V | null) => void) => ReactNode;
 }) {
   const { showToast } = useToast();
-  const [state, setState] = useState<ProjectTierState<T> | null>(null);
+  const [state, setState] = useState<ProjectTierState<V> | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
   const reload = async () => {
@@ -98,7 +97,7 @@ export function ProjectTierSetting<T extends string>({
   };
   useLoadOnChange(reload, [scopeId]);
 
-  async function change(value: T | null) {
+  async function change(value: V | null) {
     try {
       setState(await save(value));
       showToast(text.saved);
@@ -119,7 +118,34 @@ export function ProjectTierSetting<T extends string>({
     >
       {failure && !state && <LoadFailed message={failure} onRetry={() => { setFailure(null); void reload(); }} />}
       {!failure && !state && <Spinner />}
-      {state && (state.locked ? (
+      {state && children(state, (value) => void change(value))}
+    </HeadedSection>
+  );
+}
+
+/**
+ * One project setting with a single choice from a list.
+ *
+ * @param text The group's words.
+ * @param options The values the select offers, in order.
+ * @param load Reads the setting.
+ * @param save Stores the project's own choice (`null` returns to the inherited value) and resolves the new state.
+ * @param lockedNote What the unavailable select says when the organisation's lock applies.
+ * @param scopeId The project the setting is read for; a new id loads again.
+ */
+export function ProjectTierSetting<T extends string>({
+  text, options, load, save, lockedNote, scopeId,
+}: {
+  text: GroupText;
+  options: { value: T; label: string }[];
+  load: () => Promise<ProjectTierState<T>>;
+  save: (value: T | null) => Promise<ProjectTierState<T>>;
+  lockedNote: string;
+  scopeId: string;
+}) {
+  return (
+    <ProjectTierFrame<T> text={text} load={load} save={save} scopeId={scopeId}>
+      {(state, change) => (state.locked ? (
         <>
           <RecordFieldGroup label={text.label} help={text.help}>
             <p>{options.find((option) => option.value === state.value)?.label ?? state.value}</p>
@@ -129,10 +155,42 @@ export function ProjectTierSetting<T extends string>({
       ) : (
         <LabeledSelect
           fixedWidth={FIELD_WIDTH} help={text.help} label={text.label} value={state.value} placeholder={null}
-          options={options} onChange={(value) => void change(value as T)}
+          options={options} onChange={(value) => change(value as T)}
         />
       ))}
-    </HeadedSection>
+    </ProjectTierFrame>
+  );
+}
+
+/**
+ * One project setting whose value is drawn by its own control (a list of checkboxes).
+ *
+ * @param text The group's words.
+ * @param load Reads the setting.
+ * @param save Stores the project's own choice (`null` returns to the inherited value) and resolves the new state.
+ * @param scopeId The project the setting is read for; a new id loads again.
+ * @param control Draws the value, and stores a changed one through its second argument; `locked` is the organisation's lock.
+ * @param lockedNote What the setting says when the organisation's lock applies.
+ */
+export function ProjectTierControlSetting<V>({
+  text, load, save, scopeId, control, lockedNote,
+}: {
+  text: Pick<GroupText, "title" | "saved" | "loadFailed" | "saveFailed">;
+  load: () => Promise<ProjectTierState<V>>;
+  save: (value: V | null) => Promise<ProjectTierState<V>>;
+  scopeId: string;
+  control: (value: V, change: (next: V) => void, locked: boolean) => ReactNode;
+  lockedNote: string;
+}) {
+  return (
+    <ProjectTierFrame<V> text={{ ...text, label: "", help: "" }} load={load} save={save} scopeId={scopeId}>
+      {(state, change) => (
+        <>
+          {control(state.value, change, state.locked)}
+          {state.locked && <p className="text-muted">{lockedNote}</p>}
+        </>
+      )}
+    </ProjectTierFrame>
   );
 }
 

@@ -64,7 +64,10 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
             organization_id=WorkflowStep.organization_id, owner_id=WorkflowStep.workflow_id,
             version=WorkflowStep.row_version,
         ),
-        fields=(SearchField("description", "Description", WorkflowStep.description, markdown=True),),
+        fields=(
+            SearchField("description", "Description", WorkflowStep.description, markdown=True),
+            SearchField("waits_for", "Waits for", WorkflowStep.trigger_detail),
+        ),
         where=(WorkflowStep.removed_at.is_(None),),
         status_labels=WORKFLOW_STATUS_LABEL,
         organization_owned=True,

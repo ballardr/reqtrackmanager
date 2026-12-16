@@ -182,6 +182,8 @@ def upgrade() -> None:
             description TEXT NOT NULL DEFAULT '',
             step_type VARCHAR(32) NOT NULL DEFAULT 'task',
             flow_role VARCHAR(16) NOT NULL DEFAULT 'automatic',
+            trigger VARCHAR(16) NOT NULL DEFAULT 'none',
+            trigger_detail VARCHAR(200) NOT NULL DEFAULT '',
             parent_step_id UUID REFERENCES workflow_steps(id) ON DELETE SET NULL,
             position INTEGER NOT NULL DEFAULT 0,
             lane_id UUID REFERENCES workflow_lanes(id) ON DELETE SET NULL,
@@ -259,7 +261,7 @@ def upgrade() -> None:
             organization_id UUID NOT NULL REFERENCES organizations(id) ON DELETE CASCADE,
             project_id UUID REFERENCES projects(id) ON DELETE CASCADE,
             key VARCHAR(32) NOT NULL,
-            value VARCHAR(32) NOT NULL,
+            value VARCHAR(512) NOT NULL,
             locked BOOLEAN NOT NULL DEFAULT FALSE,
             CONSTRAINT ck_workflow_settings_lock_is_org CHECK (project_id IS NULL OR NOT locked)
         )

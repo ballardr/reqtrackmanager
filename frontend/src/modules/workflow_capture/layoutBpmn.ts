@@ -35,7 +35,7 @@ import { route, type BoundarySide } from "./bpmnRouting";
 import { autoKey, boundaryKey, type BoundaryPlace } from "./drawingPlaces";
 import { separate, type Connection, type Outline } from "./connectionSeparation";
 import { OUTSIDE_THE_FLOW, derivedType, type DrawnType } from "./outline";
-import type { BoundaryPosition, BoundarySymbol, ConnectionRouting, WorkflowContent } from "./types";
+import type { BoundaryPosition, BoundarySymbol, ConnectionRouting, EventTrigger, WorkflowContent } from "./types";
 
 const COLUMN = 120;
 const LAYER_GAP = 60;
@@ -54,6 +54,8 @@ export interface LayoutStepIn {
   id: string;
   name: string;
   type: DrawnType;
+  /** An event's marker; absent for any other step and for `none`. */
+  trigger?: EventTrigger;
   pool_id: string | null;
   lane_id: string | null;
   x: number | null;
@@ -99,7 +101,7 @@ export interface LayoutOut {
   height: number;
   pools: Placed[];
   lanes: Placed[];
-  steps: (Placed & { type: DrawnType })[];
+  steps: (Placed & { type: DrawnType; trigger?: EventTrigger })[];
   boundaries: { flow_id: string; step_id: string; side: BoundarySide; symbol: BoundarySymbol; x: number; y: number; width: number; height: number }[];
   flows: { id: string; kind: LayoutFlowKind; source: string; target: string; label: string; points: [number, number][] }[];
 }
@@ -326,7 +328,7 @@ export function layout(content: LayoutContentIn): LayoutOut {
 
   const outSteps = steps.map((step) => {
     const [x, y, width, height] = boxes.get(step.id) as Box;
-    return { id: step.id, name: step.name, type: step.type, x, y, width, height };
+    return { id: step.id, name: step.name, type: step.type, ...(step.trigger && step.trigger !== "none" ? { trigger: step.trigger } : {}), x, y, width, height };
   });
 
   const failing = new Map<string, LayoutContentIn["flows"]>();
@@ -444,6 +446,7 @@ export function bpmnContent(content: WorkflowContent, words: ReadonlyMap<string,
       }
       stepsOut.push({
         id: step.id, name: step.name, type: derivedType(step.step_type, step.call !== null, step.has_children, step.event_look),
+        ...(step.trigger === "none" ? {} : { trigger: step.trigger }),
         pool_id: nested || !step.effective_pool_id ? null : step.effective_pool_id, lane_id: laneOf(step),
         x: step.bpmn_x, y: step.bpmn_y,
       });

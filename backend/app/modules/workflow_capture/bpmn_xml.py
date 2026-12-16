@@ -19,6 +19,8 @@ Design decisions:
 - Lanes beside each other are ordered by where they are drawn.
 - An element with no name is read under its type's label, because a step always has a name. An annotation's text is prose,
   so its step takes the start of a long one. An element's documentation is its step's description.
+- An event with exactly one message, timer or conditional definition reads it as its trigger, with the words the
+  definition holds; any other definition (a signal, an escalation, several) is not carried and is counted in `dropped`.
 - A failure path is an error boundary event on an activity with a sequence flow leaving it; `links` reports it as one
   `failure` connection from the activity.
 
@@ -41,6 +43,7 @@ from app.modules.workflow_capture.bpmn_notation import (
     BPMN,
     BPMNDI,
     DC,
+    EVENTS,
     TYPE_BY_TAG,
     default_name,
 )
@@ -57,6 +60,10 @@ MAX_ID = 255
 
 #: Elements that hold their own flow nodes.
 _SUB_PROCESS_TAGS = frozenset({"subProcess", "transaction", "adHocSubProcess"})
+#: The event definitions read as a trigger.
+_TRIGGER_OF_DEFINITION = {
+    "messageEventDefinition": "message", "timerEventDefinition": "timer", "conditionalEventDefinition": "condition",
+}
 _CONNECTION_KINDS = {"sequenceFlow": "sequence", "messageFlow": "message", "association": "association"}
 #: What a kind of element that is read as nothing is called in the import preview.
 _DROPPED_WORDS = {
@@ -82,6 +89,10 @@ class Node:
         parent: The sub-process element it is inside, or `None`.
         description: The element's documentation, one text.
         called: Whether it is a call activity.
+        trigger: An `EventTrigger` value read from an event's one message, timer or conditional definition; `none` for
+            any other step and for an event whose definition is not one of those.
+        trigger_detail: The words the definition gives (the message's name, the timer's time, the condition), within
+            `NAME_MAX`.
     """
 
     id: str
@@ -91,6 +102,8 @@ class Node:
     parent: str | None = None
     description: str = ""
     called: bool = False
+    trigger: str = "none"
+    trigger_detail: str = ""
 
 
 @dataclass(frozen=True)
@@ -233,6 +246,37 @@ class BpmnDocument:
         """`{element id: step type}` of what the document draws."""
         return {element.get("id"): step_type for element, step_type, _ in self._node_elements()}
 
+    # --- Event triggers ------------------------------------------------------
+
+    def _definitions(self, element: Any) -> list[Any]:
+        """The event definitions of an event element."""
+        return [child for child in element if (_local(child) or "").endswith("EventDefinition")]
+
+    def event_trigger(self, element: Any) -> tuple[str, str]:
+        """`(trigger, words)` of an event element: its only definition when that is a message, timer or conditional one,
+        else `("none", "")`. The words are the message's name, the timer's time or the condition, else the definition's
+        documentation, on one line within `NAME_MAX`."""
+        found = self._definitions(element)
+        if len(found) != 1:
+            return "none", ""
+        definition = found[0]
+        kind = _TRIGGER_OF_DEFINITION.get(_local(definition) or "")
+        if kind is None:
+            return "none", ""
+        words = ""
+        if kind == "message":
+            ref = definition.get("messageRef")
+            words = next((found.get("name") or "" for found in self.root.iter(_q("message")) if ref and found.get("id") == ref), "")
+        elif kind == "timer":
+            words = next((
+                (child.text or "") for child in definition if _local(child) in ("timeDate", "timeDuration", "timeCycle")
+            ), "")
+        else:
+            words = definition.findtext(_q("condition")) or ""
+        if not _spaced(words):
+            words = next(((child.text or "") for child in definition if _local(child) == "documentation"), "")
+        return kind, _spaced(words)[:NAME_MAX]
+
     # --- Names and text ----------------------------------------------------
 
     def _name_of(self, element: Any, step_type: str) -> str:
@@ -359,9 +403,10 @@ class BpmnDocument:
             name = self._projected_name(element, step_type)
             if len(name) > NAME_MAX:
                 raise BpmnError(f"A name in the file is longer than {NAME_MAX} characters.")
+            trigger, words = self.event_trigger(element) if step_type in EVENTS else ("none", "")
             found.append(Node(
                 element.get("id"), step_type, name, lanes.get(element.get("id")), owner, self._documentation(element),
-                step_type == "call_activity",
+                step_type == "call_activity", trigger, words,
             ))
             if len(found) > MAX_NODES:
                 raise BpmnError(f"A BPMN file may hold at most {MAX_NODES} steps.")
@@ -453,15 +498,13 @@ class BpmnDocument:
     def dropped(self) -> dict[str, int]:
         """`{what: how many}` for what the document holds that a workflow has no field for, in a fixed order of kinds.
 
-        The kinds are: event definitions (a timer, a message), calls to other processes, vendor extension elements,
-        boundary events that are not error events and other elements the plane draws, and connections left out because an end
-        is not a step.
+        The kinds are: event definitions other than one message, timer or condition (a signal, several), calls to other
+        processes, vendor extension elements, boundary events that are not error events and other elements the plane
+        draws, and connections left out because an end is not a step.
         """
         counts: Counter[str] = Counter()
         for element, step_type, _ in self._node_elements():
-            if step_type in ("start_event", "intermediate_event", "end_event") and any(
-                str(child.tag).endswith("EventDefinition") for child in element if isinstance(child.tag, str)
-            ):
+            if step_type in EVENTS and self._definitions(element) and self.event_trigger(element)[0] == "none":
                 counts["event definitions"] += 1
         counts["calls to other processes"] = sum(1 for n in self.nodes() if n.called)
         counts["vendor extension elements"] = sum(

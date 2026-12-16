@@ -115,22 +115,28 @@ export const SwipeAndPinchMoveTheCanvas: Story = {
   },
 };
 
+/** Chooses a type that is not in the common list: More types starts open, with a row for each group of the other types. */
+async function chooseRareType(body: ReturnType<typeof within>, name: string) {
+  await expect(await body.findByRole("menuitem", { name: "More types" })).toHaveAttribute("aria-expanded", "true");
+  await userEvent.click(await body.findByRole("menuitem", { name: /^Activities$/ }));
+  await userEvent.click(await body.findByRole("menuitem", { name }));
+}
+
 /** A step is added through the New step form, which starts from the last step that is not an end event; Cancel adds nothing. */
 export const AddsAStepFromTheMenu: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const body = within(document.body);
     await userEvent.click(await canvas.findByRole("button", { name: "Add step" }));
-    await userEvent.click(await body.findByRole("menuitem", { name: "Manual task" }));
+    await chooseRareType(body, "Manual task");
     const form = within(await body.findByRole("dialog", { name: "New step" }));
-    await expect(form.getByRole("combobox", { name: /^Type/ })).toHaveValue("manual_task");
+    await expect(form.getByRole("button", { name: "Type: Manual task" })).toBeInTheDocument();
     await expect(form.getByRole("combobox", { name: /^Step/ })).toHaveValue("step-6");
-    await expect(form.getByRole("combobox", { name: /^Type/ })).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(body.queryByRole("dialog", { name: "New step" })).not.toBeInTheDocument());
     await expect(canvas.queryByText("Unsaved changes")).not.toBeInTheDocument();
     await userEvent.click(await canvas.findByRole("button", { name: "Add step" }));
-    await userEvent.click(await body.findByRole("menuitem", { name: "Manual task" }));
+    await chooseRareType(body, "Manual task");
     const again = within(await body.findByRole("dialog", { name: "New step" }));
     await userEvent.type(again.getByRole("textbox", { name: /^Name/ }), "Log the result");
     await userEvent.click(again.getByRole("button", { name: "Save" }));

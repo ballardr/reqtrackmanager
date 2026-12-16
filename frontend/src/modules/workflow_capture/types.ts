@@ -30,6 +30,18 @@ export const FLOW_ROLE_LABEL: Record<FlowRole, string> = {
   automatic: "Automatic", start: "Starts the flow here", end: "Ends the flow here",
 };
 
+/**
+ * What an event waits for or what causes it: `none`, a message or input, a timer or a condition. It is a marker inside the
+ * event's symbol and never changes how the event is drawn (`EventLook`). It applies to an event only.
+ */
+export type EventTrigger = "none" | "message" | "timer" | "condition";
+
+export const EVENT_TRIGGERS: readonly EventTrigger[] = ["none", "message", "timer", "condition"];
+
+export const EVENT_TRIGGER_LABEL: Record<EventTrigger, string> = {
+  none: "None", message: "Message or input", timer: "Timer", condition: "Condition",
+};
+
 /** How an event is drawn, derived from its connections on every read and never stored. */
 export type EventLook = "start" | "intermediate" | "end";
 
@@ -409,6 +421,10 @@ export interface Step extends ProjectScopedRow {
   step_type: StepType;
   /** What an event does to the flow where the order cannot say; `automatic` for a step that is not an event. */
   flow_role: FlowRole;
+  /** What an event waits for; `none` for a step that is not an event. */
+  trigger: EventTrigger;
+  /** What the event waits for in words (the message, how long, the condition); empty with no trigger. */
+  trigger_detail: string;
   /** How an event is drawn, derived on every read; null for a step that is not an event. */
   event_look: EventLook | null;
   parent_step_id: string | null;
@@ -543,6 +559,8 @@ export interface WorkflowDetail extends Workflow {
   content: WorkflowContent;
   /** Whether the project uses the optional In review step (always true for an organisation workflow). */
   review_step: boolean;
+  /** The step types the type chooser lists first for this workflow; the rest are one level down. */
+  common_step_types: StepType[];
   /** The states the viewer may move the workflow to. */
   allowed_next_statuses: WorkflowStatus[];
   /** Returning the workflow to draft needs a comment: someone else submitted it. */
@@ -651,6 +669,9 @@ export interface StepValues {
   step_type: StepType;
   /** For an event only; absent leaves it as it is. */
   flow_role?: FlowRole;
+  /** For an event only; absent leaves it as it is. */
+  trigger?: EventTrigger;
+  trigger_detail?: string;
   /** A pool or lane; null continues the previous step's. */
   lane_id: string | null;
   /** A stage; null continues the previous step's. */
@@ -732,6 +753,19 @@ export interface ProjectTypeSettings {
 
 export interface OrgTypeSettings {
   type_rule: TypeRule;
+  locked: boolean;
+}
+
+export interface ProjectStepTypeSettings {
+  common_step_types: StepType[];
+  source: ApprovalSource;
+  own_common_step_types: StepType[] | null;
+  organization_default: StepType[];
+  locked: boolean;
+}
+
+export interface OrgStepTypeSettings {
+  common_step_types: StepType[];
   locked: boolean;
 }
 

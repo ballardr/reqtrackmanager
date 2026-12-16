@@ -135,8 +135,37 @@ def _activity_body(step_type: str, w: float, h: float) -> str:
     return body
 
 
-def shape_body(step_type: str, width: float, height: float) -> str:
-    """The markup of one element at its size, to be placed inside a drawing."""
+def _trigger_mark(trigger: str, cx: float, cy: float, m: float, throwing: bool) -> str:
+    """The marker inside an event's rings for what it waits for: an envelope (`message`, filled when the event ends the
+    flow, which sends it), a clock (`timer`) or a page of lines (`condition`). Empty for any other word."""
+    if trigger == "message":
+        top, bottom = cy - m * 0.68, cy + m * 0.68
+        if throwing:
+            return (
+                f'<rect x="{number(cx - m)}" y="{number(top)}" width="{number(m * 2)}" height="{number(bottom - top)}" fill="{INK}"/>'
+                f'<path d="M{number(cx - m)} {number(top + 0.5)}L{number(cx)} {number(cy + m * 0.1)}L{number(cx + m)} {number(top + 0.5)}" '
+                'fill="none" stroke="#fff" stroke-width="1.2"/>'
+            )
+        return (
+            f'<rect x="{number(cx - m)}" y="{number(top)}" width="{number(m * 2)}" height="{number(bottom - top)}" {_stroke(1.2)}/>'
+            f'<path d="M{number(cx - m)} {number(top)}L{number(cx)} {number(cy + m * 0.15)}L{number(cx + m)} {number(top)}" {_stroke(1.2)}/>'
+        )
+    if trigger == "timer":
+        return (
+            f'<circle cx="{number(cx)}" cy="{number(cy)}" r="{number(m * 1.05)}" {_stroke(1.2)}/>'
+            f'<path d="M{number(cx)} {number(cy - m * 0.75)}V{number(cy)}L{number(cx + m * 0.55)} {number(cy + m * 0.3)}" {_stroke(1.2)}/>'
+        )
+    if trigger == "condition":
+        return (
+            f'<rect x="{number(cx - m * 0.75)}" y="{number(cy - m)}" width="{number(m * 1.5)}" height="{number(m * 2)}" {_stroke(1.2)}/>'
+            f'<path d="M{number(cx - m * 0.4)} {number(cy - m * 0.5)}h{number(m * 0.8)}M{number(cx - m * 0.4)} {number(cy)}h{number(m * 0.8)}'
+            f'M{number(cx - m * 0.4)} {number(cy + m * 0.5)}h{number(m * 0.8)}" {_stroke(1)}/>'
+        )
+    return ""
+
+
+def shape_body(step_type: str, width: float, height: float, trigger: str = "none") -> str:
+    """The markup of one element at its size, to be placed inside a drawing; an event carries the marker of its `trigger`."""
     w, h = max(10, width), max(10, height)
     cx, cy = w / 2, h / 2
     radius = min(w, h) / 2
@@ -151,12 +180,13 @@ def shape_body(step_type: str, width: float, height: float) -> str:
     )
     if step_type in ACTIVITIES:
         return _activity_body(step_type, w, h)
+    mark = min(w, h) * 0.25
     if step_type == "start_event":
-        return circle(radius - 1.5, 2)
+        return circle(radius - 1.5, 2) + _trigger_mark(trigger, cx, cy, mark, False)
     if step_type == "intermediate_event":
-        return circle(radius - 1, 1.5) + circle(radius - 4, 1.5)
+        return circle(radius - 1, 1.5) + circle(radius - 4, 1.5) + _trigger_mark(trigger, cx, cy, mark, False)
     if step_type == "end_event":
-        return circle(radius - 2.5, 4)
+        return circle(radius - 2.5, 4) + _trigger_mark(trigger, cx, cy, mark, True)
     if step_type == "exclusive_gateway":
         return (
             f'{diamond}<path d="M{number(cx - d)} {number(cy - d)}L{number(cx + d)} {number(cy + d)}'
@@ -241,10 +271,10 @@ def error_boundary_svg(width: float, height: float, symbol: str = "cross") -> st
     return _document(w, h, error_boundary_body(w, h, symbol))
 
 
-def shape_svg(step_type: str, width: float, height: float) -> str:
-    """One element as an SVG document of its own."""
+def shape_svg(step_type: str, width: float, height: float, trigger: str = "none") -> str:
+    """One element as an SVG document of its own; an event carries the marker of its `trigger`."""
     w, h = max(10, width), max(10, height)
-    return _document(w, h, shape_body(step_type, w, h))
+    return _document(w, h, shape_body(step_type, w, h, trigger))
 
 
 @dataclass(frozen=True)

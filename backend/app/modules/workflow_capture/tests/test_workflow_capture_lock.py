@@ -66,6 +66,7 @@ OPEN: dict[tuple[str, str], str] = {
     ("PUT", "/content-settings"): "a project setting, not a workflow",
     ("PUT", "/review-settings"): "a project setting, not a workflow",
     ("PUT", "/type-settings"): "a project setting, not a workflow",
+    ("PUT", "/step-type-settings"): "a project setting, not a workflow",
     ("POST", "/workflow-types"): "the project's type list, not a workflow",
     ("PUT", "/workflow-types/{type_ref_id}"): "the project's type list, not a workflow",
     ("DELETE", "/workflow-types/{type_ref_id}"): "the project's type list, not a workflow",

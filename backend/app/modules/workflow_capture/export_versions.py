@@ -62,6 +62,7 @@ from app.modules.workflow_capture.enums import (
     BoundaryPosition,
     BoundarySymbol,
     ConnectionRouting,
+    EventTrigger,
     FlowKind,
     FlowRole,
     LaneKind,
@@ -197,6 +198,7 @@ def bundle_sections(
             {
                 "ref": step_ref[s["id"]], "name": s["name"], "description": s["description"], "step_type": s["step_type"],
                 "flow_role": s.get("flow_role", FlowRole.AUTOMATIC.value),
+                "trigger": s.get("trigger", EventTrigger.NONE.value), "trigger_detail": s.get("trigger_detail", ""),
                 "position": s["position"], "parent": step_ref.get(s["parent_id"]) if s.get("parent_id") else None,
                 "lane_ref": lane_ref.get(s["lane_id"]) if s["lane_id"] else None,
                 "stage_ref": stage_ref.get(s["stage_id"]) if s["stage_id"] else None,
@@ -474,12 +476,17 @@ def rebuild(
             bundle_value(FlowRole, entry.get("flow_role"), FlowRole.AUTOMATIC.value)
             if step_type == StepType.EVENT.value else FlowRole.AUTOMATIC.value
         )
+        trigger = (
+            bundle_value(EventTrigger, entry.get("trigger"), EventTrigger.NONE.value)
+            if step_type == StepType.EVENT.value else EventTrigger.NONE.value
+        )
+        trigger_detail = str(entry.get("trigger_detail") or "").strip()[:NAME_MAX] if trigger != EventTrigger.NONE.value else ""
         x, y = entry.get("bpmn_x"), entry.get("bpmn_y")
         placed = isinstance(x, int) and isinstance(y, int) and not isinstance(x, bool) and not isinstance(y, bool)
         steps.append({
             "id": str(step_id), "code": code, "name": bundle_name(entry.get("name"), "Step"),
             "description": _text(entry.get("description")), "step_type": step_type, "flow_role": flow_role,
-            "position": bundle_position(entry.get("position")),
+            "trigger": trigger, "trigger_detail": trigger_detail, "position": bundle_position(entry.get("position")),
             "parent_id": None,
             "lane_id": lane_ids.get(str(entry.get("lane_ref"))), "stage_id": stage_ids.get(str(entry.get("stage_ref"))),
             "creator_id": str(creator(entry.get("created_by_email"), "step creator")),

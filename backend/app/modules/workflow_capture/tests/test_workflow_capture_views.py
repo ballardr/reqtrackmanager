@@ -179,7 +179,7 @@ def test_an_import_preview_says_what_is_left_out_and_writes_nothing(client, admi
     xml = f"""<?xml version="1.0"?>
 <definitions {_NS} id="D" targetNamespace="x" name="Supplier onboarding">
   <process id="P" name="Onboarding">
-    <startEvent id="S"><timerEventDefinition/></startEvent>
+    <startEvent id="S"><signalEventDefinition/></startEvent>
     <task id="T1" name="Collect details"><documentation>Ask for the registration number.</documentation></task>
     <callActivity id="C1" name="Check credit" calledElement="Credit"/>
     <endEvent id="E" name="Done"/>

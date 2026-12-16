@@ -13,6 +13,9 @@ Design decisions:
   own layout.
 - The file holds names, descriptions and structure only: no actor, link, comment, tag, code or call target. A call
   activity is written without a called element.
+- An event's trigger is written as the BPMN event definition BPMN allows on the element it is drawn as: a wait (an
+  intermediate event with a trigger) is a catch event, and a throw or end event keeps only a message, so a timer or a
+  condition on an event that ends the flow is left out of the file.
 - An event is written as the element it is drawn as. BPMN forbids a start event that sends a message and an end event that
   receives one, so those are written as an intermediate throw event and an intermediate catch event; the file stays valid.
 - The automatic start and end events of a process are written as events whose ids begin `auto-`, so an import of this file
@@ -36,15 +39,24 @@ from app.modules.workflow_capture.bpmn_notation import (
     BPMNDI,
     DC,
     DI,
+    EVENTS,
     TAG_BY_TYPE,
     TARGET_NAMESPACE,
 )
 from app.modules.workflow_capture.drawing_content import AUTO_PREFIX, bpmn_content
+from app.modules.workflow_capture.enums import EventTrigger
 from app.modules.workflow_capture.schemas import ContentOut
 
 #: Space an open sub-process leaves around the layout of its steps: left and top (for its name), and in total.
 _INSET_X, _INSET_Y = 20, 40
 _EXTRA_W, _EXTRA_H = 40, 60
+#: The event definition that writes each trigger.
+_DEFINITION_OF_TRIGGER = {"message": "messageEventDefinition", "timer": "timerEventDefinition", "condition": "conditionalEventDefinition"}
+#: The triggers BPMN allows on each kind of event element: a throw or end event can only send a message.
+_TRIGGERS_OF_TAG = {
+    "startEvent": {"message", "timer", "condition"}, "intermediateCatchEvent": {"message", "timer", "condition"},
+    "intermediateThrowEvent": {"message"}, "endEvent": {"message"},
+}
 _NSMAP = {"bpmn": BPMN, "bpmndi": BPMNDI, "dc": DC, "di": DI}
 #: What the ids of the automatic start and end events written here begin with; an import leaves such events automatic.
 AUTOMATIC_ID_PREFIXES = (f"Step_{AUTO_PREFIX}start", f"Step_{AUTO_PREFIX}end")
@@ -108,9 +120,17 @@ class _Writer:
             tag = TAG_BY_TYPE["intermediate_event"]
         elif step["type"] == "end_event" and step["id"] in receiving:
             tag = "intermediateCatchEvent"
+        trigger = real.trigger if real is not None and step["type"] in EVENTS else EventTrigger.NONE.value
+        if (
+            step["type"] == "intermediate_event" and trigger != EventTrigger.NONE.value
+            and not (trigger == EventTrigger.MESSAGE.value and step["id"] in sending)
+        ):
+            tag = "intermediateCatchEvent"
         element = etree.SubElement(scope, _q(tag), id=_xml_id("Step", step["id"]))
         if real is None:
             return element
+        if trigger != EventTrigger.NONE.value and trigger in _TRIGGERS_OF_TAG[tag]:
+            self._definition(element, trigger, real.trigger_detail)
         if step["type"] == "annotation":
             etree.SubElement(element, _q("text")).text = real.name
         elif real.name:
@@ -118,6 +138,16 @@ class _Writer:
         if real.description:
             etree.SubElement(element, _q("documentation")).text = real.description
         return element
+
+    @staticmethod
+    def _definition(element: Any, trigger: str, words: str) -> None:
+        """Adds the event definition of a trigger to an event element, with its words: a condition's text is its
+        expression, and the words of a message or a timer are the definition's documentation."""
+        definition = etree.SubElement(element, _q(_DEFINITION_OF_TRIGGER[trigger]))
+        if trigger == EventTrigger.CONDITION.value:
+            etree.SubElement(definition, _q("condition")).text = words
+        elif words:
+            etree.SubElement(definition, _q("documentation")).text = words
 
     def _shape(self, element_id: str, box: Sequence[int], *, expanded: bool = False, horizontal: bool = False) -> None:
         shape = etree.SubElement(self.plane, _q("BPMNShape", BPMNDI), id=f"{element_id}_di", bpmnElement=element_id)

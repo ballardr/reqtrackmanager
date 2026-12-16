@@ -3352,11 +3352,12 @@ def seed_workflows(
         return response.json()
 
     def outline(
-        root: str, workflow_id: str, lanes: tuple[str, ...], steps: tuple[tuple[str, str, int | None], ...],
+        root: str, workflow_id: str, lanes: tuple[str, ...], steps: tuple[tuple, ...],
         *, pool: str | None = None, stages: tuple[str, ...] = (), by: dict = headers,
     ) -> list[dict]:
         """Adds the lanes (in a pool when one is named), the stages and the steps in order, as `by`. A step names its
-        lane by position, or `None` to continue the previous step's lane."""
+        lane by position, or `None` to continue the previous step's lane; a fifth item adds fields to the step's payload (an event's
+        trigger)."""
         workflow_url = f"{root}/workflows/{workflow_id}"
         pool_id = post(f"{workflow_url}/lanes", {"name": pool, "kind": "pool"}, by)["id"] if pool else None
         lane_ids = [post(f"{workflow_url}/lanes", {"name": name, "pool_id": pool_id}, by)["id"] for name in lanes]
@@ -3364,9 +3365,9 @@ def seed_workflows(
         return [
             post(f"{workflow_url}/steps", {
                 "name": name, "step_type": step_type, "lane_id": None if lane is None else lane_ids[lane],
-                "stage_id": stage_ids[stage] if stage is not None else None,
+                "stage_id": stage_ids[stage] if stage is not None else None, **(extra[0] if extra else {}),
             }, by)
-            for name, step_type, lane, stage in (
+            for name, step_type, lane, stage, *extra in (
                 (*step, None) if len(step) == 3 else step for step in steps
             )
         ]
@@ -3406,6 +3407,7 @@ def seed_workflows(
             ("Request the inspection", "event", 0, 0), ("Plan the flight", "user_task", None),
             ("Fly the pattern", "manual_task", None, 1),
             ("Transfer the pictures from the memory card", "manual_task", None),
+            ("Wait for the next working day", "event", None, None, {"trigger": "timer", "trigger_detail": "Next working day"}),
             ("Review the pictures", "user_task", 1, 2), ("Report sent", "event", None),
         ),
         pool="Inspection team", stages=("Book", "Inspect", "Report"),
@@ -3422,7 +3424,7 @@ def seed_workflows(
             ).raise_for_status()
     children = [
         post(f"{base}/workflows/{current['id']}/steps", {
-            "name": name, "step_type": "user_task", "parent_step_id": steps[4]["id"],
+            "name": name, "step_type": "user_task", "parent_step_id": steps[5]["id"],
         })
         for name in ("Check each blade", "Mark the damage")
     ]
@@ -3463,7 +3465,7 @@ def seed_workflows(
         },
     ).raise_for_status()
     post(f"{base}/workflows/{current['id']}/flows", {
-        "source_step_id": steps[4]["id"], "target_step_id": steps[2]["id"], "flow_kind": "failure",
+        "source_step_id": steps[5]["id"], "target_step_id": steps[2]["id"], "flow_kind": "failure",
         "label": "Pictures unusable",
     })
     create_artefact_link(

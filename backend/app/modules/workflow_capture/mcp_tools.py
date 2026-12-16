@@ -126,6 +126,18 @@ _STEP_FIELDS = [
         "process) or `end` (the flow ends here, wherever the event is in the outline).",
     ),
     _body(
+        "trigger", "string",
+        "For an event only: what it waits for or what causes it, `none` (default), `message` (a message or input), `timer` "
+        "or `condition`. It is a marker inside the event's symbol; the event is still drawn as a start, intermediate or "
+        "end event from its connections. A timer or a condition on an event that ends the flow is a flow check warning. "
+        "Changing the step to another type clears it.",
+    ),
+    _body(
+        "trigger_detail", "string",
+        "What the event waits for in words, such as the message, `3 days` or the condition; needs a `trigger` other than "
+        "`none`.",
+    ),
+    _body(
         "lane_id", "uuid",
         "The lane the step is in; left out, the step continues the previous step's lane (a new step's first one has none).",
     ),

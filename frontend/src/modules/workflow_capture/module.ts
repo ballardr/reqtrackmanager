@@ -27,6 +27,8 @@ const OrgWorkflowContentPanel = lazyComponent(() => import("./WorkflowContentPan
 const ProjectWorkflowContentPanel = lazyComponent(() => import("./WorkflowContentPanel"), "ProjectWorkflowContentPanel");
 const OrgWorkflowTypeRulePanel = lazyComponent(() => import("./WorkflowTypeRulePanel"), "OrgWorkflowTypeRulePanel");
 const ProjectWorkflowTypeRulePanel = lazyComponent(() => import("./WorkflowTypeRulePanel"), "ProjectWorkflowTypeRulePanel");
+const OrgWorkflowStepTypePanel = lazyComponent(() => import("./WorkflowStepTypePanel"), "OrgWorkflowStepTypePanel");
+const ProjectWorkflowStepTypePanel = lazyComponent(() => import("./WorkflowStepTypePanel"), "ProjectWorkflowStepTypePanel");
 const OrgWorkflowTypesPanel = lazyComponent(() => import("./WorkflowTypePanels"), "OrgWorkflowTypesPanel");
 const ProjectWorkflowTypesPanel = lazyComponent(() => import("./WorkflowTypePanels"), "ProjectWorkflowTypesPanel");
 const OrgWorkflowsPanel = lazyComponent(() => import("./OrgWorkflowsPanel"), "OrgWorkflowsPanel");
@@ -100,6 +102,7 @@ export const moduleDefinition: TierAModuleDefinition = {
         createElement(OrgWorkflowReviewPanel, { orgId }),
         createElement(OrgWorkflowContentPanel, { orgId }),
         createElement(OrgWorkflowTypeRulePanel, { orgId }),
+        createElement(OrgWorkflowStepTypePanel, { orgId }),
         createElement(OrgWorkflowTypesPanel, { orgId }),
       ),
     },
@@ -114,6 +117,7 @@ export const moduleDefinition: TierAModuleDefinition = {
         createElement(ProjectWorkflowReviewPanel, { projectId }),
         createElement(ProjectWorkflowContentPanel, { projectId }),
         createElement(ProjectWorkflowTypeRulePanel, { projectId }),
+        createElement(ProjectWorkflowStepTypePanel, { projectId }),
         createElement(ProjectWorkflowTypesPanel, { projectId }),
       ),
     },

@@ -83,7 +83,7 @@ export function canvasNodes(laid: LayoutOut, content: LayoutContentIn, notConnec
         : notConnected.has(step.id) ? `${shapeName(step.name, step.type)} – ${NOT_CONNECTED}` : shapeName(step.name, step.type),
       flag: notConnected.has(step.id) ? NOT_CONNECTED : undefined,
       x: step.x, y: step.y, width: step.width, height: step.height, marker: true,
-      symbolSvg: shapeSvg(step.type, step.width, step.height),
+      symbolSvg: shapeSvg(step.type, step.width, step.height, step.trigger),
       markerText: markerText(step.type, step.name, step.width, step.height),
       attachPoints: below ? SIDE_POINTS.filter((point) => point !== "bottom") : SIDE_POINTS,
       movable: true, connectable: !automatic, leavesParent: true,

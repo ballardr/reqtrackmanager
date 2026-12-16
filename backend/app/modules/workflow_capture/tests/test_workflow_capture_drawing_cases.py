@@ -54,7 +54,7 @@ def test_every_type_is_drawn_as_the_browser_draws_it():
     cases = _cases()["shapes"]
     assert {case["type"] for case in cases} == set(SIZES)
     for case in cases:
-        assert shape_svg(case["type"], case["width"], case["height"]) == case["svg"], case["type"]
+        assert shape_svg(case["type"], case["width"], case["height"], case.get("trigger", "none")) == case["svg"], case["type"]
 
 
 def test_an_error_boundary_event_is_drawn_as_the_browser_draws_it():

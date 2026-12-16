@@ -14,7 +14,8 @@ Design decisions:
   locked value binds every project; the projects' choices are kept and apply again when the lock is removed.
 - An organisation-owned workflow follows the organisation's value alone.
 - A row exists only where someone chose, so a setting added here needs no seeding and no new table.
-- A value is one of `VALUES[key]`; what it means belongs to the module that reads it.
+- A value is one of `VALUES[key]`; what it means belongs to the module that reads it. A list setting (`LIST_SETTINGS`)
+  holds a comma-joined subset of its `VALUES` in their canonical order, so two equal choices are stored alike.
 - `resolve` reads the owner's rows of every setting in one statement, so a write request that asks about several is
   answered from its lookup cache after the first.
 
@@ -35,7 +36,7 @@ from app.models.organization import Organization
 from app.models.project import Project
 from app.modules.workflow_capture._shared import RecordOwner
 from app.modules.workflow_capture.constants import SETTING_ENTITY_TYPE
-from app.modules.workflow_capture.enums import ContentRule, TypeRule
+from app.modules.workflow_capture.enums import DEFAULT_COMMON_STEP_TYPES, ContentRule, StepType, TypeRule
 from app.modules.workflow_capture.models import WorkflowSetting
 from app.services.audit import change_detail, log_event
 from app.services.project_hierarchy import get_project_chain_ids
@@ -46,13 +47,19 @@ CONTENT_RULE = "content_rule"
 TYPE_RULE = "type_rule"
 #: Whether a change made during a review is flagged and counts its editor as a submitter.
 REVIEW_GUARD = "review_guard"
+#: Which step types the type chooser lists first, a comma-joined subset of `StepType`; the rest are one level down.
+COMMON_STEP_TYPES = "common_step_types"
 _FLAGS = (REVIEW_GUARD,)
 
 VALUES: dict[str, frozenset[str]] = {
     CONTENT_RULE: frozenset(rule.value for rule in ContentRule),
     TYPE_RULE: frozenset(rule.value for rule in TypeRule),
     REVIEW_GUARD: frozenset({"true", "false"}),
+    COMMON_STEP_TYPES: frozenset(kind.value for kind in StepType),
 }
+#: The settings whose value is a list of members of `VALUES[key]`.
+LIST_SETTINGS = frozenset({COMMON_STEP_TYPES})
+_LIST_ORDER = {COMMON_STEP_TYPES: [kind.value for kind in StepType]}
 
 Source = Literal["project", "parent_project", "organization", "default"]
 
@@ -74,6 +81,36 @@ class ResolvedSetting:
     own: str | None
     organization_value: str | None
     locked: bool
+
+
+def joined(key: str, members: list[str]) -> str:
+    """A list setting's stored value for `members`: each once, in canonical order, comma-joined.
+
+    Raises:
+        HTTPException: 400 for no member or one that is not a member of the setting.
+    """
+    allowed = VALUES[key]
+    unknown = [member for member in members if member not in allowed]
+    if unknown or not members:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "Choose at least one of the listed values.")
+    return ",".join(member for member in _LIST_ORDER[key] if member in members)
+
+
+def split(value: str | None) -> list[str]:
+    """The members of a stored list value; empty for `None`."""
+    return [] if not value else value.split(",")
+
+
+def valid(key: str, value: Any) -> bool:
+    """Whether `value` is one the setting accepts: a member of `VALUES[key]`, or for a list setting a canonical list of them."""
+    if not isinstance(value, str):
+        return False
+    if key in LIST_SETTINGS:
+        members = split(value)
+        return bool(members) and all(member in VALUES[key] for member in members) and value == ",".join(
+            member for member in _LIST_ORDER[key] if member in members
+        )
+    return value in VALUES[key]
 
 
 def _organization_row(db: Session, organization_id: uuid.UUID, key: str) -> WorkflowSetting | None:
@@ -114,8 +151,15 @@ def resolve(db: Session, owner: RecordOwner, key: str) -> ResolvedSetting:
     return ResolvedSetting(value, source, None if own_row is None else own_row.value, default, locked)
 
 
+def common_step_types(db: Session, owner: RecordOwner) -> list[str]:
+    """The step types the type chooser lists first for the owner's workflows, in canonical order."""
+    return split(resolve(db, owner, COMMON_STEP_TYPES).value) or list(DEFAULT_COMMON_STEP_TYPES)
+
+
 def _detail(key: str, value: str | None, locked: bool | None = None) -> dict[str, Any]:
     shown: Any = value == "true" if key in _FLAGS and value is not None else value
+    if key in LIST_SETTINGS and value is not None:
+        shown = split(value)
     return {key: shown} if locked is None else {key: shown, "locked": locked}
 
 
@@ -187,9 +231,9 @@ def import_project(db: Session, project: Project, entry: Any) -> None:
     that is not one of the setting's is ignored."""
     if not isinstance(entry, dict):
         return
-    for key, allowed in VALUES.items():
+    for key in VALUES:
         value = entry.get(key)
-        if value in allowed and _project_row(db, project.id, key) is None:
+        if valid(key, value) and _project_row(db, project.id, key) is None:
             db.add(WorkflowSetting(
                 organization_id=project.organization_id, project_id=project.id, key=key, value=value, locked=False,
             ))
@@ -211,9 +255,9 @@ def import_organization(db: Session, organization: Organization, entry: Any) -> 
     """Stores a bundle's values where the organisation has none of its own."""
     if not isinstance(entry, dict):
         return
-    for key, allowed in VALUES.items():
+    for key in VALUES:
         found = entry.get(key)
-        if not isinstance(found, dict) or found.get("value") not in allowed:
+        if not isinstance(found, dict) or not valid(key, found.get("value")):
             continue
         if _organization_row(db, organization.id, key) is None:
             db.add(WorkflowSetting(

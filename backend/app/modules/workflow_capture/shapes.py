@@ -167,6 +167,7 @@ def _step_out(step: WorkflowStep, held: Loaded, names: Mapping[str, str]) -> Ste
     return StepOut(
         id=step.id, project_id=step.project_id, organization_id=step.organization_id, unique_code=step.unique_code,
         name=step.name, description=step.description, step_type=step.step_type, flow_role=step.flow_role,
+        trigger=step.trigger, trigger_detail=step.trigger_detail,
         event_look=held.resolved.event_looks.get(str(step.id)), parent_step_id=step.parent_step_id,
         position=step.position, depth=eff.depth, has_children=str(step.id) in held.resolved.containers,
         number=held.resolved.numbers[str(step.id)],

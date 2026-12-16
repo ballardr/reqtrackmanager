@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.modules.registry import ReportField, ReportFieldProvider
 from app.modules.workflow_capture.constants import STEP_ARTEFACT_TYPE, WORKFLOW_ARTEFACT_TYPE
-from app.modules.workflow_capture.enums import FLOW_ROLE_LABEL, STEP_TYPE_LABEL
+from app.modules.workflow_capture.enums import EVENT_TRIGGER_LABEL, FLOW_ROLE_LABEL, STEP_TYPE_LABEL
 from app.modules.workflow_capture.models import ProjectWorkflowType, Workflow, WorkflowStep, WorkflowTypeDefinition
 from app.modules.workflow_capture.search import SEARCH_PROVIDERS
 from app.modules.workflow_capture.workflow_types import WORKFLOW_TYPES
@@ -60,6 +60,8 @@ REPORT_FIELDS: dict[str, ReportFieldProvider] = {
         SEARCH_PROVIDERS[STEP_ARTEFACT_TYPE],
         ReportField("step_type", "Step type", WorkflowStep.step_type, kind="enum", labels=STEP_TYPE_LABEL),
         ReportField("flow_role", "Flow role", WorkflowStep.flow_role, kind="enum", labels=FLOW_ROLE_LABEL),
-        core_fields=("description", "step_type", "flow_role"),
+        ReportField("trigger", "Trigger", WorkflowStep.trigger, kind="enum", labels=EVENT_TRIGGER_LABEL),
+        ReportField("trigger_detail", "Waits for", WorkflowStep.trigger_detail, "text"),
+        core_fields=("description", "step_type", "flow_role", "trigger", "trigger_detail"),
     ),
 }

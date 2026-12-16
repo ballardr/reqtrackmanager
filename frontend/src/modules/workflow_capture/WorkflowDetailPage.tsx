@@ -92,6 +92,7 @@ import { WorkflowSettingsPanel } from "./WorkflowSettingsPanel";
 import { WorkflowRefLink } from "./WorkflowRefLink";
 import { WorkflowVersionSwitcher } from "./WorkflowVersionSwitcher";
 import { ApprovedNotice } from "./ApprovedNotice";
+import { CommonStepTypesContext } from "./commonStepTypes";
 import { ShownVersionNotice } from "./ShownVersionNotice";
 import { useVersionRestore } from "./useVersionRestore";
 
@@ -286,6 +287,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
   const editing = editsContent ? { editor, client, workflowId: workflow.id } : undefined;
 
   return (
+    <CommonStepTypesContext.Provider value={workflow.common_step_types}>
     <DetailLayout
       record={projectId ? { projectId, artefactType: "workflow", artefactId: workflow.id } : undefined}
       pictures={{ files, upload: writable ? upload : undefined }}
@@ -526,5 +528,6 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
 
       {projectId && <RecordCommentsCards projectId={projectId} artefactType="workflow" recordId={workflow.id} currentUserId={user?.id} />}
     </DetailLayout>
+    </CommonStepTypesContext.Provider>
   );
 }

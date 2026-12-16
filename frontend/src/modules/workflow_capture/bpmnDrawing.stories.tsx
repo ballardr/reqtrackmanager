@@ -4,7 +4,7 @@ import { expect } from "storybook/test";
 import cases from "./bpmnDrawingCases.json";
 import { otherTitle } from "./bpmnNotation";
 import type { DrawnType } from "./outline";
-import type { BoundarySymbol } from "./types";
+import type { BoundarySymbol, EventTrigger } from "./types";
 import { route, type Box, type RouteEnds } from "./bpmnRouting";
 import { errorBoundarySvg, labelPlace, shapeSvg, wrapLabel } from "./bpmnShapes";
 
@@ -31,7 +31,7 @@ export const RoutesAsTheServerDoes: Story = {
 export const DrawsShapesAsTheServerDoes: Story = {
   play: async () => {
     for (const found of cases.shapes) {
-      await expect(shapeSvg(found.type as DrawnType, found.width, found.height)).toBe(found.svg);
+      await expect(shapeSvg(found.type as DrawnType, found.width, found.height, ("trigger" in found ? found.trigger : "none") as EventTrigger)).toBe(found.svg);
     }
     for (const found of cases.errorBoundaries) {
       await expect(errorBoundarySvg(found.width, found.height, found.symbol as BoundarySymbol)).toBe(found.svg);

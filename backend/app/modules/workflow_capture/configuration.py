@@ -37,6 +37,15 @@ def _type_rule(scope: ConfigurationScope) -> dict[str, Any]:
     }
 
 
+def _step_types(scope: ConfigurationScope) -> dict[str, Any]:
+    """The step types the type chooser lists first, and where that comes from."""
+    owner = RecordOwner.of_project(scope.project)
+    return {
+        "common_step_types": settings.common_step_types(scope.db, owner),
+        "source": settings.resolve(scope.db, owner, settings.COMMON_STEP_TYPES).source,
+    }
+
+
 def _workflow_types(scope: ConfigurationScope) -> list[dict[str, Any]]:
     """The workflow types as in effect in the project."""
     return vocabulary_values(scope.db, scope.project, WORKFLOW_TYPES)
@@ -58,6 +67,11 @@ CONFIGURATION_SECTIONS: tuple[ConfigurationSection, ...] = (
         key="type_rule", name="Workflow type rule",
         description="Whether a workflow needs a type, before it is submitted or approved or from when it is created.",
         access="view", read=_type_rule, sub_component=WORKFLOW_SUBCOMPONENT_KEY,
+    ),
+    ConfigurationSection(
+        key="common_step_types", name="Workflow common step types",
+        description="The step types the type chooser lists first; the others are listed under More types.",
+        access="view", read=_step_types, sub_component=WORKFLOW_SUBCOMPONENT_KEY,
     ),
     ConfigurationSection(
         key="workflow_types", name="Workflow types", description="The workflow types as in effect in the project.",

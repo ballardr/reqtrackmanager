@@ -38,6 +38,7 @@ from app.modules.workflow_capture import (
     approval,
     calls,
     publish,
+    settings,
     shapes,
     supersession,
     transitions,
@@ -232,7 +233,8 @@ def workflow_detail(
         **{**base.model_dump(), **changes},
         content=for_reader(db, user, owner, shapes.content_out(db, workflow) if shown is None else shown),
         review_step=review_step, allowed_next_statuses=moves, return_needs_comment=return_needs_comment,
-        revision=revision, review_guarded=guarded, changed_since_submission=changed,
+        common_step_types=settings.common_step_types(db, owner), revision=revision, review_guarded=guarded,
+        changed_since_submission=changed,
         shown_version=_rows(db, user, workflow, [shown_version])[0] if shown_version is not None and own else None,
     )
 

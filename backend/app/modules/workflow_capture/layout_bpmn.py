@@ -28,6 +28,7 @@ Design decisions:
   person has not moved is on the bottom edge, the events without a place spread along it. A place (`boundary`: `side`,
   `offset`) is the edge and the distance of the event's centre along it from the left (top and bottom) or the top (left and
   right), kept within the edge.
+- A step's `trigger` (an event's marker) is carried to the output when it is not `none`; it takes no part in placing.
 - Connections are routed with `bpmn_routing.route`; there is no obstacle avoidance. `connection_separation.separate` then
   gives each its own place on a side and its own track, as the workflow's `connection_routing` says (`merge` when omitted).
 
@@ -303,7 +304,10 @@ def layout(content: Mapping[str, Any]) -> dict[str, Any]:
 
     for step in steps:
         x, y, w, h = boxes[step["id"]]
-        out_steps.append({"id": step["id"], "name": step["name"], "type": step["type"], "x": x, "y": y, "width": w, "height": h})
+        placed = {"id": step["id"], "name": step["name"], "type": step["type"], "x": x, "y": y, "width": w, "height": h}
+        if step.get("trigger", "none") != "none":
+            placed["trigger"] = step["trigger"]
+        out_steps.append(placed)
 
     failing: dict[str, list[Mapping[str, Any]]] = {}
     for flow in flows:

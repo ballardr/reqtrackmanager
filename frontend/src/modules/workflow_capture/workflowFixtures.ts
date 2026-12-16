@@ -103,7 +103,7 @@ export function buildStep(overrides: Partial<Step> = {}): Step {
   const lane = overrides.lane_id === undefined ? "lane-1" : overrides.lane_id;
   return {
     id: "step-1", project_id: PROJECT_ID, organization_id: null, unique_code: "STP-001", name: "Plan the flight",
-    description: "", step_type: "user_task", flow_role: "automatic", event_look: null, parent_step_id: null, position: 0, depth: 0, has_children: false, number: "1",
+    description: "", step_type: "user_task", flow_role: "automatic", trigger: "none", trigger_detail: "", event_look: null, parent_step_id: null, position: 0, depth: 0, has_children: false, number: "1",
     lane_id: lane, stage_id: null, effective_pool_id: null, effective_lane_id: lane, effective_area_id: null,
     effective_stage_id: null, pool_name: null, lane_name: lane ? "Pilot" : null, area_name: null, stage_name: null,
     bpmn_x: null, bpmn_y: null, call: null, workflow_id: WORKFLOW_ID, workflow_code: "WFL-001",
@@ -256,6 +256,7 @@ export const BLUEPRINT_MARKERS: Marker[] = [
 export function buildDetail(overrides: Partial<WorkflowDetail> = {}): WorkflowDetail {
   return {
     ...buildWorkflow(), content: buildContent(), allowed_next_statuses: ["in_review", "archived"], review_step: true,
+    common_step_types: ["task", "user_task", "service_task", "event", "exclusive_gateway", "parallel_gateway"],
     return_needs_comment: false, revision: null, shown_version: null, review_guarded: false, changed_since_submission: false,
     published_from: null, published_copies: [], replaces: [], replaced_by: [], archive_outcomes: [], ...overrides,
   };

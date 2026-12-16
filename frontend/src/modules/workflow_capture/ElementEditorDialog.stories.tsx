@@ -299,7 +299,7 @@ export const ReadOnlyStep: Story = {
     const dialog = await dialogOf(/^Edit step/);
     await expect(dialog.queryByRole("button", { name: "Save" })).not.toBeInTheDocument();
     await expect(dialog.queryByRole("button", { name: /^Actions for/ })).not.toBeInTheDocument();
-    await expect(dialog.getByRole("combobox", { name: "Type" })).toBeDisabled();
+    await expect(dialog.getByRole("button", { name: /^Type:/ })).toBeDisabled();
     await expect(dialog.getByRole("button", { name: "Close" })).toBeInTheDocument();
   },
 };

@@ -46,7 +46,7 @@ import { ChildStepPeek } from "./ChildStepPeek";
 import { isNotConnected } from "./connectionPlan";
 import { ElementEditorDialog } from "./ElementEditorDialog";
 import { exportItems, formatsOf, type ExportFormat } from "./bpmnExport";
-import { BPMN_TYPE_GROUPS, BPMN_TYPES } from "./bpmnNotation";
+import { BPMN_TYPES } from "./bpmnNotation";
 import {
   addFlow, arrangeLevel, connectionProblem, kindBetween, removeFlow, removeStep, updateStep,
 } from "./contentModel";
@@ -57,6 +57,9 @@ import { laneWordsOf } from "./laneLabels";
 import { selectionExists, type ViewSelection } from "./viewSelection";
 import { NewStepDialog } from "./StepDialogs";
 import { StepDeleteDialog } from "./StepSettings";
+import { useCommonStepTypes } from "./commonStepTypes";
+import { stepTypeTiers, STEP_TYPE_MEANING } from "./stepTypes";
+import { StepTypeGlyph } from "./StepTypeGlyph";
 import { STEP_TYPE_LABEL, type StepType, type WorkflowContent, type WorkflowDetail } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
 
@@ -112,6 +115,7 @@ export function BpmnView({
   const [canvasBox, setCanvasBox] = useState<HTMLDivElement | null>(null);
   const canvasHeight = useFillViewportHeight(canvasBox, CANVAS_MIN_HEIGHT, 16, CANVAS_MIN_SHARE);
   const [drill, setDrill] = useState<string | null>(null);
+  const commonTypes = useCommonStepTypes();
   const [adding, setAdding] = useState<{ type: StepType; lane: string | null; at: { x: number; y: number } | null } | null>(null);
   const [deleting, setDeleting] = useState<string | null>(null);
   const [editing, setEditing] = useState(false);
@@ -287,16 +291,27 @@ export function BpmnView({
       .map((s) => ({ id: s.id, x: 0, y: 0, anchor: { kind: "node" as const, id: s.id } }));
   }, [content.steps, level]);
   const selectedStep = selection?.kind === "step" ? content.steps.find((s) => s.id === selection.id) : undefined;
-  const addItems: ActionMenuItem[] = BPMN_TYPE_GROUPS.flatMap(({ group, types }) => types.map((type) => ({
+  const typeItem = (type: StepType): ActionMenuItem => ({
     label: STEP_TYPE_LABEL[type],
     key: type,
-    group,
+    icon: <StepTypeGlyph type={type} />,
+    title: STEP_TYPE_MEANING[type],
     onSelect: () => add(type),
     onDragStart: (event: DragEvent<HTMLButtonElement>) => {
       event.dataTransfer.setData(GRAPH_DROP_MIME, DRAG_PREFIX + type);
       event.dataTransfer.effectAllowed = "copy";
     },
-  })));
+  });
+  const tiers = stepTypeTiers(commonTypes);
+  const addItems: ActionMenuItem[] = [
+    ...tiers.common.map(typeItem),
+    ...(tiers.more.length === 0 ? [] : [{
+      label: "More types", key: "more-types", onSelect: () => undefined,
+      children: tiers.more.map(({ group, types }) => ({
+        label: group, key: `more-${group}`, onSelect: () => undefined, children: types.map(typeItem),
+      })),
+    }]),
+  ];
   const levelStep = level ? content.steps.find((s) => s.id === level) : undefined;
   const removing = deleting ? content.steps.find((s) => s.id === deleting) : undefined;
 

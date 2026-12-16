@@ -4,6 +4,8 @@
  * The explanations behind the `(?)` buttons of the module's screens. A text about a closed list of values describes
  * every value, one per line.
  */
+import { stepTypeHelpText } from "./stepTypes";
+
 export const WORKFLOW_HELP = {
   flowColumn:
     "A branch graph of how the steps connect, drawn beside the rows. Each step is a dot; the main line joins a step to the one below it, and a connection that skips ahead or returns to an earlier step runs in a lane to the side, with an arrow at the step it reaches.\nSolid: on completion.\nDashed: on failure.\nDotted: a message, or an association with no arrow.\nConnections beyond four lanes are counted as +n.\nPoint at a row or a line to highlight the connection and the steps it joins.",
@@ -76,10 +78,19 @@ export const WORKFLOW_HELP = {
   description:
     "The written account of how the work is done, in prose. The ordered steps are recorded in the outline.",
   stepDescription: "What happens in this step, who is involved and what it needs. Shown in the outline.",
+  commonStepTypesProject:
+    "The step types the type chooser lists first when a step is added or edited in this project; every other type is under More types. A project with no choice of its own follows its parent project, else the organisation; Use inherited value returns to that. At least one type stays chosen.",
+  commonStepTypesOrg:
+    "The step types the type chooser lists first for the organisation's own workflows, and the default of every project. Every other type is under More types. At least one type stays chosen.",
+  commonStepTypesLock:
+    "Projects use this list and cannot choose their own. A choice a project made earlier is kept and applies again when this is turned off.",
+  stepTrigger:
+    "What the event waits for or what causes it. It is a marker inside the event's symbol and never changes whether the event is drawn as a start, intermediate or end event.\nNone: nothing in particular.\nMessage or input: a message, or input from a form or another person.\nTimer: a point in time or a length of time.\nCondition: a condition becoming true.",
+  stepTriggerDetail:
+    "What the event waits for, in words: the message or input (Lab result received), how long (3 days) or the condition (Stock is below 5). Shown beside the event in the outline and written into a downloaded BPMN file.",
   stepFlowRole:
     "What the event does to the flow where the order of the steps cannot say.\nAutomatic: the order decides: the first step of a process starts it and the last ends it.\nStarts the flow here: a further entry to the process, with no connection from the step above.\nEnds the flow here: the flow ends at this event wherever it stands in the outline, with no connection to the step below.\nA connection you draw always wins over the role.",
-  stepType:
-    "What the step is, after BPMN 2.0.\nTask: work of no particular kind.\nUser task: work a person does using a system.\nService task: work a system does on its own.\nManual task: work a person does without a system.\nSend task: a message is sent.\nReceive task: a message is waited for.\nScript task: a script the system runs.\nBusiness rule task: a decision taken by stated rules.\nEvent: something that happens. It is drawn as a start event when nothing leads to it, as an end event when it leads nowhere and as an intermediate event otherwise; its flow role covers what the order cannot say.\nExclusive gateway: one of several paths is taken.\nParallel gateway: every path is taken.\nInclusive gateway: one or more paths are taken.\nEvent-based gateway: the path depends on which event happens first.\nComplex gateway: a path rule the other gateways cannot express.\nTransaction: steps that all succeed or are all undone.\nAd-hoc sub-process: steps carried out in no fixed order.\nData object: information used or produced.\nAnnotation: a note.\nA step that calls a workflow is drawn as a call activity, and a step with child steps as a sub-process.",
+  stepType: stepTypeHelpText(),
   call:
     "The workflow carried out as this step: another workflow of this project or its project tree, or of the organisation. That workflow lists this step under Used by, and it cannot be deleted or archived while it is called. A step with child steps cannot call a workflow.",
   usedBy:

@@ -60,7 +60,8 @@ export function NewStepDialog({
   });
   const places = placeMaker(editor);
   const values = (): NewStep => ({
-    name: draft.name.trim(), step_type: draft.step_type, flow_role: draft.flow_role, description: draft.description,
+    name: draft.name.trim(), step_type: draft.step_type, flow_role: draft.flow_role, trigger: draft.trigger, trigger_detail: draft.trigger_detail,
+    description: draft.description,
     lane_id: draft.lane_id,
     stage_id: draft.stage_id, parent_step_id: level, x: position?.x ?? null, y: position?.y ?? null,
   });

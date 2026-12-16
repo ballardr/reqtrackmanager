@@ -114,7 +114,11 @@ def test_the_current_workflow_has_one_step_set_with_a_pool_stages_and_child_step
         "Check each blade", "Mark the damage",
     }
     assert [(f["flow_kind"], f["label"]) for f in content["flows"] if f["label"]] == [("failure", "Pictures unusable")]
-    assert seeded["counts"] == {"workflows": 3, "organization_workflows": 2, "steps": 18}
+    wait = by_name["Wait for the next working day"]
+    assert (wait["step_type"], wait["event_look"], wait["trigger"], wait["trigger_detail"]) == (
+        "event", "intermediate", "timer", "Next working day",
+    )
+    assert seeded["counts"] == {"workflows": 3, "organization_workflows": 2, "steps": 19}
 
 
 def test_the_second_workflow_calls_an_organisation_workflow_and_the_current_workflow_is_published(seeded):

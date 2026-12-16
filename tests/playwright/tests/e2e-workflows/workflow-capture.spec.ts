@@ -1149,9 +1149,6 @@ test.describe("Workflow Capture", () => {
     await expect(nodes.filter({ hasText: "Report sent" })).toBeVisible();
     const addTask = async () => {
       await page.getByRole("button", { name: "Add step" }).click();
-      const parent = page.getByRole("menuitem", { name: "Activities", exact: true });
-      await expect(parent).toBeVisible();
-      if ((await parent.getAttribute("aria-expanded")) !== "true") await parent.click();
       await page.getByRole("menuitem", { name: "Task", exact: true }).click();
     };
 

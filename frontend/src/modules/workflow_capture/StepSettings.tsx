@@ -27,7 +27,6 @@ import { LabeledSelect } from "../../components/LabeledSelect";
 import { CreatableSelect } from "../../components/CreatableSelect";
 import { MarkdownImageSourceContext } from "../../components/markdownImageSourceContext";
 import type { WorkflowApi, WorkflowScope } from "./api";
-import { BPMN_TYPES } from "./bpmnNotation";
 import { callAfter, callChoiceOf } from "./callChoice";
 import { CallSelect } from "./CallParts";
 import { CommitField, CommitMarkdownField } from "./CommitFields";
@@ -38,8 +37,10 @@ import type { WorkflowEditor } from "./useWorkflowEditor";
 import { WORKFLOW_HELP } from "./help";
 import { StepConnectionsEditor } from "./StepConnectionFields";
 import { StepRecordParts } from "./StepPanel";
+import { StepTypeChooser } from "./StepTypeChooser";
 import {
-  FLOW_ROLE_LABEL, FLOW_ROLES, STEP_TYPE_LABEL, type FlowRole, type Lane, type Step, type StepType, type WorkflowContent,
+  EVENT_TRIGGER_LABEL, EVENT_TRIGGERS, FLOW_ROLE_LABEL, FLOW_ROLES, type EventTrigger, type FlowRole, type Lane, type Step,
+  type WorkflowContent,
 } from "./types";
 
 const laneById = (content: WorkflowContent, id: string | null): Lane | undefined => content.lanes.find((l) => l.id === id);
@@ -82,10 +83,9 @@ export function StepFields({
       <FormGridFull>
         <CommitField label="Name" value={draft.name} required live={live} help={WORKFLOW_HELP.stepName} onCommit={(name) => onChange({ name })} />
       </FormGridFull>
-      <LabeledSelect
-        label="Type" help={WORKFLOW_HELP.stepType} placeholder={null} value={draft.step_type} disabled={readOnly}
-        onChange={(value) => onChange(value === "event" ? { step_type: "event" } : { step_type: value as StepType, flow_role: "automatic" })}
-        options={BPMN_TYPES.map((value) => ({ value, label: STEP_TYPE_LABEL[value] }))}
+      <StepTypeChooser
+        value={draft.step_type} disabled={readOnly}
+        onChange={(type) => onChange(type === "event" ? { step_type: "event" } : { step_type: type, flow_role: "automatic", trigger: "none", trigger_detail: "" })}
       />
       {draft.step_type === "event" && (
         <LabeledSelect
@@ -93,6 +93,21 @@ export function StepFields({
           onChange={(value) => onChange({ flow_role: value as FlowRole })}
           options={FLOW_ROLES.map((value) => ({ value, label: FLOW_ROLE_LABEL[value] }))}
         />
+      )}
+      {draft.step_type === "event" && (
+        <LabeledSelect
+          label="Trigger" help={WORKFLOW_HELP.stepTrigger} placeholder={null} value={draft.trigger} disabled={readOnly}
+          onChange={(value) => onChange(value === "none" ? { trigger: "none", trigger_detail: "" } : { trigger: value as EventTrigger })}
+          options={EVENT_TRIGGERS.map((value) => ({ value, label: EVENT_TRIGGER_LABEL[value] }))}
+        />
+      )}
+      {draft.step_type === "event" && draft.trigger !== "none" && (
+        <FormGridFull>
+          <CommitField
+            label="Waits for" value={draft.trigger_detail} live={live} help={WORKFLOW_HELP.stepTriggerDetail}
+            onCommit={(trigger_detail) => onChange({ trigger_detail })}
+          />
+        </FormGridFull>
       )}
       <CreatableSelect
         label="Pool" help={WORKFLOW_HELP.stepPool} disabled={readOnly} value={poolId ?? ""} clearLabel={same(inherited?.pool)}
