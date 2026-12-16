@@ -4,7 +4,7 @@ sidebar_position: 5
 
 # Roadmap
 
-Compliance, Decision Management, Context & Strategy, Stakeholders & Personas, Risk Management, Product Feedback and Traceability & Governance are built on ReqTrackManager's [module system](./overview.md) today, and a number of further modules are being explored to extend the product beyond them and core requirements management. Everything below is a proposed direction, not a commitment — none of it is scheduled, none of it has started, and the list itself may change as each one is worked through in more detail. The order below is alphabetical and implies nothing about which, if any, comes first.
+Compliance, Decision Management, Context & Strategy, Stakeholders & Personas, Risk Management, Product Feedback, Workflow Capture and Traceability & Governance are built on ReqTrackManager's [module system](./overview.md) today, and a number of further modules are being explored to extend the product beyond them and core requirements management. Everything below is a proposed direction, not a commitment — none of it is scheduled, none of it has started, and the list itself may change as each one is worked through in more detail. The order below is alphabetical and implies nothing about which, if any, comes first.
 
 | Module | What it would add |
 | --- | --- |

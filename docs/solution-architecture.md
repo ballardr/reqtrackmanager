@@ -548,7 +548,7 @@ A lane's actor is a record of another module, reached through the registry. Nami
 
 Read left to right: the owner holds workflows, and a workflow holds its files, its steps and what the steps refer to. The dotted edge is the core link system. The only core extensions the module needed are generic: `ModuleOrgBundleHooks.import_records` (organisation records that carry files) and attachment kits without module comment tables.
 
-The workflow page has one tab per view (Summary, Outline, BPMN, Service blueprint), and a workflow can hide the views it does not use (at least one stays). Every view edits the same local copy of the workflow's content, so one Save, one Undo history and one Auto-save cover all of them. Save sends the difference to the step, lane, area, stage and connection endpoints, each with its row version.
+The workflow page has one tab per view (Outline, BPMN, Service blueprint) beside Details and Configuration, and a workflow can hide the views it does not use (at least one stays). Every view edits the same local copy of the workflow's content, so one Save, one Undo history and one Auto-save cover all of them. Save sends the difference to the step, lane, area, stage and connection endpoints, each with its row version.
 
 ```mermaid
 flowchart LR
@@ -576,13 +576,13 @@ flowchart LR
 
 Read left to right: both ways in end at the same validation as a save. The server draws the SVG itself, with shapes, routes and label wrapping held to the browser's by `bpmnDrawingCases.json`. Content the module does not support is reported by the preview.
 
-One flow check (`validation.py`) reads a workflow's content. It answers the page's check, refuses a submission or activation that has errors, and sets the state an imported workflow arrives in.
+One flow check (`validation.py`) reads a workflow's content. It answers the page's check, refuses a submission or approval that has errors, and sets the state an imported workflow arrives in.
 
 ```mermaid
 flowchart LR
     Content["Workflow content"] --> Check["Flow check"]
     Check --> Page["Check workflow"]
-    Check --> Gate["Submit and activate gate"]
+    Check --> Gate["Submit and approve gate"]
     Check --> Import["Bundle import"]
 ```
 
@@ -610,7 +610,7 @@ stateDiagram-v2
     InReview: In review
 ```
 
-**Reuse and publishing.** A call activity, or any step of a service blueprint, calls another workflow. The call is content of the step. A project's workflow calls workflows of its own project tree or of its organisation; an organisation's calls only the organisation's. A call may not form a loop, a called workflow cannot be removed, and a reader who cannot open the called workflow is told nothing about it. Publishing copies a project's workflow into an organisation workflow, which arrives as Draft.
+**Reuse and publishing.** A task without child steps calls another workflow. The call is content of the step. A project's workflow calls workflows of its own project tree or of its organisation; an organisation's calls only the organisation's. A call may not form a loop, a called workflow cannot be removed, and a reader who cannot open the called workflow is told nothing about it. Publishing copies a project's workflow into an organisation workflow, which arrives as Draft.
 
 ```mermaid
 flowchart LR

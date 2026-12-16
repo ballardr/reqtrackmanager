@@ -227,6 +227,24 @@ const sidebars: SidebarsConfig = {
         },
         {
           type: 'category',
+          label: 'Workflow Capture module',
+          items: [
+            'modules/workflow-capture-module/overview',
+            'modules/workflow-capture-module/steps-and-the-outline',
+            'modules/workflow-capture-module/bpmn-view',
+            'modules/workflow-capture-module/service-blueprint',
+            'modules/workflow-capture-module/configuration',
+            'modules/workflow-capture-module/approval-and-versions',
+            'modules/workflow-capture-module/flow-check',
+            'modules/workflow-capture-module/reuse-and-replacement',
+            'modules/workflow-capture-module/workflow-types-and-settings',
+            'modules/workflow-capture-module/reports-and-export',
+            'modules/workflow-capture-module/mcp-integration',
+            'modules/workflow-capture-module/known-limitations',
+          ],
+        },
+        {
+          type: 'category',
           label: 'Traceability & Governance module',
           items: [
             'modules/traceability-governance-module/overview',

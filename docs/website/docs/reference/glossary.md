@@ -34,6 +34,10 @@ A short plain-text message written by a server administrator (for the whole plat
 
 A governance setting that names the roles and groups that may approve a record type, either beside its usual approvers (**May also approve**) or alone (**Only these may approve**). It may be limited to one type of the record, such as one requirement type. See [Lifecycle and approval policies](../modules/traceability-governance-module/lifecycle-and-approval-policies.md#approval-policy).
 
+#### Area (service blueprint)
+
+A band of a service blueprint that groups lanes, such as Customer actions or Backstage actions. A dashed line of visibility or interaction can be drawn above an area. See [Service blueprint](../modules/workflow-capture-module/service-blueprint.md).
+
 #### Attach point
 
 One of the eight points on the edge of a box (the four corners and the four midpoints) where a line meets it. A box shows its points only while the pointer is near it, while it is selected and while a line is drawn nearby. Left automatic, a line uses the point nearest its other end; the end of a selected line can be dragged to another point on the same box. See [Block diagram editor](../modules/system-architecture-module/block-diagram-editor.md).
@@ -62,6 +66,10 @@ A box on a block diagram that stands for a connection crossing the boundary of t
 
 A dashed line on a block diagram that stands in for an element hidden by a [view switch](#view-switch). It joins the two elements either side of the hidden one. See [Block diagram editor](../modules/system-architecture-module/block-diagram-editor.md).
 
+#### Call (workflow step)
+
+A task whose work is another Approved workflow, named in the step's **Calls** field. The step is drawn as a call activity and the called workflow lists it under **Used by**. A call cannot form a loop. See [Reuse and replacement](../modules/workflow-capture-module/reuse-and-replacement.md#calling-another-workflow).
+
 #### Change log
 
 The formal, versioned history of a requirement or change request: who changed what, and when, as part of the governed content itself — distinct from its discussion thread. See [Discussions, notifications, and audit](../concepts/discussions-notifications-and-audit.md).
@@ -81,6 +89,10 @@ The only way to modify a locked (Approved or Completed) requirement: a proposal 
 #### Check runner
 
 The person a project's baseline checks run as when [Governance health](#governance-health) is kept as a snapshot. See [Governance health](../modules/traceability-governance-module/governance-health.md#baseline-checks-and-who-runs-them).
+
+#### Child step
+
+A step nested under another step in the outline. The parent is drawn as a sub-process with a counted marker that opens a preview of its steps. See [BPMN view](../modules/workflow-capture-module/bpmn-view.md#child-steps).
 
 #### Choice
 
@@ -129,6 +141,10 @@ The organisation's choice of which links into parent and child projects a status
 #### Custom field
 
 A project-defined attribute (short text, long text, checkbox, or option list) attached to requirements or change requests, versioned alongside every built-in field. See [Custom fields, terminology, and templates](../concepts/custom-fields-terminology-and-templates.md).
+
+#### Default failure mode
+
+A workflow's statement of what happens when an activity fails and has no failure path of its own. It satisfies the [flow check](#flow-check) for every activity without a failure path. See [Flow check](../modules/workflow-capture-module/flow-check.md).
 
 #### Diagram text
 
@@ -197,6 +213,10 @@ An outside tool (Jira, ServiceNow, GitHub or your own) that an external referenc
 #### Final state
 
 The ringed dot where a state machine diagram ends. A final state has no outgoing transitions and can carry a symbol label, text drawn inside the ring or beside it. See [State machine diagrams](../modules/system-architecture-module/state-machine-diagrams.md).
+
+#### Flow check
+
+The check of a workflow's structure that lists errors (a step with no way out, an unreachable step, an activity with no failure path and no default failure mode) and warnings. Submitting and approving a workflow are refused while errors remain. See [Flow check](../modules/workflow-capture-module/flow-check.md).
 
 #### General (Pain Point scores)
 
@@ -346,6 +366,18 @@ The recorded agreement of one person to the current version of a [policy](#polic
 
 One JSON file holding an organisation's governance profiles, or a project's own profiles and policy, with the projects they reach named by project code. It is imported with a preview that shows what would be created, changed, refused and skipped, and it never deletes or narrows anything. See [Exporting and importing policy](../modules/traceability-governance-module/profiles.md#exporting-and-importing-policy).
 
+#### Pool and lane
+
+A lane is who or what does the work in a workflow, optionally named for a Persona, Stakeholder or element of the architecture; a pool groups lanes, usually one organisation or system. See [Steps and the outline](../modules/workflow-capture-module/steps-and-the-outline.md).
+
+#### Revision (workflow)
+
+A draft copy of an Approved workflow, started with **Start revision**. The approved version stays in use for callers and reports until the revision is approved. See [Approval, revisions and versions](../modules/workflow-capture-module/approval-and-versions.md).
+
+#### Service blueprint
+
+A view of a workflow's steps as a grid of stages across and lanes, grouped into areas, down, showing what a customer sees and what happens out of sight. See [Service blueprint](../modules/workflow-capture-module/service-blueprint.md).
+
 #### Setup file
 
 One JSON file holding the whole configuration of a module for an organisation or a project, in named sections (switches, policy, settings, requirement types, lifecycle settings, stage workflows), with no records. It is imported with a preview, as a **Merge** that adds and updates or a **Replace** that also removes what the file lacks. See [Setup files](../modules/traceability-governance-module/setup-files.md).
@@ -462,6 +494,10 @@ One part of a [setup file](#setup-file), such as the module and part switches, t
 
 A file owned by the organisation rather than by one project, such as a standards document. Any requirement in the organisation can link it and a report can append it. It is listed on the organisation Files page, where only a person holding the `manage_org_resources` permission (organisation administrators, or anyone given it through a custom role) can upload or delete it. See [File attachments and shared resources](../core-features/file-attachments-and-shared-resources.md#organisation-wide-shared-resources).
 
+#### Stage (service blueprint)
+
+A segment of the service, drawn as a column of the service blueprint. A step belongs to one stage or continues the stage of the step before it. See [Service blueprint](../modules/workflow-capture-module/service-blueprint.md).
+
 #### Stage workflow
 
 A named, ordered list of statuses a project stage moves through. Each status has a free-text name and a type (Open, Review, Locked, On hold or Closed) that decides what entering it does. Defined by the organisation (available to every project, which can hide it) or by one project. See [Core Features → Stages and baselining](../core-features/stages-and-baselining.md#workflows-and-statuses).
@@ -486,6 +522,14 @@ A mode an element can be in, drawn as a rounded rectangle in a state machine dia
 
 A record of the states an element can be in and the transitions between them, drawn in UML state machine notation. Written in running text as a "state machine" once defined. See [State machine diagrams](../modules/system-architecture-module/state-machine-diagrams.md).
 
+#### Step (workflow)
+
+A task, event or gateway of a workflow, a record of its own with a code (`STP-001`) that can be linked to requirements, Pain Points and Risks. See [Steps and the outline](../modules/workflow-capture-module/steps-and-the-outline.md).
+
+#### Step number
+
+A step's place in the outline (`2.1`). It is derived, read-only and renumbered when steps move; the code stays the step's stable name. See [Steps and the outline](../modules/workflow-capture-module/steps-and-the-outline.md).
+
 #### Storage limit
 
 The most storage an organisation may use for its files and stored report outputs, set by a server administrator or Platform subscription manager (or, for an organisation with none, the deployment's default limit). Reaching it stops new files only; existing files stay readable and deletable. See [Organisation storage](../workflows/server-administration.md#organisation-storage).
@@ -493,6 +537,10 @@ The most storage an organisation may use for its files and stored report outputs
 #### Subscription removal authority
 
 A server role, granted by a server administrator, that permanently deletes an organisation and all of its data after its name is typed to confirm. It holds no other power: it cannot create, suspend or read records. Independent of the Platform subscription manager. See [Server administration](../workflows/server-administration.md#server-roles).
+
+#### Supersedes
+
+The link by which a workflow states that it replaces another of the same project. Approving the replacing workflow archives the replaced one, unless another workflow calls it. See [Reuse and replacement](../modules/workflow-capture-module/reuse-and-replacement.md#replacing-a-workflow).
 
 #### Symbol
 
@@ -573,6 +621,14 @@ A named on/off control on a block diagram that shows or hides a group of element
 #### Weighted demand
 
 The sum of the weights of the distinct people and Personas who asked for an [enhancement request](#enhancement-request) (a Stakeholder's Influence level, a Persona's weight), counting each only once. See [Product Feedback → Demand and merging](../modules/product-feedback-module/demand-and-merging.md).
+
+#### Workflow
+
+A record of how work is done, with a code (`WFL-001`): one set of steps with lanes and flows, shown as an outline, a BPMN diagram and a service blueprint. See [Workflow Capture module](../modules/workflow-capture-module/overview.md).
+
+#### Workflow type
+
+A category a workflow may be given (Data flow, User interaction, People and systems, or a project's own). A project may require one, and approval rights and Traceability rules can select by it. See [Workflow types and settings](../modules/workflow-capture-module/workflow-types-and-settings.md).
 
 #### WSJF (Weighted Shortest Job First)
 

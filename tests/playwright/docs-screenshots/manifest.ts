@@ -15,7 +15,7 @@ import path from "node:path";
 
 import { expect } from "@playwright/test";
 
-import { dismissAnnouncement, type Ctx } from "./context";
+import { dismissAnnouncement, OUT_DIR, type Ctx } from "./context";
 
 /** One image. */
 export interface Shot {
@@ -73,6 +73,56 @@ const peopleKind = async (ctx: Ctx, kind: "persona" | "stakeholder"): Promise<vo
   await ctx.page.goto(`${ctx.page.url().split("?")[0]}?kind=${kind}`);
   await ctx.settle();
 };
+
+/** The seeded workflow with an approved version in use and a revision pending, and the draft whose flow check finds problems. */
+const INSPECT = /Inspect a wind turbine(?! with)/;
+const UPLOAD = /Inspect a wind turbine with automatic upload/;
+/** The seeded workflow that is Approved with no revision pending. */
+const LOST_LINK = /Respond to a lost control link/;
+
+/** Waits until a drawing's shapes are on the canvas. */
+const canvasReady = async (ctx: Ctx): Promise<void> => {
+  await ctx.page.locator(".react-flow__node, .blueprint").first().waitFor({ timeout: 20000 });
+  await ctx.settle();
+  await ctx.page.waitForTimeout(1000);
+};
+
+/** The Workflow Settings page of the Falcon-3 project with exactly the named cards open (a card's state is remembered). */
+const settingsCards = async (ctx: Ctx, open: string[]): Promise<void> => {
+  const id = await ctx.idOf("projects", DRONE);
+  await ctx.page.goto(`/projects/${id}/admin/workflow-capture-settings`);
+  await ctx.settle();
+  for (const card of ["Workflow types", "Workflow type", "Common step types", "Review", "Approval"]) {
+    const bar = ctx.page.getByRole("button", { name: `${card} section`, exact: true });
+    const expanded = (await bar.getAttribute("aria-expanded")) === "true";
+    if (expanded !== open.includes(card)) await bar.click();
+  }
+  await ctx.settle();
+};
+
+/** A workflow of the Falcon-3 project opened from the Workflows list on one of its tabs, then framed by `after`. */
+const workflowPage = (
+  file: string, title: string | RegExp, options: { tab: string; wide?: boolean; height?: number; after?: (ctx: Ctx) => Promise<void> },
+): Shot => ({
+  file,
+  viewport: options.wide ? { width: 1440, height: options.height ?? 1000 } : undefined,
+  run: async (ctx) => {
+    await ctx.project(DRONE);
+    await ctx.rail("Workflows");
+    await ctx.open(title);
+    await ctx.page.getByRole("tab", { name: options.tab, exact: true }).click();
+    // The links panel's state is remembered, so it is hidden when shown and shown again after the image.
+    const hide = ctx.page.getByRole("button", { name: "Hide links panel" });
+    if (options.wide && (await hide.count()) > 0) await hide.click();
+    await ctx.settle();
+    await options.after?.(ctx);
+    await ctx.shot(file);
+    if (!options.wide) return;
+    await ctx.page.keyboard.press("Escape");
+    const show = ctx.page.getByRole("button", { name: "Show links panel" });
+    if ((await show.count()) > 0) await show.click({ timeout: 3000 }).catch(() => undefined);
+  },
+});
 
 export const SHOTS: Shot[] = [
   // Project pages
@@ -445,4 +495,91 @@ export const SHOTS: Shot[] = [
   adminPage("pain-point-scoring-project", "Pain Point Scoring", { parent: "Pain Points" }),
   adminPage("project-external-systems", "Fields & actions", { after: async (ctx) => ctx.scrollTo("External systems") }),
   adminPage("project-record-codes", "Project settings", { after: async (ctx) => ctx.scrollTo("Record codes") }),
+  // Workflow Capture
+  railPage("workflow-list", "Workflows", async (ctx) => {
+    await ctx.page.getByRole("button", { name: /^Show the \d+ kept versions? of WFL-/ }).first().click();
+    await ctx.settle();
+  }),
+  workflowPage("workflow-details", LOST_LINK, { tab: "Details" }),
+  workflowPage("workflow-outline", INSPECT, { tab: "Outline", wide: true }),
+  workflowPage("workflow-step-panel", INSPECT, {
+    tab: "Outline", wide: true, height: 1500,
+    after: async (ctx) => {
+      await ctx.page.getByRole("table", { name: "Steps" }).getByText("Fly the pattern", { exact: true }).first().click();
+      await ctx.page.getByRole("dialog", { name: /Step/ }).waitFor();
+      await ctx.settle();
+    },
+  }),
+  workflowPage("workflow-bpmn", INSPECT, { tab: "BPMN", wide: true, height: 820, after: canvasReady }),
+  workflowPage("workflow-child-peek", INSPECT, {
+    tab: "BPMN", wide: true, height: 820,
+    after: async (ctx) => {
+      await canvasReady(ctx);
+      await ctx.page.getByRole("button", { name: /child steps?/i }).first().click();
+      await ctx.settle();
+      await ctx.page.waitForTimeout(800);
+    },
+  }),
+  workflowPage("workflow-blueprint", INSPECT, { tab: "Service blueprint", wide: true, height: 820, after: canvasReady }),
+  workflowPage("workflow-configuration", INSPECT, { tab: "Configuration", wide: true, height: 1700 }),
+  {
+    file: "workflow-flow-check",
+    run: async (ctx) => {
+      await ctx.project(DRONE);
+      await ctx.rail("Workflows");
+      await ctx.open(UPLOAD);
+      await ctx.page.getByRole("tab", { name: "Outline", exact: true }).click();
+      await ctx.settle();
+      await ctx.page.getByRole("button", { name: /^Flow check/ }).click();
+      await ctx.page.getByRole("dialog", { name: "Flow check" }).getByRole("button", { name: "Check workflow" }).click();
+      await ctx.page.getByText(/no failure path/i).first().waitFor({ timeout: 20000 });
+      // The list is a popover, so the image is taken without the blur the other images start with.
+      await ctx.page.mouse.move(1438, 898);
+      fs.mkdirSync(OUT_DIR, { recursive: true });
+      await ctx.page.screenshot({ path: path.join(OUT_DIR, "workflow-flow-check.png") });
+    },
+  },
+  {
+    file: "workflow-new",
+    viewport: { width: 1440, height: 1500 },
+    run: async (ctx) => {
+      await ctx.project(DRONE);
+      await ctx.rail("Workflows");
+      await ctx.page.getByRole("button", { name: "New workflow" }).click();
+      const form = ctx.page.getByRole("dialog", { name: "New workflow" });
+      const advanced = form.getByRole("button", { name: "Advanced options section" });
+      if ((await advanced.getAttribute("aria-expanded")) !== "true") await advanced.click();
+      await ctx.settle();
+      await ctx.shot("workflow-new");
+    },
+  },
+  {
+    file: "workflow-compare",
+    run: async (ctx) => {
+      await ctx.project(DRONE);
+      await ctx.rail("Workflows");
+      await ctx.open(INSPECT);
+      await ctx.page.getByRole("button", { name: "Workflow actions" }).click();
+      await ctx.page.getByRole("menuitem", { name: "Compare" }).click();
+      await ctx.settle();
+      await ctx.page.getByRole("checkbox", { name: /WFL-002/ }).click();
+      await ctx.settle();
+      await ctx.shot("workflow-compare");
+    },
+  },
+  {
+    file: "workflow-settings-project",
+    run: async (ctx) => {
+      await settingsCards(ctx, ["Workflow types"]);
+      await ctx.shot("workflow-settings-project");
+    },
+  },
+  {
+    file: "workflow-settings-step-types",
+    viewport: { width: 1440, height: 1800 },
+    run: async (ctx) => {
+      await settingsCards(ctx, ["Common step types"]);
+      await ctx.shot("workflow-settings-step-types", ctx.page.locator(".card").filter({ has: ctx.page.getByRole("button", { name: "Common step types section" }) }));
+    },
+  },
 ];

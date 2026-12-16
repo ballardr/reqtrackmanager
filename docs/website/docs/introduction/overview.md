@@ -73,6 +73,10 @@ import Head from '@docusaurus/Head';
 
 # Overview
 
+:::caution Beta: not yet stable
+ReqTrackManager is in beta development. Features, screens, APIs, file formats and database schemas can change between releases, and an upgrade may need manual steps. Evaluate it before relying on it for production or regulated records, keep [backups](../installation-deployment/backup-and-disaster-recovery.md) and read the release notes before each upgrade.
+:::
+
 ReqTrackManager is an open-source engineering requirements management system (ERMS) — a formal, collaborative alternative to expensive legacy enterprise requirements tools for product teams that can't justify that cost, without falling back to a static requirements spreadsheet that nobody trusts by the second review cycle. Requirements get a real identity, a full version history, and a paper trail from first draft to shipped and verified; changes to already-approved requirements go through an actual review workflow instead of a silent edit.
 
 It's built to sit at the center of how a hardware, firmware, or regulated-software team actually works day to day — not bolted on as an afterthought. Organisations contain projects, projects have role- and group-based access control enforced server-side, and every requirement and change request carries its own threaded discussion so the reasoning behind a decision lives next to the thing it's about.
