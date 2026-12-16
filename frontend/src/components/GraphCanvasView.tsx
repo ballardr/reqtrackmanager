@@ -10,7 +10,8 @@
  *   between the points `graphAttachPoints` chooses and follow a box while dragged or resized.
  * - Leaders, loops (`graphSelfLoop`), line hops (`graphLineHops`), multi-line labels, marker nodes and containers
  *   (React Flow places a child relative to its parent, so this file converts to and from absolute coordinates).
- *   In comment mode a click is reported instead of selecting; pins draw in a layer above the canvas (`renderPin`).
+ *   In comment mode a click is reported instead of selecting; pins draw in a layer above the canvas (`renderPin`);
+ *   pins that opt in and would overlap at the current zoom draw as one marker (`renderCluster`, `graphPinCluster`).
  * - Keyboard: nodes and connections take focus, Enter/Space selects, arrows move, Alt+arrow resizes, Delete or
  *   Backspace asks the consumer to delete (`deleteKeyScope="page"`: anywhere), each with a spoken name.
  *
@@ -69,6 +70,7 @@ import { lineHops, type HopLine } from "./graphLineHops";
 import { insertWaypoint, lineMiddle, linePath, moveWaypoint, removeWaypoint, segmentMiddles, type LineDirections, type LinePoint, type LineShape } from "./graphLinePath";
 import { GraphNodeBadges } from "./GraphNodeBadges";
 import { DEFAULT_BOX_HEIGHT, DEFAULT_BOX_WIDTH, assignLineAnchors, canvasLines, type LineAnchor } from "./graphLineAnchors";
+import { clusterPins } from "./graphPinCluster";
 import { pinScale } from "./graphPinScale";
 import { selfLoop, selfLoopPath, type LoopPoint } from "./graphSelfLoop";
 import { invertKeyHeld, snapApplies, snapCoordinate, snapResize } from "./graphSnap";
@@ -560,17 +562,35 @@ function PinItem({
   );
 }
 
-/** The layer of pins above the canvas; it takes no pointer events itself, only its pins do. */
+/** One group of crowded pins as a single marker at their mean place; it is not draggable. */
+function ClusterItem({ pins, x, y, renderCluster }: { pins: GraphCanvasPin[]; x: number; y: number; renderCluster: (pins: GraphCanvasPin[]) => ReactNode }) {
+  const { x: vx, y: vy, zoom } = useViewport();
+  return (
+    <div className="graph-pin" style={{ left: x * zoom + vx, top: y * zoom + vy }}>
+      {renderCluster(pins)}
+    </div>
+  );
+}
+
+/**
+ * The layer of pins above the canvas; it takes no pointer events itself, only its pins do. Pins that opt in and would
+ * overlap at the current zoom are drawn as one marker (`renderCluster`), under the pins that stand alone so an open
+ * pin is on top.
+ */
 function PinLayer({
-  places, renderPin, onMove,
+  places, renderPin, renderCluster, onMove,
 }: {
   places: PinPlace[];
   renderPin: (pin: GraphCanvasPin, context: GraphPinContext) => ReactNode;
+  renderCluster?: (pins: GraphCanvasPin[]) => ReactNode;
   onMove?: (pinId: string, at: { x: number; y: number }) => void;
 }) {
+  const { zoom } = useViewport();
+  const grouped = useMemo(() => (renderCluster ? clusterPins(places, zoom) : { singles: places, clusters: [] }), [places, zoom, renderCluster]);
   return (
     <div className="graph-pin-layer">
-      {places.map((place) => <PinItem key={place.pin.id} place={place} renderPin={renderPin} onMove={onMove} />)}
+      {renderCluster && grouped.clusters.map((c) => <ClusterItem key={`cluster:${c.key}`} pins={c.pins} x={c.x} y={c.y} renderCluster={renderCluster} />)}
+      {grouped.singles.map((place) => <PinItem key={place.pin.id} place={place} renderPin={renderPin} onMove={onMove} />)}
     </div>
   );
 }
@@ -655,6 +675,7 @@ export function GraphCanvasView({
   onCanvasPoint,
   pins = [],
   renderPin,
+  renderCluster,
   onPinMove,
   centerOn,
   lineHops: hopsOn = false,
@@ -1554,7 +1575,7 @@ export function GraphCanvasView({
         <LeaderMarkerDefs ids={markerIds} />
         {renderPin && pinPlaces.length > 0 && (
           <PinLayer
-            places={pinPlaces} renderPin={renderPin}
+            places={pinPlaces} renderPin={renderPin} renderCluster={renderCluster}
             onMove={onPinMove ? (pinId, at) => onPinMove(pinId, at, anchorAt(at)) : undefined}
           />
         )}

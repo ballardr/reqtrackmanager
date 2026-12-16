@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
+import { expectTextRows } from "../testing/menuRows";
 import { buildComment, buildPin, fakeRecordComments } from "../testing/recordCommentsFake";
 import { CanvasCommentLayer } from "./CanvasCommentLayer.fixture";
 
@@ -204,5 +205,125 @@ export const AStaleLinkIsDropped: Story = {
     await canvas.findByRole("button", { name: /Comment thread by Alex Reviewer/ });
     await waitFor(() => expect(canvas.getByLabelText("Address search")).toBeEmptyDOMElement());
     expect(within(document.body).queryByRole("dialog", { name: "Comment thread" })).toBeNull();
+  },
+};
+
+/** `count` threads at free places `step` canvas units apart along a row, each with one comment. */
+function crowd(count: number, step: number, overrides: { resolved?: boolean; body?: (n: number) => string; author?: string } = {}) {
+  const numbers = Array.from({ length: count }, (_, i) => i + 1);
+  return fakeRecordComments({
+    pins: numbers.map((n) => buildPin({ id: `p-${n}`, x: 1 + (n - 1) * step, y: 10, resolved: overrides.resolved ?? false })),
+    comments: numbers.map((n) => buildComment({
+      id: `c-${n}`, pin_id: `p-${n}`, body: overrides.body?.(n) ?? `Note number ${n}.`, author_display_name: overrides.author ?? "Alex Reviewer",
+    })),
+  });
+}
+
+/** The count a cluster marker's name states, or 0 for a single pin: the threads a canvas shows are the sum of them. */
+function threadsShown(root: HTMLElement): number {
+  let total = 0;
+  for (const button of Array.from(root.querySelectorAll<HTMLElement>(".comment-marker"))) {
+    const name = button.getAttribute("aria-label") ?? "";
+    const group = /^(\d+) comment threads close together/.exec(name);
+    total += group ? Number(group[1]) : 1;
+  }
+  return total;
+}
+
+/** One thread is drawn as its own pin, never as a group of one. */
+export const OneCommentIsNotAGroup: Story = {
+  args: { client: crowd(1, 1) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("button", { name: /Comment thread by Alex Reviewer, 1 comment/ });
+    expect(canvas.queryByRole("button", { name: /close together/ })).toBeNull();
+  },
+};
+
+/** Pins that overlap are one counted marker; its list names each thread, a row opens that thread and the open thread is its own pin again. */
+export const CloseCommentsAreOneClusterThatOpensAList: Story = {
+  args: { client: crowd(3, 1) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const cluster = await canvas.findByRole("button", { name: "3 comment threads close together, 3 open" });
+    expect(cluster).toHaveTextContent("3");
+    expect(canvas.queryByRole("button", { name: /Comment thread by/ })).toBeNull();
+    await userEvent.click(cluster);
+    const list = await within(document.body).findByRole("dialog", { name: "Comment threads" });
+    await expectTextRows(list, 3);
+    expect(within(list).getByRole("menuitem", { name: "Alex Reviewer: Note number 1." })).toBeInTheDocument();
+    await userEvent.click(within(list).getByRole("menuitem", { name: /Note number 2\./ }));
+    const thread = within(await within(document.body).findByRole("dialog", { name: "Comment thread" }));
+    expect(thread.getByText("Note number 2.")).toBeInTheDocument();
+    // The open thread leaves the group; the other two stay one.
+    expect(canvas.getByRole("button", { name: "2 comment threads close together, 2 open" })).toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "3 comment threads close together, 3 open" })).toBeInTheDocument());
+  },
+};
+
+/** The list opens from the keyboard and a row is chosen with Enter. */
+export const AClusterIsReachableByKeyboard: Story = {
+  args: { client: crowd(2, 1) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const cluster = await canvas.findByRole("button", { name: "2 comment threads close together, 2 open" });
+    cluster.focus();
+    await userEvent.keyboard("{Enter}");
+    await within(document.body).findByRole("dialog", { name: "Comment threads" });
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    await within(document.body).findByRole("dialog", { name: "Comment thread" });
+  },
+};
+
+/** A group of resolved threads is outlined and muted, as a resolved pin is, and a mixed group counts only the open ones. */
+export const AGroupOfResolvedThreadsIsMuted: Story = {
+  args: { client: crowd(2, 1, { resolved: true }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const cluster = await canvas.findByRole("button", { name: "2 comment threads close together, 0 open" });
+    expect(cluster).toHaveClass("comment-marker-resolved");
+    await userEvent.click(cluster);
+    const list = await within(document.body).findByRole("dialog", { name: "Comment threads" });
+    expect(within(list).getAllByText("Resolved")).toHaveLength(2);
+  },
+};
+
+/** Twenty comments in a row all stay reachable: every thread is a pin or a member of a group, whatever the zoom. */
+export const TwentyCommentsAreAllReachable: Story = {
+  args: { client: crowd(20, 6) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findAllByRole("button", { name: /comment threads close together/ });
+    expect(threadsShown(canvasElement)).toBe(20);
+    expect(canvas.queryAllByRole("button", { name: /^Comment thread by/ }).length + canvas.getAllByRole("button", { name: /close together/ }).length).toBeLessThan(20);
+  },
+};
+
+/** Zooming in splits a group (pins 30 canvas units apart share a cell below about 0.8 zoom); zooming out joins them again. */
+export const ZoomingInSeparatesAGroup: Story = {
+  args: { client: crowd(2, 30) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const zoomOut = await canvas.findByRole("button", { name: "Zoom Out" });
+    for (let i = 0; i < 12 && canvas.queryByRole("button", { name: /close together/ }) === null; i++) await userEvent.click(zoomOut);
+    await canvas.findByRole("button", { name: "2 comment threads close together, 2 open" });
+    const zoomIn = canvas.getByRole("button", { name: "Zoom In" });
+    for (let i = 0; i < 20 && canvas.queryByRole("button", { name: /close together/ }) !== null; i++) await userEvent.click(zoomIn);
+    expect(canvas.getAllByRole("button", { name: /^Comment thread by/ })).toHaveLength(2);
+  },
+};
+
+/** A long author name and a long unbroken comment never widen the list past its panel or push a row onto another line of the marker. */
+export const LongText: Story = {
+  args: { client: crowd(3, 1, { author: "A".repeat(60), body: (n) => `${n}${"x".repeat(200)}` }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /3 comment threads close together/ }));
+    const list = await within(document.body).findByRole("dialog", { name: "Comment threads" });
+    for (const row of Array.from(list.querySelectorAll<HTMLElement>(".menu-item"))) {
+      expect(row.scrollWidth).toBeLessThanOrEqual(row.clientWidth + 1);
+    }
+    expect(list.scrollWidth).toBeLessThanOrEqual(list.clientWidth + 1);
   },
 };

@@ -2016,6 +2016,28 @@ export const PinnedCommentsShowAsMarkersAndNeverMakeTheLayoutDirty: Story = {
   },
 };
 
+/** Threads pinned to one box overlap, so they are drawn as one counted marker that lists them; choosing a row opens that thread. */
+export const CrowdedCommentsAreOneClusterThatListsThem: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({
+      elements: ELEMENTS,
+      comments: {
+        pins: [1, 2, 3].map((n) => buildPin({ id: `p-${n}`, anchor_kind: "node", anchor_key: "el-1" })),
+        comments: [1, 2, 3].map((n) => buildComment({ id: `c-${n}`, pin_id: `p-${n}`, body: `Note ${n} on the box.` })),
+      },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "3 comment threads close together, 3 open" }));
+    const list = within(await within(document.body).findByRole("dialog", { name: "Comment threads" }));
+    await userEvent.click(list.getByRole("menuitem", { name: /Note 2 on the box\./ }));
+    const thread = within(await within(document.body).findByRole("dialog", { name: "Comment thread" }));
+    await expect(thread.getByText("Note 2 on the box.")).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "2 comment threads close together, 2 open" })).toBeInTheDocument();
+  },
+};
+
 /** Comment mode is a toolbar toggle with help; the settings gear carries the viewer's Show comments and Show resolved switches. */
 export const CommentModeAndTheDisplaySwitches: Story = {
   beforeEach: () => {

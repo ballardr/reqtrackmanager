@@ -180,4 +180,50 @@ test.describe("System Architecture: diagram comments", () => {
       await expect(page.getByRole("tab", { name: "Comments", exact: true })).toHaveCount(0);
     });
   });
+  test("comments that crowd each other are one counted marker that lists them, and zooming in separates them", async ({ page }) => {
+    const { suffix, project, adminHeaders } = await setUpOrg(page, "ArchCmtCluster", true, "System Architecture");
+    const base = `${API}/api/v1/projects/${project.id}/modules/architecture`;
+    const types = await (await page.request.get(`${base}/element-types`, { headers: adminHeaders })).json();
+    const element = await page.request.post(`${base}/elements`, { headers: adminHeaders, data: { name: `Core ${suffix}`, element_type_id: types[0].id, activate: true } });
+    expect(element.ok(), await element.text()).toBeTruthy();
+    const created = await page.request.post(`${base}/diagrams`, { headers: adminHeaders, data: { name: `Crowd ${suffix}`, activate: true, populate: true } });
+    expect(created.ok(), await created.text()).toBeTruthy();
+    const diagram = await created.json();
+    const comments = `${API}/api/v1/projects/${project.id}/artefacts/architecture_diagram/${diagram.id}/comments`;
+    // Three threads one canvas unit apart overlap at every zoom; a fourth, 30 units from the first, joins them while the
+    // canvas is at or below its own size (the diagram fits at no more than that) and leaves them when zoomed in.
+    const places = [{ x: 1, y: 1, note: "First crowded note" }, { x: 2, y: 1, note: "Second crowded note" }, { x: 3, y: 1, note: "Third crowded note" }, { x: 1, y: 31, note: "A note further along" }];
+    for (const place of places) {
+      const stored = await page.request.post(comments, { headers: adminHeaders, data: { body: place.note, pin: { anchor_kind: "none", anchor_key: null, x: place.x, y: place.y } } });
+      expect(stored.ok(), await stored.text()).toBeTruthy();
+    }
+    await page.goto(`/projects/${project.id}/modules/architecture/diagrams/${diagram.id}`);
+    await expect(page.getByLabel(`Core ${suffix}, node`, { exact: true })).toBeVisible();
+
+    await test.step("the overlapping threads are one marker that names its count", async () => {
+      await expect(page.getByRole("button", { name: "4 comment threads close together, 4 open" })).toBeVisible();
+      await expect(page.getByRole("button", { name: /^Comment thread by/ })).toHaveCount(0);
+    });
+
+    await test.step("the marker opens a list of its threads and a row opens that thread", async () => {
+      await page.getByRole("button", { name: "4 comment threads close together, 4 open" }).click();
+      const list = page.getByRole("dialog", { name: "Comment threads" });
+      await expect(list.getByRole("menuitem")).toHaveCount(4);
+      await list.getByRole("menuitem", { name: /Second crowded note/ }).click();
+      await expect(page.getByRole("dialog", { name: "Comment thread" }).getByText("Second crowded note")).toBeVisible();
+      await page.keyboard.press("Escape");
+      await expect(page.getByRole("dialog", { name: "Comment thread" })).toHaveCount(0);
+    });
+
+    await test.step("zooming in leaves the further note on its own and zooming out joins it again", async () => {
+      const alone = page.getByRole("button", { name: /^Comment thread by .*, 1 comment/ });
+      const zoomIn = page.getByRole("button", { name: "Zoom In" });
+      for (let i = 0; i < 12 && (await alone.count()) === 0; i++) await zoomIn.click();
+      await expect(alone).toHaveCount(1);
+      await expect(page.getByRole("button", { name: "3 comment threads close together, 3 open" })).toBeVisible();
+      const zoomOut = page.getByRole("button", { name: "Zoom Out" });
+      for (let i = 0; i < 12 && (await alone.count()) > 0; i++) await zoomOut.click();
+      await expect(page.getByRole("button", { name: "4 comment threads close together, 4 open" })).toBeVisible();
+    });
+  });
 });

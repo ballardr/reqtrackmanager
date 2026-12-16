@@ -1558,6 +1558,16 @@ a.figure-projects-link:hover {
   border-style: dashed;
 }
 
+/* Several threads close together (components/CommentClusterMarker): the round marker with a ring behind it, holding a count. */
+.comment-marker-cluster {
+  font-size: 0.8rem;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent), 0 1px 4px rgb(0 0 0 / 35%);
+}
+
+.comment-marker-cluster.comment-marker-resolved {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-text-muted) 30%, transparent), 0 1px 4px rgb(0 0 0 / 35%);
+}
+
 .comment-marker-count {
   position: absolute;
   top: -8px;

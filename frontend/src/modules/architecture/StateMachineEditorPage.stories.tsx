@@ -918,6 +918,26 @@ export const CommentsAreAnchoredToAStateAndNameIt: Story = {
   },
 };
 
+/** Threads pinned to one state overlap, so they are drawn as one counted marker that lists them. */
+export const CrowdedCommentsAreOneCluster: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({
+      comments: {
+        pins: [1, 2, 3].map((n) => buildPin({ id: `p-${n}`, anchor_kind: "node", anchor_key: "ste-1" })),
+        comments: [1, 2, 3].map((n) => buildComment({ id: `c-${n}`, pin_id: `p-${n}`, body: `Question ${n} about this state.` })),
+      },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "3 comment threads close together, 3 open" }));
+    const list = within(await within(document.body).findByRole("dialog", { name: "Comment threads" }));
+    await expect(list.getAllByRole("menuitem")).toHaveLength(3);
+    await userEvent.click(list.getByRole("menuitem", { name: /Question 3 about this state\./ }));
+    await expect(await within(document.body).findByRole("dialog", { name: "Comment thread" })).toBeInTheDocument();
+  },
+};
+
 /** The comments are a tab of the Selection card, with their count, and selecting a state returns the card to its properties. */
 export const CommentsAreATabOfTheSelectionCard: Story = {
   beforeEach: () => {

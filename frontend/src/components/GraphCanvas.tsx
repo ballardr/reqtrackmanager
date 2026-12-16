@@ -9,7 +9,7 @@
  *   `GraphCanvasPin`) and the events it gets back. A box has eight attach points (`graphAttachPoints`); a line
  *   meets the nearest unless the consumer fixes an end.
  * - Offers loops, multi-line line labels, marker nodes, containers (`parentId`), corner badges, a comment mode and
- *   consumer-rendered pins (`renderPin`) with no per-consumer code. Nothing here knows what a node means; labels
+ *   consumer-rendered pins (`renderPin`, and `renderCluster` for pins that overlap) with no per-consumer code. Nothing here knows what a node means; labels
  *   are text, never markup.
  * - The list view (a real table) is the text alternative, shown while loading, on load failure or when asked.
  *
@@ -234,6 +234,12 @@ export interface GraphCanvasPin {
    * hiding zoom. Omit to keep one screen size at every zoom, as a comment does.
    */
   scaling?: GraphPinScaling;
+  /**
+   * Whether the pin may be drawn with the others near it as one marker (`renderCluster`) when they would overlap at the
+   * current zoom. Omit to always draw its own marker; set it false while the pin is open or being written so it never
+   * moves into a group.
+   */
+  cluster?: boolean;
 }
 
 /** What `renderPin` is told besides the pin: whether its anchor is missing from the canvas (the pin sits at its last place). */
@@ -390,6 +396,12 @@ export interface GraphCanvasProps {
   pins?: GraphCanvasPin[];
   /** Draws one pin's marker (and whatever opens from it); the canvas places it. Required to show pins. */
   renderPin?: (pin: GraphCanvasPin, context: GraphPinContext) => ReactNode;
+  /**
+   * Draws the one marker standing for two or more `cluster` pins that would overlap (and whatever opens from it). The
+   * canvas groups by a grid in canvas units, so a pan never regroups pins, and places the marker at the members' mean
+   * place. Without it every pin keeps its own marker.
+   */
+  renderCluster?: (pins: GraphCanvasPin[]) => ReactNode;
   /**
    * Called once when a person drops a movable pin: on empty canvas (`none`) or on a node. The consumer keeps the
    * pin's place and passes it back in `pins`.

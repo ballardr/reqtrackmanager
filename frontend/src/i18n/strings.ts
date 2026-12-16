@@ -5572,6 +5572,8 @@ const en = {
     markerAria: (author: string, count: number, resolved: boolean) =>
       `${resolved ? "Resolved comment thread" : "Comment thread"} by ${author}, ${count} ${count === 1 ? "comment" : "comments"}`,
     newMarkerAria: "New comment",
+    clusterAria: (count: number, open: number) => `${count} comment threads close together, ${open} open`,
+    clusterTitle: "Comment threads",
     detached: "The box or line this comment was placed on is no longer on the drawing.",
     composerTitle: "New comment",
     threadTitle: "Comment thread",
