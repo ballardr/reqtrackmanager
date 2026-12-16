@@ -83,6 +83,9 @@ export interface DirectoryColumn<Row> {
   /** Places the column on one line of a two-line row. Columns with the same `slot` share a table column, one `upper` and
    * one `lower`; slots are ordered by number. A column without a `tier` spans both lines. */
   tier?: { slot: number; line: "upper" | "lower" };
+  /** For a column without a `tier` in a two-line table: its cell starts level with the upper line instead of the middle of
+   * the record, so a field, a tree row or a grip stands in line with the controls beside it. */
+  alignTop?: boolean;
   /** The key of an outer column in whose cell this column's values are drawn, on the lower line, with no heading and so
    * no header sort or help of its own. For a few short marks that belong beside a name and explain themselves (a badge with
    * a tooltip). A `render` of `null` draws nothing. */
@@ -102,7 +105,7 @@ export interface DirectoryColumn<Row> {
  * in a two-line table, whether the column stands outside the two lines). */
 function cellProps<Row>(column: DirectoryColumn<Row>, outer = false): { className?: string; style?: CSSProperties } {
   const classes = [
-    outer ? "directory-table-outer" : "",
+    outer ? "directory-table-outer" : "", outer && column.alignTop ? "directory-table-outer--top" : "",
     column.minWidth ? "directory-table-floor" : "", column.hideBelow && !column.tier ? "directory-table-wide" : "",
     column.fixedWidth ? "directory-table-fixed" : "",
   ].filter(Boolean).join(" ");

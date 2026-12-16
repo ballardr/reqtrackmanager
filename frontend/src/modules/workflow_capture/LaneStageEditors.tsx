@@ -5,7 +5,7 @@
  * dialog that opens on a pool, lane or stage of a diagram.
  *
  * Responsibilities:
- * - `LaneDetailsFields`: a lane's pool and area and a pool's or lane's actor.
+ * - `LaneDetailsFields`: a lane's pool (offered while the workflow has a pool) and area and a pool's or lane's actor.
  * - `LaneEditor`: the body of a selected pool or lane (name and details).
  * - `StageEditor`: the body of a selected stage (name).
  *
@@ -27,7 +27,7 @@ import { ActorLink, ActorSelect } from "./ActorParts";
 import { actorChoiceOf } from "./actorChoice";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { CommitField } from "./CommitFields";
-import { addArea, laneNameProblem, setLaneActor, updateLane, updateStage } from "./contentModel";
+import { addAreaToLane, laneNameProblem, setLaneActor, updateLane, updateStage } from "./contentModel";
 import { WORKFLOW_HELP } from "./help";
 import type { Lane, Stage, WorkflowContent } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
@@ -64,24 +64,23 @@ export function LaneDetailsFields({
     <FormGrid minColumn="14rem">
       {lane.kind === "lane" && (
         <>
-          <LabeledSelect
-            label="Pool" help={WORKFLOW_HELP.lanePool} placeholder={null} value={lane.pool_id ?? ""}
-            options={pools.map((p) => ({ value: p.id, label: p.name }))}
-            onChange={(value) => {
-              const problem = laneNameProblem(content, lane.name, "lane", value, lane.id);
-              if (problem) showToast(problem, "error");
-              else edit((c) => updateLane(c, lane.id, { pool_id: value }));
-            }}
-          />
+          {pools.length > 0 && (
+            <LabeledSelect
+              label="Pool" help={WORKFLOW_HELP.lanePool} placeholder="No pool" value={lane.pool_id ?? ""}
+              options={pools.map((p) => ({ value: p.id, label: p.name }))}
+              onChange={(value) => {
+                const problem = laneNameProblem(content, lane.name, "lane", value || null, lane.id);
+                if (problem) showToast(problem, "error");
+                else edit((c) => updateLane(c, lane.id, { pool_id: value || null }));
+              }}
+            />
+          )}
           {showAreas && (
             <CreatableSelect
               label="Area" help={WORKFLOW_HELP.laneArea} value={lane.area_id ?? ""} clearLabel="No area"
               options={areas.map((a) => ({ value: a.id, label: a.name }))}
               onChange={(value) => edit((c) => updateLane(c, lane.id, { area_id: value || null }))}
-              onCreate={(name) => edit((c) => {
-                const made = addArea(c, { name, line_above: false, line_label: "" });
-                return updateLane(made.content, lane.id, { area_id: made.id });
-              })}
+              onCreate={(name) => edit((c) => addAreaToLane(c, lane.id, name))}
             />
           )}
         </>

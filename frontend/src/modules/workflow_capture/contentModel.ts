@@ -315,10 +315,29 @@ export function setLaneActor(content: WorkflowContent, id: string, actor: LaneAc
   return { ...content, lanes: content.lanes.map((l) => (l.id === id ? { ...l, actor } : l)) };
 }
 
+/**
+ * Changes a pool's or lane's name, a lane's pool or a lane's area. A lane given another pool (or none) takes the last place
+ * among that group's lanes, and the group it left is renumbered, so no two lanes of a group share a place.
+ */
 export function updateLane(
   content: WorkflowContent, id: string, changes: Partial<Pick<Lane, "name" | "pool_id" | "area_id">>,
 ): WorkflowContent {
-  return settle(content, { ...content, lanes: content.lanes.map((l) => (l.id === id ? { ...l, ...changes } : l)) });
+  const lane = content.lanes.find((l) => l.id === id);
+  const regrouped = lane !== undefined && changes.pool_id !== undefined && changes.pool_id !== lane.pool_id;
+  let lanes = content.lanes.map((l) => (l.id === id ? { ...l, ...changes } : l));
+  if (regrouped) {
+    const place = content.lanes.filter((l) => l.id !== id && sameScope(l, "lane", changes.pool_id ?? null)).length;
+    const left = renumbered(byPosition(lanes.filter((l) => l.id !== id && sameScope(l, "lane", lane.pool_id))));
+    const renumberedLeft = new Map(left.map((l) => [l.id, l.position]));
+    lanes = lanes.map((l) => (l.id === id ? { ...l, position: place } : renumberedLeft.has(l.id) ? { ...l, position: renumberedLeft.get(l.id) as number } : l));
+  }
+  return settle(content, { ...content, lanes });
+}
+
+/** Creates an area named `name` and gives it to the lane, as one change. */
+export function addAreaToLane(content: WorkflowContent, laneId: string, name: string): WorkflowContent {
+  const made = addArea(content, { name, line_above: false, line_label: "" });
+  return updateLane(made.content, laneId, { area_id: made.id });
 }
 
 /** Puts the pool or lane at `position` among those of its own group (the pools, the lanes of one pool, or the lanes of no pool). */

@@ -36,6 +36,7 @@ function chooserName<Row>(column: DirectoryColumn<Row>): string {
  * @param key Names the list; each list remembers its own choice (`column_choice_<key>`).
  * @param columns Every column the list can draw, in order. Mark the ones a person may hide `optional`.
  * @param records The list's records, to add the columns modules contribute; omit for a list that holds none.
+ * @param size `sm` when the chooser sits beside small buttons (a settings group's actions).
  * @returns `columns`, the ones to draw now, and `chooser`, the control to place in the list's actions (null when the
  *   list offers nothing to choose: fewer than two optional columns and none hidden by default).
  */
@@ -43,6 +44,7 @@ export function useOptionalColumns<Row>(
   key: string,
   columns: DirectoryColumn<Row>[],
   records?: ListRecords<Row>,
+  size?: "sm",
 ): { columns: DirectoryColumn<Row>[]; chooser: ReactNode } {
   const optional = columns.filter((c) => c.optional);
   const idsKey = optional.map((c) => c.key).join("\n");
@@ -67,6 +69,7 @@ export function useOptionalColumns<Row>(
       onToggle={(id, shown) => (allIds.includes(id) ? choice.toggle(id, shown) : contributed.toggle(id, shown))}
       onReset={() => { choice.reset(); contributed.reset(); }}
       isDefault={choice.isDefault && contributed.isDefault}
+      size={size}
       alwaysOn={columns.filter((c) => !c.optional && !CONTROL_COLUMNS.has(c.key)).map(chooserName)}
     />
   ) : null;

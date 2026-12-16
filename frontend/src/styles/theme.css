@@ -3217,6 +3217,14 @@ th.directory-table-floor {
 .directory-table--lines .directory-table-outer {
   vertical-align: middle;
 }
+.directory-table--lines .directory-table-outer--top {
+  vertical-align: top;
+}
+/* A tree row of fields in a top-aligned outer cell of a two-line table: the cell is as tall as the record, so the elbow is
+   the middle of the one control the row holds, not of the cell. */
+.directory-table--lines .directory-table-outer--top .tree-row--field {
+  --tree-elbow-y: calc(var(--tree-pad-y, 0px) + 2.25rem / 2);
+}
 /* A faint broken rule between the two headings of one column, so they do not read as one heading. */
 .directory-table--lines thead tr:first-child > th:not([rowspan]):not(:only-child) {
   border-bottom: 1px dashed var(--color-border);

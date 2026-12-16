@@ -10,6 +10,7 @@
  * - Offer "Create <typed text>" when the typed text matches no entry and the control may create; the caller makes the
  *   entry (`onCreate`) and chooses it.
  * - Offer one entry that clears the choice (`clearLabel`), for a value that is optional or inherited.
+ * - Draw with no visible caption (`inline`) in a table cell whose column heading is the caption.
  *
  * Design decisions:
  * - The list is `position: fixed` and placed from the input's rectangle, so a dialog or panel that scrolls cannot clip it;
@@ -49,10 +50,11 @@ type Row = { kind: "option"; option: CreatableOption } | { kind: "clear" } | { k
  * @param help Field help (see `FieldHelpProps`); give `help` or `helpNotNeeded`.
  * @param required Marks the field required.
  * @param hint Format text shown under the control.
+ * @param inline Draws the control with no visible caption, for a cell of a table; `label` stays its accessible name.
  */
 export function CreatableSelect({
   label, value, options, onChange, onCreate, clearLabel, createLabel = (name) => `Create "${name}"`, disabled, help,
-  required, hint,
+  required, hint, inline,
 }: FieldHelpProps & {
   label: string;
   value: string;
@@ -63,6 +65,7 @@ export function CreatableSelect({
   createLabel?: (name: string) => string;
   disabled?: boolean;
   hint?: string;
+  inline?: boolean;
 }) {
   const id = useId();
   const listboxId = `${id}-list`;
@@ -162,8 +165,8 @@ export function CreatableSelect({
   }
 
   const optionId = (index: number) => `${id}-option-${index}`;
-  return (
-    <FieldShell label={label} controlId={id} help={help} hint={hint} required={required}>
+  const control = (
+    <>
       <input
         ref={inputRef}
         id={id}
@@ -215,6 +218,7 @@ export function CreatableSelect({
           ))}
         </div>
       )}
-    </FieldShell>
+    </>
   );
+  return inline ? control : <FieldShell label={label} controlId={id} help={help} hint={hint} required={required}>{control}</FieldShell>;
 }

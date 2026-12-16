@@ -242,7 +242,7 @@ export const AnEmptiedFailureModeClearsItsStep: Story = {
 export const LongText: Story = {
   render: (args) => (
     <TextStress
-      width={640}
+      width={960}
       render={(long) => {
         const base = buildStructureContent();
         const content = buildContent({

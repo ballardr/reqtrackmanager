@@ -50,7 +50,7 @@ UNSORTABLE: dict[tuple[str, str], str] = {
             "the pools and lanes (a tree), areas and stages of a workflow are in the person's own order, changed with the row "
             "grip; ordering a column would hide that order and a tree has no meaningful column order"
         )
-        for key in ("name", "kind", "actor", "area", "line", "line_label")
+        for key in ("name", "kind", "pool", "actor", "area", "line", "line_label")
     },
     ("modules/traceability/MatrixResult.tsx", "record"): (
         "a generated matrix grid: its rows are the first column's records in the matrix's own order, a page at a time"

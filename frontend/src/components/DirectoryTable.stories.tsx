@@ -482,6 +482,22 @@ export const TwoLineRows: Story = {
   },
 };
 
+/** An outer column with `alignTop` starts level with the upper line; the others stand level with the middle of the record. */
+export const AnOuterColumnCanStartLevelWithTheUpperLine: Story = {
+  render: (args) => (
+    <DirectoryTable
+      {...args} onSort={fn()}
+      columns={LINE_COLUMNS.map((c) => (c.key === "name" ? { ...c, alignTop: true, render: () => <input className="input" aria-label="Name field" /> } : c))}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const first = canvas.getAllByRole("textbox", { name: "Name field" })[0].closest("td")!;
+    await expect(getComputedStyle(first).verticalAlign).toBe("top");
+    await expect(Math.abs(first.getBoundingClientRect().top - canvas.getAllByText("alex@example.com")[0].closest("td")!.getBoundingClientRect().top)).toBeLessThan(1);
+  },
+};
+
 /** In less than 49rem of room the two-line rows stack as cards, each cell captioned with its column. */
 export const TwoLineRowsStackInANarrowRoom: Story = {
   render: (args) => (

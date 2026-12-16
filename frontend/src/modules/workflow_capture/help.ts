@@ -110,7 +110,7 @@ export const WORKFLOW_HELP = {
   stepLane:
     "The lane the step sits in, a role or system within its pool. Choose one, or type a name to add a lane to the pool. Left empty, the step continues in the lane of the step above.",
   laneKind:
-    "Pool: a participant in the workflow, such as an organisation.\nLane: a role or system within it.",
+    "Pool: a participant in the workflow, such as an organisation.\nLane: a role or system within it.\nBoth are drawn as rows of the BPMN and Service blueprint views. A lane's pool, area and actor, and a pool's actor, are chosen on its row.",
   laneAdd:
     "Pool: adds a participant, such as an organisation.\nLane: adds a role or system that belongs to no pool; a lane is added to a pool from the pool's actions menu.\nThe new name is selected, so type to replace it.",
   flowKind:
@@ -151,7 +151,7 @@ export const WORKFLOW_HELP = {
     "The stage of the service the step happens in, a column of the Service blueprint view. Choose one, or type a name to add a stage. Left empty, the step continues in the stage of the step above.",
   stepChildren:
     "Move up one level: the child steps stay, taking the place of the deleted step.\nDelete with this step: the child steps are removed too. A step with links or comments is asked about again when the change is saved.",
-  lanePool: "The pool the lane belongs to. Lane names are unique within a pool.",
+  lanePool: "The pool the lane belongs to, or No pool. Lane names are unique within a pool. Offered while the workflow has a pool.",
   laneName: "The name of the pool or lane. Pool names are unique in the workflow and lane names are unique within a pool.",
   stageName: "The name of the stage, written at the head of its column in the Service blueprint view.",
   laneArea:

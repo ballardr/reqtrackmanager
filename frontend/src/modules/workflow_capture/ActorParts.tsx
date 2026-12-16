@@ -1,27 +1,30 @@
 /**
  * Module: modules/workflow_capture/ActorParts
  *
- * How a lane's actor is shown and chosen: the link to the record and the field that chooses it.
+ * How a lane's actor is shown and chosen: the link to the record, the icon link that opens it beside its field and the
+ * field that chooses it.
  *
  * Design decisions:
  * - An actor the viewer cannot open is named only as unavailable; nothing about it is known here.
- * - The choices offered come from the server, which refuses any other.
+ * - The choices offered come from the server, which refuses any other; a table of lanes loads them once (`useActorOptions`)
+ *   and passes them to each field.
  * - The record's page is found through `modules/artefactPaths`, so no other module is imported.
  *
  * External dependencies: the module's API, `LabeledSelect`, `modules/artefactPaths`.
  */
-import { useEffect, useState } from "react";
+import { ExternalLink } from "lucide-react";
 import { Link } from "react-router-dom";
 
 import { CellText } from "../../components/CellText";
+import { IconAction } from "../../components/IconAction";
 import { InlineMessage } from "../../components/InlineMessage";
-import { LabeledSelect } from "../../components/LabeledSelect";
-import { toErrorMessage } from "../../context/ToastContext";
+import { InlineSelect, LabeledSelect } from "../../components/LabeledSelect";
 import { getArtefactPath, getSearchHitPath } from "../artefactPaths";
 import { ACTOR_UNAVAILABLE_TEXT, KEEP_ACTOR, actorChoiceOf } from "./actorChoice";
 import type { WorkflowApi, WorkflowScope } from "./api";
 import { WORKFLOW_HELP } from "./help";
 import type { LaneActor } from "./types";
+import { useActorOptions, type ActorOptions } from "./useActorOptions";
 import { useOwnedCodes, type OwnedCode } from "./useWorkflowCode";
 
 const owned = (actor: LaneActor): OwnedCode => ({ unique_code: actor.code, organization_id: actor.organization_id });
@@ -43,15 +46,30 @@ export function ActorLink({ actor, scope }: { actor: LaneActor; scope: WorkflowS
   return path ? <Link to={path}>{text}</Link> : text;
 }
 
+/** The icon link that opens an actor's own page, beside the field that chooses it; nothing where the actor has no page. */
+export function ActorOpenLink({ actor, scope }: { actor: LaneActor; scope: WorkflowScope }) {
+  const codeOf = useOwnedCodes([owned(actor)]);
+  const path = actor.locked ? null : actorPath(actor, scope);
+  if (!path) return null;
+  return (
+    <IconAction label={`Open ${actor.type_label}: ${codeOf(owned(actor))} ${actor.name}`} to={path}>
+      <ExternalLink aria-hidden="true" />
+    </IconAction>
+  );
+}
+
 /**
  * The field that chooses a lane's actor.
  *
  * @param current The actor the lane has now.
  * @param value The choice (`actorChoiceOf`).
  * @param onChange Takes the new choice and the records that can be named.
+ * @param inlineLabel Draws the control with no visible caption, for a cell of a table, with this accessible name.
+ * @param loaded The records already loaded by the caller (`useActorOptions`), so a table of lanes asks the server once;
+ *   omitted, the field loads them itself.
  */
 export function ActorSelect({
-  client, scope, workflowId, current, value, onChange, disabled,
+  client, scope, workflowId, current, value, onChange, disabled, inlineLabel, loaded,
 }: {
   client: WorkflowApi;
   scope: WorkflowScope;
@@ -60,23 +78,11 @@ export function ActorSelect({
   value: string;
   onChange: (value: string, records: readonly LaneActor[]) => void;
   disabled?: boolean;
+  inlineLabel?: string;
+  loaded?: ActorOptions;
 }) {
-  const [records, setRecords] = useState<LaneActor[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  useEffect(() => {
-    let live = true;
-    client.actorOptions(scope, workflowId)
-      .then((found) => {
-        if (!live) return;
-        setRecords(found.records);
-        setError(null);
-      })
-      .catch((err) => {
-        if (live) setError(toErrorMessage(err, "The records that can be named could not be loaded."));
-      });
-    return () => { live = false; };
-  }, [client, scope, workflowId]);
+  const own = useActorOptions(client, scope, workflowId, !loaded);
+  const { records, error } = loaded ?? own;
 
   const named = [...(records ?? []), ...(current && !current.locked ? [current] : [])];
   const codeOf = useOwnedCodes(named.map(owned));
@@ -90,10 +96,17 @@ export function ActorSelect({
 
   return (
     <>
-      <LabeledSelect
-        label="Actor" help={WORKFLOW_HELP.laneActor} placeholder="No actor" value={value} onChange={(chosen) => onChange(chosen, records ?? [])}
-        options={options} disabled={disabled || records === null}
-      />
+      {inlineLabel ? (
+        <InlineSelect
+          ariaLabel={inlineLabel} placeholder="No actor" value={value} onChange={(chosen) => onChange(chosen, records ?? [])}
+          options={options} disabled={disabled || records === null} fixedWidth="100%"
+        />
+      ) : (
+        <LabeledSelect
+          label="Actor" help={WORKFLOW_HELP.laneActor} placeholder="No actor" value={value} onChange={(chosen) => onChange(chosen, records ?? [])}
+          options={options} disabled={disabled || records === null}
+        />
+      )}
       {error && <InlineMessage>{error}</InlineMessage>}
     </>
   );

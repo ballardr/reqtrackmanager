@@ -10,12 +10,14 @@ const OPTIONS = [
 ];
 
 /** Holds the chosen value and the list, as the form that owns the list does. */
-function Harness({ onCreate, onChange, startValue = "" }: { onCreate?: (name: string) => void; onChange?: (v: string) => void; startValue?: string }) {
+function Harness({
+  onCreate, onChange, startValue = "", inline,
+}: { onCreate?: (name: string) => void; onChange?: (v: string) => void; startValue?: string; inline?: boolean }) {
   const [value, setValue] = useState(startValue);
   const [options, setOptions] = useState(OPTIONS);
   return (
     <CreatableSelect
-      label="Lane" helpNotNeeded value={value} options={options} clearLabel="Continue from the step above"
+      label="Lane" helpNotNeeded inline={inline} value={value} options={options} clearLabel="Continue from the step above"
       onChange={(next) => { setValue(next); onChange?.(next); }}
       onCreate={(name) => {
         onCreate?.(name);
@@ -75,5 +77,17 @@ export const KeyboardChoosesTheHighlightedEntry: Story = {
     await userEvent.click(input);
     await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
     await expect(args.onChange).toHaveBeenCalledWith("b");
+  },
+};
+
+export const InlineHasNoVisibleCaption: Story = {
+  args: { inline: true },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const input = canvas.getByRole("combobox", { name: "Lane" });
+    await expect(canvasElement.querySelector("label")).toBeNull();
+    await userEvent.click(input);
+    await userEvent.click(await screen.findByRole("option", { name: "Customer" }));
+    await expect(args.onChange).toHaveBeenCalledWith("a");
   },
 };

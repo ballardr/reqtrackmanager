@@ -1,9 +1,11 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { useState } from "react";
 import { expect, userEvent, waitFor, within } from "storybook/test";
 
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
+import type { WorkflowApi } from "./api";
 import { EditorHost } from "./EditorHost";
 import type { WorkflowContent } from "./types";
 import { WorkflowStructure } from "./WorkflowStructure";
@@ -18,11 +20,14 @@ interface HostArgs {
   content: WorkflowContent;
   editable: boolean;
   context?: string;
+  /** The server stand-in, for a story that counts its calls; each story gets its own otherwise. */
+  client?: WorkflowApi;
 }
 
 /** The lists over a real editor, with a line that says whether anything is unsaved. */
-function Host({ content, editable, context }: HostArgs) {
-  const client = fakeWorkflowApi();
+function Host({ content, editable, context, client: given }: HostArgs) {
+  const [own] = useState(() => fakeWorkflowApi());
+  const client = given ?? own;
   return (
     <EditorHost client={client} scope={SCOPE} workflow={buildDetail({ content })}>
       {(editor, edited) => (
@@ -55,8 +60,9 @@ async function choose(canvasElement: HTMLElement, menu: string, item: string) {
   await userEvent.click(within(document.body).getByRole("menuitem", { name: item }));
 }
 
-/** The rows of a table, header row excluded; a panel opened under a row is a row of its own. */
-const tableRows = (canvasElement: HTMLElement, name: string) => within(within(canvasElement).getByRole("table", { name })).getAllByRole("row").slice(1);
+/** The records of a table, header excluded: a two-line table keeps each record in its own `tbody` (an element of its two rows). */
+const tableRows = (canvasElement: HTMLElement, name: string) =>
+  Array.from(within(canvasElement).getByRole("table", { name }).querySelectorAll<HTMLElement>("tbody"));
 
 /** The first cell's name field of each record row of a table (a panel under a row has none). */
 const names = (canvasElement: HTMLElement, name: string) =>
@@ -67,9 +73,9 @@ export const ListsEveryKind: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const lanes = within(canvas.getByRole("table", { name: "Pools and lanes" }));
-    await expect(lanes.getByText("Clinic")).toBeInTheDocument();
-    await expect(lanes.getByText("Nurse")).toBeInTheDocument();
-    await expect(lanes.getByText("Laboratory")).toBeInTheDocument();
+    await expect(lanes.getAllByText("Clinic").length).toBeGreaterThan(0);
+    await expect(lanes.getAllByText("Nurse").length).toBeGreaterThan(0);
+    await expect(lanes.getAllByText("Laboratory").length).toBeGreaterThan(0);
     await expect(canvas.getByText(/^This workflow has no areas\./)).toBeInTheDocument();
     await expect(within(canvas.getByRole("table", { name: "Stages" })).getByText("Arrive")).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
@@ -288,27 +294,92 @@ export const UsesTheStandardAreas: Story = {
   },
 };
 
-/** A row's settings open under it, level with its name, from the settings button; several rows may be open at once. */
-export const SettingsOpenUnderTheRow: Story = {
+/** A lane's pool, area and actor are controls on its own row: no settings button, no panel under the row. */
+export const ALaneIsEditedOnItsRow: Story = {
+  args: { content: buildBpmnContent() },
+  decorators: [(Story) => <div style={{ width: 1000 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: /^Settings of/ })).not.toBeInTheDocument();
+    const lanes = within(canvas.getByRole("table", { name: "Pools and lanes" }));
+    await expect(lanes.getByRole("combobox", { name: "Pool of lane Nurse" })).toHaveValue("pool-1");
+    await expect(lanes.getByRole("combobox", { name: "Actor of lane Nurse" })).toBeInTheDocument();
+    await expect(lanes.getByRole("combobox", { name: "Area of lane Nurse" })).toBeInTheDocument();
+    await expect(lanes.getByRole("combobox", { name: "Actor of pool Clinic" })).toBeInTheDocument();
+    await expect(lanes.queryByRole("combobox", { name: "Pool of pool Clinic" })).not.toBeInTheDocument();
+    await expect(lanes.queryByRole("combobox", { name: "Area of pool Clinic" })).not.toBeInTheDocument();
+    await expect(canvasElement.querySelector(".directory-table-details")).toBeNull();
+  },
+};
+
+/** The Actor control is the row's second line, under Pool, and the controls keep a usable width. */
+export const TheActorIsOnTheSecondLine: Story = {
+  args: { content: buildBpmnContent() },
+  decorators: [(Story) => <div style={{ width: 1000 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    const lanes = within(within(canvasElement).getByRole("table", { name: "Pools and lanes" }));
+    const pool = lanes.getByRole("combobox", { name: "Pool of lane Nurse" }).getBoundingClientRect();
+    const actor = lanes.getByRole("combobox", { name: "Actor of lane Nurse" }).getBoundingClientRect();
+    const area = lanes.getByRole("combobox", { name: "Area of lane Nurse" }).getBoundingClientRect();
+    await expect(Math.abs(actor.left - pool.left)).toBeLessThan(2);
+    await expect(actor.top).toBeGreaterThan(pool.bottom - 1);
+    await expect(Math.abs(area.top - pool.top)).toBeLessThan(2);
+    for (const box of [pool, actor, area]) await expect(box.width).toBeGreaterThan(100);
+  },
+};
+
+/** A workflow with no pool is not offered a Pool choice, in the table or in the lane's dialog. */
+export const NoPoolColumnWhileThereIsNoPool: Story = {
+  args: { content: buildBpmnContent({ lanes: [buildLane({ id: "lane-1", name: "Nurse", position: 0 }), buildLane({ id: "lane-2", name: "Doctor", position: 1 })] }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const lanes = within(canvas.getByRole("table", { name: "Pools and lanes" }));
+    await expect(lanes.queryByRole("columnheader", { name: /^Pool/ })).not.toBeInTheDocument();
+    await expect(lanes.queryByRole("combobox", { name: /^Pool of/ })).not.toBeInTheDocument();
+    await expect(lanes.getByRole("combobox", { name: "Actor of lane Nurse" })).toBeInTheDocument();
+    await choose(canvasElement, "Add", "Pool");
+    await waitFor(() => expect(lanes.getByRole("combobox", { name: "Pool of lane Nurse" })).toBeInTheDocument());
+  },
+};
+
+/** A lane moves to another pool, or to none, from its row, and takes the last place in its new group. */
+export const ALaneIsMovedToAnotherPoolOrNone: Story = {
   args: { content: buildBpmnContent() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const nurse = canvas.getByRole("button", { name: "Settings of lane Nurse" });
-    await expect(nurse).toHaveAttribute("aria-expanded", "false");
-    await userEvent.click(nurse);
-    await expect(nurse).toHaveAttribute("aria-expanded", "true");
-    await userEvent.click(canvas.getByRole("button", { name: "Settings of pool Clinic" }));
-    await expect(await canvas.findAllByRole("combobox", { name: "Actor" })).toHaveLength(2);
-    const rows = tableRows(canvasElement, "Pools and lanes");
-    const nurseRow = rows.find((row) => within(row).queryByDisplayValue("Nurse") !== null)!;
-    const panel = nurseRow.nextElementSibling as HTMLElement;
-    await expect(panel).toHaveClass("directory-table-details");
-    const field = within(nurseRow).getByRole("textbox", { name: "Lane name" }).getBoundingClientRect();
-    const first = within(panel).getByRole("combobox", { name: "Pool" }).getBoundingClientRect();
-    await expect(Math.abs(first.left - field.left)).toBeLessThan(2);
-    await userEvent.click(nurse);
-    await expect(nurse).toHaveAttribute("aria-expanded", "false");
-    await expect(canvas.getAllByRole("combobox", { name: "Actor" })).toHaveLength(1);
+    const lanes = within(canvas.getByRole("table", { name: "Pools and lanes" }));
+    await userEvent.selectOptions(lanes.getByRole("combobox", { name: "Pool of lane Nurse" }), "");
+    await waitFor(() => expect(names(canvasElement, "Pools and lanes")).toEqual(["Nurse", "Clinic", "Doctor", "Laboratory"]));
+    await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+    await userEvent.selectOptions(lanes.getByRole("combobox", { name: "Pool of lane Nurse" }), "pool-2");
+    await waitFor(() => expect(names(canvasElement, "Pools and lanes")).toEqual(["Clinic", "Doctor", "Laboratory", "Nurse"]));
+  },
+};
+
+/** A lane cannot take a pool that already has a lane of its name; the row keeps its pool and a message says why. */
+export const AMoveToAPoolWithTheSameNameIsRefused: Story = {
+  args: { content: buildBpmnContent({ lanes: [
+    buildLane({ id: "pool-1", name: "Clinic", kind: "pool", position: 0 }),
+    buildLane({ id: "pool-2", name: "Laboratory", kind: "pool", position: 1 }),
+    buildLane({ id: "lane-1", name: "Nurse", pool_id: "pool-1", position: 0 }),
+    buildLane({ id: "lane-2", name: "Nurse", pool_id: "pool-2", position: 0 }),
+  ] }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const first = within(canvas.getByRole("table", { name: "Pools and lanes" })).getAllByRole("combobox", { name: "Pool of lane Nurse" })[0];
+    await userEvent.selectOptions(first, "pool-2");
+    await expect(await within(document.body).findByText(/already exists/)).toBeInTheDocument();
+    await expect(canvas.getByText("No changes")).toBeInTheDocument();
+  },
+};
+
+/** A viewer reads each lane's pool, area and actor as text. */
+export const AViewerReadsTheLanes: Story = {
+  args: { content: buildBlueprintContent(), editable: false },
+  play: async ({ canvasElement }) => {
+    const lanes = within(within(canvasElement).getByRole("table", { name: "Pools and lanes" }));
+    await expect(lanes.queryByRole("combobox")).not.toBeInTheDocument();
+    await expect(lanes.getAllByText("Physical evidence").length).toBeGreaterThan(0);
   },
 };
 
@@ -391,27 +462,33 @@ export const AreasInANarrowCard: Story = {
   },
 };
 
-/** A lane's settings name the record it stands for. */
+/** A lane's row names the record it stands for, and the choices are asked of the server once for the whole table. */
+const countedClient = fakeWorkflowApi();
 export const ALaneIsGivenAnActor: Story = {
-  args: { content: buildBpmnContent() },
+  args: { content: buildBpmnContent(), client: countedClient },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Settings of lane Nurse" }));
-    const actor = await canvas.findByRole("combobox", { name: "Actor" });
+    const actor = canvas.getByRole("combobox", { name: "Actor of lane Nurse" });
     await waitFor(() => expect(actor).toBeEnabled());
     await userEvent.selectOptions(actor, "persona:persona-1");
-    await expect((await within(canvas.getByRole("table", { name: "Pools and lanes" })).findAllByText(/Persona: .*Field pilot/)).length).toBeGreaterThan(0);
+    await expect(actor).toHaveValue("persona:persona-1");
     await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+    await expect(countedClient.actorOptions).toHaveBeenCalledTimes(1);
   },
 };
 
+/** A lane is placed in an area, or in a new one made by typing its name, from its row. */
 export const ALaneIsPlacedInAnArea: Story = {
   args: { content: buildBlueprintContent() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Settings of lane Physical evidence" }));
-    const area = await canvas.findByRole("combobox", { name: "Area" });
+    const area = canvas.getByRole("combobox", { name: "Area of lane Physical evidence" });
     await expect(area).toHaveValue("Physical evidence");
+    await userEvent.clear(area);
+    await userEvent.type(area, "Back office");
+    await userEvent.click(await within(document.body).findByRole("option", { name: 'Create "Back office"' }));
+    await waitFor(() => expect(canvas.getByRole("combobox", { name: "Area of lane Physical evidence" })).toHaveValue("Back office"));
+    await expect(within(canvas.getByRole("table", { name: "Areas" })).getByDisplayValue("Back office")).toBeInTheDocument();
   },
 };
 
@@ -435,36 +512,23 @@ export const DrawsLanesUnderTheirPoolAndFoldsThem: Story = {
   },
 };
 
-/** A pool's settings open under it with the line of its lanes passing behind them. */
-export const TheLineRunsPastAPoolsOpenSettings: Story = {
-  args: { content: buildBpmnContent() },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Settings of pool Clinic" }));
-    await waitFor(() => expect(tableRows(canvasElement, "Pools and lanes")[1]).toHaveClass("directory-table-details"));
-    await expect(tableRows(canvasElement, "Pools and lanes")[1].querySelector(".tree-row--details .tree-row__stem")).not.toBeNull();
-  },
-};
-
 /**
  * The last lane's line ends on its branch, which meets the middle of its name field; each column starts at the same place
- * in every row, and the row's buttons stand in one column at its end.
+ * in every row, and the row's menu buttons stand in one column at its end.
  */
 export const LinesAndColumnsAlignDownTheRows: Story = {
   args: { content: buildBpmnContent({ areas: buildBlueprintContent().areas, stages: buildBlueprintContent().stages }) },
   decorators: [(Story) => <div style={{ width: 1200 }}><Story /></div>],
   play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Settings of lane Doctor" }));
-    const rows = tableRows(canvasElement, "Pools and lanes").filter((row) => !row.classList.contains("directory-table-details"));
+    const rows = tableRows(canvasElement, "Pools and lanes");
     const doctor = rows[2];
     const line = doctor.querySelector(".tree-row__line--end")!;
     const field = within(doctor).getByRole("textbox", { name: "Lane name" }).getBoundingClientRect();
     const branchY = line.getBoundingClientRect().top + parseFloat(getComputedStyle(line, "::after").top) + 0.5;
     await expect(Math.abs(branchY - (field.top + field.height / 2))).toBeLessThan(1.5);
     await expect(line.getBoundingClientRect().bottom - branchY).toBeLessThan(1.5);
-    for (const column of [1, 2, 3, 4]) {
-      const lefts = rows.map((row) => (row.children[column] as HTMLElement).getBoundingClientRect().left);
+    for (const label of ["Actor of", "Area of"]) {
+      const lefts = rows.flatMap((row) => within(row).queryAllByRole("combobox", { name: new RegExp(`^${label}`) })).map((box) => box.getBoundingClientRect().left);
       await expect(Math.max(...lefts) - Math.min(...lefts)).toBeLessThan(1);
     }
     const buttons = rows.map((row) => within(row).getByRole("button", { name: /^Actions for/ }).getBoundingClientRect().left);
@@ -475,14 +539,14 @@ export const LinesAndColumnsAlignDownTheRows: Story = {
 export const LongText: Story = {
   render: () => (
     <TextStress
-      width={640}
+      width={960}
       render={(long) => {
         const word = long ? STRESS_TEXT.word : "Pilot";
         const base = buildBlueprintContent();
         const content = buildContent({
           lanes: [
             buildLane({ id: "pool-1", name: word, kind: "pool" }),
-            ...[1, 2].map((n) => buildLane({ id: `lane-${n}`, name: long ? `${STRESS_TEXT.name} ${n}` : `Lane ${n}`, pool_id: "pool-1", position: n, actor: buildActor({ name: word }) })),
+            ...[1, 2].map((n) => buildLane({ id: `lane-${n}`, name: long ? `${STRESS_TEXT.name} ${n}` : `Lane ${n}`, pool_id: "pool-1", position: n, area_id: "area-1", actor: buildActor({ name: word }) })),
           ],
           areas: base.areas.map((a) => ({
             ...a, name: long ? `${STRESS_TEXT.name} ${a.position}` : a.name, line_above: true, line_label: long ? STRESS_TEXT.name : "Line",
@@ -497,5 +561,56 @@ export const LongText: Story = {
   ),
   play: async ({ canvasElement }) => {
     await expectStressStable(canvasElement);
+  },
+};
+
+/** In the room the Configuration tab has beside its aside (44rem), a lane is still two lines with every control usable. */
+export const PoolsAndLanesInTheRoomOfTheConfigurationTab: Story = {
+  args: { content: buildBpmnContent() },
+  decorators: [(Story) => <div style={{ width: 710 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole("table", { name: "Pools and lanes" });
+    await expect(table.parentElement!.scrollWidth).toBeLessThanOrEqual(table.parentElement!.clientWidth + 1);
+    const pool = within(table).getByRole("combobox", { name: "Pool of lane Nurse" }).getBoundingClientRect();
+    const actor = within(table).getByRole("combobox", { name: "Actor of lane Nurse" }).getBoundingClientRect();
+    await expect(actor.top).toBeGreaterThan(pool.bottom - 1);
+    for (const box of [pool, actor, within(table).getByRole("combobox", { name: "Area of lane Nurse" }).getBoundingClientRect()]) await expect(box.width).toBeGreaterThan(100);
+  },
+};
+
+/** Under 36rem of room a pool or lane stacks as a card with a caption on each field; the controls stay inside their cells. */
+export const PoolsAndLanesInANarrowCard: Story = {
+  args: { content: buildBlueprintContent({
+    lanes: [
+      buildLane({ id: "pool-1", name: STRESS_TEXT.name, kind: "pool", position: 0, actor: buildActor({ name: STRESS_TEXT.word }) }),
+      buildLane({ id: "lane-1", name: STRESS_TEXT.name, pool_id: "pool-1", position: 1, area_id: "area-1", actor: buildActor({ name: STRESS_TEXT.word }) }),
+    ],
+  }) },
+  decorators: [(Story) => <div style={{ width: 400 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    const table = within(canvasElement).getByRole("table", { name: "Pools and lanes" });
+    await expect(table.parentElement!.scrollWidth).toBeLessThanOrEqual(table.parentElement!.clientWidth + 1);
+    await expect(within(table).getAllByRole("combobox")[0].closest("td")).toHaveAttribute("data-label");
+    for (const control of within(table).getAllByRole("combobox")) await expect(control.getBoundingClientRect().width).toBeGreaterThan(100);
+    for (const cell of table.querySelectorAll("td")) await expect(cell.scrollWidth).toBeLessThanOrEqual(cell.clientWidth + 1);
+  },
+};
+
+/** The Kind, Pool, Actor and Area columns can be hidden; the name cannot, and a hidden column's partner takes both lines. */
+export const TheColumnChooserHidesColumns: Story = {
+  args: { content: buildBpmnContent() },
+  decorators: [(Story) => <div style={{ width: 1000 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const table = within(canvas.getByRole("table", { name: "Pools and lanes" }));
+    await userEvent.click(canvas.getByRole("button", { name: /column/i }));
+    const dialog = within(await within(document.body).findByRole("dialog"));
+    await expect(dialog.getByRole("checkbox", { name: "Name" })).toBeDisabled();
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Pool" }));
+    await waitFor(() => expect(table.queryByRole("columnheader", { name: /^Pool/ })).not.toBeInTheDocument());
+    const actor = table.getAllByRole("combobox", { name: "Actor of lane Nurse" })[0].getBoundingClientRect();
+    await expect(actor.width).toBeGreaterThan(100);
+    await userEvent.click(dialog.getByRole("checkbox", { name: "Area" }));
+    await waitFor(() => expect(table.queryByRole("combobox", { name: /^Area of/ })).not.toBeInTheDocument());
   },
 };
