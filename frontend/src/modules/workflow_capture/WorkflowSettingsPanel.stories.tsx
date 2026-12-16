@@ -242,7 +242,7 @@ export const AnEmptiedFailureModeClearsItsStep: Story = {
 export const LongText: Story = {
   render: (args) => (
     <TextStress
-      width={420}
+      width={640}
       render={(long) => {
         const base = buildStructureContent();
         const content = buildContent({
@@ -250,7 +250,9 @@ export const LongText: Story = {
             ...lane, name: long ? `${STRESS_TEXT.word} ${lane.position}` : lane.name,
             actor: lane.actor ? buildActor({ ...lane.actor, name: long ? STRESS_TEXT.word : lane.actor.name }) : null,
           })),
-          areas: base.areas.map((area) => ({ ...area, name: long ? `${STRESS_TEXT.name} ${area.position}` : area.name })),
+          areas: base.areas.map((area) => ({
+            ...area, name: long ? `${STRESS_TEXT.name} ${area.position}` : area.name, line_label: long ? STRESS_TEXT.name : area.line_label,
+          })),
           stages: base.stages.map((stage) => ({ ...stage, name: long ? `${STRESS_TEXT.name} ${stage.position}` : stage.name })),
           steps: [buildStep({ name: long ? STRESS_TEXT.name : "Check", unique_code: "STP-001" })],
         });

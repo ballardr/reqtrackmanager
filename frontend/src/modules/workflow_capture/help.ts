@@ -14,7 +14,7 @@ export const WORKFLOW_HELP = {
   laneLabel:
     "What drawings and their downloads write on a pool or lane that has an actor.\nLane name: the name typed for the lane.\nLane name and actor: the name, then the actor in brackets.\nActor: the actor in place of the name.\nA lane with no actor always shows its name.",
   lineNames:
-    "Where the Service blueprint and its downloads write the names of the three lines between areas.\nHeader column: at the left, in the column of lane names, level with each line.\nRight edge: above each line at the right edge; a connection that passes there can cross a name.\nHidden: the lines are drawn without names.",
+    "Where the Service blueprint and its downloads write the labels of the lines drawn above areas.\nHeader column: at the left, in the column of lane names, level with each line.\nRight edge: above each line at the right edge; a connection that passes there can cross a name.\nHidden: the lines are drawn without names.",
   connectionRouting:
     "How connections that arrive at or leave from one side of a shape are drawn in the BPMN and Service blueprint views and their downloads.\nMerge: those that leave a side share a point and a stretch of line, and those that arrive on a side share one.\nSeparate: each connection has its own point on the side, and no two connections run along each other; short bends are drawn at an angle.\nIn both, connections in opposite directions between two shapes are always drawn apart.",
   boundarySymbol:
@@ -155,11 +155,12 @@ export const WORKFLOW_HELP = {
   laneName: "The name of the pool or lane. Pool names are unique in the workflow and lane names are unique within a pool.",
   stageName: "The name of the stage, written at the head of its column in the Service blueprint view.",
   laneArea:
-    "The area of the Service blueprint view the lane belongs to. Lanes are drawn grouped by area, in the order of the areas. Choose one, or type a name to add an area.",
+    "The area (a band of the Service blueprint view, such as Customer actions or Backstage actions) the lane belongs to. Lanes are drawn grouped by area, in the order of the areas. Choose one, or type a name to add an area.",
   areas:
-    "The parts of the Service blueprint view that lanes are grouped into, in order from the top, such as Customer actions and Backstage actions. A line can be drawn above an area and given a name. The five standard areas can be added in one step.",
-  areaLine: "Draws a dashed line across the Service blueprint view above this area.",
-  areaLineName: "The words written on the line above this area, such as Line of visibility.",
+    "The bands of the Service blueprint view that lanes are grouped into, in order from the top, such as Customer actions and Backstage actions. A dashed line can be drawn above an area and given a label, such as Line of visibility. The five standard areas (Physical evidence, Customer actions, Frontstage actions, Backstage actions and Support processes) can be added in one step.",
+  areaName: "The name of the area, written at the left of its band in the Service blueprint view.",
+  areaLine: "Draws a dashed line across the Service blueprint view above this area. The line may have no label.",
+  areaLineName: "The words written on the line above this area, such as Line of visibility. Unavailable until a line is drawn above the area; the Line names setting says where the label is written.",
   stages:
     "The columns of the Service blueprint view, in the order the service happens, such as Arrive or Pay. A step is placed in a stage.",
   connections:

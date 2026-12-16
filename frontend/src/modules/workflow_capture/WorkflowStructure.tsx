@@ -9,10 +9,10 @@
  * - Add, rename, reorder and delete pools, lanes, areas and stages in the edited content (`contentModel`); each list is
  *   reordered through the shared `RowReorder` (a grip on each row), within its own group: pools among pools, the lanes of a
  *   pool among themselves, lanes of no pool among themselves, areas and stages each in their list.
- * - Show the values a person compares as columns (a lane's kind, actor and area, an area's line) and open a row's full
- *   settings in place under it (a lane's pool, area and actor; an area's line and its name), from the settings button at
- *   the row's end.
- * - Offer the five standard areas, from the Areas group's actions menu.
+ * - Show the values a person compares as columns (a lane's kind, actor and area) and open a lane's full settings in
+ *   place under it (pool, area and actor), from the settings button at the row's end.
+ * - Edit an area on its one row: its name, whether a line is drawn above it and the line's label, with no settings to open.
+ * - Offer the five standard areas, from the Areas group's actions menu and from its empty state.
  * - Draw pools and lanes as a tree through the shared `TreeRow`: a lane under its pool, a pool that folds, a lane that
  *   belongs to no pool at the root.
  *
@@ -21,6 +21,8 @@
  *   at any width and the table stacks as cards on a narrow screen. The tree chevron (at the name) folds the lanes of a pool;
  *   the settings button (at the row's end, a toggle with its own icon) opens the row's settings, so the two are told apart
  *   by place and by look. Several rows may be open at once.
+ * - An area has no settings panel: its three values are controls in its own row, and the label is unavailable until a
+ *   line is drawn (an unlabelled line is allowed, so the on/off is its own stored value).
  * - The columns have no sort: the order of pools, lanes, areas and stages is the person's own, changed with the grip.
  * - Each group has one Add control in its heading (a menu of Pool and Lane for the first); an addition is made at once with
  *   a free name that is selected for typing, because these lists are built by adding several in a row.
@@ -36,9 +38,8 @@ import { useState, type ReactNode } from "react";
 
 import { ActionMenu, type ActionMenuItem } from "../../components/ActionMenu";
 import { CellText } from "../../components/CellText";
-import { CheckboxField, InlineTextInput } from "../../components/FormFields";
+import { InlineCheckbox, InlineTextInput } from "../../components/FormFields";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
-import { FormGrid } from "../../components/FormGrid";
 import { HeadedSection } from "../../components/HeadedSection";
 import { MenuButton } from "../../components/MenuButton";
 import { ReorderGrip, RowReorder, type ReorderRow, type RowMove } from "../../components/RowReorder";
@@ -49,11 +50,10 @@ import { treeGuides, type TreeGuide } from "../../components/treeGuides";
 import { useToast } from "../../context/ToastContext";
 import { ActorLink } from "./ActorParts";
 import type { WorkflowApi, WorkflowScope } from "./api";
-import { CommitField } from "./CommitFields";
 import { LaneDetailsFields } from "./LaneStageEditors";
 import {
   addArea, addLane, addStage, addStandardAreas, freeName, laneNameProblem, LIMITS, moveAreaTo, moveLaneTo, moveStageTo, removeArea,
-  removeLane, removeStage, updateArea, updateLane, updateStage,
+  removeLane, removeStage, STANDARD_AREAS, updateArea, updateLane, updateStage,
 } from "./contentModel";
 import { WORKFLOW_HELP } from "./help";
 import type { Area, Lane, Stage, WorkflowContent } from "./types";
@@ -290,32 +290,29 @@ export function WorkflowStructure({
   const areaColumns: DirectoryColumn<Area>[] = [
     ...(hasGrips(orderedAreas, flatRules) ? [gripColumn<Area>((area) => area.id)] : []),
     {
-      key: "name", label: "Name", width: "50%",
+      key: "name", label: "Area", width: "34%", help: WORKFLOW_HELP.areaName,
       render: (area) => <RowName label="Area name" value={area.name} editable={editable} selectOnMount={fresh === area.id} onCommit={(name) => edit((c) => updateArea(c, area.id, { name }))} />,
     },
     {
-      key: "line", label: "Line above", help: WORKFLOW_HELP.areaLine, minWidth: "10rem",
-      render: (area) => (area.line_above ? <CellText lines={2}>{area.line_label || "Unnamed line"}</CellText> : <span className="text-muted">None</span>),
+      key: "line", label: "Line above", help: WORKFLOW_HELP.areaLine, fixedWidth: "8rem", tier: { slot: 1, line: "upper" },
+      render: (area) => (editable ? (
+        <InlineCheckbox ariaLabel={`Line above area ${area.name}`} checked={area.line_above} onChange={(line_above) => edit((c) => updateArea(c, area.id, { line_above }))} />
+      ) : <span className={area.line_above ? undefined : "text-muted"}>{area.line_above ? "Yes" : "No"}</span>),
+    },
+    {
+      key: "line_label", label: "Line label", help: WORKFLOW_HELP.areaLineName, minWidth: "12rem", tier: { slot: 2, line: "upper" },
+      render: (area) => (editable ? (
+        <InlineTextInput
+          ariaLabel={`Line label of area ${area.name}`} value={area.line_label} disabled={!area.line_above} commitOnBlur
+          onChange={(line_label) => edit((c) => updateArea(c, area.id, { line_label: line_label.trim() }))}
+        />
+      ) : orDash(area.line_above ? area.line_label : null)),
     },
     ...(editable ? [{
       key: "actions", label: "", fixedWidth: ACTIONS_WIDTH,
-      render: (area: Area) => (
-        <RowButtons
-          noun={`area ${area.name}`} items={areaMenu(area)} settings={open.has(area.id)}
-          onSettings={() => setOpen((prev) => toggle(prev, area.id))}
-        />
-      ),
+      render: (area: Area) => <RowButtons noun={`area ${area.name}`} items={areaMenu(area)} />,
     }] : []),
   ];
-  const areaDetails = (area: Area) => (editable && open.has(area.id) ? (
-    <FormGrid minColumn="14rem" legend={false}>
-      <CheckboxField
-        heading="Line above" label="Draw a line above this area" help={WORKFLOW_HELP.areaLine} checked={area.line_above}
-        onChange={(line_above) => edit((c) => updateArea(c, area.id, { line_above }))}
-      />
-      <CommitField label="Line name" help={WORKFLOW_HELP.areaLineName} value={area.line_label} onCommit={(line_label) => edit((c) => updateArea(c, area.id, { line_label }))} />
-    </FormGrid>
-  ) : null);
 
   const stageColumns: DirectoryColumn<Stage>[] = [
     ...(hasGrips(orderedStages, flatRules) ? [gripColumn<Stage>((stage) => stage.id)] : []),
@@ -381,20 +378,26 @@ export function WorkflowStructure({
             }, areas.length >= LIMITS.areas)}
             <ActionMenu
               size="sm" triggerLabel="Actions for areas"
-              items={[{ label: "Use the standard areas", disabled: areas.length >= LIMITS.areas, onSelect: () => edit(addStandardAreas) }]}
+              items={[{ label: "Add the standard areas", disabled: areas.length >= LIMITS.areas, onSelect: () => edit(addStandardAreas) }]}
             />
           </span>
         ) : undefined}
       >
-        {areas.length === 0 ? <p className="text-muted" style={{ margin: 0 }}>This workflow has no areas.</p> : (
+        {areas.length === 0 ? (
+          <div className="stack" style={{ gap: "var(--space-2)", alignItems: "flex-start" }}>
+            <p className="text-muted" style={{ margin: 0 }}>
+              This workflow has no areas. The standard areas are {STANDARD_AREAS.map(([name]) => name).join(", ")}.
+            </p>
+            {editable && <button type="button" className="btn btn-sm" onClick={() => edit(addStandardAreas)}>Add the standard areas</button>}
+          </div>
+        ) : (
           <RowReorder
             rows={orderedAreas} enabled={editable} {...flatRules} noun="area" labelOf={(id) => areas.find((a) => a.id === id)?.name ?? ""}
             onMove={(move) => moveInList(move, moveAreaTo, `area ${areas.find((a) => a.id === move.id)?.name ?? ""}`)}
           >
             {bounded(AREAS_TABLE_WIDTH, (
               <DirectoryTable
-                ariaLabel="Areas" columns={areaColumns} rows={areas} rowKey={(area) => area.id} emptyState={null}
-                rowDetails={{ from: "name", render: areaDetails }}
+                ariaLabel="Areas" columns={areaColumns} rows={areas} rowKey={(area) => area.id} emptyState={null} compactLines
               />
             ))}
           </RowReorder>

@@ -70,7 +70,7 @@ export const ListsEveryKind: Story = {
     await expect(lanes.getByText("Clinic")).toBeInTheDocument();
     await expect(lanes.getByText("Nurse")).toBeInTheDocument();
     await expect(lanes.getByText("Laboratory")).toBeInTheDocument();
-    await expect(canvas.getByText("This workflow has no areas.")).toBeInTheDocument();
+    await expect(canvas.getByText(/^This workflow has no areas\./)).toBeInTheDocument();
     await expect(within(canvas.getByRole("table", { name: "Stages" })).getByText("Arrive")).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Add" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "New stage" })).not.toBeInTheDocument();
@@ -100,17 +100,37 @@ export const AddsAPoolALaneAndAStage: Story = {
   },
 };
 
-/** The five standard areas are a row of the Areas menu, beside the one New area button. */
+/** An empty Areas names the five standard areas and offers them; once there are areas the menu offers them too. */
 export const AddsAnAreaAndTheStandardAreas: Story = {
   args: { content: buildContent() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByRole("button", { name: "Use the standard areas" })).not.toBeInTheDocument();
+    await expect(canvas.getByText(/Physical evidence, Customer actions, Frontstage actions, Backstage actions, Support processes/)).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "New area" }));
     const area = await canvas.findByDisplayValue("Area 1");
     await waitFor(() => expect(area).toHaveFocus());
-    await choose(canvasElement, "Actions for areas", "Use the standard areas");
+    await expect(canvas.queryByRole("button", { name: "Add the standard areas" })).not.toBeInTheDocument();
+    await choose(canvasElement, "Actions for areas", "Add the standard areas");
     await waitFor(() => expect(names(canvasElement, "Areas")).toHaveLength(6));
+  },
+};
+
+/** The standard areas are added from the empty state itself. */
+export const TheEmptyAreasOfferTheStandardAreas: Story = {
+  args: { content: buildContent() },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Add the standard areas" }));
+    await waitFor(() => expect(names(canvasElement, "Areas")).toHaveLength(5));
+    await expect(canvas.queryByText(/^This workflow has no areas\./)).not.toBeInTheDocument();
+  },
+};
+
+/** A viewer who cannot edit is offered no standard areas. */
+export const AReadOnlyEmptyAreasOffersNothing: Story = {
+  args: { content: buildContent(), editable: false },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("button", { name: "Add the standard areas" })).not.toBeInTheDocument();
   },
 };
 
@@ -259,10 +279,12 @@ export const UsesTheStandardAreas: Story = {
   args: { content: buildContent() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await choose(canvasElement, "Actions for areas", "Use the standard areas");
+    await choose(canvasElement, "Actions for areas", "Add the standard areas");
     const areas = within(await canvas.findByRole("table", { name: "Areas" }));
-    await expect(areas.getAllByRole("textbox")).toHaveLength(5);
-    await expect(areas.getByRole("cell", { name: "Line of interaction" })).toBeInTheDocument();
+    await expect(areas.getAllByRole("textbox", { name: "Area name" })).toHaveLength(5);
+    await expect(areas.getByRole("textbox", { name: "Line label of area Frontstage actions" })).toHaveValue("Line of interaction");
+    await expect(areas.getByRole("checkbox", { name: "Line above area Frontstage actions" })).toBeChecked();
+    await expect(areas.getByRole("checkbox", { name: "Line above area Physical evidence" })).not.toBeChecked();
   },
 };
 
@@ -290,14 +312,82 @@ export const SettingsOpenUnderTheRow: Story = {
   },
 };
 
-/** An area's line and its name open under it; a stage has settings of none. */
-export const AnAreasLineOpensUnderIt: Story = {
+/** An area is edited on its one row: no settings button, the label unavailable until a line is drawn, both edits saved. */
+export const AnAreaIsEditedOnItsRow: Story = {
   args: { content: buildBlueprintContent() },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.queryByRole("button", { name: /^Settings of stage/ })).not.toBeInTheDocument();
-    await userEvent.click(canvas.getAllByRole("button", { name: /^Settings of area/ })[0]);
-    await expect(await canvas.findByRole("textbox", { name: "Line name" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /^Settings of (area|stage)/ })).not.toBeInTheDocument();
+    const areas = within(canvas.getByRole("table", { name: "Areas" }));
+    const label = areas.getByRole("textbox", { name: "Line label of area Customer actions" });
+    await expect(label).toBeDisabled();
+    await userEvent.click(areas.getByRole("checkbox", { name: "Line above area Customer actions" }));
+    await waitFor(() => expect(label).toBeEnabled());
+    await userEvent.type(label, "Line of order{Enter}");
+    await waitFor(() => expect(label).toHaveValue("Line of order"));
+    await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+    await userEvent.click(areas.getByRole("checkbox", { name: "Line above area Customer actions" }));
+    await waitFor(() => expect(label).toBeDisabled());
+    await expect(label).toHaveValue("Line of order");
+  },
+};
+
+/** The line of an area with a line but no label is a real state: the label is empty and the line stays on. */
+export const AnUnlabelledLineStaysOn: Story = {
+  args: { content: buildBlueprintContent() },
+  play: async ({ canvasElement }) => {
+    const areas = within(within(canvasElement).getByRole("table", { name: "Areas" }));
+    const label = areas.getByRole("textbox", { name: "Line label of area Frontstage actions" });
+    await userEvent.clear(label);
+    await userEvent.tab();
+    await waitFor(() => expect(label).toHaveValue(""));
+    await expect(areas.getByRole("checkbox", { name: "Line above area Frontstage actions" })).toBeChecked();
+  },
+};
+
+/** A viewer reads each area's line as text. */
+export const AViewerReadsTheAreaLines: Story = {
+  args: { content: buildBlueprintContent(), editable: false },
+  play: async ({ canvasElement }) => {
+    const areas = within(within(canvasElement).getByRole("table", { name: "Areas" }));
+    await expect(areas.getByText("Line of interaction")).toBeInTheDocument();
+    await expect(areas.queryByRole("checkbox")).not.toBeInTheDocument();
+    await expect(areas.queryByRole("textbox")).not.toBeInTheDocument();
+  },
+};
+
+/** The area controls keep a usable width and the table never scrolls sideways, at the widths a card can be given. */
+const areasKeepTheirWidth = async (canvasElement: HTMLElement) => {
+  const table = within(canvasElement).getByRole("table", { name: "Areas" });
+  await expect(table.parentElement!.scrollWidth).toBeLessThanOrEqual(table.parentElement!.clientWidth + 1);
+  for (const field of within(table).getAllByRole("textbox")) await expect(field.getBoundingClientRect().width).toBeGreaterThan(100);
+};
+
+/** One line down to 36rem of room. */
+export const AreasInAMediumCard: Story = {
+  args: { content: buildBlueprintContent() },
+  decorators: [(Story) => <div style={{ width: 640 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    await areasKeepTheirWidth(canvasElement);
+    const rows = within(within(canvasElement).getByRole("table", { name: "Areas" })).getAllByRole("row").slice(1);
+    await expect(rows[0].getBoundingClientRect().height).toBeLessThan(60);
+  },
+};
+
+/** Under 36rem each area stacks as a card with a caption on each field, and long text stays inside its cell. */
+export const AreasInANarrowCard: Story = {
+  args: {
+    content: buildBlueprintContent({
+      areas: buildBlueprintContent().areas.map((a) => ({ ...a, name: `${STRESS_TEXT.name} ${a.position}`, line_above: true, line_label: STRESS_TEXT.name })),
+    }),
+  },
+  decorators: [(Story) => <div style={{ width: 360 }}><Story /></div>],
+  play: async ({ canvasElement }) => {
+    await areasKeepTheirWidth(canvasElement);
+    await expect(within(canvasElement).getAllByRole("textbox", { name: /^Line label of area/ })[0].closest("td")).toHaveAttribute("data-label", "Line label");
+    for (const cell of within(canvasElement).getByRole("table", { name: "Areas" }).querySelectorAll("td")) {
+      await expect(cell.scrollWidth).toBeLessThanOrEqual(cell.clientWidth + 1);
+    }
   },
 };
 
@@ -394,7 +484,9 @@ export const LongText: Story = {
             buildLane({ id: "pool-1", name: word, kind: "pool" }),
             ...[1, 2].map((n) => buildLane({ id: `lane-${n}`, name: long ? `${STRESS_TEXT.name} ${n}` : `Lane ${n}`, pool_id: "pool-1", position: n, actor: buildActor({ name: word }) })),
           ],
-          areas: base.areas.map((a) => ({ ...a, name: long ? `${STRESS_TEXT.name} ${a.position}` : a.name })),
+          areas: base.areas.map((a) => ({
+            ...a, name: long ? `${STRESS_TEXT.name} ${a.position}` : a.name, line_above: true, line_label: long ? STRESS_TEXT.name : "Line",
+          })),
           stages: base.stages.map((s) => ({ ...s, name: long ? `${STRESS_TEXT.name} ${s.position}` : s.name })),
           steps: [],
           flows: [],

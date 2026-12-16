@@ -43,8 +43,8 @@ import {
  * edits are stored by Save and which a person can move by its header or the arrow keys to see the diagram; Escape or Close
  * returns the focus to the element and a drag opens nothing; the Configuration tab holds the pools, lanes, areas, stages and views: the
  * short settings share a row, the failure mode is formatted text, each list is a table that stops at a bounded width, with the
- * kind, actor, area and line as columns and a row's settings opened in place by its settings button (with the keyboard too),
- * each group has one Add control whose new row's name is selected for typing, and the standard areas are a row of the Areas menu. A view the
+ * kind, actor and area as columns and a lane's settings opened in place by its settings button (with the keyboard too),
+ * each group has one Add control whose new row's name is selected for typing, and the standard areas are offered by the empty Areas and a row of the Areas menu; an area is one row (name, a line above and its label, no settings). A view the
  * workflow hides has no tab and keeps its data. With Auto-save off, changes are kept as a draft in the browser, survive a
  * reload and are removed by signing out.
  * The workflow page opens on Details and reopens on the tab last used; its versions are listed beside the title and a revision's
@@ -1704,10 +1704,10 @@ test.describe("Workflow Capture", () => {
     await page.keyboard.press("Tab");
 
     const areas = page.getByRole("region", { name: /^Areas/ });
-    await expect(areas.getByRole("button", { name: "Use the standard areas" })).toHaveCount(0);
-    await areas.getByRole("button", { name: "Actions for areas" }).click();
-    await page.getByRole("menuitem", { name: "Use the standard areas" }).click();
+    await expect(areas.getByText(/Physical evidence, Customer actions, Frontstage actions/)).toBeVisible();
+    await areas.getByRole("button", { name: "Add the standard areas" }).click();
     await expect(areas.getByRole("textbox", { name: "Area name" })).toHaveCount(5);
+    await expect(areas.getByRole("button", { name: "Add the standard areas" })).toHaveCount(0);
 
     // Each table stops at a bounded width on a wide page.
     for (const [name, widest] of [["Pools and lanes", 62], ["Areas", 44], ["Stages", 32]] as const) {
@@ -1853,13 +1853,15 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
     await expect(lanes.getByRole("button", { name: "Hide the 1 lane of pool Lab" })).toBeVisible();
 
-    // The area's line opens under it too.
+    // An area's line is set on its own row: the label is unavailable until a line is drawn, and an area has no settings button.
     const areas = page.getByRole("table", { name: "Areas" });
-    await areas.getByRole("button", { name: "Settings of area Customer" }).click();
-    await areas.getByRole("checkbox", { name: "Draw a line above this area" }).check();
-    await areas.getByRole("textbox", { name: "Line name" }).fill("Line of interaction");
-    await areas.getByRole("textbox", { name: "Line name" }).press("Tab");
-    await expect(areas.getByRole("cell", { name: "Line of interaction", exact: true })).toBeVisible();
+    await expect(page.getByRole("button", { name: /^Settings of area/ })).toHaveCount(0);
+    const lineLabel = areas.getByRole("textbox", { name: "Line label of area Customer" });
+    await expect(lineLabel).toBeDisabled();
+    await areas.getByRole("checkbox", { name: "Line above area Customer" }).check();
+    await lineLabel.fill("Line of interaction");
+    await lineLabel.press("Tab");
+    await expect(lineLabel).toHaveValue("Line of interaction");
     await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
 
     // The row's menu holds only Add lane and Delete; a stage has no settings button.
@@ -2173,6 +2175,35 @@ test.describe("Workflow Capture", () => {
     expect(await scale()).toBe(1.25);
     await toolbar.getByRole("button", { name: "Fit to view" }).click();
     await expect.poll(scale).toBeLessThanOrEqual(1);
+  });
+
+  test("sets an area's name, line and line label on its one row, and the Service blueprint draws the line with its label", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    await placeTheSteps(request, world);
+    await loginAs(page, world.email);
+    await openTab(page, world, "configuration");
+
+    const areas = page.getByRole("table", { name: "Areas" });
+    await expect(page.getByRole("button", { name: /^Settings of area/ })).toHaveCount(0);
+    await expect(areas.getByRole("columnheader")).toContainText(["Area", "Line above", "Line label"]);
+    const lineLabel = areas.getByRole("textbox", { name: "Line label of area Customer actions" });
+    await expect(lineLabel).toBeDisabled();
+    const name = areas.getByRole("textbox", { name: "Area name" }).nth(1);
+    await expect(name).toHaveValue("Customer actions");
+    await name.fill("Customer steps");
+    await name.press("Tab");
+    // The name, the checkbox and the label are on one row.
+    const row = areas.getByRole("row").filter({ has: page.getByRole("textbox", { name: "Line label of area Customer steps" }) });
+    await row.getByRole("checkbox", { name: "Line above area Customer steps" }).check();
+    const label = row.getByRole("textbox", { name: "Line label of area Customer steps" });
+    await expect(label).toBeEnabled();
+    await label.fill("Line of order");
+    await label.press("Tab");
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+
+    await page.getByRole("tab", { name: "Service blueprint" }).click();
+    await expect(page.locator(".blueprint__line-name").filter({ hasText: "Line of order" })).toHaveCount(1);
+    await expect(page.locator(".blueprint__line-name")).toHaveCount(4);
   });
 
   test("writes the names of the lines where the Line names setting says, on the screen and in the picture", async ({ page, request }) => {
