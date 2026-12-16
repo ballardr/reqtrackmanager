@@ -323,6 +323,42 @@ export const AddsAStep: Story = {
     await userEvent.click(form.getByRole("button", { name: "Save" }));
     await expect(await canvas.findByText("Land")).toBeInTheDocument();
     await expect(canvas.getByText("Unsaved changes")).toBeInTheDocument();
+    await expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument();
+  },
+};
+
+/** Adding a step opens no panel on it: the step's id changes when the content is stored, which would close the panel. */
+export const AddingAStepOpensNoPanel: Story = {
+  render: () => <Editable />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "New step" }));
+    const form = within(await within(document.body).findByRole("dialog", { name: "New step" }));
+    await userEvent.type(form.getByRole("textbox", { name: /^Name/ }), "Land");
+    await userEvent.tab();
+    await userEvent.click(form.getByRole("button", { name: "Save" }));
+    await canvas.findByText("Land");
+    await expect(within(document.body).queryByRole("dialog", { name: /^Step/ })).not.toBeInTheDocument();
+  },
+};
+
+/** The first step has no step above, so its place fields do not say they follow one; a later step does. */
+export const TheFirstStepHintsNoStepAbove: Story = {
+  render: () => <Editable content={buildContent({ steps: [], flows: [] })} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "New step" }));
+    const first = within(await within(document.body).findByRole("dialog", { name: "New step" }));
+    for (const [name, hint] of [["Pool", "No pool"], ["Lane", "No lane"], ["Stage", "No stage"]] as const) {
+      await expect(first.getByRole("combobox", { name })).toHaveAttribute("placeholder", hint);
+    }
+    await userEvent.type(first.getByRole("textbox", { name: /^Name/ }), "Land");
+    await userEvent.tab();
+    await userEvent.click(first.getByRole("button", { name: "Save" }));
+    await canvas.findByText("Land");
+    await userEvent.click(canvas.getByRole("button", { name: "New step" }));
+    const second = within(await within(document.body).findByRole("dialog", { name: "New step" }));
+    await expect(second.getByRole("combobox", { name: "Lane" })).toHaveAttribute("placeholder", expect.stringContaining("Same as the step above"));
   },
 };
 

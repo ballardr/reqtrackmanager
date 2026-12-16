@@ -23,7 +23,7 @@ import { addStepWithConnections, blankConnection, defaultComesFrom, type WantedC
 import type { NewStep } from "./contentModel";
 import { updateStep } from "./contentModel";
 import { ConnectionFields } from "./StepConnectionFields";
-import { BLANK_STEP, placeMaker, type StepDraft } from "./stepDraft";
+import { BLANK_STEP, inheritedPlace, placeMaker, type StepDraft } from "./stepDraft";
 import { StepFields } from "./StepSettings";
 import type { WorkflowContent } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
@@ -66,6 +66,8 @@ export function NewStepDialog({
     stage_id: draft.stage_id, parent_step_id: level, x: position?.x ?? null, y: position?.y ?? null,
   });
   const plan = addStepWithConnections(content, values(), rows);
+  const made = plan.content.steps.find((s) => s.id === plan.id);
+  const inherited = made ? inheritedPlace(plan.content, made) : undefined;
   const save = () => {
     let id = "";
     editor.edit((c) => {
@@ -80,7 +82,7 @@ export function NewStepDialog({
     <Modal title="New step" size="lg" onClose={onCancel}>
       <div className="stack">
         <StepFields
-          content={content} draft={draft} places={places} calls={calls} canCall live
+          content={content} draft={draft} places={places} inherited={inherited} calls={calls} canCall live
           onChange={(patch) => setDraft((prev) => ({ ...prev, ...patch }))}
         />
         <ConnectionFields

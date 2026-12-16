@@ -381,11 +381,10 @@ test.describe("Workflow Capture", () => {
       await dialog.getByRole("textbox", { name: /^Name/ }).press("Tab");
       if (!menuRow) {
         await dialog.getByRole("combobox", { name: "Lane" }).click();
-        await page.getByRole("option", { name: "Technician" }).click();
+        await page.getByRole("option", { name: "Technician", exact: true }).click();
       }
       await dialog.getByRole("button", { name: "Save" }).click();
       await expect(dialog).toBeHidden();
-      await page.keyboard.press("Escape");
     };
     const outline = page.getByRole("table", { name: "Steps" });
     await addStep("Sand the surface");
@@ -456,6 +455,55 @@ test.describe("Workflow Capture", () => {
     await expect(reopened.getByRole("textbox", { name: "Condition" })).toHaveValue("Repairable");
     await reopened.getByRole("button", { name: /^Remove the connection to .*Sand the surface$/ }).click();
     await expect(reopened.getByRole("textbox", { name: "Condition" })).toHaveCount(0);
+  });
+
+  test("adds a step in the outline without opening a panel, sending one create request, and the first step's place fields name no step above", async ({ page, request }) => {
+    const world = await buildWorld(request);
+    const headers = await apiHeaders(request, world.email);
+    const repair = await post<{ id: string }>(
+      request, headers, `/projects/${world.projectId}/modules/workflow_capture/workflows`, { title: "Repair a blade" },
+    );
+    await loginAs(page, world.email);
+    await openTab(page, world, "outline", repair.id);
+    await expect(page.getByText("This workflow has no steps.")).toBeVisible();
+
+    const created: string[] = [];
+    page.on("request", (sent) => {
+      if (sent.method() === "POST" && /\/workflows\/[^/]+\/steps$/.test(new URL(sent.url()).pathname)) created.push(sent.url());
+    });
+    let panelOpened = false;
+    await page.exposeFunction("noteStepPanel", () => { panelOpened = true; });
+    await page.evaluate(() => {
+      new MutationObserver(() => {
+        if (document.querySelector('[role="dialog"][aria-label^="Step "]')) (window as unknown as { noteStepPanel: () => void }).noteStepPanel();
+      }).observe(document.body, { childList: true, subtree: true });
+    });
+
+    const addStep = async (name: string): Promise<Locator> => {
+      await page.getByRole("button", { name: "New step" }).click();
+      const dialog = page.getByRole("dialog", { name: "New step" });
+      await dialog.getByRole("textbox", { name: /^Name/ }).fill(name);
+      await dialog.getByRole("textbox", { name: /^Name/ }).press("Tab");
+      return dialog;
+    };
+    // The first step has no step above, so its empty place choices read as no place.
+    const first = await addStep("Sand the surface");
+    for (const [label, hint] of [["Pool", "No pool"], ["Lane", "No lane"], ["Stage", "No stage"]] as const) {
+      await expect(first.getByRole("combobox", { name: label })).toHaveAttribute("placeholder", hint);
+    }
+    await first.getByRole("button", { name: "Save" }).click();
+    await expect(first).toBeHidden();
+    const second = await addStep("Inspect the damage");
+    await expect(second.getByRole("combobox", { name: "Lane" })).toHaveAttribute("placeholder", /^Same as the step above/);
+    await second.getByRole("button", { name: "Save" }).click();
+    await expect(second).toBeHidden();
+
+    // Storing the steps replaces their temporary ids; no panel opens on either before, during or after.
+    await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
+    await expect(page.getByRole("table", { name: "Steps" }).locator("tbody tr")).toHaveCount(2);
+    expect(panelOpened).toBe(false);
+    await expect(page.getByRole("dialog", { name: /^Step/ })).toHaveCount(0);
+    expect(created).toHaveLength(2);
   });
 
   test("moves a step by dragging its grip: up, into a parent, out of it, with the keyboard, kept after a reload", async ({ page, request }) => {

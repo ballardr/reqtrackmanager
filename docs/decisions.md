@@ -25264,3 +25264,20 @@ The user's answers (interactive questions, 2026-12-16): the common list is Task,
 - *Style guide.* "Pattern: option picker" added.
 
 **Verification (Agent).** Backend: the module's tests (607 passed) and the three that failed after the first run were fixed (write route classification, the preview's dropped-definition expectation, the ceilings); `test_workflow_capture_triggers.py` (24), the drawing cases, `test_seed_demo_workflows.py` and `mypy` and `ruff` pass. Frontend: `tsc -b` and `eslint` clean; the whole story suite passes (834 files, 6876 tests); the new Playwright spec `workflow-step-types.spec.ts` (6 tests) passes against a rebuilt stack on a new database, with the Add step menu steps of `workflow-capture.spec.ts` updated for the common types. The full pipeline runs in the plan's local CI phase.
+
+## Module 16 (Workflow Capture) Phase 55: Step create flow (2026-12-16)
+
+**Status.** The New step dialog names the step above only when one exists, and a step created in the outline opens no panel. Frontend only: no API, migration, seed or tool change.
+
+**Finding (Agent).** The panel that flashed was an open-after-create, not a second save. The outline's create handler passed the new step's id to `onOpenStep`, which puts `?step=<id>` in the address and draws the step's panel; the new step still carries its temporary `new:` id, so when auto-save stored the content the id was replaced, the open step no longer existed and the panel closed. The dialog's Save only changes the edited content, so the create request is sent once, by auto-save. The first step's hint was a separate fault: `NewStepDialog` never passed the place the step takes (`inherited`), so every New step form said "Same as the step above", including the first.
+
+| ID | Decision | Decided by |
+|---|---|---|
+| D470 | **A step created in the outline opens no panel.** Save closes the dialog and the row appears; opening a record is a separate act (the row, or Edit step). Opening the panel on a temporary id is the defect, so the fix removes the open instead of making the panel survive the id change. | Agent |
+| D471 | **`inheritedPlace(content, step)` (`stepDraft.ts`) is the one rule for the place a step takes**: the step before it on its level, else its parent. The panel and the New step dialog both use it, the dialog from the step as the plan would place it (so the step it comes from, or its position under a parent, decides). | Agent |
+| D472 | **With no step to take a place from (the first step of the top level) the empty choices of Pool, Lane and Stage read "No pool", "No lane" and "No stage"**, the words the step panel uses for a step with no place. A step that has a step above keeps "Same as the step above (name)". | Agent |
+| D473 | **The BPMN and Service blueprint views are unchanged**: selecting the new step there marks it on the canvas and opens no panel, so they had no flash. | Agent |
+
+**Checks (Agent).** *Modular boundary, users and groups, time:* not touched. *Security review:* no authorisation, secret or log path changed; no finding.
+
+**Verification (Agent).** Stories: `AddsAStep` and `AddingAStepOpensNoPanel` fail with the open-after-create restored and pass without it; `TheFirstStepHintsNoStepAbove` (New step dialog, first and second step) and `TheFirstStepHasNoStepAbove` (panel). Playwright (`workflow-capture.spec.ts`): the new test records every `POST .../steps` (two steps, two requests) and watches the document for any step panel while auto-save stores the steps (none opens); the outline test no longer presses Escape to close a panel after each create, and its lane option is chosen by exact name because the empty choice now names the lane it follows. The workflow Playwright specs (74 tests), the module's stories, `tsc -b`, `eslint` and `check_comment_style.py` pass.

@@ -5,12 +5,13 @@
  *
  * Responsibilities:
  * - `StepDraft`, `BLANK_STEP` and `draftOf`: the form values of a new step and of a step of the edited content.
+ * - `inheritedPlace`: the pool, lane and stage a step takes from the step it follows, for the fields' empty choice.
  * - `placeMaker`: makes a pool, lane or stage in the edited content as one undo step each.
  *
  * External dependencies: `contentModel`, `useWorkflowEditor` (type only).
  */
 import { addLane, addStage } from "./contentModel";
-import type { CallRef, EventTrigger, FlowRole, Step, StepType } from "./types";
+import type { CallRef, EventTrigger, FlowRole, Step, StepType, WorkflowContent } from "./types";
 import type { WorkflowEditor } from "./useWorkflowEditor";
 
 /** The values a step form holds. */
@@ -37,6 +38,27 @@ export const draftOf = (step: Step): StepDraft => ({
   description: step.description, lane_id: step.lane_id,
   stage_id: step.stage_id, call: step.call,
 });
+
+/** The place and stage a step takes from the step it follows. */
+export interface InheritedPlace {
+  pool: string | null;
+  lane: string | null;
+  stage: string | null;
+}
+
+/**
+ * The place a step takes when it names none: that of the step before it on its level, else its parent's.
+ *
+ * @param content The content the step is in.
+ * @param step The step.
+ * @returns The place in effect on the source step, or `undefined` when nothing precedes the step (the first step of the
+ *   top level), which leaves the step with no place to take.
+ */
+export function inheritedPlace(content: WorkflowContent, step: Pick<Step, "parent_step_id" | "position">): InheritedPlace | undefined {
+  const previous = content.steps.find((s) => s.parent_step_id === step.parent_step_id && s.position === step.position - 1);
+  const source = previous ?? content.steps.find((s) => s.id === step.parent_step_id);
+  return source ? { pool: source.pool_name, lane: source.lane_name, stage: source.stage_name } : undefined;
+}
 
 /** Makes pools, lanes and stages in the edited content for a name typed in a field; each returns the new record's id. */
 export interface PlaceMaker {

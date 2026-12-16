@@ -74,6 +74,17 @@ export const AnEmptyPlaceNamesWhatItContinuesFrom: Story = {
   },
 };
 
+/** The first step has no step above to take a place from, so its empty choices read as no place. */
+export const TheFirstStepHasNoStepAbove: Story = {
+  args: { stepId: "step-1", content: buildBpmnContent({ steps: [buildStep({ id: "step-1", name: "Start here", lane_id: null, stage_id: null })] }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    for (const [name, hint] of [["Pool", "No pool"], ["Lane", "No lane"], ["Stage", "No stage"]] as const) {
+      await expect(canvas.getByRole("combobox", { name })).toHaveAttribute("placeholder", hint);
+    }
+  },
+};
+
 export const RenamingChangesTheContent: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

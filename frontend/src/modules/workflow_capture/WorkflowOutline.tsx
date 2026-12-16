@@ -426,7 +426,7 @@ export function WorkflowOutline({
         <NewStepDialog
           content={content} editor={editing.editor} under={dialog.under} after={dialog.after}
           calls={{ client: editing.client, scope, workflowId: editing.workflowId }}
-          onCreated={(id) => { setDialog(null); onOpenStep?.(id); }} onCancel={() => setDialog(null)}
+          onCreated={() => setDialog(null)} onCancel={() => setDialog(null)}
         />
       )}
       {editing && dialog?.kind === "delete" && (

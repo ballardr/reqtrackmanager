@@ -24,7 +24,7 @@
 
 ## Status / Resume Here
 
-62 / 68 phases complete (Phase 0, the sign-off, is not counted). 469 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49", D397 to D399 in "Phase 50", D400 to D418 in "Phase 51", D419 to D426 in "Phase 52", D427 to D439 in "Phase 52a", D440 to D452 in "Phase 52b", D453 to D456 in "Phase 53", D457 to D469 in "Phase 54"). Phases 22 to 54 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 54"). Next is the review Phase 55, then 56 (docs), 57 (MCP), 58 (security) and 59 (local CI); the user starts each (see the phase notes for what Phases 56 and 57 inherit). Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 56 to 59.
+63 / 68 phases complete (Phase 0, the sign-off, is not counted). 473 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49", D397 to D399 in "Phase 50", D400 to D418 in "Phase 51", D419 to D426 in "Phase 52", D427 to D439 in "Phase 52a", D440 to D452 in "Phase 52b", D453 to D456 in "Phase 53", D457 to D469 in "Phase 54", D470 to D473 in "Phase 55"). Phases 22 to 55 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 55"). Next is 56 (docs), 57 (MCP), 58 (security) and 59 (local CI); the user starts each (see the phase notes for what Phases 56 and 57 inherit). Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 56 to 59.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -92,7 +92,7 @@
 | 52b | Required fields before submit or approval: a Governance profile or project policy naming fields a record must have filled to be submitted or approved, for every record type; Workflow type is the first use | [x] |
 | 53 | Versions tree in the list: the expanded workflow draws its versions as a tree (a guide line from the chevron down the versions, with a branch to each) and the In use pill lines up with the other pills | [x] Complete (2026-12-16), see Phase 53 notes |
 | 54 | Element type chooser and event triggers: a short common list with the rest a level down, each type with its symbol and meaning, the shown list configurable if the user chooses it, and an optional trigger on an Event (message or input, timer, condition) so a mid-flow wait says what it waits for | [x] Complete (2026-12-16), see Phase 54 notes |
-| 55 | Step create flow: no "Same as step above" hint on the first step, and no side panel flash after saving a step in the outline | [ ] |
+| 55 | Step create flow: no "Same as step above" hint on the first step, and no side panel flash after saving a step in the outline | [x] Complete (2026-12-16), see Phase 55 notes |
 | 56 | Docs website, README, architecture doc, decisions log, SOC 2 check | [ ] |
 | 57 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [ ] |
 | 58 | Security review: dependency, code-scanning and image findings, and identify, verify, remediate for every area the plan touched | [ ] |
@@ -699,6 +699,13 @@ Built: calls from call activities and blueprint steps (picker, used-by, locked r
 - **For 17:** the canvases keep their own side panel (`ViewPanel`); Configuration reuses its no-selection state.
 - **For 56:** screenshots and page descriptions show Details first, Configuration last and the versions chevron beside the title; the tab order and the remembered tab are user-visible behaviour to document.
 - **Traps:** stories share one `localStorage`, so the page stories clear remembered tabs in `beforeEach` (`clearRememberedTabs`); a story with no `client` arg shows the live client's load error; an address with `?step=` opens the step panel, which trips axe `landmark-unique`, so the story closes it.
+
+## Phase 55 notes (2026-12-16)
+
+- Account, decisions D470 to D473 and the security review: `docs/decisions.md`, "Phase 55". Frontend only; no migration, seed or tool change. No user questions.
+- **Cause of the flash:** the outline opened the new step's panel with its temporary `new:` id; auto-save replaced the id and the panel closed. The fix opens nothing after a create. The first step's hint came from `NewStepDialog` never passing the place the step takes; `inheritedPlace` is now shared by the panel and the dialog.
+- **Traps:** a new step's panel title is "Step " with no code, so its accessible name is trimmed to "Step" (match `/^Step/`, not `/^Step /`); the Lane list's first option now reads "Same as the step above (Technician)", so a test choosing "Technician" needs `exact: true`; the e2e stack from Phase 54 (`reqtrack_wc_54`) was reused, with `build frontend` and `up -d --no-deps frontend`.
+- **For 56:** the first step form screenshot (No pool, No lane, No stage) is in the inherited list. **For 57:** nothing new.
 
 ## Phase 54 notes (2026-12-16)
 

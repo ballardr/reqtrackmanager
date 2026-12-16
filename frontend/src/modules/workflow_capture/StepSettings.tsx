@@ -32,7 +32,7 @@ import { CallSelect } from "./CallParts";
 import { CommitField, CommitMarkdownField } from "./CommitFields";
 import { isNotConnected } from "./connectionPlan";
 import { isNew, poolOfLane, updateStep } from "./contentModel";
-import { draftOf, placeMaker, type PlaceMaker, type StepDraft } from "./stepDraft";
+import { draftOf, inheritedPlace, placeMaker, type InheritedPlace, type PlaceMaker, type StepDraft } from "./stepDraft";
 import type { WorkflowEditor } from "./useWorkflowEditor";
 import { WORKFLOW_HELP } from "./help";
 import { StepConnectionsEditor } from "./StepConnectionFields";
@@ -50,7 +50,7 @@ const laneById = (content: WorkflowContent, id: string | null): Lane | undefined
  * @param draft The values shown.
  * @param onChange Takes the values that changed.
  * @param places Makes a pool, lane or stage for a typed name.
- * @param inherited The place and stage the step takes from the step above, for the fields' empty choice.
+ * @param inherited The place and stage the step takes from the step above, for the fields' empty choice; omit for a step with no step above.
  * @param calls Where the workflows that can be called are read from; omit to offer no call.
  * @param canCall Whether the step may call a workflow (false for a step that has children).
  * @param readOnly Shows the fields unavailable.
@@ -63,7 +63,7 @@ export function StepFields({
   draft: StepDraft;
   onChange: (patch: Partial<StepDraft>) => void;
   places: PlaceMaker;
-  inherited?: { pool: string | null; lane: string | null; stage: string | null };
+  inherited?: InheritedPlace;
   calls?: { client: WorkflowApi; scope: WorkflowScope; workflowId: string };
   canCall?: boolean;
   readOnly?: boolean;
@@ -76,7 +76,11 @@ export function StepFields({
   const lanesOfPool = content.lanes
     .filter((l) => l.kind === "lane" && (effectivePool === null || l.pool_id === effectivePool))
     .sort((a, b) => a.position - b.position);
-  const same = (name: string | null | undefined) => (name ? `Same as the step above (${name})` : "Same as the step above");
+  // The step above is named only when one exists; the first step has no place to take, so its empty choice says so.
+  const same = (name: string | null | undefined, none: string) => {
+    if (!inherited) return none;
+    return name ? `Same as the step above (${name})` : "Same as the step above";
+  };
   const mayCall = canCall && calls !== undefined;
   return (
     <FormGrid minColumn="14rem">
@@ -110,20 +114,20 @@ export function StepFields({
         </FormGridFull>
       )}
       <CreatableSelect
-        label="Pool" help={WORKFLOW_HELP.stepPool} disabled={readOnly} value={poolId ?? ""} clearLabel={same(inherited?.pool)}
+        label="Pool" help={WORKFLOW_HELP.stepPool} disabled={readOnly} value={poolId ?? ""} clearLabel={same(inherited?.pool, "No pool")}
         options={pools.map((p) => ({ value: p.id, label: p.name }))}
         onChange={(value) => onChange({ lane_id: value || null })}
         onCreate={(name) => onChange({ lane_id: places.pool(name) })}
       />
       <CreatableSelect
         label="Lane" help={WORKFLOW_HELP.stepLane} disabled={readOnly} value={place?.kind === "lane" ? place.id : ""}
-        clearLabel={poolId ? "No lane (pool only)" : same(inherited?.lane)}
+        clearLabel={poolId ? "No lane (pool only)" : same(inherited?.lane, "No lane")}
         options={lanesOfPool.map((l) => ({ value: l.id, label: l.name }))}
         onChange={(value) => onChange({ lane_id: value || poolId })}
         onCreate={(name) => onChange({ lane_id: places.lane(name, effectivePool) })}
       />
       <CreatableSelect
-        label="Stage" help={WORKFLOW_HELP.stepStage} disabled={readOnly} value={draft.stage_id ?? ""} clearLabel={same(inherited?.stage)}
+        label="Stage" help={WORKFLOW_HELP.stepStage} disabled={readOnly} value={draft.stage_id ?? ""} clearLabel={same(inherited?.stage, "No stage")}
         options={[...content.stages].sort((a, b) => a.position - b.position).map((s) => ({ value: s.id, label: s.name }))}
         onChange={(value) => onChange({ stage_id: value || null })}
         onCreate={(name) => onChange({ stage_id: places.stage(name) })}
@@ -209,10 +213,7 @@ export function StepSettings({
   live?: boolean;
 }) {
   const places = placeMaker(editor);
-  const previous = content.steps.find((s) => s.parent_step_id === step.parent_step_id && s.position === step.position - 1);
-  const parent = content.steps.find((s) => s.id === step.parent_step_id);
-  const source = previous ?? parent;
-  const inherited = source ? { pool: source.pool_name, lane: source.lane_name, stage: source.stage_name } : undefined;
+  const inherited = inheritedPlace(content, step);
   const unconnected = isNotConnected(content, step);
   const connections = useRef<HTMLDivElement>(null);
   // A step nothing connects opens on its connections, the part that is missing.
