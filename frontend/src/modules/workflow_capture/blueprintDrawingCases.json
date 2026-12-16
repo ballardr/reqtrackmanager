@@ -728,55 +728,55 @@
     "height": 168,
     "stages": [
      {
-      "id": "s1",
-      "x": 150,
-      "width": 180,
-      "lines": [
-       "One"
-      ],
-      "implicit": false
-     },
-     {
       "id": "implicit-stage",
-      "x": 330,
+      "x": 150,
       "width": 180,
       "lines": [
        "No stage"
       ],
       "implicit": true
+     },
+     {
+      "id": "s1",
+      "x": 330,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
      {
-      "id": "l1",
-      "y": 40,
-      "height": 64,
-      "lines": [
-       "Customer"
-      ],
-      "implicit": false
-     },
-     {
       "id": "implicit-lane",
-      "y": 104,
+      "y": 40,
       "height": 64,
       "lines": [
        "No lane"
       ],
       "implicit": true
+     },
+     {
+      "id": "l1",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
      }
     ],
     "lines": [],
     "steps": [
      {
-      "id": "a",
+      "id": "b",
       "width": 160,
       "height": 26,
       "lines": [
-       "Placed"
+       "No lane"
       ],
       "marker_lines": [],
-      "x": 160,
+      "x": 340,
       "y": 50
      },
      {
@@ -787,18 +787,18 @@
        "No stage"
       ],
       "marker_lines": [],
-      "x": 340,
-      "y": 50
+      "x": 160,
+      "y": 114
      },
      {
-      "id": "b",
+      "id": "a",
       "width": 160,
       "height": 26,
       "lines": [
-       "No lane"
+       "Placed"
       ],
       "marker_lines": [],
-      "x": 160,
+      "x": 340,
       "y": 114
      }
     ],
@@ -809,12 +809,12 @@
       "target": "b",
       "points": [
        [
-        240,
-        76
+        420,
+        114
        ],
        [
-        240,
-        114
+        420,
+        76
        ]
       ],
       "dash": null,
@@ -8599,8 +8599,17 @@
     "height": 232,
     "stages": [
      {
-      "id": "s1",
+      "id": "implicit-stage",
       "x": 150,
+      "width": 211,
+      "lines": [
+       "No stage"
+      ],
+      "implicit": true
+     },
+     {
+      "id": "s1",
+      "x": 361,
       "width": 180,
       "lines": [
        "One"
@@ -8609,27 +8618,27 @@
      },
      {
       "id": "s2",
-      "x": 330,
-      "width": 211,
+      "x": 541,
+      "width": 180,
       "lines": [
        "Two"
       ],
       "implicit": false
-     },
-     {
-      "id": "implicit-stage",
-      "x": 541,
-      "width": 180,
-      "lines": [
-       "No stage"
-      ],
-      "implicit": true
      }
     ],
     "lanes": [
      {
-      "id": "l1",
+      "id": "implicit-lane",
       "y": 40,
+      "height": 64,
+      "lines": [
+       "No lane"
+      ],
+      "implicit": true
+     },
+     {
+      "id": "l1",
+      "y": 104,
       "height": 64,
       "lines": [
        "Customer"
@@ -8638,25 +8647,27 @@
      },
      {
       "id": "l2",
-      "y": 104,
+      "y": 168,
       "height": 64,
       "lines": [
        "Staff"
       ],
       "implicit": false
-     },
-     {
-      "id": "implicit-lane",
-      "y": 168,
-      "height": 64,
-      "lines": [
-       "No lane"
-      ],
-      "implicit": true
      }
     ],
     "lines": [],
     "steps": [
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 551,
+      "y": 50
+     },
      {
       "id": "a",
       "width": 160,
@@ -8665,8 +8676,8 @@
        "A"
       ],
       "marker_lines": [],
-      "x": 160,
-      "y": 50
+      "x": 371,
+      "y": 114
      },
      {
       "id": "b",
@@ -8676,18 +8687,7 @@
        "B"
       ],
       "marker_lines": [],
-      "x": 551,
-      "y": 114
-     },
-     {
-      "id": "c",
-      "width": 160,
-      "height": 26,
-      "lines": [
-       "C"
-      ],
-      "marker_lines": [],
-      "x": 340,
+      "x": 160,
       "y": 178
      }
     ],
@@ -8698,20 +8698,20 @@
       "target": "b",
       "points": [
        [
+        371,
+        127
+       ],
+       [
+        361,
+        127
+       ],
+       [
+        361,
+        195
+       ],
+       [
         320,
-        63
-       ],
-       [
-        330,
-        63
-       ],
-       [
-        330,
-        123
-       ],
-       [
-        551,
-        123
+        195
        ]
       ],
       "dash": null,
@@ -8729,20 +8729,20 @@
       "target": "c",
       "points": [
        [
+        320,
+        187
+       ],
+       [
+        330,
+        187
+       ],
+       [
+        330,
+        63
+       ],
+       [
         551,
-        131
-       ],
-       [
-        541,
-        131
-       ],
-       [
-        541,
-        191
-       ],
-       [
-        500,
-        191
+        63
        ]
       ],
       "dash": null,
@@ -8752,14 +8752,14 @@
       ],
       "label_full": "then",
       "label_box": {
-       "x": 545,
-       "y": 155,
+       "x": 303,
+       "y": 119,
        "width": 23,
        "height": 12
       },
-      "label_anchor": "start",
-      "label_x": 545,
-      "label_y": 155
+      "label_anchor": "end",
+      "label_x": 326,
+      "label_y": 119
      }
     ]
    }
@@ -9043,22 +9043,22 @@
     "height": 168,
     "stages": [
      {
-      "id": "s1",
-      "x": 150,
-      "width": 180,
-      "lines": [
-       "One"
-      ],
-      "implicit": false
-     },
-     {
       "id": "implicit-stage",
-      "x": 330,
+      "x": 150,
       "width": 211,
       "lines": [
        "No stage"
       ],
       "implicit": true
+     },
+     {
+      "id": "s1",
+      "x": 361,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
      }
     ],
     "lanes": [
@@ -9084,17 +9084,6 @@
     "lines": [],
     "steps": [
      {
-      "id": "a",
-      "width": 160,
-      "height": 26,
-      "lines": [
-       "A"
-      ],
-      "marker_lines": [],
-      "x": 160,
-      "y": 50
-     },
-     {
       "id": "b",
       "width": 160,
       "height": 26,
@@ -9102,7 +9091,18 @@
        "B"
       ],
       "marker_lines": [],
-      "x": 340,
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 371,
       "y": 50
      },
      {
@@ -9113,7 +9113,7 @@
        "C"
       ],
       "marker_lines": [],
-      "x": 340,
+      "x": 160,
       "y": 114
      }
     ],
@@ -9124,12 +9124,20 @@
       "target": "b",
       "points": [
        [
-        320,
+        371,
         63
        ],
        [
-        340,
+        348,
         63
+       ],
+       [
+        344,
+        59
+       ],
+       [
+        320,
+        59
        ]
       ],
       "dash": null,
@@ -9147,19 +9155,19 @@
       "target": "c",
       "points": [
        [
-        500,
-        63
+        320,
+        67
        ],
        [
-        505,
-        63
+        325,
+        67
        ],
        [
-        505,
+        325,
         127
        ],
        [
-        500,
+        320,
         127
        ]
       ],
@@ -9170,14 +9178,14 @@
       ],
       "label_full": "then",
       "label_box": {
-       "x": 509,
-       "y": 89,
+       "x": 329,
+       "y": 91,
        "width": 23,
        "height": 12
       },
       "label_anchor": "start",
-      "label_x": 509,
-      "label_y": 89
+      "label_x": 329,
+      "label_y": 91
      }
     ]
    }
@@ -9249,28 +9257,28 @@
     ],
     "lanes": [
      {
-      "id": "l1",
-      "y": 67,
-      "height": 64,
-      "lines": [
-       "Front lane"
-      ],
-      "implicit": false
-     },
-     {
       "id": "implicit-lane",
-      "y": 131,
+      "y": 40,
       "height": 64,
       "lines": [
        "No lane"
       ],
       "implicit": true
+     },
+     {
+      "id": "l1",
+      "y": 131,
+      "height": 64,
+      "lines": [
+       "Front lane"
+      ],
+      "implicit": false
      }
     ],
     "lines": [
      {
       "name": "Line of visibility",
-      "y": 57,
+      "y": 121,
       "lines": [
        "Line of visibility"
       ],
@@ -9278,7 +9286,7 @@
       "x": 6,
       "box": {
        "x": 6,
-       "y": 43,
+       "y": 107,
        "width": 90,
        "height": 11
       }
@@ -9286,22 +9294,22 @@
     ],
     "steps": [
      {
-      "id": "a",
-      "width": 160,
-      "height": 26,
-      "lines": [
-       "A"
-      ],
-      "marker_lines": [],
-      "x": 160,
-      "y": 77
-     },
-     {
       "id": "b",
       "width": 160,
       "height": 26,
       "lines": [
        "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
       ],
       "marker_lines": [],
       "x": 160,
@@ -9316,11 +9324,11 @@
       "points": [
        [
         240,
-        103
+        141
        ],
        [
         240,
-        141
+        76
        ]
       ],
       "dash": null,

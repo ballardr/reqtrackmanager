@@ -135,15 +135,15 @@ export function BlueprintView({
     ? { kind: selection.kind, id: selection.id } : null;
   const selectedStep = selection?.kind === "step" ? content.steps.find((s) => s.id === selection.id) : undefined;
 
-  /** The cell a new step goes in: that of the selection, else the first (none for the implicit row or column). */
+  /** The cell a new step goes in: that of the selection, else the first stored row and column (none when there is none). */
   function targetCell(): { lane: string | null; stage: string | null } {
     if (selectedStep?.parent_step_id === null) {
       const cell = cellOf(selectedStep);
       return { lane: stored(cell.lane), stage: stored(cell.stage) };
     }
     return {
-      lane: stored(selection?.kind === "lane" ? selection.id : rows[0]),
-      stage: stored(selection?.kind === "stage" ? selection.id : stages[0]),
+      lane: selection?.kind === "lane" ? stored(selection.id) : (rows.find((id) => stored(id) !== null) ?? null),
+      stage: selection?.kind === "stage" ? stored(selection.id) : (stages.find((id) => stored(id) !== null) ?? null),
     };
   }
 
@@ -190,9 +190,9 @@ export function BlueprintView({
   function move(stepId: string, direction: Direction) {
     const step = content.steps.find((s) => s.id === stepId);
     if (!step || step.parent_step_id !== null) return;
-    // The implicit row and column are always the last place on their axis, drawn or not, so an arrow key reaches them.
-    const lanes = [...rows.filter((id) => id !== IMPLICIT_LANE_ID), IMPLICIT_LANE_ID];
-    const columns = [...stages.filter((id) => id !== IMPLICIT_STAGE_ID), IMPLICIT_STAGE_ID];
+    // The implicit row and column are always the first place on their axis, drawn or not, so an arrow key reaches them.
+    const lanes = [IMPLICIT_LANE_ID, ...rows.filter((id) => id !== IMPLICIT_LANE_ID)];
+    const columns = [IMPLICIT_STAGE_ID, ...stages.filter((id) => id !== IMPLICIT_STAGE_ID)];
     const cell = cellOf(step);
     const lane = lanes.indexOf(cell.lane);
     const stage = columns.indexOf(cell.stage);

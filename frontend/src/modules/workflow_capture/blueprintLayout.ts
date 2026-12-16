@@ -30,8 +30,8 @@
  *   `connection_routing` says (`merge` when omitted), before any words are placed.
  * - The names of the three lines of a blueprint are written in the header column, at the right edge or not at all
  *   (`line_names`); the band of a line grows to the lines of its name.
- * - A step with no lane, or no stage, in effect is drawn in an implicit lane ("No lane", after the last lane) and an
- *   implicit stage ("No stage", after the last stage), each present only while a step uses it and never stored: the
+ * - A step with no lane, or no stage, in effect is drawn in an implicit lane ("No lane", the first row, above any area's line) and an
+ *   implicit stage ("No stage", the first column), each present only while a step uses it and never stored: the
  *   step keeps a null lane or stage in the data. The two are independent, and `implicit` marks them in the result.
  *
  * Dependencies: `bpmnShapes.wrapLabel`, `connectionSeparation`.
@@ -470,9 +470,9 @@ export function layout(content: LayoutContent, markers: Readonly<Record<string, 
   const laneOf = (step: LayoutContent["steps"][number]) => (step.lane_id !== null && laneIds.has(step.lane_id) ? step.lane_id : IMPLICIT_LANE_ID);
   const stageOf = (step: LayoutContent["steps"][number]) => (step.stage_id !== null && stageIds.has(step.stage_id) ? step.stage_id : IMPLICIT_STAGE_ID);
   const rows = content.steps.some((step) => laneOf(step) === IMPLICIT_LANE_ID)
-    ? [...ordered, { id: IMPLICIT_LANE_ID, name: IMPLICIT_LANE_NAME, area_id: null }] : ordered;
+    ? [{ id: IMPLICIT_LANE_ID, name: IMPLICIT_LANE_NAME, area_id: null }, ...ordered] : ordered;
   const columns = content.steps.some((step) => stageOf(step) === IMPLICIT_STAGE_ID)
-    ? [...content.stages, { id: IMPLICIT_STAGE_ID, name: IMPLICIT_STAGE_NAME }] : content.stages;
+    ? [{ id: IMPLICIT_STAGE_ID, name: IMPLICIT_STAGE_NAME }, ...content.stages] : content.stages;
   const stageNumber = new Map(columns.map((stage, number) => [stage.id, number]));
   const cells = new Map<string, ReturnType<typeof stepBox>[]>();
   const stepStage = new Map<string, number>();

@@ -7,6 +7,8 @@ saved positions, failure events, equal bytes for equal content, and text that ca
 
 from __future__ import annotations
 
+from typing import Any
+
 from app.modules.workflow_capture import layout_bpmn
 from app.modules.workflow_capture.blueprint_layout import layout as blueprint_layout
 from app.modules.workflow_capture.blueprint_svg import render_blueprint
@@ -140,7 +142,7 @@ def test_the_same_level_is_drawn_to_the_same_bytes_and_words_cannot_become_marku
     assert "&lt;" in first and first.startswith("<svg")
 
 
-def test_a_blueprint_draws_the_lines_of_its_areas_with_their_own_words_and_a_step_with_no_lane_in_the_implicit_lane():
+def test_a_blueprint_draws_the_lines_of_its_areas_with_their_own_words_and_a_step_with_no_lane_in_the_implicit_lane_first():
     content = {
         "areas": [
             {"id": "a1", "name": "Front", "line_above": False, "line_label": ""},
@@ -156,12 +158,33 @@ def test_a_blueprint_draws_the_lines_of_its_areas_with_their_own_words_and_a_ste
     }
     drawn = blueprint_layout(content, {})
     assert [line["name"] for line in drawn["lines"]] == ["Line of visibility <1>"]
-    assert drawn["lines"][0]["y"] > drawn["lanes"][0]["y"] + drawn["lanes"][0]["height"] - 1
-    assert [(lane["id"], lane["implicit"]) for lane in drawn["lanes"]] == [("l1", False), ("l2", False), ("implicit-lane", True)]
+    assert [(lane["id"], lane["implicit"]) for lane in drawn["lanes"]] == [("implicit-lane", True), ("l1", False), ("l2", False)]
+    front = drawn["lanes"][1]
+    assert drawn["lines"][0]["y"] > front["y"] + front["height"] - 1
     assert [(stage["id"], stage["implicit"]) for stage in drawn["stages"]] == [("s", False)]
-    assert [step["id"] for step in drawn["steps"]] == ["x", "y"]
-    assert drawn["steps"][0]["marker_lines"] == ["2 child steps"]
+    assert [step["id"] for step in drawn["steps"]] == ["y", "x"]
+    assert drawn["steps"][1]["marker_lines"] == ["2 child steps"]
     assert drawn["lines"][0]["y"] < drawn["lanes"][-1]["y"] + drawn["lanes"][-1]["height"]
     svg = render_blueprint(content, {})
     assert "Line of visibility &lt;1&gt;" in svg
     assert "No lane</text>" in svg and 'font-style="italic"' in svg and "not on the grid" not in svg
+
+
+def test_a_blueprint_draws_the_implicit_stage_before_the_named_stages_in_their_stored_order():
+    content: dict[str, Any] = {
+        "areas": [], "lanes": [{"id": "l1", "name": "Front lane", "area_id": None}],
+        "stages": [{"id": "s2", "name": "Second"}, {"id": "s1", "name": "First"}],
+        "steps": [
+            {"id": "a", "name": "Placed", "lane_id": "l1", "stage_id": "s1", "children": 0},
+            {"id": "b", "name": "Unplaced", "lane_id": "l1", "stage_id": None, "children": 0},
+        ],
+        "flows": [],
+    }
+    drawn = blueprint_layout(content, {})
+    assert [(stage["id"], stage["implicit"]) for stage in drawn["stages"]] == [("implicit-stage", True), ("s2", False), ("s1", False)]
+    xs = [stage["x"] for stage in drawn["stages"]]
+    assert xs == sorted(xs) and len(set(xs)) == 3
+    by_id = {step["id"]: step for step in drawn["steps"]}
+    assert by_id["b"]["x"] < by_id["a"]["x"]
+    without = blueprint_layout({**content, "steps": content["steps"][:1]}, {})
+    assert [stage["id"] for stage in without["stages"]] == ["s2", "s1"]

@@ -163,7 +163,7 @@ export const TheImplicitCellsAreOnlyDrawnWhileAStepIsInThem: Story = {
   },
 };
 
-/** Arrow keys carry a step into the implicit row and out of it; with nothing before it the step stays in the implicit cell. */
+/** Arrow keys carry a step out of the implicit row, the first, and back into it; with nothing before it the step stays in the implicit cell. */
 export const MovesAStepOutOfTheImplicitCellWithTheArrowKeys: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -172,9 +172,9 @@ export const MovesAStepOutOfTheImplicitCellWithTheArrowKeys: Story = {
     await within(document.body).findByRole("dialog", { name: /^Edit step/ });
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(step).toHaveFocus());
-    await userEvent.keyboard("{ArrowUp}");
-    await expect(canvas.getByRole("button", { name: /Print a receipt.*Support processes lane, no stage/ })).toBeInTheDocument();
     await userEvent.keyboard("{ArrowDown}");
+    await expect(canvas.getByRole("button", { name: /Print a receipt.*Physical evidence lane, no stage/ })).toBeInTheDocument();
+    await userEvent.keyboard("{ArrowUp}");
     await expect(canvas.getByRole("button", { name: /Print a receipt.*no lane, no stage/ })).toBeInTheDocument();
     await expect(within(document.body).queryByText(/which it takes from the step before it/)).not.toBeInTheDocument();
   },
@@ -189,7 +189,7 @@ export const SaysWhereAStepIsDrawnWhenItTakesTheLaneOfTheStepBeforeIt: Story = {
     await within(document.body).findByRole("dialog", { name: /^Edit step/ });
     await userEvent.keyboard("{Escape}");
     await waitFor(() => expect(step).toHaveFocus());
-    await userEvent.keyboard("{ArrowDown}{ArrowDown}");
+    await userEvent.keyboard("{ArrowUp}{ArrowUp}{ArrowUp}{ArrowUp}");
     await expect(await within(document.body).findByText(/Prepare the order is drawn in the .* lane, which it takes from the step before it\./)).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: /Prepare the order.*Frontstage actions lane, Order stage/ })).toBeInTheDocument();
   },

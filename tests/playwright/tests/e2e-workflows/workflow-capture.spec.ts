@@ -1974,14 +1974,14 @@ test.describe("Workflow Capture", () => {
     await add("Stage");
     await expect(page.getByRole("button", { name: "Stage Stage 2", exact: true })).toBeVisible();
 
-    // A step with no lane or stage is drawn in the implicit cell, and the arrow keys carry it out to the first cell.
+    // A step with no lane or stage is drawn in the implicit cell, the first row and column, and the arrow keys carry it out to the first real cell.
     const step = (place: string) => page.getByRole("button", { name: new RegExp(`Plan the flight, ${place}$`) });
     await step("no lane, no stage").focus();
     // An arrow key moves a step once it is selected, which Enter does; Escape closes its editor and returns the focus.
     await page.keyboard.press("Enter");
     await page.keyboard.press("Escape");
     await expect(step("no lane, no stage")).toBeFocused();
-    for (const key of ["ArrowUp", "ArrowUp", "ArrowLeft", "ArrowLeft"]) await page.keyboard.press(key);
+    for (const key of ["ArrowDown", "ArrowRight"]) await page.keyboard.press(key);
     await expect(step("Physical evidence lane, Arrive stage")).toBeFocused();
     await page.keyboard.press("ArrowDown");
     await page.keyboard.press("ArrowRight");
@@ -2020,6 +2020,12 @@ test.describe("Workflow Capture", () => {
     await expect(noStage).toBeVisible();
     await expect(grid.getByRole("button", { name: /^(Lane No lane|Stage No stage)/ })).toHaveCount(0);
 
+    // The implicit column is the first one and the implicit row the first row, so a step starts where a person looks first.
+    const left = async (target: Locator) => (await target.boundingBox())?.x ?? Number.NaN;
+    const top = async (target: Locator) => (await target.boundingBox())?.y ?? Number.NaN;
+    expect(await left(noStage)).toBeLessThan(await left(grid.getByRole("button", { name: "Stage Arrive", exact: true })));
+    expect(await top(noLane)).toBeLessThan(await top(grid.getByRole("button", { name: "Lane Pilot", exact: true })));
+
     // A tooltip says what the muted name is.
     await noStage.hover();
     await expect(page.getByText(/Steps with no stage in effect are drawn here/)).toBeVisible();
@@ -2031,9 +2037,11 @@ test.describe("Workflow Capture", () => {
     await page.keyboard.press("Enter");
     await page.keyboard.press("Escape");
     await expect(fly).toBeFocused();
-    await page.keyboard.press("ArrowUp");
-    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowRight");
     await expect(grid.getByRole("button", { name: /Fly the pattern, Pilot lane, Arrive stage$/ })).toBeVisible();
+    // In a stage it is drawn to the right of the implicit column that the other step is still in.
+    expect(await left(grid.getByRole("button", { name: /Fly the pattern/ }))).toBeGreaterThan(await left(grid.getByRole("button", { name: /Plan the flight/ })));
     await expect(noLane).toBeVisible();
     await expect(noStage).toBeVisible();
 
@@ -2051,8 +2059,8 @@ test.describe("Workflow Capture", () => {
     await page.keyboard.press("Enter");
     await page.keyboard.press("Escape");
     await expect(plan).toBeFocused();
-    await page.keyboard.press("ArrowUp");
-    await page.keyboard.press("ArrowLeft");
+    await page.keyboard.press("ArrowDown");
+    await page.keyboard.press("ArrowRight");
     await expect(noLane).toHaveCount(0);
     await expect(noStage).toHaveCount(0);
   });

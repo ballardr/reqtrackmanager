@@ -33,8 +33,8 @@ Design decisions:
   as the workflow's `connection_routing` says (`merge` when omitted), before any words are placed.
 - The names of the three lines of a blueprint are written in the header column, at the right edge or not at all
   (`line_names`); the band of a line grows to the lines of its name.
-- A step with no lane, or no stage, in effect is drawn in an implicit lane ("No lane", after the last lane) and an
-  implicit stage ("No stage", after the last stage), each present only while a step uses it and never stored: the step
+- A step with no lane, or no stage, in effect is drawn in an implicit lane ("No lane", the first row, above any area's line) and an
+  implicit stage ("No stage", the first column), each present only while a step uses it and never stored: the step
   keeps a null lane or stage in the data. The two are independent, and `implicit` marks them in the result.
 
 Dependencies: `bpmn_shapes.wrap_label`, `connection_separation`.
@@ -459,10 +459,10 @@ def layout(content: Mapping[str, Any], markers: Mapping[str, Sequence[str]]) -> 
 
     rows = list(ordered)
     if any(lane_of(step) == IMPLICIT_LANE_ID for step in content["steps"]):
-        rows.append({"id": IMPLICIT_LANE_ID, "name": IMPLICIT_LANE_NAME, "area_id": None})
+        rows.insert(0, {"id": IMPLICIT_LANE_ID, "name": IMPLICIT_LANE_NAME, "area_id": None})
     stage_rows = list(content["stages"])
     if any(stage_of(step) == IMPLICIT_STAGE_ID for step in content["steps"]):
-        stage_rows.append({"id": IMPLICIT_STAGE_ID, "name": IMPLICIT_STAGE_NAME})
+        stage_rows.insert(0, {"id": IMPLICIT_STAGE_ID, "name": IMPLICIT_STAGE_NAME})
     stage_number = {stage["id"]: number for number, stage in enumerate(stage_rows)}
     cells: dict[tuple[str, str], list[dict[str, Any]]] = {}
     step_stage: dict[str, int] = {}

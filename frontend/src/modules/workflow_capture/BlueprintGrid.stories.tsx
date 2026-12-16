@@ -44,12 +44,14 @@ export const ReachedFromTheKeyboard: Story = {
     await userEvent.tab();
     await userEvent.tab();
     await userEvent.tab();
+    // The implicit "No stage" name is first and focusable, so its tooltip is reached from the keyboard.
+    await expect(canvas.getByRole("group", { name: /^No stage\./ })).toHaveFocus();
+    await userEvent.tab();
     await expect(canvas.getByRole("button", { name: "Stage Arrive" })).toHaveFocus();
     await userEvent.tab();
     await userEvent.tab();
     await userEvent.tab();
-    // The implicit "No stage" name is focusable, so its tooltip is reached from the keyboard.
-    await expect(canvas.getByRole("group", { name: /^No stage\./ })).toHaveFocus();
+    await expect(canvas.getByRole("group", { name: /^No lane\./ })).toHaveFocus();
     await userEvent.tab();
     await expect(canvas.getByRole("button", { name: "Lane Physical evidence" })).toHaveFocus();
     await userEvent.keyboard("{Enter}");
@@ -83,6 +85,22 @@ export const TheImplicitHeadersExplainThemselves: Story = {
     await userEvent.unhover(stage);
     canvas.getByRole("group", { name: /^No lane\./ }).focus();
     await expect(await within(document.body).findByText(/Steps with no lane in effect are drawn here/)).toBeInTheDocument();
+  },
+};
+
+/** The implicit "No stage" column is the first column, left of every named stage, and "No lane" the first row, above the first lane. */
+export const TheImplicitColumnAndRowComeFirst: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const noStage = canvas.getByRole("group", { name: /^No stage\./ }).getBoundingClientRect();
+    const noLane = canvas.getByRole("group", { name: /^No lane\./ }).getBoundingClientRect();
+    for (const name of ["Arrive", "Order", "Pay"]) {
+      await expect(canvas.getByRole("button", { name: `Stage ${name}` }).getBoundingClientRect().x).toBeGreaterThan(noStage.right - 1);
+    }
+    await expect(canvas.getByRole("button", { name: "Lane Physical evidence" }).getBoundingClientRect().y).toBeGreaterThan(noLane.bottom - 1);
+    const stages = [...canvasElement.querySelectorAll<HTMLElement>(".blueprint__stage")].map((element) => element.getBoundingClientRect().x);
+    await expect(stages).toEqual([...stages].sort((a, b) => a - b));
+    await expect(noStage.x).toBe(Math.min(...stages));
   },
 };
 
@@ -222,7 +240,7 @@ export const ZoomKeepsThePointUnderThePointer: Story = {
     const canvas = within(canvasElement);
     for (let n = 0; n < 3; n += 1) await userEvent.click(canvas.getByRole("button", { name: "Zoom in" }));
     await waitFor(() => expect(scaleOf(canvasElement)).toBe(1.95));
-    const stage = canvas.getByRole("button", { name: "Stage Pay" });
+    const stage = canvas.getByRole("button", { name: "Stage Order" });
     const box = canvasElement.querySelector(".blueprint-scroll") as HTMLElement;
     // Scrolled into the grid, so the view has room to move either way.
     box.scrollLeft = 100;
