@@ -7,6 +7,8 @@ Seeds a fixed, multi-org, multi-persona dataset for the Playwright suite under t
 Design decisions:
 - Every org, user, project, requirement and change request is created through the real HTTP API, including the zero-org
   server-admin persona's departure (`DELETE /orgs/{id}/membership` on itself, the self-service "leave organisation").
+- The records of a module are created by its `seed_e2e.py` through `ModuleDefinition.seed_hooks` (`app.seeding.context.run_phase`),
+  so a module needs no edit here.
 - Ordering is shaped by RBAC: creating an organisation grants its creator (a server admin) no role in it, only
   `create_org_user` has a server-admin carve-out, and `assign_org_role` needs an existing org_admin of that organisation.
   A persona needing a role in a second organisation therefore relies on a throwaway "bootstrap helper" user created as
@@ -25,16 +27,24 @@ import sys
 from pathlib import Path
 
 import httpx
-from seed_http import web
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the application package, when run as `python scripts/<name>.py`
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from seed_notification_samples import seed_notification_samples  # noqa: E402
 from seed_service_users import seed_service_users  # noqa: E402
 
-BASE = "http://localhost:8000/api/v1"
+from app.seeding.context import SeedContext, run_phase  # noqa: E402
+from app.seeding.e2e_api import BASE, GAMMA3_NAME, GAMMA4_NAME, create_project  # noqa: E402
+from app.seeding.http import web  # noqa: E402
+
 ADMIN_EMAIL = "admin@example.com"
+
+
 ADMIN_PASSWORD = "ChangeMe123!"
+
+
 PASSWORD = "E2ePass123!"
+
 
 REQUIREMENT_NAMES = [
     "Must respond to input within 50ms",
@@ -92,25 +102,6 @@ def set_external_user_policy(org_admin_headers: dict, org_id: str, policy: str) 
     r.raise_for_status()
 
 
-def create_project(
-    headers: dict, org_id: str, name: str, summary: str,
-    *, parent_project_id: str | None = None, role_inheritance_mode: str | None = None,
-    role_inheritance_filter_role: str | None = None, can_be_parent: bool = False,
-) -> dict:
-    payload: dict = {"organization_id": org_id, "name": name, "summary": summary}
-    if parent_project_id is not None:
-        payload["parent_project_id"] = parent_project_id
-    if role_inheritance_mode is not None:
-        payload["role_inheritance_mode"] = role_inheritance_mode
-    if role_inheritance_filter_role is not None:
-        payload["role_inheritance_filter_role"] = role_inheritance_filter_role
-    if can_be_parent:
-        payload["can_be_parent"] = True
-    r = web.post(f"{BASE}/projects", json=payload, headers=headers, timeout=30)
-    r.raise_for_status()
-    return r.json()
-
-
 def add_member_source(headers: dict, project_id: str, source_project_id: str) -> None:
     """Adds `source_project_id` (a direct child of `project_id`) to
     `project_id`'s member-source list — the reverse (child -> parent) RBAC
@@ -131,21 +122,6 @@ def assign_project_role(headers: dict, project_id: str, user_id: str, role: str)
     r.raise_for_status()
 
 
-def create_compliance_standard(headers: dict, org_id: str, *, reference: str, name: str) -> dict:
-    """Creates a `ComplianceStandard` together with its mandatory first
-    version (§2/§4) — mirrors `backend/scripts/seed_demo_data.py`'s own
-    `create_compliance_standard` helper, trimmed to only the fields this
-    file's own single seeded standard needs (see FGAC_STANDARD_NAME's own
-    comment below for why this file needs one at all)."""
-    r = web.post(
-        f"{BASE}/orgs/{org_id}/modules/compliance/standards",
-        json={"reference": reference, "name": name, "initial_version_label": "1.0"},
-        headers=headers, timeout=30,
-    )
-    r.raise_for_status()
-    return r.json()
-
-
 def set_project_terminology(headers: dict, project_id: str, terminology: dict[str, str]) -> dict:
     """Sets a project's per-project terminology overrides (C-C-03), the same
     `PUT /projects/{id}/terminology` endpoint Project Admin's Terminology tab
@@ -161,54 +137,53 @@ def set_project_terminology(headers: dict, project_id: str, terminology: dict[st
 # dedicated to that spec, since the Alpha/Beta/Gamma-N projects other specs reuse check default-English button and nav
 # text that an override would break. No other spec may depend on its terminology.
 TERMINOLOGY_PROJECT_NAME = "Delta-1 Terminology Demo"
+
+
 TERMINOLOGY_OVERRIDE = {"stage": "Phase", "requirement": "Spec", "change_request": "ECR"}
 
-# A standing compliance standard for Alpha: role-management.spec.ts's entity-picker coverage needs one registered
-# `"standard"` entity-scope entity to select.
-FGAC_STANDARD_REFERENCE = "FGAC-1"
-FGAC_STANDARD_NAME = "FGAC Demo Standard"
 
 # A project dedicated to the require-change-request-for-links Playwright coverage (the "dedicated project, not a shared
 # one" convention, as TERMINOLOGY_PROJECT_NAME and GAMMA3_NAME/GAMMA4_NAME): Alpha-1's fixed links and actions make it
 # unsuitable for a project-level setting change, and Delta-1 is reserved for terminology overrides.
 LINK_LOCK_PROJECT_NAME = "Epsilon-1 Link Lock Demo"
 
+
 # A project holding one submitted modify-requirement change request that proposes three links, the last made unmergeable
 # on purpose (its record is linked directly after the request), giving the approval dialog's "cannot be merged, with
 # the reason" state a fixed fixture. Read-only: nothing may approve or reject it (change-request-proposed-links.spec.ts
 # builds its own organisation for that).
 PROPOSED_LINKS_PROJECT_NAME = "Zeta-1 Proposed Links Demo"
+
+
 ALIASES_PROJECT_NAME = "Eta-1 Requirement Aliases Demo"
+
+
 ALIASES_DISABLED_PROJECT_NAME = "Theta-1 Aliases Disabled Demo"
+
+
 # A project with several components and categories whose prefixes were suggested from the names (one collision
 # numbered, one long name abbreviated) and one empty component, for the Structure page's tree and suggestion.
 STRUCTURE_PROJECT_NAME = "Iota-1 Structure Tree Demo"
 
-# Fixed hierarchy fixture for project-hierarchy.spec.ts: Gamma-4 mirrors all roles from Gamma-3 (forward) and Gamma-3
-# consumes members from Gamma-4 (reverse, member source); docs/decisions.md, hierarchical projects. No other spec may
-# depend on this pair's configuration.
-GAMMA3_NAME = "Gamma-3 Hierarchy Parent"
+
 # A parent that owns a project-level link type, and a
 # child that uses it and inherits its hide of an organisation type. Kept apart from Gamma-3/4 so the hierarchy spec's
 # fixture stays untouched.
 LINK_TYPES_PARENT_NAME = "Gamma-5 Link Types Parent"
+
+
 LINK_TYPES_CHILD_NAME = "Gamma-6 Link Types Child"
+
+
 LINK_TYPES_PARENT_VERB = "E2E Parent verb"
+
+
 LINK_TYPES_HIDDEN_ORG_TYPE = "Mitigates"
+
+
 # The same pair carries one cross-level link of each kind — a directional type (the upstream end must be
 # in the same or a parent project) and an either-way symmetric one ("Related to").
 NESTING_DIRECTIONAL_TYPE = "E2E Derives (nested)"
-GAMMA4_NAME = "Gamma-4 Hierarchy Child"
-
-# Fixed System Architecture fixture (a software system and a hardware module with a connection, a diagram and a state
-# machine) for seeded-architecture.spec.ts. Read-only: every other architecture spec builds its own disposable
-# organisation, so nothing may edit these records.
-ARCHITECTURE_PROJECT_NAME = "Eta-1 Flight System Architecture"
-ARCHITECTURE_SOFTWARE_NAME = "E2E Mission service"
-ARCHITECTURE_HARDWARE_NAME = "E2E Flight controller board"
-ARCHITECTURE_CONNECTION_NAME = "E2E Telemetry link"
-ARCHITECTURE_DIAGRAM_NAME = "E2E Flight system overview"
-ARCHITECTURE_STATE_MACHINE_NAME = "E2E Flight controller modes"
 
 
 def create_component(headers: dict, project_id: str, name: str, prefix: str) -> dict:
@@ -227,6 +202,8 @@ def create_category(headers: dict, project_id: str, component_id: str, name: str
 
 
 _REQUIREMENT_TYPES: dict[str, list[dict]] = {}
+
+
 _REQUIREMENTS_CREATED: dict[str, int] = {}
 
 
@@ -292,7 +269,6 @@ REQUIREMENTS_BY_COMPONENT_LAYOUT = {
         },
     ],
 }
-"""A small custom report layout: the project's requirements grouped by component."""
 
 
 REQUIREMENTS_BY_CATEGORY_LAYOUT = {
@@ -317,7 +293,6 @@ REQUIREMENTS_BY_CATEGORY_LAYOUT = {
         },
     ],
 }
-"""A custom report layout with a run-time variable: the person chooses which categories to show when running it."""
 
 
 CONTEXT_OVERVIEW_LAYOUT = {
@@ -338,9 +313,6 @@ CONTEXT_OVERVIEW_LAYOUT = {
         },
     ],
 }
-"""A custom report layout that embeds Context & Strategy report tables as widgets; its headings and prose are its own.
-
-Its wide matrix sits in a section with an A3 landscape page style inside an A4 portrait report."""
 
 
 PAIN_POINTS_WITH_PICTURES_LAYOUT = {
@@ -354,7 +326,6 @@ PAIN_POINTS_WITH_PICTURES_LAYOUT = {
         },
     ],
 }
-"""A custom report layout with an images column: each Pain Point's attached pictures beside its code and title (a share of the column wide)."""
 
 
 def create_report_layout(headers: dict, path: str, name: str, description: str, tree: dict) -> dict:
@@ -540,259 +511,6 @@ def set_action_outcome(headers: dict, project_id: str, action: dict, outcome_sta
     return r.json()
 
 
-# Stakeholders & Personas. The module is default-off and enabled for Gamma only, so Alpha and Beta keep the nav and module
-# list their specs assert. The persona Playwright spec builds its own organisation rather than using these names.
-PERSONA_ORG_WEIGHTED_NAME = "E2E Field Inspector"
-PERSONA_ORG_UNWEIGHTED_NAME = "E2E Compliance Auditor"
-PERSONA_PROJECT_NAME = "E2E Hierarchy Operator"
-
-
-def enable_module(headers: dict, org_id: str, module_key: str) -> None:
-    r = web.put(f"{BASE}/orgs/{org_id}/modules/{module_key}", json={"enabled": True}, headers=headers, timeout=30)
-    r.raise_for_status()
-
-
-def create_persona(headers: dict, *, org_id: str | None = None, project_id: str | None = None, activate: bool = False, **fields) -> dict:
-    """Creates an org- or project-scoped Persona (exactly one of `org_id`/`project_id`), optionally activating it."""
-    base = f"{BASE}/orgs/{org_id}/modules/stakeholders" if org_id else f"{BASE}/projects/{project_id}/modules/stakeholders"
-    r = web.post(f"{base}/personas", json=fields, headers=headers, timeout=30)
-    r.raise_for_status()
-    persona = r.json()
-    if activate:
-        r = web.post(f"{base}/personas/{persona['id']}/activate", json={}, headers=headers, timeout=30)
-        r.raise_for_status()
-        persona = r.json()
-    return persona
-
-
-# Per-persona Pain Point scoring. Context &
-# Strategy is default-off, so it is enabled for Gamma only. Fixed titles a spec may rely on; the scoring
-# Playwright spec itself builds its own disposable org rather than depending on these.
-PAIN_POINT_MULTI_PERSONA_NAME = "E2E Scored Across Personas"
-PAIN_POINT_ALL_PERSONAS_NAME = "E2E Scored For All Personas"
-PAIN_POINT_INTENTIONAL_NAME = "E2E Intentional Limitation"
-PAIN_POINT_UNSCORED_NAME = "E2E Unscored Pain Point"
-
-
-def require_lifecycle_states(headers: dict, org_id: str, artefact_type: str, states: list[str]) -> None:
-    """Makes the organisation require these optional states of a record type in every project."""
-    web.put(
-        f"{BASE}/orgs/{org_id}/lifecycles/{artefact_type}", json={"required_states": states}, headers=headers, timeout=30
-    ).raise_for_status()
-
-
-def create_pain_point(headers: dict, project_id: str, type_id: str, title: str, **fields) -> dict:
-    """Creates a Pain Point in `project_id` (Submitted)."""
-    r = web.post(
-        f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points",
-        json={"pain_point_type_id": type_id, "title": title, **fields}, headers=headers, timeout=30,
-    )
-    r.raise_for_status()
-    return r.json()
-
-
-def set_pain_point_scores(headers: dict, project_id: str, pain_point_id: str, scores: list[dict]) -> dict:
-    """Replaces a Pain Point's scores; each entry's levels are given by name via `score_entry`."""
-    r = web.put(
-        f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points/{pain_point_id}/scores",
-        json={"scores": scores}, headers=headers, timeout=30,
-    )
-    r.raise_for_status()
-    return r.json()
-
-
-def pain_point_levels(headers: dict, project_id: str) -> dict[str, dict[str, str]]:
-    """The org's Pain Point scoring levels as `{axis_key: {level_name: level_id}}`."""
-    r = web.get(f"{BASE}/projects/{project_id}/scoring-schemes/pain_point", headers=headers, timeout=30)
-    r.raise_for_status()
-    return {a["key"]: {lvl["name"]: lvl["id"] for lvl in a["levels"]} for a in r.json()["axes"]}
-
-
-def score_entry(levels: dict[str, dict[str, str]], target_id: str | None = None, **chosen: str) -> dict:
-    """One score row from level names (`severity="Major"`, ...); `target_id=None` = the General row."""
-    return {"target_id": target_id, "levels": {axis: levels[axis][name] for axis, name in chosen.items()}}
-
-
-def set_persona_weight_override(headers: dict, project_id: str, persona_id: str, weight: float) -> dict:
-    r = web.put(
-        f"{BASE}/projects/{project_id}/modules/stakeholders/personas/{persona_id}/weight",
-        json={"weight": weight}, headers=headers, timeout=30,
-    )
-    r.raise_for_status()
-    return r.json()
-
-
-# Stakeholders — enabled with the rest of the module on Gamma only.
-# Fixed names a spec may rely on; the stakeholder Playwright spec itself builds
-# its own disposable org rather than depending on these.
-STAKEHOLDER_ORG_NAME = "E2E Safety Regulator"
-STAKEHOLDER_PROJECT_NAME = "E2E Plant Manager"
-# An org stakeholder hidden from Gamma-3 (and so from its child Gamma-4).
-STAKEHOLDER_HIDDEN_NAME = "E2E Hidden Stakeholder"
-PERSONA_HIDDEN_NAME = "E2E Hidden Persona"
-# Stakeholder Needs — one on the Gamma-3 hierarchy parent, held by the
-# project stakeholder; the need Playwright spec builds its own disposable data.
-NEED_PROJECT_NAME = "E2E Keep the line running"
-# Engagements on Gamma-3: a quick email log, and a focus group with anonymous participants and a finding.
-ENGAGEMENT_EMAIL_NAME = "E2E Email follow-up"
-ENGAGEMENT_FOCUS_GROUP_NAME = "E2E Focus group"
-# Stakeholder groups on Gamma: an org taxonomy (a Client root whose children are mutually exclusive, and a
-# Business group root), the regulator in two groups, and a Gamma-3 project group nested under an org group.
-GROUP_CLIENT_NAME = "E2E Client"
-GROUP_CLIENT_CHILD_NAME = "E2E Northern Utilities"
-GROUP_CLIENT_OTHER_CHILD_NAME = "E2E Coastal Water"
-GROUP_BUSINESS_NAME = "E2E Business group"
-GROUP_BUSINESS_CHILD_NAME = "E2E Operations"
-GROUP_PROJECT_NAME = "E2E Pilot plant"
-
-
-def create_stakeholder(
-    headers: dict, *, org_id: str | None = None, project_id: str | None = None, activate: bool = False,
-    represents: tuple[str, ...] = (), **fields,
-) -> dict:
-    """Creates an org- or project-scoped Stakeholder (exactly one of `org_id`/`project_id`), optionally activating it
-    and linking it to the given Persona ids."""
-    base = f"{BASE}/orgs/{org_id}/modules/stakeholders" if org_id else f"{BASE}/projects/{project_id}/modules/stakeholders"
-    r = web.post(f"{base}/stakeholders", json=fields, headers=headers, timeout=30)
-    r.raise_for_status()
-    stakeholder = r.json()
-    if activate:
-        r = web.post(f"{base}/stakeholders/{stakeholder['id']}/activate", json={}, headers=headers, timeout=30)
-        r.raise_for_status()
-        stakeholder = r.json()
-    for persona_id in represents:
-        r = web.post(
-            f"{base}/stakeholders/{stakeholder['id']}/personas", json={"persona_id": persona_id}, headers=headers, timeout=30,
-        )
-        r.raise_for_status()
-    return stakeholder
-
-
-def create_stakeholder_group(
-    headers: dict, *, org_id: str | None = None, project_id: str | None = None, **fields
-) -> dict:
-    """Creates an org- or project-scoped Stakeholder group (exactly one of `org_id`/`project_id`); `fields` are
-    `name`, `parent_group_id`, `exclusive_children`, `description`."""
-    base = f"{BASE}/orgs/{org_id}/modules/stakeholders" if org_id else f"{BASE}/projects/{project_id}/modules/stakeholders"
-    r = web.post(f"{base}/stakeholder-groups", json=fields, headers=headers, timeout=30)
-    r.raise_for_status()
-    return r.json()
-
-
-def add_stakeholder_to_group(
-    headers: dict, group_id: str, stakeholder_id: str, *, org_id: str | None = None, project_id: str | None = None
-) -> None:
-    """Puts a stakeholder directly into a group of the same tier (`org_id` for an org group, `project_id` for a project one)."""
-    base = f"{BASE}/orgs/{org_id}/modules/stakeholders" if org_id else f"{BASE}/projects/{project_id}/modules/stakeholders"
-    r = web.post(
-        f"{base}/stakeholder-groups/{group_id}/members", json={"stakeholder_id": stakeholder_id}, headers=headers, timeout=30,
-    )
-    r.raise_for_status()
-
-
-def set_persona_visibility(headers: dict, project_id: str, persona_id: str, hidden: bool) -> dict:
-    """Hides an org Persona from a project (`hidden=True`), or shows it again where a parent project hides it."""
-    r = web.put(
-        f"{BASE}/projects/{project_id}/modules/stakeholders/personas/{persona_id}/visibility",
-        json={"hidden": hidden}, headers=headers, timeout=30,
-    )
-    r.raise_for_status()
-    return r.json()
-
-
-def set_stakeholder_visibility(headers: dict, project_id: str, stakeholder_id: str, hidden: bool) -> dict:
-    """Hides an org Stakeholder from a project (`hidden=True`), or shows it again where a parent project hides it."""
-    r = web.put(
-        f"{BASE}/projects/{project_id}/modules/stakeholders/stakeholders/{stakeholder_id}/visibility",
-        json={"hidden": hidden}, headers=headers, timeout=30,
-    )
-    r.raise_for_status()
-    return r.json()
-
-
-def create_need(
-    headers: dict, project_id: str, *, activate: bool = False, holders: tuple[tuple[str, str], ...] = (),
-    requirement_ids: tuple[str, ...] = (), **fields,
-) -> dict:
-    """Creates a project Stakeholder Need, optionally activating it, linking the given `(kind, id)` Stakeholder/Persona
-    holders ("has need") and the given Requirement ids ("gives rise to")."""
-    base = f"{BASE}/projects/{project_id}/modules/stakeholders/needs"
-    r = web.post(base, json=fields, headers=headers, timeout=30)
-    r.raise_for_status()
-    need = r.json()
-    if activate:
-        r = web.post(f"{base}/{need['id']}/activate", json={}, headers=headers, timeout=30)
-        r.raise_for_status()
-        need = r.json()
-    for kind, holder_id in holders:
-        r = web.post(f"{base}/{need['id']}/holders", json={"kind": kind, "id": holder_id}, headers=headers, timeout=30)
-        r.raise_for_status()
-    for requirement_id in requirement_ids:
-        r = web.post(f"{base}/{need['id']}/requirements", json={"requirement_id": requirement_id}, headers=headers, timeout=30)
-        r.raise_for_status()
-    return need
-
-
-def enable_research_extras(headers: dict, org_id: str) -> None:
-    """Turns the Stakeholders module's `research_extras` sub-component (session prompts, anonymous participants,
-    findings; off by default) on for an organisation."""
-    r = web.put(
-        f"{BASE}/orgs/{org_id}/modules/stakeholders/subcomponents/research_extras", json={"enabled": True},
-        headers=headers, timeout=30,
-    )
-    r.raise_for_status()
-
-
-def create_engagement(
-    headers: dict, project_id: str, *, outcomes: tuple[tuple[str, str, str], ...] = (), prompts: tuple[tuple[str, str], ...] = (),
-    anonymous: tuple[tuple[str, str | None], ...] = (), findings: tuple[dict, ...] = (), **fields,
-) -> dict:
-    """Logs a project Engagement. `fields` are the create payload (title, channel, engagement_date,
-    stakeholder_ids, persona_ids, group_ids, ...). `outcomes` are `(kind, target_type, target_id)` raised/answered links,
-    `prompts` `(prompt, response_notes)`, `anonymous` `(label, persona_id)` and `findings` `{title, description,
-    outcomes}` dicts; the last three need the `research_extras` sub-component."""
-    base = f"{BASE}/projects/{project_id}/modules/stakeholders"
-    r = web.post(f"{base}/engagements", json=fields, headers=headers, timeout=30)
-    r.raise_for_status()
-    engagement = r.json()
-    url = f"{base}/engagements/{engagement['id']}"
-    for kind, target_type, target_id in outcomes:
-        body = {"kind": kind, "target_type": target_type, "target_id": target_id}
-        web.post(f"{url}/outcomes", json=body, headers=headers, timeout=30).raise_for_status()
-    for prompt, response_notes in prompts:
-        web.post(f"{url}/prompts", json={"prompt": prompt, "response_notes": response_notes}, headers=headers, timeout=30).raise_for_status()
-    for label, persona_id in anonymous:
-        web.post(f"{url}/anonymous-participants", json={"label": label, "persona_id": persona_id}, headers=headers, timeout=30).raise_for_status()
-    for finding in findings:
-        body = {"title": finding["title"], "description": finding.get("description", "")}
-        r = web.post(f"{url}/findings", json=body, headers=headers, timeout=30)
-        r.raise_for_status()
-        for kind, target_type, target_id in finding.get("outcomes", ()):
-            body = {"kind": kind, "target_type": target_type, "target_id": target_id}
-            web.post(f"{base}/findings/{r.json()['id']}/outcomes", json=body, headers=headers, timeout=30).raise_for_status()
-    return engagement
-
-
-def add_stakeholder_relationship(
-    headers: dict, project_id: str, holder_kind: str, holder_id: str, kind: str, target_type: str, target_id: str,
-) -> dict:
-    """Adds a §10.5 relationship from a Stakeholder/Persona (`holder_kind` `"stakeholder"`/`"persona"`) to a
-    record of `project_id`."""
-    r = web.post(
-        f"{BASE}/projects/{project_id}/modules/stakeholders/{holder_kind}s/{holder_id}/relationships",
-        json={"kind": kind, "target_type": target_type, "target_id": target_id}, headers=headers, timeout=30,
-    )
-    r.raise_for_status()
-    return r.json()
-
-
-def get_stakeholder_levels(headers: dict, org_id: str) -> dict[str, dict[str, str]]:
-    """`{axis: {level name: level id}}` of the org's `stakeholder` scoring scheme."""
-    r = web.get(f"{BASE}/orgs/{org_id}/scoring-schemes/stakeholder", headers=headers, timeout=30)
-    r.raise_for_status()
-    return {a["key"]: {lvl["name"]: lvl["id"] for lvl in a["levels"]} for a in r.json()["axes"]}
-
-
 def seed_structure_tree(headers: dict, project_id: str) -> None:
     """Gives a project several components and categories, leaving every prefix to the server's suggestion.
 
@@ -847,115 +565,18 @@ def seed_project_content(headers: dict, project: dict, req_count: int) -> list[d
     return reqs
 
 
-
-def seed_architecture(headers: dict, org_id: str, project_id: str) -> None:
-    """Seeds the fixed System Architecture fixture: a software service and a hardware board (types added to the
-    organisation, each in its own domain) joined by one connection, a diagram placing both, and a three-state machine
-    for the board. Everything is activated so a read-only spec sees the finished records."""
-    org_base = f"{BASE}/orgs/{org_id}/modules/architecture"
-    base = f"{BASE}/projects/{project_id}/modules/architecture"
-
-    def get(url: str) -> list[dict]:
-        r = web.get(url, headers=headers, timeout=30)
-        r.raise_for_status()
-        return r.json()
-
-    domains = {row["name"].lower(): row["id"] for row in get(f"{org_base}/domains")}
-    symbols = {row["name"]: row["id"] for row in get(f"{org_base}/symbols")}
-    for name, shape, domain, symbol in (
-        ("E2E Software system", "hexagon", "software", "Server"),
-        ("E2E Hardware module", "chip", "hardware", "Board"),
-    ):
-        r = web.post(
-            f"{org_base}/element-types", headers=headers, timeout=30,
-            json={"name": name, "shape": shape, "domain_ids": [domains[domain]], "symbol_id": symbols.get(symbol)},
-        )
-        r.raise_for_status()
-    # A symbol in a folder of the organisation's library (Org Resources, Architecture Symbols), for the library page.
-    folder = web.post(f"{org_base}/symbol-folders", headers=headers, timeout=30, json={"name": "E2E network"})
-    folder.raise_for_status()
-    router = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>'
-    web.post(
-        f"{org_base}/symbols", headers=headers, timeout=30, data={"name": "E2E router", "folder_id": folder.json()["id"]},
-        files={"file": ("e2e-router.svg", router, "image/svg+xml")},
-    ).raise_for_status()
-    element_types = {row["name"]: row["id"] for row in get(f"{base}/element-types")}
-    connection_types = {row["name"]: row["id"] for row in get(f"{base}/connection-types")}
-
-    def element(name: str, type_name: str, description: str, ports: tuple = ()) -> dict:
-        r = web.post(
-            f"{base}/elements", headers=headers, timeout=30,
-            json={
-                "name": name, "description": description, "element_type_id": element_types[type_name], "activate": True,
-                "ports": [{"name": n, "direction": d, "connection_type_id": connection_types["REST API"]} for n, d in ports],
-            },
-        )
-        r.raise_for_status()
-        return r.json()
-
-    service = element(ARCHITECTURE_SOFTWARE_NAME, "E2E Software system", "Plans missions and receives telemetry.", (("Telemetry API", "in"),))
-    board = element(ARCHITECTURE_HARDWARE_NAME, "E2E Hardware module", "Runs the control loop.", (("Telemetry out", "out"),))
-    link = web.post(
-        f"{base}/connections", headers=headers, timeout=30,
-        json={
-            "name": ARCHITECTURE_CONNECTION_NAME, "connection_type_id": connection_types["REST API"], "activate": True,
-            "source_element_id": board["id"], "source_port_id": board["ports"][0]["id"],
-            "target_element_id": service["id"], "target_port_id": service["ports"][0]["id"],
-        },
-    )
-    link.raise_for_status()
-    diagram = web.post(
-        f"{base}/diagrams", headers=headers, timeout=30,
-        json={"name": ARCHITECTURE_DIAGRAM_NAME, "purpose": "The board and the service it reports to.", "activate": True},
-    )
-    diagram.raise_for_status()
-    web.put(
-        f"{base}/diagrams/{diagram.json()['id']}/layout", headers=headers, timeout=30,
-        json={"version": diagram.json()["version"], "placements": [
-            {"element_id": board["id"], "x": 0, "y": 0}, {"element_id": service["id"], "x": 300, "y": 0},
-        ]},
-    ).raise_for_status()
-    machine = web.post(
-        f"{base}/state-machine-diagrams", headers=headers, timeout=30,
-        json={"name": ARCHITECTURE_STATE_MACHINE_NAME, "description": "The modes of the board.", "element_id": board["id"]},
-    )
-    machine.raise_for_status()
-    machine_id, version = machine.json()["id"], machine.json()["version"]
-    states: dict[str, str] = {}
-    for name, kind, x in (("Start", "initial", 0), ("Idle", "state", 160), ("Flying", "state", 360)):
-        r = web.post(
-            f"{base}/state-machine-diagrams/{machine_id}/states", headers=headers, timeout=30,
-            json={"version": version, "name": name, "kind": kind, "x": x, "y": 100},
-        )
-        r.raise_for_status()
-        states[name] = r.json()["id"]
-        version = r.json()["state_machine_diagram_version"]
-    for source, target, event in (("Start", "Idle", None), ("Idle", "Flying", "takeoff")):
-        r = web.post(
-            f"{base}/state-machine-diagrams/{machine_id}/transitions", headers=headers, timeout=30,
-            json={"version": version, "source_state_id": states[source], "target_state_id": states[target], **({"event": event} if event else {})},
-        )
-        r.raise_for_status()
-        version = r.json()["state_machine_diagram_version"]
-    web.post(
-        f"{base}/state-machine-diagrams/{machine_id}/status", headers=headers, timeout=30,
-        json={"version": version, "status": "active"},
-    ).raise_for_status()
-
 def main() -> None:
+    ctx = SeedContext()
     admin_token = login(ADMIN_EMAIL, ADMIN_PASSWORD)
     h_admin = h(admin_token)
-
     existing_orgs = web.get(f"{BASE}/orgs", headers=h_admin, timeout=30).json()
     if any(o["name"] == "E2E Alpha Robotics" for o in existing_orgs):
         print("E2E dataset already seeded (found 'E2E Alpha Robotics'). Exiting without changes.")
         return
-
     print("Creating organisations...")
     alpha = create_org(h_admin, "E2E Alpha Robotics")
     beta = create_org(h_admin, "E2E Beta Software")
     gamma = create_org(h_admin, "E2E Gamma Labs")
-
     print("Creating persona users...")
     serveradmin = create_org_user(h_admin, alpha["id"], "e2e-serveradmin@example.com", "E2E Server Admin Only", "member")
     orgadmin_ab = create_org_user(h_admin, alpha["id"], "e2e-orgadmin-ab@example.com", "E2E OrgAdmin AlphaBeta", "org_admin")
@@ -979,7 +600,6 @@ def main() -> None:
     # (docs/decisions.md decision 11), which must work with no org-level standing, and the `parent_required` block that
     # keeps such a manager from detaching what they create.
     projectmgr_g = create_org_user(h_admin, gamma["id"], "e2e-projectmgr-g@example.com", "E2E ProjectMgr Gamma Only", "member")
-
     # Bootstrap helper: a server admin cannot grant a role in an organisation they do not belong to (`assign_org_role`
     # needs an org_admin caller; only creating a new user has a carve-out). A throwaway user becomes Beta's first
     # org_admin to grant orgadmin_ab and member_ab their second-organisation roles. Not a documented persona; the
@@ -992,27 +612,22 @@ def main() -> None:
     assign_org_role(h_beta_bootstrap, beta["id"], orgadmin_ab["user_id"], "org_admin")
     assign_org_role(h_beta_bootstrap, beta["id"], member_ab["user_id"], "member")
     set_external_user_policy(h_beta_bootstrap, beta["id"], "disabled")
-
     print("Granting server-admin to the zero-org persona...")
     r = web.put(
         f"{BASE}/system/users/{serveradmin['user_id']}/server-admin", json={"is_server_admin": True},
         headers=h_admin, timeout=30,
     )
     r.raise_for_status()
-
     print("Zero-org persona leaves Alpha through the self-service endpoint...")
     h_serveradmin = h(login("e2e-serveradmin@example.com", PASSWORD))
     r = web.delete(f"{BASE}/orgs/{alpha['id']}/membership", headers=h_serveradmin, timeout=30)
     r.raise_for_status()
-
     print("Orphan candidate leaves Alpha through the same self-service endpoint, for the user-directory/ban workflow...")
     h_orphan = h(login("e2e-orphan@example.com", PASSWORD))
     r = web.delete(f"{BASE}/orgs/{alpha['id']}/membership", headers=h_orphan, timeout=30)
     r.raise_for_status()
-
     h_ab = h(login("e2e-orgadmin-ab@example.com", PASSWORD))
     h_g = h(login("e2e-orgadmin-g@example.com", PASSWORD))
-
     print("Setting Alpha's outgoing-email branding (org-level footer override)...")
     r = web.put(
         f"{BASE}/orgs/{alpha['id']}/branding",
@@ -1025,12 +640,10 @@ def main() -> None:
         headers=h_ab, timeout=30,
     )
     r.raise_for_status()
-
     print("Creating Alpha's custom stage workflow (Stage workflows, step list, used-by)...")
     create_org_workflow(h_ab, alpha["id"], "Seeded outsourced work", [
         ("Scoping", "open"), ("Review board", "review"), ("Tendering", "on_hold"), ("Awarded", "locked"), ("Completion", "closed"),
     ])
-
     print("Creating projects (2 per org)...")
     alpha1 = create_project(h_ab, alpha["id"], "Alpha-1 Robotic Arm Controller", "E2E seed project.")
     alpha2 = create_project(h_ab, alpha["id"], "Alpha-2 Sensor Fusion Platform", "E2E seed project.")
@@ -1043,7 +656,6 @@ def main() -> None:
         can_be_parent=True,
     )
     gamma2 = create_project(h_g, gamma["id"], "Gamma-2 Data Pipeline", "E2E seed project.")
-
     print(f"Creating {GAMMA3_NAME!r} / {GAMMA4_NAME!r} (fixed project-hierarchy fixture for project-hierarchy.spec.ts)...")
     gamma3 = create_project(
         h_g, gamma["id"], GAMMA3_NAME, "E2E seed project — hierarchy parent fixture.", can_be_parent=True,
@@ -1056,14 +668,12 @@ def main() -> None:
     # parent: Gamma-3 consumes members from Gamma-4 too, so the same fixed
     # pair demonstrates both RBAC-cascade mechanisms at once.
     add_member_source(h_g, gamma3["id"], gamma4["id"])
-
     print(f"Creating {TERMINOLOGY_PROJECT_NAME!r} and setting its terminology override (C-C-03)...")
     delta1 = create_project(
         h_ab, alpha["id"], TERMINOLOGY_PROJECT_NAME,
         "E2E seed project dedicated to the terminology-override Playwright spec.",
     )
     set_project_terminology(h_ab, delta1["id"], TERMINOLOGY_OVERRIDE)
-
     print(f"Creating {LINK_LOCK_PROJECT_NAME!r} (link-lock fixture for link-and-action-change-request-locking"
           ".spec.ts) — its own dedicated project, per this file's existing"
           " convention (PROJECT_NAMES.delta1/gamma3/gamma4) of a project no other spec may depend on rather than"
@@ -1082,7 +692,6 @@ def main() -> None:
     )
     r.raise_for_status()
     seed_project_content(h_ab, epsilon1, 0)
-
     print(f"Creating {PROPOSED_LINKS_PROJECT_NAME!r} with a submitted change request that proposes three links, the"
           " last made unmergeable...")
     zeta1 = create_project(
@@ -1112,7 +721,6 @@ def main() -> None:
     r.raise_for_status()
     # Made after the request: the third record is now linked directly, so that proposed link cannot be merged.
     create_artefact_link(h_ab, zeta1["id"], "requirement", zeta1_reqs[0]["id"], related_type["id"], "requirement", zeta1_reqs[3]["id"])
-
     print(f"Creating {ALIASES_PROJECT_NAME!r} (a requirement placed in two components, with an alias code) and"
           f" {ALIASES_DISABLED_PROJECT_NAME!r} (new aliases disabled; its existing alias still resolves)...")
     eta1 = create_project(
@@ -1127,141 +735,13 @@ def main() -> None:
     theta1_aliased = add_requirement_alias(h_ab, theta1, theta1_reqs[0])
     r = web.put(f"{BASE}/projects/{theta1['id']}/requirement-aliases", json={"mode": "disabled"}, headers=h_ab, timeout=30)
     r.raise_for_status()
-
     print(f"Creating {STRUCTURE_PROJECT_NAME!r} (components and categories with suggested prefixes, one empty component)...")
     iota1 = create_project(
         h_ab, alpha["id"], STRUCTURE_PROJECT_NAME, "E2E seed project holding a component and category tree.",
     )
     seed_structure_tree(h_ab, iota1["id"])
-
-    print(f"Creating {FGAC_STANDARD_NAME!r} (compliance standard for Alpha, role-management.spec.ts's entity-picker fixture)...")
-    fgac_standard = create_compliance_standard(h_ab, alpha["id"], reference=FGAC_STANDARD_REFERENCE, name=FGAC_STANDARD_NAME)
-
-    print("Seeding Stakeholders & Personas on Gamma (module enabled for Gamma only): two org personas (one weighted,"
-          " one not), a project persona on the Gamma-3 hierarchy parent, and a weight override there that"
-          " Gamma-4 inherits...")
-    enable_module(h_g, gamma["id"], "stakeholders")
-    field_inspector = create_persona(
-        h_g, org_id=gamma["id"], activate=True, name=PERSONA_ORG_WEIGHTED_NAME, role_title="Field inspector",
-        goals="Finish each inspection in one visit.", needs="Offline access to instrument manuals.",
-        behaviours="Works in short bursts between sites.", context_environment="Outdoors, gloves on.",
-        skills_proficiency="Expert with the instruments, novice with software.", frequency_of_use="Daily",
-        constraints="No reliable network.", weight=3.0,
-    )
-    create_persona(
-        h_g, org_id=gamma["id"], name=PERSONA_ORG_UNWEIGHTED_NAME, role_title="Compliance auditor",
-        goals="Verify evidence without chasing the team.",
-    )
-    line_operator = create_persona(
-        h_g, project_id=gamma3["id"], activate=True, name=PERSONA_PROJECT_NAME, role_title="Line operator",
-        goals="Keep the pipeline running.", weight=1.5,
-    )
-    set_persona_weight_override(h_g, gamma3["id"], field_inspector["id"], 5.0)
-    hidden_persona = create_persona(
-        h_g, org_id=gamma["id"], activate=True, name=PERSONA_HIDDEN_NAME, role_title="Out-of-scope archetype",
-    )
-    set_persona_visibility(h_g, gamma3["id"], hidden_persona["id"], True)
-
-    print("Seeding per-persona Pain Point scoring on Gamma-3 (Context & Strategy enabled for Gamma only): one Pain"
-          " Point scored across two weighted personas, one scored for all personas, one intentional, one unscored...")
-    enable_module(h_g, gamma["id"], "context_strategy")
-    pp_types = web.get(
-        f"{BASE}/projects/{gamma3['id']}/modules/context_strategy/pain-point-types", headers=h_g, timeout=30,
-    ).json()
-    pp_type_id = next(t["id"] for t in pp_types if t["name"] == "Operator")
-    # The Operator type carries a definition so the Type picker's hint is exercised against seeded data.
-    web.patch(
-        f"{BASE}/orgs/{gamma['id']}/modules/context_strategy/pain-point-types/{pp_type_id}",
-        json={"definition": "People who run, deploy or maintain the product."}, headers=h_g, timeout=30,
-    ).raise_for_status()
-    # Gamma requires Proposed on Guiding Principles, so the Lifecycles settings show a required state; no seeded record
-    # of that type exists, so no existing specification depends on it.
-    require_lifecycle_states(h_g, gamma["id"], "guiding_principle", ["proposed"])
-    pp_levels = pain_point_levels(h_g, gamma3["id"])
-    multi = create_pain_point(
-        h_g, gamma3["id"], pp_type_id, PAIN_POINT_MULTI_PERSONA_NAME, description="Hits personas differently.",
-        priority="high", date_identified="2026-09-01",
-    )
-    set_pain_point_scores(h_g, gamma3["id"], multi["id"], [
-        score_entry(pp_levels, field_inspector["id"], severity="Major", frequency="Constant", confidence="High"),
-        score_entry(pp_levels, line_operator["id"], severity="Blocker", frequency="Rare", confidence="Medium"),
-    ])
-    everyone = create_pain_point(
-        h_g, gamma3["id"], pp_type_id, PAIN_POINT_ALL_PERSONAS_NAME, priority="medium", date_identified="2026-09-02",
-    )
-    set_pain_point_scores(h_g, gamma3["id"], everyone["id"], [
-        score_entry(pp_levels, None, severity="Moderate", frequency="Frequent", confidence="Medium"),
-    ])
-    intentional = create_pain_point(
-        h_g, gamma3["id"], pp_type_id, PAIN_POINT_INTENTIONAL_NAME, priority="low", date_identified="2026-09-03",
-        is_intentional=True,
-    )
-    set_pain_point_scores(h_g, gamma3["id"], intentional["id"], [
-        score_entry(pp_levels, line_operator["id"], severity="Major", frequency="Constant", confidence="High"),
-    ])
-    create_pain_point(h_g, gamma3["id"], pp_type_id, PAIN_POINT_UNSCORED_NAME, priority="medium", date_identified="2026-09-04")
-
-    print("Seeding Stakeholders on Gamma: an org Stakeholder (rated, with a cadence, representing the org Field"
-          " Inspector persona) and a project Stakeholder on the Gamma-3 hierarchy parent...")
-    levels = get_stakeholder_levels(h_g, gamma["id"])
-    org_regulator = create_stakeholder(
-        h_g, org_id=gamma["id"], activate=True, represents=(field_inspector["id"],), name=STAKEHOLDER_ORG_NAME,
-        role="Safety regulator", organisation_group="National Safety Board", interests="Compliance evidence.",
-        contact_info="regulator@e2e.example.com", target_cadence="quarterly",
-        influence_level_id=levels["influence"]["High"], interest_level_id=levels["interest"]["Medium"],
-    )
-    hidden_stakeholder = create_stakeholder(
-        h_g, org_id=gamma["id"], activate=True, name=STAKEHOLDER_HIDDEN_NAME, role="Out-of-scope supplier contact",
-    )
-    set_stakeholder_visibility(h_g, gamma3["id"], hidden_stakeholder["id"], True)
-    plant_manager = create_stakeholder(
-        h_g, project_id=gamma3["id"], activate=True, name=STAKEHOLDER_PROJECT_NAME, role="Plant manager",
-        goals_needs="Keep the line running.", target_cadence="monthly",
-        influence_level_id=levels["influence"]["Medium"], interest_level_id=levels["interest"]["High"],
-    )
-
-    print("Seeding Stakeholder groups on Gamma: a Client taxonomy with exclusive children, a Business group, and a"
-          " Gamma-3 project group nested under an org group...")
-    client_root = create_stakeholder_group(h_g, org_id=gamma["id"], name=GROUP_CLIENT_NAME, exclusive_children=True)
-    northern = create_stakeholder_group(
-        h_g, org_id=gamma["id"], name=GROUP_CLIENT_CHILD_NAME, parent_group_id=client_root["id"],
-    )
-    create_stakeholder_group(h_g, org_id=gamma["id"], name=GROUP_CLIENT_OTHER_CHILD_NAME, parent_group_id=client_root["id"])
-    business_root = create_stakeholder_group(h_g, org_id=gamma["id"], name=GROUP_BUSINESS_NAME)
-    operations = create_stakeholder_group(
-        h_g, org_id=gamma["id"], name=GROUP_BUSINESS_CHILD_NAME, parent_group_id=business_root["id"],
-    )
-    add_stakeholder_to_group(h_g, northern["id"], org_regulator["id"], org_id=gamma["id"])
-    add_stakeholder_to_group(h_g, operations["id"], org_regulator["id"], org_id=gamma["id"])
-    pilot_group = create_stakeholder_group(
-        h_g, project_id=gamma3["id"], name=GROUP_PROJECT_NAME, parent_group_id=operations["id"],
-    )
-    add_stakeholder_to_group(h_g, pilot_group["id"], plant_manager["id"], project_id=gamma3["id"])
-
-    print("Seeding a Stakeholder Need on Gamma-3, held by the project Stakeholder and the org Field Inspector persona...")
-    project_need = create_need(
-        h_g, gamma3["id"], activate=True, holders=(("stakeholder", plant_manager["id"]), ("persona", field_inspector["id"])),
-        name=NEED_PROJECT_NAME, description="Unplanned stoppages must be diagnosed within minutes.",
-        rationale="Each stoppage costs an hour of line output.",
-    )
-
-    print("Seeding Engagements on Gamma-3: a quick email log with the project Stakeholder, and a focus group aimed at the"
-          " pilot-plant group with anonymous participants, a prompt and a finding...")
-    enable_research_extras(h_g, gamma["id"])
-    create_engagement(
-        h_g, gamma3["id"], title=ENGAGEMENT_EMAIL_NAME, channel="email", engagement_date="2026-08-14",
-        summary="Confirmed the shutdown window.", stakeholder_ids=[plant_manager["id"]],
-        outcomes=(("raised", "stakeholder_need", project_need["id"]),),
-    )
-    create_engagement(
-        h_g, gamma3["id"], title=ENGAGEMENT_FOCUS_GROUP_NAME, channel="focus_group", engagement_date="2026-09-09",
-        consent_recorded=True, retain_until="2027-09-09", persona_ids=[field_inspector["id"]], group_ids=[pilot_group["id"]],
-        prompts=(("What stops the line most often?", "Sensor faults, mostly."),),
-        anonymous=(("Participant 1", field_inspector["id"]), ("Participant 2", None)),
-        findings=({"title": "Sensor faults dominate", "description": "Mentioned by every participant.",
-                   "outcomes": (("raised", "stakeholder_need", project_need["id"]),)},),
-    )
-
+    ctx.publish(alpha=alpha, gamma=gamma, gamma3=gamma3, h_ab=h_ab, h_g=h_g)
+    run_phase(ctx, "e2e", "records")
     print("Assigning project-scoped roles...")
     assign_project_role(h_ab, alpha1["id"], stakeholder_a["user_id"], "stakeholder")
     assign_project_role(h_ab, alpha1["id"], stakeholder_a2["user_id"], "stakeholder")
@@ -1271,23 +751,15 @@ def main() -> None:
     # A direct role on Gamma-3 only, so it appears on Gamma-4 as forward-inherited (mirror_all); orgAdminGamma is already a
     # direct PM on both, so cannot show the "inherited, not direct" provenance case.
     assign_project_role(h_g, gamma3["id"], projectmgr_g["user_id"], "stakeholder")
-
     print("Seeding requirements (6-8 per project)...")
     alpha1_reqs = seed_project_content(h_ab, alpha1, 8)
     seed_project_content(h_ab, alpha2, 6)
     beta1_reqs = seed_project_content(h_ab, beta1, 7)
     seed_project_content(h_ab, beta2, 6)
     gamma1_reqs = seed_project_content(h_g, gamma1, 7)
-    print("Seeding Stakeholder/Persona relationships on Gamma-1: the org regulator reviews, and the org Field"
-          " Inspector persona is affected by, its first requirement...")
-    add_stakeholder_relationship(
-        h_g, gamma1["id"], "stakeholder", org_regulator["id"], "reviews", "requirement", gamma1_reqs[0]["id"],
-    )
-    add_stakeholder_relationship(
-        h_g, gamma1["id"], "persona", field_inspector["id"], "affected_by_requirement", "requirement", gamma1_reqs[0]["id"],
-    )
+    ctx.publish(gamma=gamma, gamma1=gamma1, gamma1_reqs=gamma1_reqs, gamma3=gamma3, h_g=h_g)
+    run_phase(ctx, "e2e", "links")
     seed_project_content(h_g, gamma2, 6)
-
     print(f"Seeding project-level link types: {LINK_TYPES_PARENT_NAME!r} owns {LINK_TYPES_PARENT_VERB!r} and hides"
           f" the organisation's {LINK_TYPES_HIDDEN_ORG_TYPE!r}; its child {LINK_TYPES_CHILD_NAME!r} inherits both and links"
           " two of its requirements with the parent's type. Beta forbids project-level link types (the org switch).")
@@ -1363,14 +835,11 @@ def main() -> None:
         f"{BASE}/orgs/{beta['id']}/project-customisation", json={"locks": ["link_types"]}, headers=h_ab, timeout=30,
     )
     r.raise_for_status()
-
     delta1_reqs = seed_project_content(h_ab, delta1, 3)
-
     print("Locking Delta-1's first requirement so terminology-coverage.spec.ts can reach its 'Make {changeRequest}' link"
           "...")
     r = web.post(f"{BASE}/projects/{delta1['id']}/requirements/{delta1_reqs[0]['id']}/approve", headers=h_ab, timeout=30)
     r.raise_for_status()
-
     print("Locking one Alpha-1 requirement (approves it directly) for the CR-approval and bypass-attempt workflows...")
     locked_req = alpha1_reqs[0]
     r = web.put(
@@ -1384,7 +853,6 @@ def main() -> None:
         headers=h_ab, timeout=30,
     )
     r.raise_for_status()
-
     print("Seeding a couple of pre-existing change requests for volume...")
     for headers, project, reqs in [(h_ab, beta1, beta1_reqs), (h_g, gamma1, gamma1_reqs)]:
         target = reqs[1]
@@ -1404,7 +872,6 @@ def main() -> None:
             headers=headers, timeout=30,
         )
         r.raise_for_status()
-
     print("Adding a custom link type and fixed requirement links/actions on Alpha-1, for the requirement-links "
           "and requirement-actions E2E specs...")
     e2e_link_type = create_link_type(
@@ -1426,7 +893,6 @@ def main() -> None:
     create_and_link_action(
         h_ab, alpha1["id"], alpha1_reqs[3]["id"], title="E2E Test Action", action_type_id=alpha1_action_types["Test"]["id"],
     )
-
     print("Seeding files on Alpha-1 across all three project-files origins (project-files.spec.ts)...")
     upload_requirement_attachment(
         h_ab, alpha1["id"], alpha1_reqs[4]["id"], "e2e-direct-attachment.txt", b"E2E direct requirement attachment.",
@@ -1439,23 +905,16 @@ def main() -> None:
         h_ab, alpha1["id"], alpha1_reqs[5]["id"], files_comment["id"], "e2e-comment-attachment.txt", b"E2E comment attachment.",
     )
     upload_project_report_image(h_ab, alpha1["id"], "e2e-library-picture.png", E2E_LIBRARY_PICTURE)
-
-    print(f"Seeding {ARCHITECTURE_PROJECT_NAME!r} on Gamma (System Architecture enabled for Gamma only): a software service and a"
-          " hardware board with a connection, a diagram and a state machine (seeded-architecture.spec.ts, read-only)...")
-    enable_module(h_g, gamma["id"], "architecture")
-    eta1 = create_project(h_g, gamma["id"], ARCHITECTURE_PROJECT_NAME, "E2E seed project — System Architecture fixture.")
-    seed_architecture(h_g, gamma["id"], eta1["id"])
-
+    ctx.publish(gamma=gamma, h_g=h_g)
+    run_phase(ctx, "e2e", "late_records")
     print("Seeding one notification of every target kind for the notified persona (notification-targets.spec.ts)...")
     notified = create_org_user(h_admin, alpha["id"], "e2e-notified@example.com", "E2E Notified Member", "member")
     assign_project_role(h_ab, alpha1["id"], notified["user_id"], "project_manager")
     skipped_kinds = seed_notification_samples("e2e-notified@example.com", alpha["id"], alpha1["id"])
     if skipped_kinds:
         print(f"  No record to point at for: {', '.join(skipped_kinds)} (not seeded).")
-
     print("Seeding two service users on Beta: one with no token, one with a revoked token (service-users.spec.ts)...")
     seed_service_users(BASE, h_ab, beta["id"], member_ab["user_id"])
-
     print("\nDone. Personas (all password: E2ePass123!):")
     print("  e2e-serveradmin@example.com   - server admin, zero org memberships")
     print("  e2e-orgadmin-ab@example.com   - org_admin of Alpha + Beta; PM on all 4 of those projects")
@@ -1487,26 +946,7 @@ def main() -> None:
     print(f"Files on Alpha-1 ({alpha1['id']}): direct attachment on {alpha1_reqs[4]['unique_code']}, action attachment on "
           f"'E2E Review Action', comment attachment on {alpha1_reqs[5]['unique_code']}, and the report image library picture "
           "'e2e-library-picture.png' — one of each project-files origin.")
-    print(f"Compliance standard {FGAC_STANDARD_NAME!r} (id {fgac_standard['id']}) on Alpha — Role Management page's"
-          " entity-scope picker fixture.")
-    print(f"Personas on Gamma (Stakeholders & Personas enabled for Gamma only): org personas {PERSONA_ORG_WEIGHTED_NAME!r}"
-          f" (Active, weight 3) and {PERSONA_ORG_UNWEIGHTED_NAME!r} (Draft, unweighted); project persona"
-          f" {PERSONA_PROJECT_NAME!r} on {GAMMA3_NAME!r}; Gamma-3's weight override of 5 on {PERSONA_ORG_WEIGHTED_NAME!r}"
-          f" is inherited by {GAMMA4_NAME!r}; org {PERSONA_HIDDEN_NAME!r} is hidden from {GAMMA3_NAME!r} (and so {GAMMA4_NAME!r}).")
-    print(f"Pain Points on {GAMMA3_NAME!r} (Context & Strategy enabled for Gamma only): {PAIN_POINT_MULTI_PERSONA_NAME!r}"
-          f" (scored by {PERSONA_ORG_WEIGHTED_NAME!r} and {PERSONA_PROJECT_NAME!r}, a Blocker for the latter),"
-          f" {PAIN_POINT_ALL_PERSONAS_NAME!r} (all personas), {PAIN_POINT_INTENTIONAL_NAME!r} (intentional) and"
-          f" {PAIN_POINT_UNSCORED_NAME!r} (unscored).")
-    print(f"Stakeholders on Gamma: org {STAKEHOLDER_ORG_NAME!r} (Active, High/Medium, quarterly, represents"
-          f" {PERSONA_ORG_WEIGHTED_NAME!r}) and project {STAKEHOLDER_PROJECT_NAME!r} on {GAMMA3_NAME!r} (Active, monthly);"
-          f" org {STAKEHOLDER_HIDDEN_NAME!r} is hidden from {GAMMA3_NAME!r} (and so {GAMMA4_NAME!r}).")
-    print(f"Stakeholder groups on Gamma: {GROUP_CLIENT_NAME!r} (exclusive children {GROUP_CLIENT_CHILD_NAME!r} and"
-          f" {GROUP_CLIENT_OTHER_CHILD_NAME!r}) and {GROUP_BUSINESS_NAME!r} > {GROUP_BUSINESS_CHILD_NAME!r}; {STAKEHOLDER_ORG_NAME!r}"
-          f" is in {GROUP_CLIENT_CHILD_NAME!r} and {GROUP_BUSINESS_CHILD_NAME!r}; project group {GROUP_PROJECT_NAME!r} on"
-          f" {GAMMA3_NAME!r} holds {STAKEHOLDER_PROJECT_NAME!r}.")
-    print(f"Engagements on {GAMMA3_NAME!r}: {ENGAGEMENT_EMAIL_NAME!r} (email, {STAKEHOLDER_PROJECT_NAME!r}) and"
-          f" {ENGAGEMENT_FOCUS_GROUP_NAME!r} (focus group aimed at {GROUP_PROJECT_NAME!r}, with anonymous participants, a prompt and a"
-          " finding); the research extras are on for Gamma.")
+    run_phase(ctx, "e2e", "summary")
 
 
 if __name__ == "__main__":

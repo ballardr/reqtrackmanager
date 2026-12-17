@@ -1491,6 +1491,9 @@ jobs:
       - name: Check comments describe the code
         working-directory: .
         run: python3 scripts/check_comment_style.py
+      - name: Check module files live in their module
+        working-directory: .
+        run: python3 scripts/check_module_ownership.py
       - name: Check multi-row queries are ordered
         working-directory: .
         run: python3 scripts/check_query_order.py

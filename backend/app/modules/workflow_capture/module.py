@@ -47,6 +47,7 @@ from app.modules.registry import (
     ModuleSubComponentDefinition,
     PerfDatasetGenerator,
     PrincipalReference,
+    SeedHook,
 )
 from app.modules.seams import RuleConditionField
 from app.modules.workflow_capture import actors, workflow_types
@@ -206,6 +207,10 @@ MODULE_DEFINITION = ModuleDefinition(
     not_importable=NOT_IMPORTABLE,
     record_comments=RECORD_COMMENTS,
     scaling_probes=SCALING_PROBES,
+    seed_hooks=(
+        SeedHook("demo", "late_records", "app.modules.workflow_capture.seed_demo:seed_late_records", 90),
+        SeedHook("demo", "summary", "app.modules.workflow_capture.seed_demo:seed_summary", 90),
+    ),
     perf_generators={
         WORKFLOW_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_workflows, order=200),
         STEP_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_steps, order=201),

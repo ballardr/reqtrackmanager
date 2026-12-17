@@ -30,6 +30,7 @@ from app.modules.registry import (
     ModuleSubComponentDefinition,
     PerfDatasetGenerator,
     PrincipalReference,
+    SeedHook,
 )
 from app.modules.risk_management import export as risk_export
 from app.modules.risk_management._shared import RISK_ACCEPT_PERMISSION, RISK_MANAGE_PERMISSION
@@ -180,6 +181,14 @@ MODULE_DEFINITION = ModuleDefinition(
     record_tables=RECORD_TABLES,
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
+    seed_hooks=(
+        SeedHook("demo", "records", "app.modules.risk_management.seed_demo:seed_records", 60),
+        SeedHook("demo", "links", "app.modules.risk_management.seed_demo:seed_links", 60),
+        SeedHook("demo", "decorations", "app.modules.risk_management.seed_demo:seed_decorations", 60),
+        SeedHook("demo", "summary", "app.modules.risk_management.seed_demo:seed_summary", 60),
+        SeedHook("repo_demo", "prepare", "app.modules.risk_management.seed_demo:seed_repo_prepare", 30),
+        SeedHook("repo_demo", "records", "app.modules.risk_management.seed_demo:seed_repo_records", 30),
+    ),
     perf_generators={RISK_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_risks, order=100)},
     link_type_seeds=LINK_TYPE_SEEDS,
     sub_components=(ModuleSubComponentDefinition(key=RISK_SUBCOMPONENT_KEY, name="Risks", default_enabled=True),),

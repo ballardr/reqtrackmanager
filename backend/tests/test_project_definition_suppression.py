@@ -4,6 +4,8 @@ Risk types): "delete" on an organisation default hides it in that project only,
 the hidden list and restore bring it back, existing records keep the type, and a
 project-local type still deletes for real."""
 
+# module-ownership-ok: hiding organisation defaults is a core mechanism; the Stakeholders vocabularies are the samples
+
 from __future__ import annotations
 
 import uuid

@@ -8,6 +8,7 @@ organisation administrator may change a template; a person's own preferences are
 from __future__ import annotations
 
 from app.main import app
+from app.modules.registry import get_module_read_only_routes
 from app.services.template_guard import READ_ONLY_ROUTES
 from tests.conftest import (
     auth_headers,
@@ -90,7 +91,8 @@ def test_every_read_only_route_is_a_real_route():
     """A renamed or removed endpoint must not leave a stale entry behind (a stale entry would silently stop
     matching, refusing a read on templates)."""
     real = {(method, route.path) for route in app.routes for method in (getattr(route, "methods", None) or ())}
-    assert not READ_ONLY_ROUTES - real, sorted(READ_ONLY_ROUTES - real)
+    declared = READ_ONLY_ROUTES | get_module_read_only_routes()
+    assert not declared - real, sorted(declared - real)
 
 
 def test_publishing_a_template_to_the_whole_organisation_needs_the_organisation_permission(client, admin_token):

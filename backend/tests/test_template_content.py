@@ -5,6 +5,8 @@ module classifies, and the clone itself (module switches, tag vocabulary, plain 
 and starter records returned to fresh drafts). History, comments and archived records never travel.
 """
 
+# module-ownership-ok: template copying is a core mechanism; Decisions is the sample module
+
 from __future__ import annotations
 
 import uuid

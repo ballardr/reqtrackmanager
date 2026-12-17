@@ -2,7 +2,7 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 
 import {
   addDefinition, apiHeaders, deleteOrgOnCleanup, installCleanupHook, loginAs, PASSWORD, SERVER_ADMIN_LOGIN,
-} from "./helpers";
+} from "../../e2e-workflows/helpers";
 
 /**
  * Workflow types: a project adds a type of its own and hides an organisation default on Workflow Settings; a workflow is

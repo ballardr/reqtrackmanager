@@ -79,6 +79,7 @@ from app.modules.registry import (
     ModuleSubComponentDefinition,
     PerfDatasetGenerator,
     PrincipalReference,
+    SeedHook,
 )
 from app.modules.seams import (
     BaselineCheckProvider,
@@ -373,6 +374,12 @@ MODULE_DEFINITION = ModuleDefinition(
     markdown_fields=exception_records.MARKDOWN_FIELDS,
     record_tables=exception_records.RECORD_TABLES,
     scaling_probes=exception_records.SCALING_PROBES,
+    seed_hooks=(
+        SeedHook("demo", "records", "app.modules.traceability.seed_demo:seed_records", 20),
+        SeedHook("demo", "links", "app.modules.traceability.seed_demo:seed_links", 20),
+        SeedHook("demo", "finish", "app.modules.traceability.seed_demo:seed_finish", 20),
+        SeedHook("demo", "summary", "app.modules.traceability.seed_demo:seed_summary", 20),
+    ),
     perf_generators={
         EXCEPTION_ARTEFACT_TYPE: PerfDatasetGenerator(generate=exception_perf.generate_exceptions, order=140),
     },

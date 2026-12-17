@@ -9,6 +9,8 @@ by the organisation's code; the organisation-code edit rules; cross-organisation
 real migrations numbering existing rows in creation order for both scopes.
 """
 
+# module-ownership-ok: organisation-owned record codes are a core mechanism; the organisation-owned types of two modules are the samples
+
 from __future__ import annotations
 
 import uuid

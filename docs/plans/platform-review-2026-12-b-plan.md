@@ -6,12 +6,12 @@
 
 ## Status / Resume Here
 
-1 / 24 phases complete. Next: Phase 1 (module file ownership).
+2 / 24 phases complete. Next: Phase 2 (consistency review).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
 | 0 | Sign-off of the decisions in section 4 | all | [x] |
-| 1 | Module file ownership: inventory, moves, ownership check | 6 | [ ] |
+| 1 | Module file ownership: inventory, moves, ownership check | 6 | [x] |
 | 2 | Consistency review of every part of the app, core and modules (report) and your triage | 4, 16 | [ ] |
 | 2b | Consistency fixes chosen at triage (further lettered phases if the triage needs them) | 4, 16 | [ ] |
 | 3 | Traceability rules: conditions on the record at the other end of a link (owner scope, approval state) | 1, 5, 12 | [ ] |
@@ -171,6 +171,7 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Why:** the module system exists so a module's code, tests, stories, specs and seed data can be moved or removed with its directory.
 - **Risk:** a module test left in core hides module behaviour from the module's own run and breaks when the module changes; a core test that names a module's table couples core to it.
 - **Outcome:** an inventory (generated, committed under `docs/`) classifying every file outside `backend/app/modules/<key>/` and `frontend/src/modules/<key>/` whose subject is one module (backend tests, Playwright specs, scripts, seeds, perf data, stories); each moved into the module (`backend/app/modules/<key>/tests/`, `tests/playwright/tests/modules/<key>/`, a module seed hook). A test that exercises a core mechanism with a module as one fixture stays, and the inventory says why. Seed data moves behind a generic `ModuleDefinition` seed hook (consumed by `seed_demo_data.py` and `seed_e2e_dataset.py`), never a per-module edit of those scripts.
+- **Done 2026-12-18:** see `docs/decisions.md` ("Phase 1, module file ownership") and `docs/modules.md` §4l26.
 - **Check:** `scripts/check_module_ownership.py` fails a file in a core location whose imports or name make exactly one module its subject, with a short named exemption list; it runs in `.githooks/pre-commit` and CI.
 - **Tests:** the check's own test; the full backend suite and Playwright shards still discover every moved file (`check_playwright_shards.py`).
 

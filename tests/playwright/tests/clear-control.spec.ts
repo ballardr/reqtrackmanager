@@ -1,3 +1,4 @@
+// module-ownership-ok: the clear control is a core component; a Persona is the sample record with an owner
 import { expect, test } from "@playwright/test";
 
 import { installCleanupHook } from "./e2e-workflows/helpers";

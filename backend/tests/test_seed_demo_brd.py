@@ -21,6 +21,11 @@ from tests.link_world import World
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import seed_demo_data  # noqa: E402
 
+from app.seeding.demo_api import ARCHITECTURE_DIAGRAM, DATA_DIR  # noqa: E402
+
+TRIAL_SITE_PICTURE = (DATA_DIR / "test-site.png", "bvlos-trial-site.png", "image/png")
+BENCH_RIG_PICTURE = (DATA_DIR / "gust-rig.jpg", "bench-test-rig.jpg", "image/jpeg")
+
 
 @pytest.fixture
 def world(client, admin_token) -> World:
@@ -43,10 +48,10 @@ def test_the_demo_statements_carry_equations_that_close_their_delimiters():
 
 
 def test_the_bundled_pictures_are_real_pictures_a_report_can_print():
-    for picture, expected in ((seed_demo_data.TRIAL_SITE_PICTURE, "PNG"), (seed_demo_data.BENCH_RIG_PICTURE, "JPEG")):
+    for picture, expected in ((TRIAL_SITE_PICTURE, "PNG"), (BENCH_RIG_PICTURE, "JPEG")):
         source, _name, _content_type = picture
         assert PilImage.open(io.BytesIO(source.read_bytes())).format == expected
-    source, _name, _content_type = seed_demo_data.ARCHITECTURE_DIAGRAM
+    source, _name, _content_type = ARCHITECTURE_DIAGRAM
     assert "<svg" in sanitize_svg(source.read_text(encoding="utf-8"))
 
 
@@ -73,7 +78,7 @@ def test_the_demo_document_prints_a_link_a_picture_a_diagram_and_an_equation(wor
     assert created.status_code == 201, created.text
     requirement = created.json()
     pain_point = world.pain_point(project, "Pilots cannot tell which controller is in command")
-    for source, filename, content_type in (seed_demo_data.TRIAL_SITE_PICTURE, seed_demo_data.ARCHITECTURE_DIAGRAM):
+    for source, filename, content_type in (TRIAL_SITE_PICTURE, ARCHITECTURE_DIAGRAM):
         resp = world.client.post(
             f"/api/v1/projects/{project['id']}/modules/context_strategy/pain-points/{pain_point}/files",
             files={"file": (filename, source.read_bytes(), content_type)}, headers=h,

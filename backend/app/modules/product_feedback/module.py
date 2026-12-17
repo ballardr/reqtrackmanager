@@ -55,6 +55,7 @@ from app.modules.registry import (
     ModuleSubComponentDefinition,
     PerfDatasetGenerator,
     PrincipalReference,
+    SeedHook,
 )
 
 # Hand-written agent usage guidance, embedded in the MCP skill (see ModuleDefinition.mcp_guidance).
@@ -142,6 +143,10 @@ MODULE_DEFINITION = ModuleDefinition(
     record_tables=RECORD_TABLES,
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
+    read_only_routes=frozenset({("POST", "/api/v1/projects/{project_id}/modules/product_feedback/score-preview")}),
+    seed_hooks=(
+        SeedHook("demo", "records", "app.modules.product_feedback.seed_demo:seed_records", 70),
+    ),
     perf_generators={REQUEST_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_requests, order=166)},
     sub_components=(
         ModuleSubComponentDefinition(key=REQUEST_SUBCOMPONENT_KEY, name="Enhancement requests", default_enabled=True),

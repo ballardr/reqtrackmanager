@@ -6,19 +6,22 @@ baseline taken under them passes, and one requirement then fails a check that go
 
 from __future__ import annotations
 
+import importlib
+
 import pytest
 
+from app.modules.traceability import seed_demo
 from tests.conftest import auth_headers, create_org_admin_in
 from tests.seed_routing import route_seed_httpx
 
-# `tests.seed_routing` puts `scripts/` on the import path, so it is imported first.
-import seed_demo_data  # isort: skip
+# `tests.seed_routing` puts `scripts/` on the import path, so the seed script is imported after it.
+seed_demo_data = importlib.import_module("seed_demo_data")
 
 
 @pytest.fixture
 def seeded(client, admin_token, monkeypatch):
     """A project seeded with the demonstration's governance steps, in the order the seed script runs them."""
-    route_seed_httpx(client, monkeypatch, seed_demo_data)
+    route_seed_httpx(client, monkeypatch)
     org, token = create_org_admin_in(client, admin_token, "Governance Seed Org")
     headers = auth_headers(token)
     me = client.get("/api/v1/auth/me", headers=headers).json()["id"]
@@ -33,14 +36,14 @@ def seeded(client, admin_token, monkeypatch):
         category_id=category["id"],
     )
 
-    seed_demo_data.seed_governance_profiles(
+    seed_demo.seed_governance_profiles(
         headers, org["id"], exempt_project_id=exempt["id"], offered_project_id=project["id"], checks_runner_id=me,
         restricted_project_id=exempt["id"],
     )
-    seed_demo_data.seed_project_baseline_policy(headers, project["id"])
+    seed_demo.seed_project_baseline_policy(headers, project["id"])
     seed_demo_data.transition_stage(headers, project["id"], stage["id"], "review")
     seed_demo_data.transition_stage(headers, project["id"], stage["id"], "approved")
-    failing = seed_demo_data.seed_requirement_failing_checks(headers, project["id"], component["id"], category["id"])
+    failing = seed_demo.seed_requirement_failing_checks(headers, project["id"], component["id"], category["id"])
     base = f"/api/v1/projects/{project['id']}/modules/traceability"
     return {"client": client, "headers": headers, "project": project, "stage": stage, "base": base,
             "ready": ready, "failing": failing, "org": org, "restricted": exempt}

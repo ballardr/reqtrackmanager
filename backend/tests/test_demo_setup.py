@@ -25,6 +25,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 import demo_setup as command  # noqa: E402
 import seed_demo_data as seed  # noqa: E402
 
+from app.seeding.http import web  # noqa: E402
+
 CATCHER = "mailhog"
 DB = "reqtrack_demo"
 
@@ -186,8 +188,7 @@ def routed(client, monkeypatch):
         **{method: route(method) for method in ("get", "post", "put", "patch", "delete")},
         request=request,
     )
-    monkeypatch.setattr(seed, "web", shim)
-    monkeypatch.setattr(command, "web", shim)
+    monkeypatch.setattr(web, "target", shim)
     return client
 
 

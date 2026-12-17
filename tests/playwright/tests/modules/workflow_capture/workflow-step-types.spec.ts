@@ -1,6 +1,6 @@
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 
-import { apiHeaders, deleteOrgOnCleanup, ensureExpanded, installCleanupHook, loginAs, PASSWORD, SERVER_ADMIN_LOGIN } from "./helpers";
+import { apiHeaders, deleteOrgOnCleanup, ensureExpanded, installCleanupHook, loginAs, PASSWORD, SERVER_ADMIN_LOGIN } from "../../e2e-workflows/helpers";
 
 /**
  * Workflow step types: the Type field lists the common types first, each with its symbol and meaning, and the rest under

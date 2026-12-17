@@ -6,6 +6,8 @@ Each test builds its own organisation (`tests.link_world.World`), so none depend
 state left by another test or run.
 """
 
+# module-ownership-ok: link authoring is a core mechanism; a Decision is the sample linkable record
+
 from __future__ import annotations
 
 import uuid

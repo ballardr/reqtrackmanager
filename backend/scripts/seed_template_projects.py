@@ -27,10 +27,21 @@ from __future__ import annotations
 
 import sys
 from dataclasses import dataclass
+from pathlib import Path
 
 import httpx
 import seed_demo_data as base
-from seed_http import web
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))  # the application package, when run as `python scripts/<name>.py`
+from app.seeding import demo_api as api  # noqa: E402
+from app.seeding.context import module_seed  # noqa: E402
+from app.seeding.http import web  # noqa: E402
+
+context_strategy_seed = module_seed("context_strategy")
+compliance_seed = module_seed("compliance")
+decisions_seed = module_seed("decisions")
+stakeholders_seed = module_seed("stakeholders")
+risk_management_seed = module_seed("risk_management")
 
 MODULES = ("decisions", "context_strategy", "risk_management", "stakeholders", "compliance")
 
@@ -381,7 +392,7 @@ def project_exists(headers: dict, org_id: str, name: str) -> bool:
         True when a project with exactly this name is listed.
     """
     found = web.get(
-        f"{base.BASE}/projects",
+        f"{api.BASE}/projects",
         headers=headers,
         params={"organization_id": org_id, "search": name, "include_templates": True},
         timeout=30,
@@ -402,9 +413,9 @@ def add_vocabulary(headers: dict, project_id: str, kind: str, names: tuple[str, 
         httpx.HTTPStatusError: If a type is refused.
     """
     url = {
-        "action": f"{base.BASE}/projects/{project_id}/action-types",
-        "decision": f"{base.BASE}/projects/{project_id}/modules/decisions/decision-types",
-        "risk": f"{base.BASE}/projects/{project_id}/modules/risk_management/risk-types",
+        "action": f"{api.BASE}/projects/{project_id}/action-types",
+        "decision": f"{api.BASE}/projects/{project_id}/modules/decisions/decision-types",
+        "risk": f"{api.BASE}/projects/{project_id}/modules/risk_management/risk-types",
     }[kind]
     for name in names:
         web.post(url, json={"name": name}, headers=headers, timeout=30).raise_for_status()
@@ -421,10 +432,10 @@ def set_overview_layout(headers: dict, project_id: str, widgets: list[dict]) -> 
     Raises:
         httpx.HTTPStatusError: If the layout is refused.
     """
-    layout = web.get(f"{base.BASE}/projects/{project_id}/overview-layout", headers=headers, timeout=30)
+    layout = web.get(f"{api.BASE}/projects/{project_id}/overview-layout", headers=headers, timeout=30)
     layout.raise_for_status()
     saved = web.put(
-        f"{base.BASE}/projects/{project_id}/overview-layout",
+        f"{api.BASE}/projects/{project_id}/overview-layout",
         json={"scope": layout.json()["scope"], "widgets": widgets},
         headers=headers,
         timeout=30,
@@ -450,17 +461,17 @@ def build_template(headers: dict, org: dict, spec: TemplateSpec) -> dict:
     project_id = project["id"]
     for module_key in spec.modules_off:
         base.set_project_module(headers, project_id, module_key, False)
-    base.hide_pain_point_types(headers, project_id, spec.hide_pain_point_types)
-    base.add_pain_point_types(headers, project_id, spec.pain_point_types)
+    context_strategy_seed.hide_pain_point_types(headers, project_id, spec.hide_pain_point_types)
+    context_strategy_seed.add_pain_point_types(headers, project_id, spec.pain_point_types)
     add_vocabulary(headers, project_id, "action", spec.action_types)
     add_vocabulary(headers, project_id, "decision", spec.decision_types)
     if "risk_management" not in spec.modules_off:
         add_vocabulary(headers, project_id, "risk", spec.risk_types)
     if spec.scoring_model:
-        base.set_project_scoring_default_model(headers, project_id, "pain_point", spec.scoring_model)
+        context_strategy_seed.set_project_scoring_default_model(headers, project_id, "pain_point", spec.scoring_model)
     for field_name, options in spec.custom_fields:
         base.create_custom_field(headers, project_id, "requirement", field_name, "list", options)
-    workflow = base.create_org_workflow(headers, org["id"], *spec.workflow)
+    workflow = api.create_org_workflow(headers, org["id"], *spec.workflow)
     for stage_name in spec.stages:
         base.create_stage(headers, project_id, stage_name, workflow["id"])
     base.enable_component_phases(headers, project_id)
@@ -472,7 +483,7 @@ def build_template(headers: dict, org: dict, spec: TemplateSpec) -> dict:
         {prefix: keys for prefix, (_, keys) in spec.components.items()},
     )
     for name, reasoning, prefix, category_key in spec.requirements:
-        base.create_requirement(
+        api.create_requirement(
             headers,
             project_id,
             name=name,
@@ -493,8 +504,8 @@ def seed_software(headers: dict, project: dict, owner_id: str) -> None:
         owner_id: The user who owns the starter records.
     """
     project_id = project["id"]
-    decision_types = base.list_decision_types(headers, project_id)
-    base.create_decision(
+    decision_types = decisions_seed.list_decision_types(headers, project_id)
+    decisions_seed.create_decision(
         headers,
         project_id,
         title="Choose the primary data store",
@@ -503,8 +514,8 @@ def seed_software(headers: dict, project: dict, owner_id: str) -> None:
         owner_id=owner_id,
         options_considered="A relational database; a document database.",
     )
-    action_types = {t["name"]: t for t in web.get(f"{base.BASE}/projects/{project_id}/action-types", headers=headers, timeout=30).json()}
-    requirement = web.get(f"{base.BASE}/projects/{project_id}/requirements", headers=headers, timeout=30).json()[0]
+    action_types = {t["name"]: t for t in web.get(f"{api.BASE}/projects/{project_id}/action-types", headers=headers, timeout=30).json()}
+    requirement = web.get(f"{api.BASE}/projects/{project_id}/requirements", headers=headers, timeout=30).json()[0]
     base.create_and_link_action(
         headers,
         project_id,
@@ -514,8 +525,8 @@ def seed_software(headers: dict, project: dict, owner_id: str) -> None:
         action_type_id=action_types["Spike"]["id"],
         assignee={"type": "user", "id": owner_id},
     )
-    types = base.list_effective_pain_point_types(headers, project_id)
-    base.create_pain_point(
+    types = context_strategy_seed.list_effective_pain_point_types(headers, project_id)
+    api.create_pain_point(
         headers,
         project_id,
         pain_point_type_id=types["Technical debt"]["id"],
@@ -536,19 +547,19 @@ def seed_compliance(headers: dict, org: dict, project: dict, owner_id: str) -> N
         owner_id: The user who owns the starter records.
     """
     project_id = project["id"]
-    standard = base.create_compliance_standard(
+    standard = compliance_seed.create_compliance_standard(
         headers,
         org["id"],
         reference="ISB-1",
         name="Information security baseline (example)",
         description="A short example standard in the shape of SOC 2 or ISO 27001: groups of criteria, each assessed per project.",
     )
-    version = base.list_compliance_versions(headers, org["id"], standard["id"])[0]
+    version = compliance_seed.list_compliance_versions(headers, org["id"], standard["id"])[0]
     for group_reference, group_name, criteria in (
         ("ISB-1.1", "Access control", ("Access is granted by role", "Access is removed when a person leaves")),
         ("ISB-1.2", "Operations", ("Changes to production are approved and logged", "Backups are tested")),
     ):
-        group = base.create_compliance_requirement(
+        group = compliance_seed.create_compliance_requirement(
             headers,
             org["id"],
             standard["id"],
@@ -558,7 +569,7 @@ def seed_compliance(headers: dict, org: dict, project: dict, owner_id: str) -> N
             reasoning=f"Group {group_reference} of the example baseline.",
         )
         for index, name in enumerate(criteria, start=1):
-            base.create_compliance_requirement(
+            compliance_seed.create_compliance_requirement(
                 headers,
                 org["id"],
                 standard["id"],
@@ -568,20 +579,20 @@ def seed_compliance(headers: dict, org: dict, project: dict, owner_id: str) -> N
                 reasoning=f"Criterion {group_reference}.{index} of the example baseline.",
                 parent_requirement_id=group["id"],
             )
-    base.publish_compliance_version(headers, org["id"], standard["id"], version["id"])
-    base.assign_compliance_standard(headers, org["id"], project_id, standard["id"], version["id"])
-    risk_types = base.list_effective_risk_types(headers, project_id)
-    base.create_risk(
+    compliance_seed.publish_compliance_version(headers, org["id"], standard["id"], version["id"])
+    compliance_seed.assign_compliance_standard(headers, org["id"], project_id, standard["id"], version["id"])
+    risk_types = risk_management_seed.list_effective_risk_types(headers, project_id)
+    risk_management_seed.create_risk(
         headers,
         project_id,
-        base.get_risk_levels(headers, project_id),
+        risk_management_seed.get_risk_levels(headers, project_id),
         risk_type_id=risk_types["Control failure"]["id"],
         owner={"type": "user", "id": owner_id},
         title="Leaver access is revoked late",
         statement="Access of a person who leaves stays active for days, which fails the access-removal criterion.",
         risk_event="A leaver's account is used after the last working day.",
     )
-    base.create_compliance_evidence(
+    compliance_seed.create_compliance_evidence(
         headers, project_id, title="Access review record", notes="Quarterly export of accounts and roles, signed by the control owner."
     )
 
@@ -596,9 +607,9 @@ def seed_research(headers: dict, org: dict, project: dict, owner_id: str) -> Non
         owner_id: The user who owns the starter records.
     """
     project_id = project["id"]
-    base.enable_research_extras(headers, org["id"])
+    stakeholders_seed.enable_research_extras(headers, org["id"])
     owner = {"type": "user", "id": owner_id}
-    persona = base.create_project_persona(
+    persona = stakeholders_seed.create_project_persona(
         headers,
         project_id,
         name="Frequent user",
@@ -610,19 +621,19 @@ def seed_research(headers: dict, org: dict, project: dict, owner_id: str) -> Non
         weight=1.0,
         owner=owner,
     )
-    stakeholder = base.create_stakeholder(
+    stakeholder = stakeholders_seed.create_stakeholder(
         headers,
         project_id=project_id,
         represents=(persona["id"],),
         name="Alex Example",
         owner=owner,
-        stakeholder_type_id=base.get_stakeholder_type_id(headers, project_id=project_id, name="End user"),
+        stakeholder_type_id=stakeholders_seed.get_stakeholder_type_id(headers, project_id=project_id, name="End user"),
         role="Team lead",
         interests="Less rework for the team.",
         contact_info="alex.example@example.com",
         target_cadence="monthly",
     )
-    need = base.create_need(
+    need = stakeholders_seed.create_need(
         headers,
         project_id,
         holders=(("stakeholder", stakeholder["id"]), ("persona", persona["id"])),
@@ -630,7 +641,7 @@ def seed_research(headers: dict, org: dict, project: dict, owner_id: str) -> Non
         owner=owner,
         description="At the start of the day I must see what others changed, without opening every record.",
     )
-    base.create_open_question(
+    context_strategy_seed.create_open_question(
         headers,
         project_id,
         question="Do people want a daily summary or a live feed of changes?",
@@ -638,7 +649,7 @@ def seed_research(headers: dict, org: dict, project: dict, owner_id: str) -> Non
         evidence="Three interviews so far.",
         priority="medium",
     )
-    base.create_engagement(
+    stakeholders_seed.create_engagement(
         headers,
         project_id,
         title="Interview: team lead",
@@ -667,8 +678,8 @@ def seed_hardware(headers: dict, project: dict, owner_id: str) -> None:
         owner_id: The user who owns the starter records.
     """
     project_id = project["id"]
-    decision_types = base.list_decision_types(headers, project_id)
-    base.create_decision(
+    decision_types = decisions_seed.list_decision_types(headers, project_id)
+    decisions_seed.create_decision(
         headers,
         project_id,
         title="Select the microcontroller",
@@ -677,21 +688,21 @@ def seed_hardware(headers: dict, project: dict, owner_id: str) -> None:
         owner_id=owner_id,
         options_considered="A low-power Arm core; a RISC-V core with a built-in radio.",
     )
-    risk_types = base.list_effective_risk_types(headers, project_id)
-    base.create_risk(
+    risk_types = risk_management_seed.list_effective_risk_types(headers, project_id)
+    risk_management_seed.create_risk(
         headers,
         project_id,
-        base.get_risk_levels(headers, project_id),
+        risk_management_seed.get_risk_levels(headers, project_id),
         risk_type_id=risk_types["Single source"]["id"],
         owner={"type": "user", "id": owner_id},
         title="The humidity sensor has one supplier",
         statement="A shortage of the one qualified sensor stops production until a replacement is qualified.",
         risk_event="The supplier extends its lead time beyond 20 weeks.",
     )
-    action_types = {t["name"]: t for t in web.get(f"{base.BASE}/projects/{project_id}/action-types", headers=headers, timeout=30).json()}
+    action_types = {t["name"]: t for t in web.get(f"{api.BASE}/projects/{project_id}/action-types", headers=headers, timeout=30).json()}
     requirement = next(
         r
-        for r in web.get(f"{base.BASE}/projects/{project_id}/requirements", headers=headers, timeout=30).json()
+        for r in web.get(f"{api.BASE}/projects/{project_id}/requirements", headers=headers, timeout=30).json()
         if r["name"].startswith("Run for 24 months")
     )
     base.create_and_link_action(
@@ -703,8 +714,8 @@ def seed_hardware(headers: dict, project: dict, owner_id: str) -> None:
         action_type_id=action_types["Bench test"]["id"],
         assignee={"type": "user", "id": owner_id},
     )
-    types = base.list_effective_pain_point_types(headers, project_id)
-    base.create_pain_point(
+    types = context_strategy_seed.list_effective_pain_point_types(headers, project_id)
+    api.create_pain_point(
         headers,
         project_id,
         pain_point_type_id=types["Power budget"]["id"],
@@ -730,7 +741,7 @@ def seed_template_projects(headers: dict, org: dict, *, owner_id: str) -> dict[s
         httpx.HTTPStatusError: If any API call is refused.
     """
     for module_key in MODULES:
-        base.enable_module(headers, org["id"], module_key)
+        api.enable_module(headers, org["id"], module_key)
     created: dict[str, bool] = {}
     for spec in SPECS:
         if project_exists(headers, org["id"], spec.name):
@@ -757,13 +768,13 @@ def main() -> int:
     Returns:
         0 on success, 1 when the demo organisation does not exist.
     """
-    h_admin = base.h(base.login(base.ADMIN_EMAIL, base.ADMIN_PASSWORD))
-    org = next((o for o in web.get(f"{base.BASE}/orgs", headers=h_admin, timeout=30).json() if o["name"] == base.ORG_NAME), None)
+    h_admin = api.h(api.login(base.ADMIN_EMAIL, base.ADMIN_PASSWORD))
+    org = next((o for o in web.get(f"{api.BASE}/orgs", headers=h_admin, timeout=30).json() if o["name"] == base.ORG_NAME), None)
     if org is None:
         print(f"Organisation {base.ORG_NAME!r} not found; run seed_demo_data.py first.", file=sys.stderr)
         return 1
-    headers = base.h(base.login("demo.admin@example.com", base.PASSWORD))
-    users = {u["email"]: u for u in web.get(f"{base.BASE}/orgs/{org['id']}/users", headers=headers, timeout=30).json()}
+    headers = api.h(api.login("demo.admin@example.com", api.PASSWORD))
+    users = {u["email"]: u for u in web.get(f"{api.BASE}/orgs/{org['id']}/users", headers=headers, timeout=30).json()}
     seed_template_projects(headers, org, owner_id=users["demo.admin@example.com"]["user_id"])
     return 0
 

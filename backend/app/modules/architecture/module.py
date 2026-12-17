@@ -115,6 +115,7 @@ from app.modules.registry import (
     OverviewWidgetType,
     PerfDatasetGenerator,
     PrincipalReference,
+    SeedHook,
 )
 from app.services.report_framework import report_mcp_tools
 
@@ -241,6 +242,11 @@ MODULE_DEFINITION = ModuleDefinition(
     record_comments=RECORD_COMMENTS,
     not_importable=NOT_IMPORTABLE,
     scaling_probes=SCALING_PROBES,
+    seed_hooks=(
+        SeedHook("demo", "late_records", "app.modules.architecture.seed_demo:seed_late_records", 80),
+        SeedHook("demo", "summary", "app.modules.architecture.seed_demo:seed_summary", 80),
+        SeedHook("e2e", "late_records", "app.modules.architecture.seed_e2e:seed_late_records", 40),
+    ),
     perf_generators={
         ELEMENT_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_elements, order=190),
         CONNECTION_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_connections, order=195),

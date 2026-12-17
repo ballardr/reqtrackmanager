@@ -9,22 +9,26 @@ and not for the draft one.
 
 from __future__ import annotations
 
+import importlib
+
 import pytest
 
+from app.modules.workflow_capture import seed_demo
+from app.seeding.demo_api import enable_module
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, login
 from tests.seed_routing import route_seed_httpx
 
-# `tests.seed_routing` puts `scripts/` on the import path, so it is imported first.
-import seed_demo_data  # isort: skip
+# `tests.seed_routing` puts `scripts/` on the import path, so the seed script is imported after it.
+seed_demo_data = importlib.import_module("seed_demo_data")
 
 
 @pytest.fixture
 def seeded(client, admin_token, monkeypatch):
     """A project seeded with the demonstration's workflows, with the Pain Point and requirement they link to."""
-    route_seed_httpx(client, monkeypatch, seed_demo_data)
+    route_seed_httpx(client, monkeypatch)
     org, token = create_org_admin_in(client, admin_token, "Workflow Seed Org")
     headers = auth_headers(token)
-    seed_demo_data.enable_module(headers, org["id"], "context_strategy")
+    enable_module(headers, org["id"], "context_strategy")
     project = seed_demo_data.create_project(headers, org["id"], "Inspection drone", "")
     component = seed_demo_data.create_component(headers, project["id"], "Airframe", "AF")
     category = seed_demo_data.create_category(headers, project["id"], component["id"], "Function", "FN")
@@ -51,7 +55,7 @@ def seeded(client, admin_token, monkeypatch):
     assert scored.status_code == 200, scored.text
     # The records the lanes name: the demonstration creates them before its workflows.
     for module in ("stakeholders", "architecture"):
-        seed_demo_data.enable_module(headers, org["id"], module)
+        enable_module(headers, org["id"], module)
 
     def post(url: str, body: dict) -> dict:
         response = client.post(url, json=body, headers=headers)
@@ -69,7 +73,7 @@ def seeded(client, admin_token, monkeypatch):
     colleague_id = create_org_user(client, token, org["id"], "colleague@example.com")
     seed_demo_data.assign_project_role(headers, project["id"], colleague_id, "stakeholder")
     colleague_headers = auth_headers(login(client, "colleague@example.com", "Password123!"))
-    counts = seed_demo_data.seed_workflows(
+    counts = seed_demo.seed_workflows(
         headers, org["id"], project["id"], pain_point.json()["id"], requirement["id"],
         colleague_headers=colleague_headers, colleague_user_id=colleague_id,
     )

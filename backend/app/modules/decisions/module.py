@@ -56,6 +56,7 @@ from app.modules.registry import (
     OrgCreationChoiceOption,
     PerfDatasetGenerator,
     PrincipalReference,
+    SeedHook,
 )
 from app.services.report_framework import report_mcp_tools
 
@@ -278,6 +279,13 @@ MODULE_DEFINITION = ModuleDefinition(
     record_tables=RECORD_TABLES,
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
+    seed_hooks=(
+        SeedHook("demo", "records", "app.modules.decisions.seed_demo:seed_records", 30),
+        SeedHook("demo", "links", "app.modules.decisions.seed_demo:seed_links", 30),
+        SeedHook("demo", "summary", "app.modules.decisions.seed_demo:seed_summary", 30),
+        SeedHook("repo_demo", "prepare", "app.modules.decisions.seed_demo:seed_repo_prepare", 10),
+        SeedHook("repo_demo", "records", "app.modules.decisions.seed_demo:seed_repo_records", 10),
+    ),
     perf_generators={DECISION_ARTEFACT_TYPE: PerfDatasetGenerator(generate=generate_decisions, order=110)},
     default_code_prefixes={DECISION_ARTEFACT_TYPE: DECISION_CODE_PREFIX},
     artefact_type_labels={DECISION_ARTEFACT_TYPE: "Decision"},

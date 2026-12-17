@@ -1,3 +1,4 @@
+// module-ownership-ok: the record-images report block is a core mechanism; Pain Points are the sample records
 import crypto from "node:crypto";
 import zlib from "node:zlib";
 

@@ -1,10 +1,10 @@
 import { type APIRequestContext, expect, type Locator, type Page, test } from "@playwright/test";
 
-import { openAddLinkDialog } from "../modules/linksPanel";
+import { openAddLinkDialog } from "../linksPanel";
 import {
   apiHeaders, deleteOrgOnCleanup, ensureExpanded, expectCurrentStep, installCleanupHook, loginAs, logout, PASSWORD, recordCodeText,
   SERVER_ADMIN_LOGIN,
-} from "./helpers";
+} from "../../e2e-workflows/helpers";
 
 /**
  * Workflow Capture: a workflow is created from the list, from Org Resources and from another record's Links panel; its

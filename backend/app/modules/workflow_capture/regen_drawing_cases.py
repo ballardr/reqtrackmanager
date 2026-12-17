@@ -1,11 +1,11 @@
 """
-Script: regen_workflow_drawing_cases
+Module: regen_drawing_cases
 
 Rewrites the layouts in the shared drawing cases of Workflow Capture from the server's layout code, and adds the cases it
 defines when they are missing. The browser's stories and the server's tests compare against these files, so run it after a
 deliberate change to a layout rule and review the diff.
 
-Usage (from `backend/`): `PYTHONPATH=. python scripts/regen_workflow_drawing_cases.py`
+Usage (from `backend/`): `PYTHONPATH=. python -m app.modules.workflow_capture.regen_drawing_cases`
 """
 
 from __future__ import annotations
@@ -17,7 +17,7 @@ from typing import Any
 from app.modules.workflow_capture import layout_bpmn
 from app.modules.workflow_capture.blueprint_layout import layout as blueprint_layout
 
-_MODULE = Path(__file__).resolve().parents[2] / "frontend" / "src" / "modules" / "workflow_capture"
+_MODULE = Path(__file__).resolve().parents[4] / "frontend" / "src" / "modules" / "workflow_capture"
 _BPMN = _MODULE / "bpmnLayoutCases.json"
 _BLUEPRINT = _MODULE / "blueprintDrawingCases.json"
 

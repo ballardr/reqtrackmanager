@@ -1,3 +1,4 @@
+// module-ownership-ok: the layout is a core component; a Traceability status panel is the sample contribution
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { page } from "vitest/browser";
 import { expect, spyOn, userEvent, within } from "storybook/test";

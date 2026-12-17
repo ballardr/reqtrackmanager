@@ -1,3 +1,4 @@
+// module-ownership-ok: skipping lifecycle steps is a core mechanism; a Pain Point is the sample record
 import { expect, type Page, test } from "@playwright/test";
 
 import {

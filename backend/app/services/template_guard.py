@@ -10,7 +10,7 @@ manager, project administrator or organisation administrator may change it, what
 Design decisions:
 - One application-wide dependency decides from the request method and `project_id` path parameter, so new endpoints are
   covered without declaring anything; it fails closed. A POST that only reads (search, previews, report runs) is listed in
-  `READ_ONLY_ROUTES`; every other mutating route is refused.
+  `READ_ONLY_ROUTES` (or by a module in `ModuleDefinition.read_only_routes`); every other mutating route is refused.
 - A person's own preferences (favouriting, watching) are not changes to the project and stay available.
 - The caller is resolved as the route resolves them (session, personal access token or module frame token); an unresolved
   credential is left for the route's authentication to refuse.
@@ -32,6 +32,7 @@ from app.deps import _resolve_user_from_token
 from app.models.enums import ProjectVisibility
 from app.models.project import Project
 from app.models.user import User
+from app.modules.registry import get_module_read_only_routes
 from app.security import PAT_PREFIX, decode_module_frame_token
 from app.services.rbac import can_manage_project_settings, get_effective_permissions, permission_satisfied
 
@@ -46,7 +47,6 @@ READ_ONLY_ROUTES: frozenset[tuple[str, str]] = frozenset({
     ("DELETE", "/api/v1/projects/{project_id}/favorite"),
     ("POST", "/api/v1/projects/{project_id}/files/search"),
     ("POST", "/api/v1/projects/{project_id}/overview-metrics"),
-    ("POST", "/api/v1/projects/{project_id}/modules/product_feedback/score-preview"),
     ("POST", "/api/v1/projects/{project_id}/report-file/export"),
     ("POST", "/api/v1/projects/{project_id}/report-layouts/preview"),
     ("POST", "/api/v1/projects/{project_id}/report-layouts/preview/download"),
@@ -99,7 +99,7 @@ def enforce_template_read_only(connection: HTTPConnection, db: Session = Depends
     if raw_project_id is None:
         return
     route = request.scope.get("route")
-    if route is not None and (request.method, route.path) in READ_ONLY_ROUTES:
+    if route is not None and ((request.method, route.path) in READ_ONLY_ROUTES or (request.method, route.path) in get_module_read_only_routes()):
         return
     try:
         project = db.get(Project, UUID(str(raw_project_id)))

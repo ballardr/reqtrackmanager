@@ -45,6 +45,7 @@ from app.modules.registry import (
     ModuleSubComponentDefinition,
     PerfDatasetGenerator,
     PrincipalReference,
+    SeedHook,
 )
 from app.modules.stakeholders import engagement_export, need_export, relationship_export, stakeholder_export
 from app.modules.stakeholders import export as persona_export
@@ -948,6 +949,15 @@ MODULE_DEFINITION = ModuleDefinition(
     report_starter_sections=REPORT_STARTER_SECTIONS,
     record_tables=RECORD_TABLES,
     scaling_probes=SCALING_PROBES,
+    seed_hooks=(
+        SeedHook("demo", "records", "app.modules.stakeholders.seed_demo:seed_records", 50),
+        SeedHook("demo", "links", "app.modules.stakeholders.seed_demo:seed_links", 50),
+        SeedHook("demo", "decorations", "app.modules.stakeholders.seed_demo:seed_decorations", 50),
+        SeedHook("demo", "summary", "app.modules.stakeholders.seed_demo:seed_summary", 50),
+        SeedHook("e2e", "records", "app.modules.stakeholders.seed_e2e:seed_records", 20),
+        SeedHook("e2e", "links", "app.modules.stakeholders.seed_e2e:seed_links", 20),
+        SeedHook("e2e", "summary", "app.modules.stakeholders.seed_e2e:seed_summary", 20),
+    ),
     perf_generators={
         "persona": PerfDatasetGenerator(generate=generate_personas, order=120),
         "stakeholder": PerfDatasetGenerator(generate=generate_stakeholders, order=125),

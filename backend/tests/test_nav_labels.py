@@ -2,6 +2,8 @@
 organisation, built-in), who may read and change them, the catalogue following module enablement, audit without
 the text, and the project bundle, organisation bundle and template clone."""
 
+# module-ownership-ok: navigation names are a core mechanism; a Decisions entry is the sample module key
+
 import io
 import json
 import zipfile

@@ -3,6 +3,8 @@ wildcard matcher, the attachment registry, a run over Pain Points with name, typ
 confidential switch (who may set it, that a report never prints it) and its carriage in the project bundle.
 """
 
+# module-ownership-ok: the record-images report block is a core mechanism; Pain Points are the sample records
+
 from __future__ import annotations
 
 import io

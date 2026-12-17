@@ -2070,6 +2070,28 @@ class PerfDatasetGenerator:
 
 
 @dataclass(frozen=True)
+class SeedHook:
+    """One step a module contributes to a seed script (`scripts/seed_demo_data.py`, `scripts/seed_e2e_dataset.py`).
+
+    The seed scripts create the organisation, people, projects and requirements, then run each phase's hooks in
+    ascending `order` (module key breaks a tie), so a module's sample data lives in the module, not in the script.
+
+    Attributes:
+        target: The script: `"demo"` (the demonstration organisation), `"e2e"` (the browser-test dataset) or `"repo_demo"`
+            (the project of this product's own records).
+        phase: Where in the script the hook runs; the phases are listed in `app.seeding.context.PHASES`.
+        function: The hook as `"package.module:function"`. It is imported only by a seed script, so the application
+            never loads it. The function takes the `app.seeding.context.SeedContext` and returns nothing.
+        order: Lower runs first within a phase.
+    """
+
+    target: str
+    phase: str
+    function: str
+    order: int = 100
+
+
+@dataclass(frozen=True)
 class WriteStep:
     """One request that moves or changes a record of a type, with the most SQL statements it may run.
 
@@ -2861,6 +2883,10 @@ class ModuleDefinition:
             from one, the finder never offers it, no link type or traceability rule can name it and it has no link graph.
         not_creatable_from_links: `{type: reason}` for a type a person cannot
             author, so the Links panel never offers "Create new" for it.
+        seed_hooks / no_seed: `SeedHook`s that put the module's sample data into the demonstration and browser-test
+            datasets, or the reason there are none.
+        read_only_routes: `(method, route path template)` pairs for the module's POST routes that only read (a preview, a
+            search), so a template project's read-only guard (`services.template_guard`) lets them through.
         perf_generators / no_perf_generator: `PerfDatasetGenerator`s scaling a
             type's records in the performance tiers, or the reason there is none.
         scaling_probes / no_scaling_probe: `ScalingProbe`s the scaling-shape guard
@@ -3036,6 +3062,9 @@ class ModuleDefinition:
     not_placeable: dict[str, str] = field(default_factory=dict)
     record_comments: dict[str, RecordCommentProvider] = field(default_factory=dict)
     baseline_snapshots: dict[str, BaselineSnapshotProvider] = field(default_factory=dict)
+    read_only_routes: frozenset[tuple[str, str]] = frozenset()
+    seed_hooks: tuple[SeedHook, ...] = ()
+    no_seed: str = ""
     perf_generators: dict[str, PerfDatasetGenerator] = field(default_factory=dict)
     scaling_probes: dict[str, ScalingProbe] = field(default_factory=dict)
     lifecycles: dict[str, LifecycleDefinition] = field(default_factory=dict)
@@ -4980,6 +5009,33 @@ def get_not_creatable_from_links_types() -> dict[str, str]:
     for definition in get_module_registry().values():
         reasons.update(definition.not_creatable_from_links)
     return reasons
+
+
+def get_seed_hooks(target: str, phase: str) -> list[SeedHook]:
+    """Every module's hooks for one phase of one seed script, in the order they run.
+
+    Args:
+        target: `"demo"`, `"e2e"` or `"repo_demo"`.
+        phase: A phase name from `app.seeding.context.PHASES`.
+
+    Returns:
+        The matching hooks, ascending by `order` then by module key.
+    """
+    found = [
+        (hook.order, key, hook)
+        for key, definition in get_module_registry().items()
+        for hook in definition.seed_hooks
+        if hook.target == target and hook.phase == phase
+    ]
+    return [hook for _order, _key, hook in sorted(found, key=lambda item: (item[0], item[1]))]
+
+
+def get_module_read_only_routes() -> frozenset[tuple[str, str]]:
+    """Every module's `read_only_routes`: the mutating-method routes that only read, as `(method, path template)`."""
+    routes: set[tuple[str, str]] = set()
+    for definition in get_module_registry().values():
+        routes |= definition.read_only_routes
+    return frozenset(routes)
 
 
 def get_perf_generators() -> dict[str, PerfDatasetGenerator]:

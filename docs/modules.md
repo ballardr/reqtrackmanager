@@ -2235,6 +2235,45 @@ A report or screen in one module can show the score or rating a second module gi
 - **Visibility is the caller's.** The caller names only records the viewer may already open; the provider adds no visibility rule and reads in bulk (one scoring pass for all ids).
 - **First use.** Context & Strategy rates a Pain Point as `Band (score)` under the project's default scoring model with the weighted-average roll-up (`context_strategy/record_ratings.py`); Workflow Capture's Current vs proposed report shows it in the pain-point matrix.
 
+### 4l26. Module file ownership, seed hooks and read-only routes
+
+A file whose subject is one module lives in that module's directories, so the module can be read, tested, moved or removed with its directory. `scripts/check_module_ownership.py` (pre-commit, CI `docs` job, `backend/tests/test_check_module_ownership.py`) fails a tracked file outside the module locations that is dominated by one module, and writes the generated inventory [module-file-ownership.md](module-file-ownership.md).
+
+```mermaid
+flowchart LR
+    F[Tracked file outside a module's directories] --> S{Scored by imports, module addresses and file name}
+    S -->|"one module at least 5 times any other"| M{Has a module-ownership-ok line?}
+    S -->|"several modules, or none"| C[Core: stays where it is]
+    M -->|no| X[Fails: move it into the module]
+    M -->|yes| K[Core fixture file: listed in the inventory]
+```
+
+| Kind of file | Where it lives | Registration |
+| --- | --- | --- |
+| Backend test | `backend/app/modules/<key>/tests/` | none; `backend/conftest.py` supplies the fixtures |
+| Playwright specification | `tests/playwright/tests/modules/<key>/` | picked up by the project glob and `scripts/check_playwright_shards.py` |
+| Seed data | `backend/app/modules/<key>/seed_demo.py` and `seed_e2e.py` | `ModuleDefinition.seed_hooks` (or `no_seed` with a reason) |
+| A mutating route that only reads | the module | `ModuleDefinition.read_only_routes` |
+| A fixture file that uses one module as an example | stays core | `module-ownership-ok: <reason>` line in the file |
+
+**Seed hooks.** The seed scripts (`scripts/seed_demo_data.py`, `scripts/seed_e2e_dataset.py`, `scripts/seed_repo_demo.py`) create the organisations, people, projects and requirements, then call `app.seeding.context.run_phase(ctx, target, phase)`, which imports and calls each module's `SeedHook` for that target and phase in ascending `order`. A hook is `function(ctx: SeedContext) -> None`; the context holds the records earlier steps created by name (`ctx.drone`, `ctx.h_pm`) and a hook publishes what a later one needs (`ctx.risk_single_controller = ...`). Hooks are imported only when a phase runs, so the application never loads seed code. A module adding sample data adds a function and a `SeedHook`; no seed script changes.
+
+| Phase | Runs |
+| --- | --- |
+| `prepare` | before a project is created: switch a module on for the organisation |
+| `records` | each module's own records |
+| `links` | links between records of several modules |
+| `template_projects` | module settings on the template projects, before a project is created from one |
+| `template_children` | module settings on a project created from a template |
+| `decorations` | tags, external references and placements on module records |
+| `late_records` | records of a module switched on only after the projects and templates exist |
+| `finish` | records that must be created last |
+| `summary` | the lines the script prints about each module |
+
+Targets are `demo`, `e2e` and `repo_demo`. The HTTP helpers the script and several modules share are in `app/seeding/demo_api.py` and `app/seeding/e2e_api.py`; every call goes through the one client `app.seeding.http.web`, which a test points at the application's test client (`tests/seed_routing.route_seed_httpx`). `scripts/seed_template_projects.py` builds each example template's module starter records through `app.seeding.context.module_seed(<key>)`, which loads a module's seed helpers by key.
+
+**Read-only routes.** A template project refuses mutating methods on modules' routes (`services/template_guard.py`). A route that uses `POST` only to read (a score preview) is declared in `ModuleDefinition.read_only_routes` as `(method, path template)`, and `backend/tests/test_template_read_only.py` fails for a declared route that does not exist.
+
 ### 4l13. External references on every record
 
 A record can point to the same work in an outside tool (a Jira epic, a ServiceNow ticket, a customer's register), and be found from either side. One core table, `external_references`, serves every registered artefact type, keyed by the type string like tags and placements, so a module adds a type with no per-module code. A module declares nothing for it; the only optional hook is a sub-component keyed `external_references` (`services.external_references.EXTERNAL_REFERENCES_SUBCOMPONENT_KEY`), which lets an administrator switch the feature off for that module's types (the endpoints then answer 404 and stored references are kept; Product Feedback declares it).
@@ -4434,6 +4473,8 @@ bare `Config(...)` — it's the one that already calls `configure_alembic_
 version_locations` for you, without which Alembic can't resolve `"head"`
 (or any revision id) at all once more than one module's migrations exist
 outside the core directory.
+
+**Keep the module's files in the module.** Its Playwright specifications go in `tests/playwright/tests/modules/<key>/` and its sample data in `seed_demo.py` and `seed_e2e.py` behind `ModuleDefinition.seed_hooks` (or `no_seed` with a reason); `scripts/check_module_ownership.py` fails a file left outside (§4l26).
 
 ---
 

@@ -143,7 +143,7 @@ export type ArchitectureTerm = { label: string; help: string };
 /**
  * Every notation or domain term the module shows as a label that is not a form field. A term's text is the
  * help a heading, column header or Selection card label carries (`DetailCard help`, `HelpHeader`,
- * `FieldCaption`). `scripts/check_architecture_term_help.py` fails when one of these labels is drawn as a
+ * `FieldCaption`). `backend/app/modules/architecture/check_term_help.py` fails when one of these labels is drawn as a
  * heading, header or card label with no help, and when a term here is used nowhere; a new term joins this
  * list with its help in the same change, or is stated not to need one.
  */

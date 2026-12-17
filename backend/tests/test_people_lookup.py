@@ -3,6 +3,8 @@ identity, the users and groups a record accepts (matched by name, handle or emai
 project roles only where role visibility allows, the member and group directory, and refusals for another organisation
 or a token limited to other projects."""
 
+# module-ownership-ok: people lookups are a core mechanism; a Decision is the sample record that accepts users and groups
+
 from __future__ import annotations
 
 from app.modules.decisions.tests.test_decisions_api import _base, _first_decision_type_id, _setup

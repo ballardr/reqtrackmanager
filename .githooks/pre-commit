@@ -51,6 +51,15 @@ if staged_matches '\.(py|ts|tsx|js|mjs|css|sh|ya?ml|toml|ini|caddy)$|(^|/)(Docke
   }
 fi
 
+# A file about one module belongs in that module's directories; see scripts/check_module_ownership.py. It reads the whole
+# tracked tree (about two seconds), so it runs only when a source file or the generated inventory is staged.
+if staged_matches '\.(py|ts|tsx|mjs|js|sh|ya?ml)$|^docs/module-file-ownership\.md$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_module_ownership.py" || {
+    echo "pre-commit: move the file into its module (or add a 'module-ownership-ok: <reason>' line), regenerate with --write-inventory, re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
 # A query that can return several rows needs an ORDER BY; see scripts/check_query_order.py. `--staged` scans only the staged backend files.
 if staged_matches '^backend/.*\.py$|^scripts/check_query_order\.py$'; then
   python3 "$(git rev-parse --show-toplevel)/scripts/check_query_order.py" --staged || {

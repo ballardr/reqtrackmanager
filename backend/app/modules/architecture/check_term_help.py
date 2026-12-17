@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Module: check_architecture_term_help
+Module: check_term_help
 
 Fails when a System Architecture notation or domain term (`ARCHITECTURE_TERMS` in
 `frontend/src/modules/architecture/help.ts`) is drawn as a card heading, section title, column header or
@@ -18,7 +18,7 @@ import re
 import sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[4]
 MODULE = ROOT / "frontend" / "src" / "modules" / "architecture"
 HELP_FILE = "help.ts"
 
@@ -56,7 +56,7 @@ def violations() -> list[str]:
         for number, line in enumerate(lines):
             for label in listed:
                 quoted = re.escape(label)
-                bare = (
+                bare = bool(
                     re.search(rf"<th(?: scope=\"col\")?>{quoted}</th>", line)
                     or re.search(rf"<dt(?: className=\"[^\"]*\")?>{quoted}</dt>", line)
                 )

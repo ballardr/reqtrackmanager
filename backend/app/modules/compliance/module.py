@@ -113,6 +113,7 @@ from app.modules.registry import (
     OverviewWidgetType,
     PerfDatasetGenerator,
     PrincipalReference,
+    SeedHook,
 )
 
 if TYPE_CHECKING:
@@ -484,6 +485,13 @@ MODULE_DEFINITION = ModuleDefinition(
     artefact_types=_ARTEFACT_TYPES,
     record_tables=RECORD_TABLES,
     scaling_probes=SCALING_PROBES,
+    seed_hooks=(
+        SeedHook("demo", "records", "app.modules.compliance.seed_demo:seed_records", 10),
+        SeedHook("demo", "summary", "app.modules.compliance.seed_demo:seed_summary", 10),
+        SeedHook("e2e", "records", "app.modules.compliance.seed_e2e:seed_records", 10),
+        SeedHook("e2e", "summary", "app.modules.compliance.seed_e2e:seed_summary", 10),
+        SeedHook("repo_demo", "records", "app.modules.compliance.seed_demo:seed_repo_records", 20),
+    ),
     perf_generators={
         "compliance_requirement": PerfDatasetGenerator(generate=generate_compliance_requirements, order=200),
         "project_compliance_requirement": PerfDatasetGenerator(generate=generate_project_compliance, order=210),

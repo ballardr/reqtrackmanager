@@ -76,6 +76,7 @@ from app.modules.registry import (
     ModuleSubComponentDefinition,
     PerfDatasetGenerator,
     PrincipalReference,
+    SeedHook,
 )
 from app.services.report_framework import report_mcp_tools
 
@@ -806,6 +807,18 @@ MODULE_DEFINITION = ModuleDefinition(
     record_ratings={PAIN_POINT_ARTEFACT_TYPE: pain_point_ratings},
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
+    seed_hooks=(
+        SeedHook("demo", "records", "app.modules.context_strategy.seed_demo:seed_records", 40),
+        SeedHook("demo", "links", "app.modules.context_strategy.seed_demo:seed_links", 40),
+        SeedHook("demo", "template_projects", "app.modules.context_strategy.seed_demo:seed_template_projects", 40),
+        SeedHook("demo", "template_children", "app.modules.context_strategy.seed_demo:seed_template_children", 40),
+        SeedHook("demo", "decorations", "app.modules.context_strategy.seed_demo:seed_decorations", 40),
+        SeedHook("demo", "summary", "app.modules.context_strategy.seed_demo:seed_summary", 40),
+        SeedHook("e2e", "records", "app.modules.context_strategy.seed_e2e:seed_records", 30),
+        SeedHook("e2e", "summary", "app.modules.context_strategy.seed_e2e:seed_summary", 30),
+        SeedHook("repo_demo", "prepare", "app.modules.context_strategy.seed_demo:seed_repo_prepare", 40),
+        SeedHook("repo_demo", "records", "app.modules.context_strategy.seed_demo:seed_repo_records", 40),
+    ),
     perf_generators={
         STRATEGY: PerfDatasetGenerator(generate=generate_strategies, order=155),
         PAIN_POINT: PerfDatasetGenerator(generate=generate_pain_points, order=150),

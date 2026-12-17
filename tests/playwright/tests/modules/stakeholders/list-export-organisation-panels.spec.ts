@@ -2,9 +2,9 @@ import fs from "node:fs";
 
 import { expect, type Page, test } from "@playwright/test";
 
-import { installCleanupHook, selectOrgResourcesGroup } from "./helpers";
-import { API_BASE_URL, setUpOrg } from "../modules/stakeholders/helpers";
-import { chooseExport } from "../listActions";
+import { installCleanupHook, selectOrgResourcesGroup } from "../../e2e-workflows/helpers";
+import { API_BASE_URL, setUpOrg } from "./helpers";
+import { chooseExport } from "../../listActions";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();

@@ -1,5 +1,5 @@
 """
-Pins scripts/check_architecture_term_help.py: a System Architecture notation or domain term shows its help wherever
+Pins `check_term_help.py` (run from the repository root): a System Architecture notation or domain term shows its help wherever
 it is drawn as a heading, column header or Selection card label (docs/ux-style-guide.md, "Pattern: field help").
 
 Skipped when the repository root is not visible (the backend container mounts only backend/); the script can be run
@@ -12,7 +12,7 @@ from pathlib import Path
 
 import pytest
 
-SCRIPT = Path(__file__).resolve().parents[2] / "scripts" / "check_architecture_term_help.py"
+SCRIPT = Path(__file__).resolve().parents[1] / "check_term_help.py"
 HELP = (
     'export const T = [\n  { label: "Route", help: ARCHITECTURE_HELP.outlineRoute },\n'
     '  { label: "Ports", help: ARCHITECTURE_HELP.elementPorts },\n];\n'
@@ -27,7 +27,9 @@ def _load_checker():
         subprocess.run(["git", "rev-parse"], cwd=SCRIPT.parent, check=True, capture_output=True)
     except (OSError, subprocess.CalledProcessError):
         return None
-    spec = importlib.util.spec_from_file_location("check_architecture_term_help", SCRIPT)
+    spec = importlib.util.spec_from_file_location("check_term_help", SCRIPT)
+    if spec is None or spec.loader is None:
+        return None
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module

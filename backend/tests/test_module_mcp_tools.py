@@ -9,6 +9,8 @@ A test that registers a fixture module in the process-global `INSTALLED_MODULES`
 `test_module_registry.py`'s `fake_module` convention: it always removes the module and
 rebuilds the registry cache, so no state leaks between tests."""
 
+# module-ownership-ok: the module tool manifest is a core mechanism; Compliance supplies the sample tools
+
 import uuid as uuid_lib
 
 import pytest
