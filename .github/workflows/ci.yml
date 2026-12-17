@@ -1126,27 +1126,19 @@ jobs:
 
       # HIGH and CRITICAL findings that have a fix available fail the job: fix
       # them by moving the base image or the dependency, never by an ignore
-      # file. `--ignore-unfixed` leaves out only findings with no released fix,
-      # which nothing in this repository can remediate; they are re-checked on
-      # every run, so one is reported as soon as a fix exists. Trivy is run from
-      # its own pinned image rather than a third-party action.
+      # file. A finding with no released fix is left out (`--ignore-unfixed`),
+      # and so is an Alpine fix the image's architecture cannot install yet
+      # (Alpine publishes each architecture separately); both are re-checked on
+      # every run, so one counts as soon as a fix exists, and the second is
+      # printed as a warning meanwhile. See scripts/image_scan_gate.py. Trivy
+      # is run from its own pinned image rather than a third-party action.
       - name: Scan images for HIGH/CRITICAL vulnerabilities (Trivy)
         env:
           TRIVY_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2
           TRIVY_JAVA_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-java-db:1,ghcr.io/aquasecurity/trivy-java-db:1
         run: |
-          status=0
-          for image in scan-backend:ci scan-backup:ci scan-frontend:ci scan-mcp-server:ci scan-converter:ci docs-smoke:test; do
-            echo "::group::Trivy $image"
-            docker run --rm \
-              -e TRIVY_DB_REPOSITORY -e TRIVY_JAVA_DB_REPOSITORY \
-              -v /var/run/docker.sock:/var/run/docker.sock \
-              "$TRIVY_IMAGE" image \
-              --severity HIGH,CRITICAL --ignore-unfixed --scanners vuln \
-              --exit-code 1 --no-progress "$image" || status=1
-            echo "::endgroup::"
-          done
-          exit $status
+          python3 scripts/image_scan_gate.py \
+            scan-backend:ci scan-backup:ci scan-frontend:ci scan-mcp-server:ci scan-converter:ci docs-smoke:test
 
   restore-test:
     name: Disaster recovery restore test
@@ -1337,20 +1329,14 @@ jobs:
         if: matrix.arch == 'arm64'
         run: ./scripts/smoke_test_image.sh "${{ matrix.image }}" "smoke-${{ matrix.image }}:ci" arm64
 
-      # The same HIGH/CRITICAL-with-a-fix gate `image-scan` applies to the amd64 images, so an arm64-only
-      # finding (a different wheel or package build) also blocks the push.
+      # The same HIGH/CRITICAL-with-an-installable-fix gate `image-scan` applies to the amd64 images, so an arm64-only
+      # finding (a different wheel or package build) also blocks the push, and an arm64 package that lags amd64 does not.
       - name: Scan image for HIGH/CRITICAL vulnerabilities (Trivy, arm64)
         if: matrix.arch == 'arm64'
         env:
           TRIVY_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2
           TRIVY_JAVA_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-java-db:1,ghcr.io/aquasecurity/trivy-java-db:1
-        run: |
-          docker run --rm \
-            -e TRIVY_DB_REPOSITORY -e TRIVY_JAVA_DB_REPOSITORY \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            "$TRIVY_IMAGE" image \
-            --severity HIGH,CRITICAL --ignore-unfixed --scanners vuln \
-            --exit-code 1 --no-progress "smoke-${{ matrix.image }}:ci"
+        run: python3 scripts/image_scan_gate.py "smoke-${{ matrix.image }}:ci"
 
       - name: Push image by digest
         id: push
