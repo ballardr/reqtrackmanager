@@ -26,7 +26,7 @@
 
 ## Status / Resume Here
 
-75 / 77 phases complete (Phase 0, the sign-off, is not counted). 533 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49", D397 to D399 in "Phase 50", D400 to D418 in "Phase 51", D419 to D426 in "Phase 52", D427 to D439 in "Phase 52a", D440 to D452 in "Phase 52b", D453 to D456 in "Phase 53", D457 to D469 in "Phase 54", D470 to D473 in "Phase 55", D474 to D478 in "Phase 56", D479 to D482 in "Phase 57", D483 to D487 in "Phase 58", D488 to D491 in "Phase 59", D492 to D496 in "Phase 60", D497 to D500 in "Phase 61", D501 to D505 in "Phase 62", D506 to D513 in "Phase 63", D514 to D522 in "Phase 64", D523 to D528 in "Phase 66", D529 to D533 in "Phase 67"). Phases 22 to 67 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 67"). Next is 68 (local CI), the last; the user starts it (see the Phase 67 notes for what it inherits). Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 65 to 68; notes written before 2026-12-16 call them 56 to 59, so read those as 65 to 68 too.
+77 / 77 phases complete (Phase 0, the sign-off, is not counted). 538 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49", D397 to D399 in "Phase 50", D400 to D418 in "Phase 51", D419 to D426 in "Phase 52", D427 to D439 in "Phase 52a", D440 to D452 in "Phase 52b", D453 to D456 in "Phase 53", D457 to D469 in "Phase 54", D470 to D473 in "Phase 55", D474 to D478 in "Phase 56", D479 to D482 in "Phase 57", D483 to D487 in "Phase 58", D488 to D491 in "Phase 59", D492 to D496 in "Phase 60", D497 to D500 in "Phase 61", D501 to D505 in "Phase 62", D506 to D513 in "Phase 63", D514 to D522 in "Phase 64", D523 to D528 in "Phase 66", D529 to D533 in "Phase 67", D534 to D538 in "Phase 68"). Phases 22 to 68 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 68"). The plan is closed. Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 65 to 68; notes written before 2026-12-16 call them 56 to 59, so read those as 65 to 68 too.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -107,7 +107,7 @@
 | 65 | Docs website, README, architecture doc, decisions log, SOC 2 check | [x] Complete (2026-12-16), see Phase 65 notes |
 | 66 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [x] Complete (2026-12-17), see Phase 66 notes |
 | 67 | Security review: dependency, code-scanning and image findings, and identify, verify, remediate for every area the plan touched | [x] Complete (2026-12-17), see Phase 67 notes |
-| 68 | Local CI review: every pipeline job run locally against the branch and made to pass, before the pull request | [ ] |
+| 68 | Local CI review: every pipeline job run locally against the branch and made to pass, before the pull request | [x] Complete (2026-12-17), see Phase 68 notes |
 
 ```mermaid
 flowchart LR
@@ -426,7 +426,7 @@ flowchart LR
 
 ### 3.10 Fit with the report library (Module 10) and framework
 
-A diagram is drawn twice, as in System Architecture (**Decided by: User**, 2026-12-08): the browser draws what is on screen and the server draws what leaves it. The report framework ([Module 10](completed/module-10-reporting-and-analysis-plan.md)) carries SVG.
+A diagram is drawn twice, as in System Architecture (**Decided by: User**, 2026-12-08): the browser draws what is on screen and the server draws what leaves it. The report framework ([Module 10](module-10-reporting-and-analysis-plan.md)) carries SVG.
 
 ```mermaid
 flowchart LR
@@ -1487,12 +1487,18 @@ Anything found while building is raised with the user, not decided silently.
 | A proposal is mistaken for current practice | `perspective` badge on every list row, header and report; `current` cannot call `proposed`; Adopt is an explicit approved step. |
 | Several proposals and old currents pile up | Archive stays available; the Adopt dialog offers the old-current archive; the current workflow's page lists its proposals. |
 
-When the table reads 66/66: move this file to `docs/plans/completed/` and run `scripts/check_doc_links.py` (see CLAUDE.md "Plan Lifecycle").
+The table reads 77/77: this file is in `docs/plans/completed/`.
 
 ### Phase 52b notes (2026-12-15)
 
 - **Done:** the baseline policy gains a record-move kind (D440 to D452): forward status changes of any governed type are refused naming the blank fields; required fields may be limited to one record sub-type; Workflow type is the first use.
 - **For 56 (docs):** screenshots of the **Check forward status changes** checkbox and the Add required field dialog with **Limited to**; the glossary entry for a baseline check mentions status changes. **For 57 (MCP):** exercise `applies_to_moves` and `required_fields[].subtype` on the project and profile baseline tools, and a refused submit of a workflow that names the missing Type.
+
+### Phase 68 notes (2026-12-17)
+
+- **Done:** every job of `ci.yml` run locally except those that cannot (`docker-build`, `docker-publish`, `images-gate`, `version`, `cla`, `publish-badges`, `docs-pages-build`, `docs-deploy`, and the scheduled `dynamic-scan.yml` and `flake-hunt.yml`); the backend run was the changed and registry-wide tests (4,019 tests), not the full suite. Results, nine failures and their causes, and D534 to D538: `docs/decisions.md`, "Phase 68". The user chose the scope and the skips.
+- **Open:** `pain-point-type-definition` and `links-panel-every-detail-page` time out at 30 s on this host only when it is loaded beyond two Playwright workers; they pass on CI's retry and were not split.
+- **Traps:** the Docker VM has 7.6 GB, so the restore test and the e2e stack cannot be up together (a process exits 137); `docker builder prune -af` frees the VM disk, and a full disk shows as the backend exiting with "No space left on device"; the shared seeded database may have been left in an older shape, so run Playwright against a fresh database (a compose override that sets the backend's `DATABASE_URL`); `sed -i` on macOS needs `-i ''`; the local virtualenv does not exist, so `ruff`, `mypy` and `generate_mcp_module_tools_reference.py` run in the backend container (copy a changed file in with `docker cp`, or rebuild the image first).
 
 ### Phase 67 notes (2026-12-17)
 

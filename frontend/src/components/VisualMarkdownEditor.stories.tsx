@@ -67,9 +67,10 @@ export const TypingMarkdownShortcutsFormatsAndStoresSource: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("textbox", { name: "Notes" }));
     await userEvent.keyboard("## Title{Enter}- first{Enter}second");
+    // The stored source follows the typing a keystroke at a time, so every line is awaited, not only the first.
     await waitFor(() => expect(stored(canvas)).toHaveTextContent("## Title"));
-    await expect(stored(canvas)).toHaveTextContent("- first");
-    await expect(stored(canvas)).toHaveTextContent("- second");
+    await waitFor(() => expect(stored(canvas)).toHaveTextContent("- first"));
+    await waitFor(() => expect(stored(canvas)).toHaveTextContent("- second"));
   },
 };
 

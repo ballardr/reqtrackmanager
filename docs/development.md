@@ -209,6 +209,15 @@ spec creates, so:
   `apiHeaders(request, email)`, never `page`. This runs in `afterEach`,
   which still runs when a test times out; a `finally` in the test body
   doesn't get the chance, because the page is already closed.
+- A scenario that needs more than about 12 seconds on an idle host is split
+  into a `test.describe.serial` group, because each test has its own 30-second
+  limit. The group makes its disposable organisation once in `beforeAll` on a
+  page from `browser.newContext()`, calls `holdCleanupsForGroup()` after the
+  setup and `installCleanupAfterAll()` in the group, so the organisation
+  survives the per-test hook until the group ends. A time budget in a test
+  scales with the host's measured speed or compares two sizes
+  (`frontend/src/testing/timeBudget.ts` for stories); a fixed wall-clock limit
+  fails on a busy host.
 - If a test writes to a project in bulk or changes its structure (imports,
   exports, stage approval, renames), use its own project from
   `createDisposableProject`, which archives it afterwards. Likewise, never

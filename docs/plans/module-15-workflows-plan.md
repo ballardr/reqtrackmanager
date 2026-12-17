@@ -1,6 +1,6 @@
 # Module 15 — Automations (formerly "Workflows"; and the System Ontology) — Plan
 
-> Renamed 2026-10-22 (**Decided by: User**) so it does not collide with [Workflow Capture](module-16-workflow-capture-plan.md), which documents how stakeholders work. Body text below still says "workflow" for the automation; read it as "automation".
+> Renamed 2026-10-22 (**Decided by: User**) so it does not collide with [Workflow Capture](completed/module-16-workflow-capture-plan.md), which documents how stakeholders work. Body text below still says "workflow" for the automation; read it as "automation".
 
 **Status:** planned 2026-10-13. Phase 0 (design sign-off) is open: the questions in section 7 need the user's answers before Phase 1 starts. Nothing is built.
 

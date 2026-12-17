@@ -15,9 +15,10 @@ ENV APP_VERSION=${APP_VERSION} \
 WORKDIR /app
 
 # EPS and PDF logos are converted by the separate converter service (../converter), not by tools in this image.
-# zlib1g, libzstd1 and the shadow packages are named so the patched releases replace the ones the base image ships.
+# zlib1g, libzstd1, libc-bin (which brings the matching C library) and the shadow packages are named so the patched
+# releases replace the ones the base image ships.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    libpq-dev gcc curl zlib1g libzstd1 passwd login.defs \
+    libpq-dev gcc curl zlib1g libzstd1 libc-bin passwd login.defs \
     && rm -rf /var/lib/apt/lists/*
 
 # pip is removed once the dependencies are installed: the base image's pip vendors msgpack, urllib3 and setuptools

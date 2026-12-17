@@ -55,6 +55,29 @@ async function createElement(request: APIRequestContext, base: string, headers: 
  */
 const LINE_BUDGET_MS = { small: 150, large: 250 } as const;
 
+/** The frame interval of an idle 60 Hz display, in milliseconds. */
+const IDLE_FRAME_MS = 1000 / 60;
+
+/**
+ * How many times slower than an idle machine this page is producing frames right now (at least 1): the median
+ * interval of twenty animation frames over the idle interval. A busy host stretches every frame, so the budget above
+ * is scaled by it; a slower drawing path still exceeds the scaled budget.
+ */
+async function slowdown(page: Page): Promise<number> {
+  const median = await page.evaluate(() => new Promise<number>((resolve) => {
+    const stamps: number[] = [];
+    const tick = (now: number) => {
+      stamps.push(now);
+      if (stamps.length > 20) {
+        const gaps = stamps.slice(1).map((t, i) => t - stamps[i]).sort((a, b) => a - b);
+        resolve(gaps[Math.floor(gaps.length / 2)]);
+      } else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }));
+  return Math.max(1, median / IDLE_FRAME_MS);
+}
+
 /**
  * Job to be done: an architect who joins two elements sees the line at once. The line is drawn from the create response,
  * with no save of the diagram first when nothing is unsaved and no read of the diagram before it shows; the budget holds
@@ -103,6 +126,7 @@ for (const [label, elementCount] of [["small", 2], ["large", 60]] as const) {
       });
       watcher.observe(document.body, { childList: true, subtree: true });
     }, before + 1);
+    const pace = await slowdown(page);
     const release = await drawUntilRelease(page, pointOf(page, first, "bottom"), pointOf(page, second, "bottom"));
     const created = page.waitForResponse((r) => r.url().endsWith("/connections") && r.request().method() === "POST");
     await release();
@@ -116,6 +140,6 @@ for (const [label, elementCount] of [["small", 2], ["large", 60]] as const) {
         .pop() as PerformanceResourceTiming | undefined;
       return w.__lineAt !== undefined && post ? Math.round(w.__lineAt - post.responseEnd) : NaN;
     });
-    expect(shown, "the line shows within the budget of the create response").toBeLessThanOrEqual(LINE_BUDGET_MS[label]);
+    expect(shown, "the line shows within the budget of the create response").toBeLessThanOrEqual(LINE_BUDGET_MS[label] * pace);
   });
 }

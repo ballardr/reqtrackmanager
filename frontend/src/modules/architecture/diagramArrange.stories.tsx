@@ -10,6 +10,10 @@ import { layoutFromView } from "./diagramEditorModel";
 import { arrangeStateMachine, stateRoutesSet } from "./arrangeStateMachine";
 import { layoutFromModel } from "./stateMachineModel";
 import { COMPOSITE_HEADER_HEIGHT, COMPOSITE_PADDING } from "./stateShapes";
+import { growthRatio } from "../../testing/timeBudget";
+
+/** The most the cost may grow for four times the boxes (measured 5 to 7; growth as the square of the box count would give 16). */
+const RATIO_LIMIT = 12;
 
 function Host() {
   return <p>Automatic placement: the layered arrangement and its mapping to both diagram editors.</p>;
@@ -123,17 +127,26 @@ export const ALineToAnUnknownBoxIsIgnored: Story = {
   },
 };
 
-/** Four hundred boxes with about as many lines arrange without overlap in well under a second, on the main thread. */
+/** Boxes with about as many lines, in a tree with some back lines. */
+function treeWithBackLines(count: number): { many: ArrangeNode[]; lines: { source: string; target: string }[] } {
+  const many = Array.from({ length: count }, (_, i) => node(`n${i}`));
+  const lines = many.flatMap((n, i) => (i === 0 ? [] : [{ source: `n${Math.floor(i / 2)}`, target: n.id }, ...(i % 7 === 0 ? [{ source: n.id, target: `n${(i * 3) % count}` }] : [])]));
+  return { many, lines };
+}
+
+/** Four hundred boxes arrange without overlap, and the cost grows no faster than it does for one hundred (judged as a ratio, so a busy machine does not fail it). */
 export const ALargeDiagramArrangesQuickly: Story = {
   play: async () => {
-    const many = Array.from({ length: 400 }, (_, i) => node(`n${i}`));
-    const lines = many.flatMap((n, i) => (i === 0 ? [] : [{ source: `n${Math.floor(i / 2)}`, target: n.id }, ...(i % 7 === 0 ? [{ source: n.id, target: `n${(i * 3) % 400}` }] : [])]));
-    const started = performance.now();
-    const frames = arrange(many, lines, { direction: "LR" });
-    const elapsed = performance.now() - started;
+    const small = treeWithBackLines(100);
+    const large = treeWithBackLines(400);
+    const { ratio } = growthRatio(
+      () => arrange(small.many, small.lines, { direction: "LR" }),
+      () => arrange(large.many, large.lines, { direction: "LR" }),
+    );
+    const frames = arrange(large.many, large.lines, { direction: "LR" });
     await expect(frames.size).toBe(400);
-    await expect(elapsed).toBeLessThan(1500);
-    await expect(overlapping(frames, many.map((n) => n.id))).toEqual([]);
+    await expect(ratio).toBeLessThan(RATIO_LIMIT);
+    await expect(overlapping(frames, large.many.map((n) => n.id))).toEqual([]);
   },
 };
 

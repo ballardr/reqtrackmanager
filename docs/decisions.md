@@ -25580,3 +25580,58 @@ Identify: the module's route surface, the dependency advisories published since 
 | D533 | **The C library fix names `libc-bin` only, not `libc6`.** The licence policy admits copyleft only for a separate program or a build tool; `libc-bin` is the C library's programs, and the matching `libc6` is installed as its dependency (the rebuilt image scans clean). The shadow tools and `libc-bin` are policy system components; the third-party inventory was regenerated (it also moves unpinned transitive Python packages to their current releases). The pre-commit licence check found this, so the licence check belongs in a security phase beside the scans. | Agent |
 
 **For Phase 68 (local CI).** The guard is in the backend test run; the semver lockfile changes need `npm ci` under Node 26 (verified here); the Dockerfile changes are covered by `image-scan`. `dynamic-scan.yml` (OWASP ZAP, scheduled and manual) is not part of the pull request pipeline.
+
+## Module 16 (Workflow Capture) Phase 68: local CI review (2026-12-17)
+
+Scope: every job of `.github/workflows/ci.yml`, run locally against the branch before the pull request, with each failure fixed in the phase. **Decided by: User** (asked at the start of the phase): run everything runnable except the full backend suite, and skip the jobs that cannot run locally. The backend run was the changed and related tests instead (below).
+
+### Results
+
+| Job (`ci.yml`) | Local run | Result |
+|---|---|---|
+| Static analysis | Bandit 1.8.6 (high), Semgrep 1.108.0 (CI rule packs, error severity) | 0 findings, 0 findings |
+| Secret scan | Gitleaks over 1,004 commits and over a copy of the tracked and untracked files | No leaks |
+| Dependency scan | `pip-audit` (backend, mcp-server, converter), `npm audit --omit=dev --audit-level=high` (frontend, Playwright, documentation site) | None found |
+| Licence guard | `check_licences.py --live` | 1,683 packages and 19 system components pass (again after the Dockerfile edit below) |
+| Frontend (3 Storybook shards, lint, type-check, build, Mermaid lazy check) | Node 26; lint, `npm run build`, `tsc -b`, the whole Storybook suite in one run with coverage | 6,945 stories; 2 failed on the first run (below), 0 after |
+| Backend tests | 199 files, 4,019 tests: every backend test file changed on the branch, the Workflow Capture module's own tests and the registry-wide guard tests (search, long text, doc links, comment style, MCP skill reference, template content, scaling shapes, write ceilings, record tables, report codes, placements, organisation record tables, governed records), `-n 4`, shuffled | 3,855 passed, 163 skipped, 1 failed (below), 0 after |
+| Backend lint, types, converter, backup tool, alert rules, anonymised results | `ruff`, `check_mypy.py`, converter `unittest`, the backup image's tests (446 passed, 4 skipped), `promtool`, `perf/scrub_check.py` | All pass |
+| E2E | A fresh database seeded as CI seeds it; the MCP server's tests (149 passed) and `ruff`; the serial project (30 tests); the default project (973 tests in all, 2 workers, `CI=true`) | 949 passed on the first run, 8 failed and 5 flaky (below); every failure investigated |
+| Documentation | the five repository checks, `npm run typecheck`, the skill download build, `npm run build` | All pass |
+| Image scan | The documentation image's smoke test (base path, nested page, 404), then Trivy 0.75.0 (fixable HIGH and CRITICAL) on the six images | One new finding, fixed (below); 0 in all six after |
+| Restore test | `restore-test-selfcheck.sh` | Passed (the `nokey` and `reset` cases needed a rerun, below) |
+| Skipped | `docker-build`, `docker-publish`, `images-gate` (registry credentials and arm64 runners), `version` (GitVersion history), `cla` (pull requests only), `publish-badges`, `docs-pages-build`, `docs-deploy` (main only), `dynamic-scan.yml` and `flake-hunt.yml` (scheduled and manual) | **Decided by: User** |
+
+### Failures found and their causes
+
+| # | Failure | Cause and fix |
+|---|---|---|
+| 1 | Storybook `VisualMarkdownEditor` "Typing Markdown shortcuts formats and stores source" | The story awaited the first typed line and then read the others at once, but the stored source follows the typing a keystroke at a time. It now awaits each line |
+| 2 | Storybook `diagramArrange` "A large diagram arranges quickly" (1,975 ms against 1,500 ms) | A fixed wall-clock limit on a story fails on a busy host; arranging 400 boxes takes 230 to 320 ms alone. The story and the similar `graphLineHops` story now compare the cost for four times the input with the cost for the base input (`frontend/src/testing/timeBudget.ts`, the fastest of three runs each): measured 5 to 7, limit 12 (square growth is 16) and measured 5 to 6, limit 10 |
+| 3 | `test_mcp_id_discovery`: `workflow_capture_supersede_workflow.replaced_workflow_id` named no tool that lists workflows | The description now says "an `id` from `workflow_capture_list_workflows`"; the type filter of `list_workflows` named `list_workflow_types` without its module prefix and now names the full tool |
+| 4 | Four scoring Playwright specs (Pain Point scoring, three of the Enhancement request scoring administration) | A commit earlier on the branch removed the "N levels" pill from the folded axis blocks; the shared `expandScoringLevels` found its blocks by that text. It now opens the folded blocks inside the Levels section |
+| 5 | `lifecycle-skip` and `tags` (every attempt at 2 workers) | Each is one scenario of five to eight steps that needs about 21 s of the 30 s limit on an idle host, and 33 s or more when two workers share it. Each is now a `test.describe.serial` group over one disposable organisation, every test with its own limit (`holdCleanupsForGroup`, `installCleanupAfterAll`; `docs/development.md`) |
+| 6 | `request-requesters-and-sections` "section order" | The test reloaded before the preference save finished (each move sends its own request); it now waits for the server to hold the order |
+| 7 | `diagram-connection-speed` (378 ms against 250 ms once) | A fixed limit on the browser's drawing time; the limit is now multiplied by how much slower than 60 Hz the page is producing frames (never below 1) |
+| 8 | Trivy: `libc-bin` and `libc6` (a glibc advisory published after the Phase 67 scan) in the backend, backup and converter images | `libc-bin` is named in the backend and converter Dockerfiles, as the MCP server's already is; the rebuilt images scan clean |
+| 9 | Restore test: the `nokey` and `reset` cases failed (`RemoteProtocolError`, no report), and Keycloak had exited 137 | The Docker VM (7.6 GB) ran the e2e stack and the source and scratch stacks at once and the kernel ended a process. With the e2e stack stopped, both cases pass. Run the restore test with nothing else up |
+
+Not reproduced as defects: `connection-default-protocol`, `pain-point-type-definition`, `links-panel-create-new`, `links-panel-every-detail-page` and `stakeholder-groups` failed in the full run, each passing on its CI retry or alone. Re-run at 2 workers twice, all passed, but `pain-point-type-definition` and `links-panel-every-detail-page` timed out again at 30 s with eight busy processes added to the host. They are long single scenarios (about 25 s and a 12-record setup) with the same shape as failure 5 and were not split in this phase; the host (12 cores with the full stack in a 7.6 GB VM) is the reason they fail, and CI's retry is what passes them.
+
+### Decisions
+
+| # | Decision | By |
+|---|----------|----|
+| D534 | **The backend run is the changed and registry-wide tests, not the full suite**, because the full suite takes about six hours on this host. | User |
+| D535 | **A test that guards a cost compares two input sizes, or scales its limit by a measured host speed**, and never uses a fixed wall-clock limit alone. | Agent |
+| D536 | **A scenario of more than about twelve idle seconds is a serial group of tests**, each with its own limit, sharing one disposable organisation; the per-test cleanup hook does not delete it until the group ends. | Agent |
+| D537 | **`libc-bin` is named in the backend and converter Dockerfiles**, as in the MCP server's (D533). | Agent |
+| D538 | **The restore test runs with no other stack up**; a Docker VM of 7.6 GB cannot hold it beside the e2e stack. | Agent |
+
+### SOC 2 (identify, verify, remediate)
+
+Identify: the pipeline's jobs against the branch. Verify: every job run locally, each failure traced to its cause. Remediate: the code, tests and Dockerfiles above. No Known Gap opened or closed; no policy text changed.
+
+### Phase 68 addendum: the scheduled flake hunt of 2026-12-14
+
+The `flake-hunt.yml` run of 2026-12-14 failed one story, `GraphCanvasShapes` "A small drawing with a long outside label opens at full size with the label in view": it read the node with a synchronous `getByLabelText` while the lazily loaded diagram still showed "Loading diagram…". The two stories that read a node first (this one and "A marker's text can be drawn outside its marker") now use `findNodeEl`, which waits for the node; the other readers already wait on a diagram element first. Five parallel runs of the file pass. **Decided by: Agent.** The scheduled workflows were skipped in the Phase 68 local run (**Decided by: User**), so this failure was found afterwards.

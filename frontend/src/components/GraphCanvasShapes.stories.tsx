@@ -213,6 +213,9 @@ const GROUP: GraphCanvasNode[] = [
 
 const rect = (el: Element) => el.getBoundingClientRect();
 const nodeEl = (canvas: ReturnType<typeof within>, name: string) => canvas.getByLabelText(`${name}, node`).closest(".react-flow__node") as HTMLElement;
+/** The node's element once the diagram has loaded (it is a lazily loaded chunk, so the nodes are absent at first). */
+const findNodeEl = async (canvas: ReturnType<typeof within>, name: string) =>
+  (await canvas.findByLabelText(`${name}, node`)).closest(".react-flow__node") as HTMLElement;
 
 /** A marker's text can be placed outside it by the consumer: the node stays the marker's own size and the text sits where the block says, on the page. */
 export const MarkerTextCanBeDrawnOutsideItsMarker: Story = {
@@ -228,8 +231,8 @@ export const MarkerTextCanBeDrawnOutsideItsMarker: Story = {
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const right = nodeEl(canvas, "Right");
-    const above = nodeEl(canvas, "Above");
+    const right = await findNodeEl(canvas, "Right");
+    const above = await findNodeEl(canvas, "Above");
     await waitFor(() => expect(right.querySelector(".graph-node-marker-text-block")).toHaveTextContent("Paid?"));
     const scale = rect(right).width / 36;
     const beside = rect(right.querySelector(".graph-node-marker-text-block")!);
@@ -257,7 +260,7 @@ export const ASmallDrawingWithALongOutsideLabelOpensAtFullSizeWithTheLabelInView
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const check = nodeEl(canvas, "Payment check");
+    const check = await findNodeEl(canvas, "Payment check");
     const view = canvasElement.querySelector(".react-flow")!;
     // A 36 unit symbol is drawn at about 36 pixels (the drawing is small, so only the zoom limit of 1 applies), not shrunk by padding.
     await waitFor(() => expect(rect(check).width).toBeGreaterThan(30));
