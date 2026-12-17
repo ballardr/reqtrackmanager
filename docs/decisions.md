@@ -25515,3 +25515,68 @@ The Workflow Settings pages of Project Administration and Organisation Administr
 **Review table.** Modular boundary: all changes are in the module; the new tool is declared in `ModuleDefinition` through `build_mcp_tools` and no core file changed. Authorisation: the new tool reads an existing route that already requires step-author permission and the owner scope; the tokens were limited to one organisation and revoked. Bundles, codes, search, placements, tags, export and import, perf probes and generators, time and dates, users and groups, nested projects: not applicable (descriptions and one read tool over an existing route; no data, column or write). Perf: the new tool adds no statement to a request that existed. SOC 2: no policy or control changed; the token lifecycle and AI approval switches were used as designed and restored.
 
 **For Phase 67 (security).** The scan has nothing from this phase beyond the new read tool.
+
+## Module 16 (Workflow Capture) Phase 67: security review (2026-12-17)
+
+Scope: the repository's scans, then an identify, verify, remediate review of every access path the module added (139 routes at project and organisation level, the BPMN import, the SVG and BPMN downloads, attachments, publishing, calls between workflows, reports, the 48 MCP tools). **Decided by: Agent** for the method and each finding unless marked otherwise.
+
+### Scans
+
+Each is the command `ci.yml` runs, run locally.
+
+| Check | Result |
+|---|---|
+| Dependabot alerts (open) | 3, all `css-what` in `docs/website/package-lock.json` (medium; fixed in 8.1.0). Fixed on the branch; the alerts close after the merge to `main` |
+| Code scanning and secret scanning alerts (open) | 0 and 0 |
+| `pip-audit` (backend, mcp-server, converter) | No known vulnerabilities |
+| `npm audit` (frontend, Playwright, documentation site) | Production dependencies, high level: 0 in all three. Complete audits: the documentation site had `css-what` and `semver`, the frontend `semver` (new advisory); 0 after |
+| Bandit (high severity), Semgrep (the CI rule packs, error severity, 3,440 files) | 0 findings, 0 findings |
+| Gitleaks, whole history (1,003 commits) | No leaks |
+| Gitleaks, working tree | No leaks in a copy of the tracked and untracked files |
+| Image scan (Trivy 0.75.0, fixable HIGH and CRITICAL; backend, backup, frontend, mcp-server, converter, production documentation, all built with `--no-cache --pull`) | Four findings before, none after (below) |
+
+### Dependency and image updates
+
+- **`css-what` (Decided by: User, 2026-12-02: fix what Dependabot reports).** `npm audit` offers no fix because Docusaurus's `css-select` and `svgo` ask for `^6`; the fixed release is 8.1.0. A `css-what` override to `^8.1.0` in `docs/website/package.json` takes it for all four dependants, and `npm run build` and the production image build pass with it (the search index and the optimised assets use it).
+- **`semver` 6.x and 7.x (advisory published since Phase 32).** `npm audit fix` in the frontend and the documentation site; both lockfiles rewritten under Node 26 and verified with `npm ci`.
+- **Debian images.** The base images shipped fixed releases of `passwd` and `login.defs` (all three Python images) and `libc6` and `libc-bin` (the MCP server's older base) that the build does not upgrade. The Dockerfiles name them, beside the packages they already name for the same reason, so the patched releases replace the base image's copies; the backup image inherits the backend's. Scan after: 0 for all six.
+
+### Review findings
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | The module had no walk of its own routes, only the reasoned tests of each phase and the platform-wide guards (mutating routes audited, session-only routes, permission matrix). | **Added a standing guard**, `test_workflow_capture_route_gates.py` (below). It found no route that answers a caller it should refuse |
+| 2 | Every write route checks the author or approver right inside the handler, after request validation, so a walk that sends an empty body reads a 422 and proves nothing. | The walk builds the smallest body each route's request model accepts (from its schema) and sends a file for the two upload routes, so the handler's own gate runs |
+| 3 | `GET related-records?source_workflow_id=` answers 200 for another organisation's workflow. | **Accepted, verified.** A source the reader may not use is a locked reference with nothing listed, and an identifier that does not exist answers identically, so the route is no oracle for existence (pinned by the test) |
+
+The walk (`test_workflow_capture_route_gates.py`, 139 routes) checks:
+
+- Nobody signed in: 401 on every route.
+- An administrator of another organisation: 401, 403 or 404 on every route.
+- A plain project member: every mutating route refused except the two comment routes (any member who can see a record may comment), and none of the organisation's mutating routes reachable.
+- The module switched off for the organisation: 404 on every route for the organisation's own administrator.
+- Another organisation's identifiers (workflow, step, lane, area, stage, flow, version) in every address of the project routes and of the organisation routes, and a saved version, a workflow filter and a source workflow in the query string: no 2xx and no 5xx. A control reads the same record as its owner so the identifiers are known to be real.
+- A sibling project's workflow and step identifiers in this project's addresses: no 2xx and no 5xx.
+
+No finding in the remaining areas:
+
+- **File and text surfaces.** The BPMN reader limits the size, refuses a document type declaration, never resolves entities or the network and parses without loading a DTD; the file's text is never logged. The SVG and BPMN downloads escape every word and strip the characters XML cannot carry (injected markup is a test), are sent as attachments with `nosniff` and write one export event with counts. The module logs nothing, and the front end has no `innerHTML`, `eval` or `DOMParser`.
+- **Injection and unsafe constructs.** No shell, `pickle`, unsafe YAML or string-built SQL in the module.
+- **Access control.** The approval separation, the two AI approval switches, publishing (the target organisation's role, the published copy read through any project of the organisation), calls between workflows (`can_open_project`, the token's project scope) and the 48 MCP tools (the token's organisation and project limits, checked in Phase 66 with limited tokens) were each read against the policy and have no change.
+- **Module boundary.** No core file imports `modules/workflow_capture/` other than the module list.
+
+### SOC 2 (identify, verify, remediate)
+
+Identify: the module's route surface, the dependency advisories published since Phase 32, the base images' fixed packages. Verify: the walk, the scans and the read above. Remediate: dependencies and Dockerfiles updated, the standing guard added. No Known Gap opened or closed; no policy text changed.
+
+### Decisions
+
+| # | Decision | By |
+|---|----------|----|
+| D529 | **`css-what` is overridden to `^8.1.0` in the documentation site.** The dependants ask for `^6` and no other route to the fixed release exists; the build and the image pass. The override is removed when Docusaurus raises its own range. | Agent |
+| D530 | **The Dockerfiles name the shadow packages (and the C library for the MCP server)** beside the packages already named for the same reason, never an unconditional `apt-get upgrade` (which would change the image on every build and hide what was fixed). | Agent |
+| D531 | **The module's routes are walked by one guard that sends a valid body.** An empty body is refused by validation before the handler's gate runs, so a walk that does not build a valid body passes for the wrong reason. | Agent |
+| D532 | **The walk lists the one exception to "a plain member changes nothing" (comments), each with its reason, and fails for any other mutating route a member can reach.** | Agent |
+| D533 | **The C library fix names `libc-bin` only, not `libc6`.** The licence policy admits copyleft only for a separate program or a build tool; `libc-bin` is the C library's programs, and the matching `libc6` is installed as its dependency (the rebuilt image scans clean). The shadow tools and `libc-bin` are policy system components; the third-party inventory was regenerated (it also moves unpinned transitive Python packages to their current releases). The pre-commit licence check found this, so the licence check belongs in a security phase beside the scans. | Agent |
+
+**For Phase 68 (local CI).** The guard is in the backend test run; the semver lockfile changes need `npm ci` under Node 26 (verified here); the Dockerfile changes are covered by `image-scan`. `dynamic-scan.yml` (OWASP ZAP, scheduled and manual) is not part of the pull request pipeline.

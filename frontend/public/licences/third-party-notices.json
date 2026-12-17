@@ -10620,13 +10620,13 @@
    "ecosystem": "npm",
    "licence": "BSD-2-Clause",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/css-what/v/6.2.2",
+   "link": "https://www.npmjs.com/package/css-what/v/8.1.0",
    "name": "css-what",
    "review": "none",
    "texts": [
     "cb992345949c"
    ],
-   "version": "6.2.2"
+   "version": "8.1.0"
   },
   {
    "components": [
@@ -21934,13 +21934,13 @@
    "ecosystem": "npm",
    "licence": "ISC",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/semver/v/6.3.1",
+   "link": "https://www.npmjs.com/package/semver/v/6.3.2",
    "name": "semver",
    "review": "none",
    "texts": [
     "4ec3d4c66cd8"
    ],
-   "version": "6.3.1"
+   "version": "6.3.2"
   },
   {
    "components": [
@@ -21950,13 +21950,13 @@
    "ecosystem": "npm",
    "licence": "ISC",
    "licence_source": "metadata",
-   "link": "https://www.npmjs.com/package/semver/v/7.8.5",
+   "link": "https://www.npmjs.com/package/semver/v/7.8.6",
    "name": "semver",
    "review": "none",
    "texts": [
     "4ec3d4c66cd8"
    ],
-   "version": "7.8.5"
+   "version": "7.8.6"
   },
   {
    "components": [
@@ -24519,13 +24519,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/aiofile/3.12.3/",
+   "link": "https://pypi.org/project/aiofile/3.14.0/",
    "name": "aiofile",
    "review": "none",
    "texts": [
     "d1ee81266b96"
    ],
-   "version": "3.12.3"
+   "version": "3.14.0"
   },
   {
    "components": [
@@ -24764,13 +24764,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/caio/0.12.10/",
+   "link": "https://pypi.org/project/caio/1.0.0/",
    "name": "caio",
    "review": "none",
    "texts": [
     "c79de288bfd6"
    ],
-   "version": "0.12.10"
+   "version": "1.0.0"
   },
   {
    "components": [
@@ -24916,13 +24916,13 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/cyclopts/5.7.4/",
+   "link": "https://pypi.org/project/cyclopts/5.7.6/",
    "name": "cyclopts",
    "review": "none",
    "texts": [
     "f14b20048c12"
    ],
-   "version": "5.7.4"
+   "version": "5.7.6"
   },
   {
    "components": [
@@ -25532,14 +25532,14 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "classifier",
-   "link": "https://pypi.org/project/markdown-it-py/4.3.0/",
+   "link": "https://pypi.org/project/markdown-it-py/4.4.0/",
    "name": "markdown-it-py",
    "review": "none",
    "texts": [
     "4a2260d6e2cd",
     "792c48c5a849"
    ],
-   "version": "4.3.0"
+   "version": "4.4.0"
   },
   {
    "components": [
@@ -25811,13 +25811,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/platformdirs/4.14.10/",
+   "link": "https://pypi.org/project/platformdirs/4.15.1/",
    "name": "platformdirs",
    "review": "none",
    "texts": [
     "29e0fd62e929"
    ],
-   "version": "4.14.10"
+   "version": "4.15.1"
   },
   {
    "components": [
@@ -26233,8 +26233,7 @@
   },
   {
    "components": [
-    "backend",
-    "mcp-server"
+    "backend"
    ],
    "direct": true,
    "ecosystem": "python",
@@ -26247,6 +26246,22 @@
     "8d3928f9dc44"
    ],
    "version": "6.0.4"
+  },
+  {
+   "components": [
+    "mcp-server"
+   ],
+   "direct": false,
+   "ecosystem": "python",
+   "licence": "MIT",
+   "licence_source": "metadata",
+   "link": "https://pypi.org/project/pyyaml/6.0.5/",
+   "name": "pyyaml",
+   "review": "none",
+   "texts": [
+    "8d3928f9dc44"
+   ],
+   "version": "6.0.5"
   },
   {
    "components": [
@@ -26417,14 +26432,14 @@
    "ecosystem": "python",
    "licence": "Apache-2.0",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/s3transfer/0.19.3/",
+   "link": "https://pypi.org/project/s3transfer/0.19.4/",
    "name": "s3transfer",
    "review": "none",
    "texts": [
     "cfc7749b96f6",
     "d8354e0fa7fb"
    ],
-   "version": "0.19.3"
+   "version": "0.19.4"
   },
   {
    "components": [
@@ -26485,14 +26500,14 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/sse-starlette/3.7.1/",
+   "link": "https://pypi.org/project/sse-starlette/4.0.1/",
    "name": "sse-starlette",
    "review": "none",
    "texts": [
     "80af6bfccbeb",
     "c2ff63d2ecf1"
    ],
-   "version": "3.7.1"
+   "version": "4.0.1"
   },
   {
    "components": [
@@ -26777,13 +26792,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/uncalled-for/0.6.4/",
+   "link": "https://pypi.org/project/uncalled-for/0.7.0/",
    "name": "uncalled-for",
    "review": "none",
    "texts": [
     "62e55653f657"
    ],
-   "version": "0.6.4"
+   "version": "0.7.0"
   },
   {
    "components": [
@@ -26793,13 +26808,13 @@
    "ecosystem": "python",
    "licence": "MIT",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/urllib3/2.8.0/",
+   "link": "https://pypi.org/project/urllib3/2.8.1/",
    "name": "urllib3",
    "review": "none",
    "texts": [
     "130e3a64d5fd"
    ],
-   "version": "2.8.0"
+   "version": "2.8.1"
   },
   {
    "components": [
@@ -26825,13 +26840,13 @@
    "ecosystem": "python",
    "licence": "BSD-3-Clause",
    "licence_source": "metadata",
-   "link": "https://pypi.org/project/uvicorn/0.56.0/",
+   "link": "https://pypi.org/project/uvicorn/0.58.0/",
    "name": "uvicorn",
    "review": "none",
    "texts": [
     "efe1acf3e62f"
    ],
-   "version": "0.56.0"
+   "version": "0.58.0"
   },
   {
    "components": [
@@ -27044,6 +27059,38 @@
    "role": "TLS and cryptography library, named so the patched Debian release replaces the base image's copy.",
    "source": "https://www.openssl.org/",
    "use": "library"
+  },
+  {
+   "images": [
+    "backend",
+    "backup",
+    "converter",
+    "mcp-server"
+   ],
+   "licence": "BSD-3-Clause AND GPL-2.0-or-later",
+   "name": "shadow account tools",
+   "packages": [
+    "passwd",
+    "login.defs"
+   ],
+   "reason": "Command-line programs the base image already ships; never linked into or imported by this product's code, and not modified. The Debian package source is the source offer.",
+   "role": "Account and password tools and their defaults, named so the patched Debian release replaces the base image's copy.",
+   "source": "https://github.com/shadow-maint/shadow",
+   "use": "separate-program"
+  },
+  {
+   "images": [
+    "mcp-server"
+   ],
+   "licence": "LGPL-2.1-or-later AND GPL-2.0-or-later",
+   "name": "GNU C library tools",
+   "packages": [
+    "libc-bin"
+   ],
+   "reason": "Programs the base image already ships; never imported by this product's code, and not modified. The Debian package source is the source offer.",
+   "role": "The C library's programs (ldconfig, iconv, locale), named so the patched Debian release, with the matching C library it depends on, replaces the base image's copy.",
+   "source": "https://www.gnu.org/software/libc/",
+   "use": "separate-program"
   },
   {
    "images": [
