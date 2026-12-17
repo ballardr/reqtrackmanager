@@ -51,7 +51,7 @@ export const ErrorsAreCountedAndTheListSelectsAState: Story = {
     const canvas = within(canvasElement);
     const button = await canvas.findByRole("button", { name: "Validation: 1 error and 2 warnings" });
     // The visible word leads the accessible name (the count beside it is the visible number).
-    await expect(button.textContent).toBe("Validation1");
+    await expect(button.textContent).toBe("Validation 1");
     await expect(buttonHeightViolations(canvasElement)).toEqual([]);
     await userEvent.click(button);
     const list = within(await within(document.body).findByRole("group", { name: "Validation issues" }));

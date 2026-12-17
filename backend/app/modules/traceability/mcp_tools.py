@@ -85,7 +85,14 @@ _POLICY_CHANGE_REQUESTS = _body(
     "With `only_these_may_approve` on requirements: approving a change request also needs one of these approvers. Default "
     "true.",
 )
-_APPROVAL_EXTRA = [_POLICY_GROUPS, _POLICY_ONLY, _POLICY_CHANGE_REQUESTS]
+_POLICY_SUBTYPE = _body(
+    "subtype", "string",
+    "Limits the policy to one kind of record (a requirement, decision or workflow type named in the read's "
+    "`subtype_options`); the policy then applies to that kind and the type's own policy to the rest. Omit it for the whole "
+    "type. The most specific policy of one source wins; no source relaxes another.",
+    nullable=True,
+)
+_APPROVAL_EXTRA = [_POLICY_SUBTYPE, _POLICY_GROUPS, _POLICY_ONLY, _POLICY_CHANGE_REQUESTS]
 _REVIEW_SETTINGS = [
     _body("interval_days", "integer", "Longest gap between reviews, 1 to 3650 days."),
     _body("lead_days", "integer", "Days before the due date the reminder is sent, 0 to 365."),
@@ -95,14 +102,25 @@ _BASELINE_SETTINGS = [
     _body("applies_to_stage", "boolean", "Run the checks before a stage baseline (default true)."),
     _body("applies_to_manual", "boolean", "Run the checks before a manual baseline (default false)."),
     _body(
+        "applies_to_moves", "boolean",
+        "Run the required-fields check when a record moves forward on its state path, such as submitted for review or "
+        "approved, for any record type with a state path (default false). A move off the path (reject, withdraw, retire) is "
+        "never refused.",
+    ),
+    _body(
         "approval_checks", "string",
         "Which approvals the checks also run before: off (default), manual (a person approving one record), automated (a "
-        "stage approved because its review deadline passed) or manual_and_automated. At least one baseline kind or approval "
-        "is chosen.",
+        "stage approved because its review deadline passed) or manual_and_automated. At least one baseline kind, approval or "
+        "record move is chosen.",
     ),
     _body("notify_managers", "boolean", "Tell the project's managers when a check refuses a stage's automatic approval (default true)."),
     _body("checks", "array", "Namespaced check keys to run, from the read's `check_options` (for example `traceability:required_fields`)."),
-    _body("required_fields", "array", 'Fields the required-fields check demands: `[{"artefact_type": ..., "field_key": ...}]`.'),
+    _body(
+        "required_fields", "array",
+        'Fields the required-fields check demands: `[{"artefact_type": ..., "field_key": ..., "subtype": ...}]`. `subtype` is '
+        "optional: a name from the read's `subtype_options` limits the field to that kind of record (for example one workflow "
+        "type); leave it out for every record of the type. The read's `types` lists the record types a field can be required of.",
+    ),
 ]
 
 
@@ -396,7 +414,7 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
                 _PROJECT_ID,
                 _body(
                     "settings", "object",
-                    "`{applies_to_stage, applies_to_manual, approval_checks, "
+                    "`{applies_to_stage, applies_to_manual, applies_to_moves, approval_checks, "
                     "notify_managers, checks[], required_fields[]}`; null follows the ancestor.", nullable=True,
                 ),
             ],

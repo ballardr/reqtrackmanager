@@ -14,6 +14,15 @@ function Harness({ iconOnly = true, action = false, disabled, help }: { iconOnly
   );
 }
 
+function DisclosureHarness() {
+  const [open, setOpen] = useState(false);
+  return (
+    <ToggleButton label="Settings of lane Pilot" expanded={open} onClick={() => setOpen(!open)}>
+      <Bold size={14} aria-hidden="true" />
+    </ToggleButton>
+  );
+}
+
 /** A pressed-or-not button; the table editor's toolbar and a block form's on/off setting share it. */
 const meta: Meta<typeof Harness> = { title: "Components/ToggleButton", component: Harness };
 export default meta;
@@ -26,6 +35,19 @@ export const AnIconToggleReportsItsPressedState: Story = {
     await expect(button).toHaveAttribute("aria-pressed", "false");
     await userEvent.click(button);
     await expect(button).toHaveAttribute("aria-pressed", "true");
+    await expect(button).toHaveClass("btn-marked");
+  },
+};
+
+/** A disclosure reports whether the panel it opens is open (`aria-expanded`), not a pressed state. */
+export const ADisclosureReportsWhetherItsPanelIsOpen: Story = {
+  render: () => <DisclosureHarness />,
+  play: async ({ canvasElement }) => {
+    const button = within(canvasElement).getByRole("button", { name: "Settings of lane Pilot" });
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(button).not.toHaveAttribute("aria-pressed");
+    await userEvent.click(button);
+    await expect(button).toHaveAttribute("aria-expanded", "true");
     await expect(button).toHaveClass("btn-marked");
   },
 };

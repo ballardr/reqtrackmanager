@@ -1,16 +1,16 @@
 /**
  * Module: components/LayoutDraftStatus
  *
- * The draft controls beside the designer's Save new version, shared by the Blocks, Text and JSON views: a quiet
- * status line saying what the shared draft holds, the per-person Autosave switch and, with autosave off, Save
- * draft and Discard changes. It chooses the one sentence true now (saving, saved at a time, not saved and why,
+ * The draft controls beside the designer's Save new version, shared by the Blocks, Text and JSON views, drawn with
+ * `AutoSaveStatus`: a status line saying what the shared draft holds, the per-person Autosave switch and, with
+ * autosave off, Save draft and Discard changes. It chooses the one sentence true now (saving, saved at a time, not saved and why,
  * changes not in a draft, no draft); failure and unreadable content outrank "Saving..." so a reassurance never
  * covers a problem. The status line is the autosave feedback (a toast every few seconds would be noise); the
  * caller toasts the two actions. It holds no draft state: `useLayoutDraft` supplies it.
  */
 import type { DraftFailure } from "../hooks/useLayoutDraft";
 import { useStrings } from "../context/TerminologyContext";
-import { ToggleField } from "./FormFields";
+import { AutoSaveStatus } from "./AutoSaveStatus";
 
 /**
  * @param autosave Whether autosave is on (the person's preference).
@@ -56,10 +56,10 @@ export function LayoutDraftStatus({
     status = text.none;
   }
   return (
-    <div className="designer-bar__draft">
-      <span role="status" aria-label={text.statusLabel} className="text-muted" style={problem ? { color: "var(--color-danger)" } : undefined}>
-        {status}
-      </span>
+    <AutoSaveStatus
+      statusLabel={text.statusLabel} status={status} problem={problem} autosave={autosave} onAutosave={onAutosave}
+      toggleLabel={text.autosaveLabel} help={strings.help.layoutAutosave}
+    >
       {!autosave && (
         <>
           <button type="button" className="btn btn-sm" disabled={!pending || saving || unreadable !== null} onClick={onSaveDraft}>
@@ -70,7 +70,6 @@ export function LayoutDraftStatus({
           </button>
         </>
       )}
-      <ToggleField label={text.autosaveLabel} checked={autosave} onChange={onAutosave} help={strings.help.layoutAutosave} />
-    </div>
+    </AutoSaveStatus>
   );
 }

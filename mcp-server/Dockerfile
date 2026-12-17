@@ -2,9 +2,10 @@ FROM python:3.12-slim
 
 WORKDIR /app
 
-# zlib1g, libzstd1 and the OpenSSL packages are named so the patched releases replace the ones the base image ships.
+# zlib1g, libzstd1, the OpenSSL packages, libc-bin (which brings the matching C library) and the shadow packages are named
+# so the patched releases replace the ones the base image ships.
 RUN apt-get update && apt-get install -y --no-install-recommends \
-    curl zlib1g libzstd1 libssl3t64 openssl openssl-provider-legacy \
+    curl zlib1g libzstd1 libssl3t64 openssl openssl-provider-legacy libc-bin passwd login.defs \
     && rm -rf /var/lib/apt/lists/*
 
 COPY requirements.txt .

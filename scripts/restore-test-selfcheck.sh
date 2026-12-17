@@ -164,12 +164,15 @@ if selected faults; then
 fi
 
 step "Nothing left behind"
-if docker volume ls -q | grep -q '^reqtrack-drtest-'; then
+# Collected first: `grep -q` at the end of a pipe can end the writer early, which `pipefail` reports as no match.
+volumes="$(docker volume ls -q)"
+containers="$(docker ps -a --format '{{.Names}}')"
+if grep -q '^reqtrack-drtest-' <<<"$volumes"; then
   echo "scratch volumes were left behind:" >&2
-  docker volume ls -q | grep '^reqtrack-drtest-' >&2
+  grep '^reqtrack-drtest-' <<<"$volumes" >&2
   FAILURES=$((FAILURES + 1))
 fi
-if docker ps -a --format '{{.Names}}' | grep -q '^reqtrack-drtest-'; then
+if grep -q '^reqtrack-drtest-' <<<"$containers"; then
   echo "scratch containers were left behind" >&2
   FAILURES=$((FAILURES + 1))
 fi

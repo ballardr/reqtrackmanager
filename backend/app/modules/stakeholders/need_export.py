@@ -42,6 +42,7 @@ from app.modules.stakeholders.service import (
     list_need_requirement_links,
 )
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_bundled_file, prime_file_links
+from app.services.bundle_record_links import link_key, restored_record
 from app.services.current_versions import prime_current_versions
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.lookups import get_or_404
@@ -80,6 +81,7 @@ def _need_json(db: Session, need: StakeholderNeed, project: Project, emails: dic
         **{f: getattr(v, f) for f in _TEXT_FIELDS}, "status": v.status.value,
         **principals_to_bundle(db, v, NEED_PRINCIPAL_FIELDS), "created_by_email": emails.get(need.creator_id), "is_archived": need.is_archived,
         "archived_at": _j(need.archived_at), "created_at": _j(need.created_at), "holders": holders,
+        "link_key": link_key(NEED_ARTEFACT_TYPE, need.id),
         "requirement_unique_codes": codes, "tags": record_tag_names(db, NEED_ARTEFACT_TYPE, need.id),
         "placements": record_placements(db, NEED_ARTEFACT_TYPE, need.id),
         "external_references": record_references(db, NEED_ARTEFACT_TYPE, need.id),
@@ -161,6 +163,7 @@ def import_project_data(
             db, organization_id=organization_id, record_project_id=project.id, actor_id=creator_id,
             artefact_type=NEED_ARTEFACT_TYPE, artefact_id=need.id, names=n.get("tags"),
         )
+        restored_record(NEED_ARTEFACT_TYPE, n, need.id)
         restore_record_placements(
             db, project_id=project.id, actor_id=creator_id,
             artefact_type=NEED_ARTEFACT_TYPE, artefact_id=need.id, entries=n.get("placements"),

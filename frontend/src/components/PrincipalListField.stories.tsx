@@ -4,6 +4,7 @@ import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../api/client";
 import type { OrgGroup, OrgUser, Principal } from "../api/types";
 import { PrincipalListField } from "./PrincipalListField";
+import { clickThatCloses } from "../testing/clickThatCloses";
 
 const users: OrgUser[] = [
   {
@@ -47,7 +48,7 @@ export const AddsToTheList: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Add to Facilitators" }));
     const popover = within(within(document.body).getByRole("dialog", { name: "Add to Facilitators" }));
     await userEvent.type(popover.getByRole("combobox", { name: "Facilitator" }), "platform");
-    await userEvent.click(await popover.findByText("Platform team"));
+    clickThatCloses(await popover.findByText("Platform team"));
     await expect(args.onChange).toHaveBeenCalledWith([{ type: "user", id: "u1" }, { type: "org_group", id: "g1" }]);
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument());
   },
@@ -61,7 +62,7 @@ export const IgnoresADuplicate: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Add to Facilitators" }));
     const popover = within(within(document.body).getByRole("dialog", { name: "Add to Facilitators" }));
     await userEvent.type(popover.getByRole("combobox", { name: "Facilitator" }), "platform");
-    await userEvent.click(await popover.findByText("Platform team"));
+    clickThatCloses(await popover.findByText("Platform team"));
     await expect(args.onChange).not.toHaveBeenCalled();
     await waitFor(() => expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument());
   },

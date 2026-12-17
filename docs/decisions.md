@@ -11064,6 +11064,7 @@ Plan: [platform-review-2026-10-plan.md](plans/completed/platform-review-2026-10-
   | Risk | identified, assessed, ... | no draft state; acceptance needs `risk_acceptor` | No: no draft |
   | Action | an outcome status, no draft | not applicable | No: no draft |
   | Engagement | none | not applicable | No: no lifecycle |
+  | Workflow (Workflow Capture) | draft, in review, active, archived | the author's own right while approval is not required; the Workflow Approver where it is | **Applies only where approval is not required** |
 
   The button is therefore on the Persona, Stakeholder, Stakeholder-from-user and Need create forms only. Never a bypass: the create endpoints already run `require_*_manage` before the transition, and that is the same function the `/activate` endpoints run (verified in all five routers: org persona, project persona, org stakeholder, project stakeholder, project need).
 - **Not done, on purpose.** The MCP `create_*` tools take no `activate` (an assistant calls `activate_*` as a second tool); adding it would widen the tool surface and the generated skill reference for no stated need. Group membership is set after a Stakeholder is created (a separate call, already so), so "all or nothing" covers the record and its activation, not its groups.
@@ -22889,3 +22890,2765 @@ Files: `scripts/licence_policy.json`, `frontend/package.json`, `frontend/package
 - *The Groups toolbar test created its group after the page had read the groups.* It passed only where another group already existed. The spec loads the Groups page after creating the group.
 
 Both stories fail without their fix. The three affected spec files' failing tests pass three times each against a freshly seeded database.
+
+## Module 16 (Workflow Capture) Phase 1: registration skeleton (2026-12-02)
+
+- **Scope: registration only; tables move to Phase 2.** The plan listed models and a migration in Phase 1, but a new project- or organisation-scoped table ships with its bundle export and import, template classification, scaling probe and dataset generator in the same change, and the registry tests fail a registered module without them. Rather than carry temporary "no bundle" reasons for ten phases, the six tables, their one migration (next number 0210) and those registrations arrive together in Phase 2. **Decided by: User** (answer to a question asked at the start of the phase; the same restructure Module 18 made).
+- **What exists.** `backend/app/modules/workflow_capture/` (`constants.py`, `module.py`), appended to `INSTALLED_MODULES`; key `workflow_capture`; `default_enabled=False` and `implemented=False`, so the organisation administration screen lists it as unavailable. Until Phase 2 it carries `no_project_bundle` and `no_org_bundle` reasons, which Phase 2 deletes. No frontend module file and no navigation entry exist yet (a nav entry with no page would be a dead link). **Decided by: Agent**.
+- **Roles.** `workflow_author` and `workflow_approver` at project scope, `org_workflow_author` and `org_workflow_approver` at organisation scope. Authors carry `workflow:manage:` and `workflow_step:manage:`; approvers carry `workflow:approve_baseline:` only. No role holds both an edit and an approve atom, which is the segregation-of-duties rule the plan requires (an author cannot approve their own workflow; Phase 3 adds the per-record check on top). **Decided by: Agent.**
+- **No Workflow Viewer role.** The plan's phase text listed one. Reading a module's records follows project and organisation membership for every module, so a role granting only that would grant nothing; the independent `view` atom (`PermissionLevel.VIEW`) stays available to custom roles for anyone who needs a read-only grant. **Decided by: Agent**; revisit if a case appears where membership alone is too broad.
+- **Sub-components.** `workflow` (project) and `organization_workflows` (organisation-only, the switch for the organisation's own catalogue). A separate switch for service blueprints was not added; blueprints are a diagram kind of a workflow. **Decided by: Agent.**
+- **Server default.** No new default row: a fresh install seeds every registered module through `services.module_defaults`, and an upgrade seeds nothing, so `default_enabled` stays `False`.
+- **Nested projects, bundles, search, placement, profiling checks.** Not applicable yet: the module has no table, record type or list. Each is a Phase 2 obligation, listed in the plan's Phase 1 notes.
+- **Docs website.** No update: no user-visible feature exists (the module is listed as unavailable). The module page is a Phase 17 deliverable.
+- **Security review (identify, verify, remediate; access control touched).** *Identify:* new role keys, and permission atoms naming artefact types (`workflow`, `workflow_step`) that are not registered yet. *Verify:* a search of `backend/app` finds no existing artefact type, role or atom with those names; no code consults the atoms until Phase 2, and `get_effective_permissions` only unions strings, so they grant nothing now; a project role cannot be granted at organisation scope (400, tested); granting any role requires the module to be enabled for the organisation (400 otherwise, observed); revocation works (tested). *Remediate:* none needed. The SOC 2 access-control policy's module-contributed roles description already covers these roles, so no policy edit.
+- **Environment note.** The host `.venv` lacked `passlib` (stale against `backend/requirements.txt`); reinstalling the requirements fixed it. Backend tests need `cd tests/container && docker compose up -d db`.
+- **Tests.** `app/modules/workflow_capture/tests/test_workflow_capture_module.py` (registration facts, role scopes and atoms, no role holding edit and approve, sub-components, organisation module list, grant and revoke at both scopes, wrong-scope grant refused). The registry-wide suites (bundle hooks, roles, sub-components, search, long-text inventory, scaling shapes, perf dataset, placements, template content, MCP skill reference, comment style, doc links) pass with the module registered; `mypy` and `ruff` report nothing.
+
+## Module 16 (Workflow Capture) Phase 2: records, API and read-only screens (2026-12-07)
+
+**Built.** Tables `workflows`, `workflow_diagrams`, `workflow_lanes`, `workflow_steps`, `workflow_flows` and `workflow_files` (migration 0220); project and organisation APIs; the artefact types `workflow` (`WFL-nnn`) and `workflow_step` (`STP-nnn`) with summaries, search, report fields, record tables, comments, bundles, template classification, scaling probes and dataset generators (profiles version 18); a navigation entry, list and detail pages and an organisation list on Org Resources; the demonstration seed. The module is `implemented=True`.
+
+**Scope decisions.**
+
+- **A table or column arrives with the phase that writes it (Decided by: User).** The version table, `active_version_id`, `adopted_at`, `published_from_workflow_id` and lane actors are left to Phases 3, 9, 10 and 10a. The same rule is applied to `diagram_xml`, `diagram_element_id`, the grid columns, `called_diagram_id`, `publish_key` and the default failure fields (Decided by: Agent). Why: an export format guessed before a writer exists is untestable and likely to be reworked. Each later phase edits the same unreleased migration, so a local database is reset then.
+- **Read-only screens, with an organisation list and page (Decided by: User).** No create or edit form until Phase 4. The UI adds records by file import (workflows from the list, steps from a workflow's page), and attachments are added on the detail page.
+- **Any organisation member reads organisation workflows (Decided by: User, 2026-12-02).** They are also visible to every project of the organisation for linking and comments, while the `organization_workflows` sub-component is on (Decided by: Agent).
+- **Workflows have attachments (Decided by: User);** steps have none of their own (Decided by: Agent). A purpose or description may show the workflow's own pictures.
+
+**Design decisions (Decided by: Agent unless stated).**
+
+- One set of routes serves both scopes, parameterised by the owner; a project reads its organisation's records and every write finds its record through the owner in the address.
+- A step repeats its workflow's owner, has its own `row_version` and is soft-deleted, so its code is never reused. Deleting a step with links or comments, alone or with its diagram or workflow, is refused unless the caller asks for the links to go. A workflow is deleted only while a draft. Events on diagrams, lanes and connections are logged against the workflow.
+- `derived_from_workflow_id` follows the plan's current and proposed design (same owner, ancestor or descendant project the caller can open, or the organisation's), not the older "same scope" wording. A source the caller cannot open is a locked reference holding only its id.
+- Owner is optional and may be a user or a group (`principal_references`).
+- A step is taggable and placeable: the component that performs a step is a useful way to slice them. Neither type is created from the Links panel in this phase (no form yet).
+- Neither type has a state path yet (`no_lifecycle`), neither enters baselines or governance health, and the module has no settings. No MCP tools until Phase 11.
+- Imports: a workflow's status is exported and never imported by file; a step is placed by workflow code and diagram name, a blank diagram meaning the primary one (created as a written diagram named "Outline" when there is none). A bundle restores a workflow's status as exported; only `draft` is reachable today, and Phase 3 revisits this with approval.
+- Link type seeds: "Addresses", "Occurs at", "Implements", "Changes", "Performed by". Links between these records and another module's do not travel in a bundle, the same limit as for every module.
+- Nested projects: no project-scoped vocabulary table, so no ancestor fallback; no organisation default to hide. Time: only past instants in UTC.
+- Performance: organisation-owned workflows are not generated, since their number does not grow with a project.
+- Seeds: the end-to-end dataset is unchanged; the browser test builds and deletes its own organisation.
+- Documentation website: the export and import page is updated; the module's own pages are Phase 17.
+
+**Organisation attachments now travel for every type (Decided by: User).** Files attached to organisation Strategies, Future States, Guiding Principles, Personas, Stakeholders and inbox requests were left out of an organisation bundle because the import hook received no file bytes (a recorded limit). The new generic `ModuleOrgBundleHooks.import_records` removes that reason; the three modules write those records through `export_files` and create them with their files, stored as organisation shared resources as an upload is. This replaces the earlier statements that organisation-level files cannot travel. Organisation module imports also run inside `markdown_images.importing_images`, so a picture in an organisation record's text points at the new file.
+
+**Defects found and fixed.**
+
+- *Attachment audit events had no organisation.* A file attached to an organisation-owned record was logged with neither a project nor an organisation, so it never appeared in the organisation audit log (`services/module_attachments.py` used the organisation for the upload only). Fixed for every module; `tests/test_org_bundle_attachments.py` pins it (Decided by: Agent).
+- *Project rights moderated organisation comment threads.* Deleting another person's comment on an organisation-owned record was judged by rights in the project it was opened from. Confirmed by test (a project Workflow Author received 200). It now needs the type's `manage` at organisation scope (Decided by: User). This affects organisation architecture elements too: an Architecture Org Admin who is not an organisation administrator and holds no such permission can no longer moderate another person's comment there.
+
+**Security review (identify, verify, remediate; access control, audit, tenant isolation, file handling, bundle import).**
+
+- *Identify:* new project and organisation routes; organisation records visible inside projects; "derived from" references into other projects; file upload and download at both scopes; bundle and CSV import of untrusted content; search.
+- *Verify:* tests show another project's and another organisation's records answer 404; a member without the role receives 403 on every write; organisation records are read by members and written only with the organisation role; switching the module or the sub-component off answers 404; a locked source carries no title or code; a file is refused to an outsider; audit detail holds ids, counts and field names only; a bundle import truncates names, replaces unknown enum values and drops connections whose ends do not resolve.
+- *Found and remediated:* a project bundle named the title and code of a source workflow in another project, which the person exporting might not be able to open (it now carries a marker only); a CSV import answered differently for a source code that did not exist and one that existed elsewhere (both now give one message); an organisation's workflows stayed resolvable by code while switched off (now not listed).
+- *Accepted:* a record-list CSV writes the qualified code of a source in another project (code only, no title), because a blank cell would clear the reference on import; the same holds for architecture connection ends. Importing organisation bundles gives every organisation member the imported organisation records' files, as at upload.
+- The access control policy gains the comment moderation rule.
+
+**Verification.** Backend: the affected tests, 4,216 in 224 files, gave 4,214 passed, 1 skipped and 1 failed; the Workflow Capture tests and the new bundle-input and switched-off tests are among those passing. Frontend: type-check, lint, production build, the module stories and the browser tests pass (5 for Workflow Capture, 44 in neighbouring specifications). The full backend suite was not run to completion; it is the local CI phase's work.
+
+- *Mail tests failed on a host run.* `mailhog` resolves only inside the Compose network, and an invitation is sent within the request. The test setup now uses the published catcher on `localhost` when the name does not resolve (Decided by: Agent); the 68 mail-sending tests pass on the host.
+- *One failure not identified.* A full run stopped early in Phase 2 showed one failure whose name was lost with its log. Every test file that run had reached passes in the run above.
+- *Rules adopted by the rebase.* The organisation workflow list uses `FilteredList` and the selected-step badge `BadgeList`; the plan gains the phase that verifies MCP tools with an AI client.
+
+## Module 16 (Workflow Capture) Phase 3: lifecycle, approval and version history (2026-12-07)
+
+**Built.** A workflow moves between Draft, In review, Active and Archived through the governance engine; approval is a setting with an organisation default and a project choice; copies of the whole workflow are kept and can be restored; an active workflow under revision still serves its last active version. `workflows.active_version_id`, `workflow_versions` and `workflow_approval_settings` were added to the unreleased migration 0220, so a local database already at 0220 is reset.
+
+**Answers to questions (Decided by: User).**
+
+- **Self-approval follows the platform rule.** The creator may approve (marked Self-approved) unless approval separation is turned on. This replaces the plan's "the author cannot approve their own workflow".
+- **Setting.** An organisation default with an optional lock ("projects cannot change this"); a nested project follows its nearest parent's choice; with nothing chosen, approval is not required.
+- **What a reader sees during a revision.** By role: authors and approvers see the draft, other readers the active version; anyone in the owning project or organisation can switch. A project reading an organisation workflow gets only the active version.
+- **An edit while In review** is accepted and returns the workflow to Draft.
+
+**Design decisions (Decided by: Agent).**
+
+- An approval policy that names the only people who may approve a workflow makes approval required whatever the setting says, so switching the setting off does not bypass the policy.
+- The path has no optional state. Content is title, purpose, description, perspective, diagrams, lanes, steps and connections; changing the owner, tags, links, places, comments or attachments does not reopen an active workflow.
+- A copy is kept at each requested move (not at the one that starts a revision, whose content is the activation copy), on Save version, before a restore and on discard.
+- The person returning a submission they did not make gives a comment.
+- Writes lock the workflow, then the diagram, then the step.
+- Restoring needs the right to change both workflows and steps. A step the version lacks that has links or comments is kept or deleted as the caller chooses; the refusal is structured (`code`, `message`, `steps`), and the same shape answers a delete refused for that reason. Discard offers deletion only. A deleted step is revived or recreated with its code and creation time.
+- A workflow that is serving a version cannot be deleted; it is archived.
+- The record header's status badge is replaced by the lifecycle track; the Versions card is the module's own table.
+- Lists, search, link labels and record-list files read the live rows; the served copy is used by the record page and step reads. Callers (Phase 9) and reports (Phase 11) read the served copy when they are built. Nothing here is restricted from an organisation member, who may switch to the draft.
+- Save and activate is accepted by the create endpoint; the button arrives with the create form (Phase 4).
+- **Bundles.** A project or organisation import keeps a workflow's status and served version under the platform's imported-approval rule; where an organisation does not accept imported approval state, workflows arrive as drafts. Imported version content is read as untrusted input. The demonstration and template paths that keep history also keep comments, step creators and the archived state.
+- **Write ceilings rose** (create 56, edit 50 for a workflow), because the response now resolves the setting and the moves offered. The version list is held flat by its own test. No `write_steps` performance scenario: transitions and restores are not repeated in bulk.
+- Core gained two public functions for any module: `approval_separation.forget_approval_mark` and `markdown_images.carried_pictures` (a restored text shows the alternative text of a picture the record no longer holds).
+- Nested projects: the approval setting inherits as above. Time: past instants in UTC only. Users and groups: approval is held through roles and approval policies, which accept groups.
+
+**Security review (identify, verify, remediate; access control, approval, audit, tenant isolation, bundle import).**
+
+- *Identify:* new transition, version, restore, discard and setting routes; ways round the approval gate (create with activate, switching the setting off, import, template copy); approval of content changed after submission; another owner's versions; untrusted version content in a bundle.
+- *Verify:* tests in `app/modules/workflow_capture/tests/test_workflow_capture_lifecycle.py` and `test_workflow_capture_bundles.py` show that only those who manage the project or an organisation administrator change the setting; activation is refused to an author where approval is required, including through create; approval separation applies; an edit during review withdraws the submission and a stale `row_version` is refused; versions and restore need the right to change the workflow; a project cannot read the draft of an organisation workflow's revision; hand-edited bundle versions are truncated and their unknown values replaced; imported approval state follows the organisation's setting. The approval gate is covered by `tests/test_approval_separation.py`.
+- *Remediate:* none outstanding. Audit events carry states, ids and version numbers, never content or comments.
+- The access control and risk assessment policies are updated.
+
+**Documentation website.** The lifecycles and export and import pages describe the feature; the module's own pages are Phase 17.
+
+**Defects found by the full backend run and fixed.** These date from the registration of the module's records; no full run had completed since.
+
+- *"Addresses" was widened for other modules.* Seeds sharing a name merge their source and target lists separately, so the module's further targets let a Decision or an enhancement request address a Requirement or a Stakeholder Need. Workflows and steps now share the type for Pain Points and Risks only; Requirements are linked with "Implements" and "Changes", other records with "Related to" (**Decided by: User**, 2026-12-08, over a separate workflow link type and over storing allowed source and target pairs). `docs/modules.md` states the merge rule.
+- *An existing organisation's "Addresses" refused workflows*, because seeds only create missing types. Migration 0220 adds the two sources to a restricted type of that name, including one an administrator has narrowed, as migration 0074 did for Risks (Decided by: Agent).
+- *Activity wording was missing* for the module's history actions. Core gained `TierAModuleDefinition.activityActionLabels`, so a module words its own actions without editing the core map (Decided by: Agent).
+- The creatable-types fixture, the reviewed list of direct link readers (the module only removes a deleted step's links or asks whether it has any, and names no far record) and the approval-gate coverage test now include the module.
+
+**Verification.** The full backend suite gave 11,511 passed, 23 skipped and 10 failed; the ten are the defects above, and every file holding one passes after the fixes, as do the module, link type, schema, registry-wide scaling, write ceiling, dataset and template tests. `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,348 Storybook and unit tests pass. Browser: the 8 Workflow Capture tests pass against a freshly migrated and seeded stack, and both seed scripts run. The other browser specifications and the pipeline jobs run in the local CI phase. The five SSO specifications fail when Keycloak and the MCP server are not running and pass with both.
+
+## Module 16 (Workflow Capture) Phase 4: the written outline editor (2026-12-08)
+
+**Built.** A workflow is created from the project's list, from Org Resources and from another record's Links panel, and edited and deleted from its page. The page is the editor of the written outline: diagrams, lanes, steps and connections are added, changed, ordered and deleted there, and a step opens in a side panel with its tags, components, links and comments.
+
+**Answers to questions (Decided by: User).**
+
+- The step side panel (fields, tags, components, links, comments) is built now; lane actors and reverse lists remain for the linking phase.
+- "Derived from" is a field of the create and edit forms. It records the source only; copying its steps arrives with the current and proposed phase.
+- Editing is on the workflow's page, with forms in dialogs, not on a separate editor page.
+- The screens add `written` diagrams only; BPMN and service blueprint diagrams arrive with their designers.
+
+**Design decisions (Decided by: Agent).**
+
+- One field group (`WorkflowFields`) serves create and edit. Save and activate is offered on create where approval is not required.
+- A connection's ends are editable (`FlowUpdate` takes `source_step_id` and `target_step_id`), so edit takes every field create does; both ends must be steps of the diagram.
+- Capabilities report `manage_steps` separately from `manage_workflows`, because the two permissions are granted separately.
+- Order is changed through menus (Move up, Move down, Insert step below), so no action needs a pointer. A table sorted by another column offers no move.
+- The version served during a revision is read-only. Editing an active or in-review workflow is announced on the page. An archived workflow stays editable, as the server allows.
+- The primary diagram is changed by marking another one.
+- A step description offers no picture upload: a step has no attachments of its own.
+- **Omitted, with reasons.** Organisation workflows and their steps have no `QuickLinkField` or `TagField`: a link or tag is made within a project. The outline has no filter panel or Sort by field: it is a structure-ordered list, and the project's workflow list carries the filters.
+- `workflow` is removed from `not_creatable_from_links`. A step stays excluded: it is created in its workflow.
+- Time, users and groups, nested projects: no new time field or definition table; the owner picker takes users and groups.
+
+**Defects found and fixed.** The module's editor stories fail on accessibility violations (`a11y: { test: "error" }`), which showed faults beyond the module:
+
+- Light theme `--color-accent` (3.98:1 on `--color-surface-alt`) and `--color-warning` (3.19:1) were below the 4.5:1 minimum for text wherever used. They are `#276749` and `#8a5a10`.
+- A `DirectoryTable` column with no label (a column of row controls) had an unnamed header. The table names it "Actions" for a screen reader.
+- Repeated headed groups shared one landmark name. `HeadedSection` takes `context`, words only a screen reader hears.
+- The report renderer's copy of the two colours (`report_model`) follows the theme, so printed cell tints match the screen.
+- Source references, refusals naming steps and the new titles and menu names showed a bare stored code. `useWorkflowCode` and `ScopedRecordCode` apply the project and organisation code rules throughout the module.
+- A traceability story gave two profiles one name, which duplicated a list key.
+
+**Security review (identify, verify, remediate; access control, tenant isolation).**
+
+- *Identify:* a connection's ends moved to a step of another diagram, project or organisation; a screen offering an action the caller may not make; creation from a Links panel bypassing the create right; the step panel showing another owner's tags, links or comments.
+- *Verify:* a test rejects an end outside the diagram (400); every write goes through the existing route, which holds the permission check, row lock, row version, audit event and reopening of an approved workflow, and `manage_steps` only decides what is shown; the Links panel offers a type from the same manage permission the create route requires; the step panel uses the shared tag, link and comment components over their existing project-scoped endpoints, and is given no project for an organisation workflow.
+- *Remediate:* none. No new endpoint, permission, secret or personal-data field; the changed flow audit event carries field names and ids only.
+
+**Documentation website.** The module's pages are Phase 17; the existing lifecycle and export pages remain accurate. README and the solution architecture describe the editor.
+
+**Verification.** The full backend suite gave 11,524 passed, 23 skipped and 1 failed (the report colours above; the 3,288 report, comment and link tests pass after the change). `tests/test_seed_demo_workflows.py`, added afterwards, covers the workflow demonstration data and passes. `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,381 Storybook and unit tests pass; the stories of the files changed after that run were run again. Browser: the 14 Workflow Capture tests pass, and again when each is repeated. The other browser specifications and the pipeline jobs run in the local CI phase.
+
+## Module 16 (Workflow Capture): how diagrams are drawn (2026-12-08)
+
+- **Screens draw in the browser; files and reports use a server drawing** (**Decided by: User**). The editor and read-only views use the shared `GraphCanvas`; SVG and PNG downloads and report pictures come from a server SVG renderer, kept in step by shared test cases, as System Architecture does. Showing the server SVG on screen was not chosen: the editor would still need to match it, and it would need its own selection, keyboard handling and dark theme.
+- The BPMN renderer is built with the XML and layout phase and the blueprint renderer with the blueprint designer. Report pictures need no core change: `Image.svg` carries them.
+
+## Module 16 (Workflow Capture) Phase 5: the BPMN editor (2026-12-08)
+
+**Built.** A diagram can be created as BPMN. It opens in an editor on its own page with the shared `GraphCanvas`, a menu of BPMN elements (activities, events, gateways, data object, annotation), a selection panel that is also the keyboard route, undo and redo, and Save. The document is stored on the diagram and the steps and connections are its projection; outline, step, restore and bundle writes keep the two in agreement. `workflow_diagrams.diagram_xml` and `diagram_element_id` on steps and connections were added to the unreleased migration 0220, so a local database already at 0220 is reset.
+
+**Answers to questions (Decided by: User).**
+
+- `bpmn-moddle` (MIT) reads and writes the document in the browser, as planned. The server reads it with `lxml`.
+- The editor is a page of its own, reached by **Open diagram** on the workflow page.
+
+**Design decisions (Decided by: Agent).**
+
+- **Save is explicit**, with undo and redo in the browser, so one version of a diagram is one deliberate change. A newer save on the server is offered as a reload and is never overwritten. Leaving with unsaved changes raises the browser's own warning only.
+- **A step and its element are one thing while the element id matches.** A rename keeps code and links, a move changes no step, and an element that returns revives its deleted step. A step that is not on the drawing has no element id and can be placed again.
+- **Removing the element of a step with links or comments** is refused until the person keeps the step (off the drawing) or deletes it with its links.
+- **Names.** The document holds a name with single spaces, and names are compared that way. An element without a name gives its step the type's label; events and gateways may stay unnamed.
+- **Connections.** Sequence and association only; the kind follows from the two ends. A data object connects to tasks and sub-processes; an association has no label. Message flows arrive with pools, and failure flows with flow validation. Two connections between the same elements are accepted, as BPMN permits.
+- **No lanes** on a BPMN diagram until lanes and pools are drawn.
+- **Content that is not projected is kept**: documentation, extension elements, attributes of other namespaces, other BPMN elements and the inside of a sub-process. An element of another namespace placed outside `extensionElements`, which the BPMN schema does not permit, survives the server but not an editor save; file import (next phase) has to report or relocate it.
+- **Permissions.** A save needs the right to change workflows, and the right to change steps only when it changes a step. The editor is editable only with both, because almost every edit it offers changes a step.
+- **Outside writes.** Where a restored or imported document and its rows disagree, the rows win, because they hold the records that are linked to. A document that cannot be read is replaced by an empty one with a warning, and its steps are kept off the drawing.
+- **The canvas has no list view**; the written outline on the workflow page is that view.
+- `DetailCard` takes `context`, words only a screen reader hears, as `HeadedSection` does.
+- **Performance.** Reading and re-saving a drawing cost the same number of statements however many steps it has (held by a test); the list and record pages do not load the document. The dataset generator writes written diagrams only, and no `write_steps` scenario is added: a drawing is saved by a person, not repeated in bulk.
+- **Dependencies.** `bpmn-moddle` 10.4.0 with `moddle`, `moddle-xml`, `min-dash` and `saxen`, all MIT; the third-party notices are regenerated.
+- Time, users and groups, nested projects: no new time field, person reference or definition table.
+
+**The canvas is adequate; the `@maxgraph/core` fallback is not taken** (Decided by: Agent). The shared canvas draws the BPMN shapes, selects, moves, connects, routes through points, snaps and works from the keyboard with no change to the canvas itself. What the notation still needs (pools and lanes, orthogonal routing, automatic layout) is built over the same canvas in the next phase.
+
+**Security review (identify, verify, remediate; untrusted input, access control, audit, tenant isolation, bundle import).**
+
+- *Identify:* a hostile document (external entity, entity expansion, size, element count, connections the notation forbids); markup in a name reaching the page; the document appearing in logs, URLs or audit events; the two new routes reaching another project's or organisation's diagram; a step and its evidence lost as a side effect of a save; one editor overwriting another; element ids and documents from a bundle.
+- *Verify:* tests in `app/modules/workflow_capture/tests/test_workflow_capture_bpmn.py` show that unsafe and disallowed documents are refused, that saving needs the author role and reading needs membership, that an organisation drawing is read-only in a project and shows the active version, that a stale save is refused and an unchanged one writes nothing, that a linked step is not removed without a choice, that the audit event holds ids and counts only, and that a hand-edited bundle document is made to agree with its rows. The document travels in request and response bodies only. Names are drawn as plain text by the canvas, and the shape images hold no text.
+- *Remediate:* none outstanding. No new permission, secret or personal-data field.
+- No SOC 2 policy changes: the routes use the existing workflow and step permissions.
+
+**Documentation website.** The module's pages are Phase 17; the existing export and lifecycle pages remain accurate. README and the solution architecture describe the editor.
+
+**Found by the full backend run and fixed.** `bpmn_save.py` reads artefact links to remove those of a step a save deletes. It was reviewed against cross-level links (it removes them, as deleting a step does, and names no far record) and added to `_REVIEWED_LINK_READERS`. The same review replaced one query per removed step with one query for all of them.
+
+**A browser run that failed on the host, not in the product.** The first run after rebuilding the images failed 8 of 32 tests with reset connections: backend worker processes ended with `Bus error` during the first 12 seconds (19 times, one in the password check), and file storage refused writes because the Docker disk was 98% full. After `docker builder prune` (71% used), two fresh backend starts and 48 test runs had no crash and no failure. The full disk is the probable cause of the crashes; they could not be reproduced once it had space.
+
+**Verification.** The full backend suite gave 11,544 passed, 23 skipped and 1 failed (the reviewed-reader list above; that file, the module's tests and the demonstration seed test pass after the change). `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,403 Storybook and unit tests pass. Browser: the 16 Workflow Capture tests pass, and again when each is repeated. The other browser specifications and the pipeline jobs run in the local CI phase.
+
+## Module 16 (Workflow Capture) Phase 6: BPMN files, pools and lanes, routing and layout (2026-12-08)
+
+**Built.** A BPMN diagram has pools and lanes with resizing, right-angled routing, message connections and an Arrange action. A BPMN 2.0 file can be imported, a written diagram can be converted to BPMN, and a diagram downloads as BPMN, SVG or PNG. Script and business rule tasks, transactions, ad-hoc sub-processes and event-based and complex gateways are step types. The server draws the SVG; `bpmnDrawingCases.json` holds the shapes, routes and label wrapping that the server and the browser are both tested against. `workflow_lanes.diagram_element_id` was added to the unreleased migration 0220, so a local database already at 0220 is reset.
+
+**Answers to questions (Decided by: User).**
+
+- Automatic layout is the module's own, aware of pools and lanes, in the browser on the installed `@dagrejs/dagre`. `bpmn-auto-layout` is not added.
+- The further BPMN variants are step types of their own.
+
+**Design decisions (Decided by: Agent).**
+
+- **Rule breaks.** A save or conversion that introduces a connection the notation forbids is refused. One that arrives in an imported file is kept in the document and is not listed as a connection.
+- **Content of other tools.** An element of another namespace outside `extensionElements` is moved into it. A BPMN element outside the supported set is drawn as a grey box that can be moved and removed; a boundary event follows its activity, and the inside of a sub-process is not drawn and moves with it. A long annotation is shortened to the step name limit; the document keeps the whole text.
+- **Pools and lanes.** On a diagram with pools every element is in one. An element is dragged within its pool only; **Pool or lane** in the selection panel moves it elsewhere. Lanes are added and reordered in left-to-right pools. A pool is removed only when it is the only one or holds nothing. Alt with an arrow key resizes. The outline can add, rename and remove lanes of a BPMN diagram, and the server applies the editor's rules to the document.
+- **Bundles.** A pool or lane of an arriving document that has no row is given one, and an arriving row the document does not draw is added to it.
+- **Layout.** Arrange needs no confirmation, since it can be undone. A connection is routed again when only one of its ends moves; a label placed beside a shape moves with it.
+- **Import.** The browser reads the file in its declared encoding, refuses one over 1 MB and lays out a document that has no shapes. A declaration of a type or entity is passed on unchanged so that the server refuses it. Import needs the rights to change workflows and steps.
+- **Conversion** is always confirmed. The version before it is kept. A connection the notation cannot draw (a failure connection, until flow validation) is listed and removed, never turned into another kind. Lanes before any pool go into a pool named after the diagram, and outline order decides the layout where no connection does.
+- **Download.** The PNG is made in the browser from the server's SVG, so the server gains no image renderer. Export is unavailable while the editor has unsaved changes.
+- **Shared canvas.** `GraphCanvas` gains generic props for a container's title side, movability, per-node resizing, nodes with no attach points, line dash patterns, end decorations and exact end points. Resize handles are drawn above attach points: an attach point in a corner otherwise takes the pointer from the handle.
+- **Dependencies.** None added.
+- Time, users and groups, nested projects: no new time field, person reference or definition table.
+
+**Security review (identify, verify, remediate; untrusted files, access control, audit, tenant isolation, bundle import).**
+
+- *Identify:* a hostile or oversized file (external entity, entity expansion, element, node and container counts); markup in a name reaching the drawing; a download executing in the application's origin; another project's or organisation's diagram being read or exported; the document appearing in logs, URLs or audit events; the browser's preparation of a file being unbounded.
+- *Verify:* tests in `app/modules/workflow_capture/tests/` show that unsafe and oversized documents are refused; that markup stays text, the drawing holds only shape and text elements with no handler or link attributes and passes the SVG sanitiser; that import, conversion and download keep the workflow's permissions and tenant boundaries; and that a download is audited as `records_exported` with ids and format only. A download is served as an attachment with `nosniff`. The browser arranges a file only up to the server's node limit.
+- *Remediate:* none outstanding. No new permission, secret or personal-data field.
+- No SOC 2 policy changes: the routes use the existing workflow and step permissions and audit pattern.
+
+**Documentation website.** The module's pages are Phase 17; the existing export and lifecycle pages remain accurate. README, the solution architecture and the modules guide describe the new behaviour.
+
+**Found during the phase and fixed.** A pool could not be resized with the pointer, because an attach point covered the resize handle; the same applied to any resizable box on the shared canvas.
+
+**Warnings printed by the story suite, found and fixed (Decided by: Agent).** The run printed about 100 messages from older stories, none of them failures.
+
+- *Updates outside `act`:* Storybook runs each `userEvent` event in a synchronous `act` scope, and the focus returned when a dialog or popover closes landed while that scope unwound. The click or key that closes one is now a DOM event (`testing/clickThatCloses.ts`), and its result is awaited. React reports some of these once per file, so each fix could uncover the next.
+- *Unmatched addresses:* the shared story router shows nothing at an address a page navigates to, instead of reporting no route.
+- *An input losing its value:* a story answered the prefix suggestion with the component list.
+- *Errors a story provokes on purpose* (a colliding section, a broken remote, the harness's own rejection events) are captured by that story and asserted where they are its subject; any other error still prints.
+
+**Verification.** The full backend suite gave 11,558 passed and 23 skipped. `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,430 Storybook and unit tests pass, with no warnings printed. Browser: the 19 Workflow Capture tests pass, and again when each is repeated three times. The other browser specifications and the pipeline jobs run in the local CI phase.
+
+## Module 16 (Workflow Capture) Phase 7: flow validation (2026-12-08)
+
+**Built.** A **Flow check** card on the workflow's page lists errors and warnings, each with a way to the step it concerns. Submitting for review and activating (Save and activate included) are refused while there is an error; editing is never refused. A workflow records a default failure mode and optionally the step that handles it. A failure connection is written in the outline, and drawn on a BPMN diagram as an error boundary event with a sequence flow leaving it. Organisation and project administration set which diagrams a workflow needs before activation (**Workflow Settings**). The default failure columns and `workflow_settings` are in the unreleased migration 0220, so a local database already at 0220 is reset.
+
+**Answers to questions (Decided by: User).**
+
+- A written diagram with no sequence connection is read in the order of its outline; it needs no start, end or connections, and its activities still need failure paths.
+- Discarding a revision is not a route into Active: the served version never changed state. It is not checked.
+- An import arrives as a draft.
+- Whether empty content blocks activation is configurable per project.
+
+**Design decisions (Decided by: Agent).**
+
+- **Import.** Only an imported workflow that fails the check is changed: it arrives as Draft with a warning (from In review as well), and a served version that fails is not served. A passing workflow keeps its state, subject to the existing approval rules. A failure connection or handler the rules forbid is dropped with a warning. *To confirm with the user, since the answer above can also be read as every import arriving as Draft.*
+- **Diagram rule.** Three values: not required (default), no empty diagrams, a diagram with steps required. The organisation sets the default and may lock it; a project may choose its own; a nested project follows its parent; an organisation workflow uses the organisation's. *To confirm with the user.*
+- **Settings storage.** The approval and diagram settings are rows of one key and value table, `workflow_settings`, so a further setting needs no table or column. Both travel in the project and organisation bundles and the diagram rule in configuration exports.
+- **Failure connections.** From an activity only, to a step in the same pool that is not itself, a start event, an annotation or a data object.
+- **Paths the rows do not hold.** A timer or message boundary event, link events, event sub-processes and compensation activities are read from the BPMN document, so that they are not reported as unreachable or unfinished.
+- **Handler.** A step of the workflow that is not a start event, annotation or data object, set only with a description, cleared when the step or its diagram is deleted. It counts as reached.
+- **Order of refusal.** The gate follows the permission and approval checks, so a person who may not make a move is told that and not the content's problems.
+- **No longer valid.** Computed when an active workflow is shown; nothing is stored, so it cannot go stale. A draft is checked on request or when a move is refused.
+- **Forms.** The create form takes the default failure description and no handler, since a new workflow has no steps. A refused Save and activate lists the errors in the form's message.
+- **Record tables.** Default failure mode and the handler's step code export and import; a row that creates a workflow cannot name a handler.
+- **Deferred with their data.** The call activity rules arrive with calling (Phase 9) and the blueprint column rule with the blueprint grid (Phase 8).
+- Time: no new time field. Users and groups: no new person reference. Nested projects: the diagram rule follows the parent project as the approval setting does.
+
+**Security review (identify, verify, remediate; authorisation, approval gate, audit, bundle import, tenant isolation).**
+
+- *Identify:* the gate being avoided through another route (Save and activate, import, a served version); a person without the right learning about content from a refusal; a check reading another owner's workflow; a handler or failure connection pointing outside the workflow; free text or the diagram document reaching logs or audit events; an unauthorised or locked setting change.
+- *Verify:* `app/modules/workflow_capture/tests/test_workflow_capture_validation.py` covers submission, activation, Save and activate and import; permission before content; the handler and connection rules, including from a bundle; the settings' inheritance, lock, permissions and audit; and that a problem message names a step and never repeats a description. The check endpoint uses the workflow's read permission and owner scoping. Audit detail holds ids and setting values only.
+- *Remediate:* none outstanding. No new permission, secret or personal-data field. No SOC 2 policy changes.
+
+**Documentation website.** The lifecycle page names the setting's new place and the check; the module's own pages are Phase 17.
+
+**Found during the phase and fixed.** On a BPMN diagram, deleting an activity left the flows of its boundary events dangling; moving an activity to another pool left its boundary events behind and turned their flows into message flows; changing an activity to another type could leave a boundary event on it; a connection of a step to itself stayed in the old process when the step changed pool; and the editor allowed a connection into a boundary event. Deleting a diagram cleared a default failure handler without advancing the workflow's version.
+
+**Verification.** The full backend suite gave 11,593 passed, 23 skipped and one failure: activating a workflow ran one statement over its write ceiling, because the approval and diagram settings were read separately. They are now read in one statement, and the workflow tests, write ceilings and scaling shapes were run again and passed. `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,442 Storybook and unit tests pass. Browser: the 21 Workflow Capture tests pass, each repeated three times, against a temporary database. The other browser specifications and the pipeline jobs run in the local CI phase.
+
+
+## Module 16 (Workflow Capture) Phase 8: service blueprints, automatic saving and changes during review (2026-12-08)
+
+**Built.** A service blueprint diagram: a grid of lanes (each in one of five areas) by named stages, the lines of interaction, visibility and internal interaction, connections, and steps marked with linked Pain Point codes and tags. An editor that works from the keyboard or by dragging, the same grid in the written outline, and SVG and PNG download. Both diagram editors save automatically or by **Save**, and keep unsaved changes in the browser. A workflow in review can be changed, with an optional review guard. `workflow_stages`, `workflow_steps.stage_id`, `workflow_lanes.area` and `workflows.review_editor_ids` are in the unreleased migration 0220, so a local database already at 0220 is downgraded to 0219 and upgraded.
+
+**Answers to questions (Decided by: User).**
+
+- **Lines.** Each lane belongs to an area, and the three lines are drawn between areas.
+- **Saving.** Auto-save, which each person can turn off; with it off, changes are kept as a draft in the browser until **Save**. It applies to the blueprint and BPMN editors, is on by default and is one setting per person. On an Active workflow the first save starts a draft revision.
+- **Browser drafts** are removed by Sign out.
+- **Markers** (Pain Point codes and tags) appear on screen and in downloads.
+- **Imports.** Every imported workflow arrives as Draft. This replaces the Phase 7 reading that changed only a failing workflow.
+- **Changes during review** (replaces the Phase 3 answer that an edit returns the workflow to Draft). The whole workflow (diagrams, written outline, steps and fields) can be changed and stays In review. No guard by default; a project can turn one on, and nested projects follow it. With the guard, the approver sees **Changed since submission**, the submitted copy is kept, and where approval separation applies, a person who changed it during the review cannot approve it.
+
+**Design decisions (Decided by: Agent).**
+
+- An edit during review advances the workflow's `row_version` whether guarded or not, so an approval of content the approver did not load is refused.
+- Editors are recorded whatever the guard setting, so turning the guard on covers a review already open. A new submission or any other move forgets them. They are not carried in bundles, because an import arrives as Draft.
+- The review guard has an organisation default and lock, like the module's other settings; organisation workflows use the organisation's.
+- A blueprint has its own route and stores rows only. The editor saves the whole grid in one request; a step keeps its code and links when moved, and one with links or comments is never removed without the person's choice.
+- The layout is implemented in the browser and the server and held together by `blueprintDrawingCases.json`. A step shows only the Pain Points the viewer may see; a Pain Point of another project carries that project's code.
+- A removed lane or stage leaves its steps in the diagram, off the grid. The flow check asks a blueprint only that each step has a lane and a stage.
+- A draft records the version it was made against; one behind the stored diagram is shown, never saved over it. Auto-save pauses while there is a conflict, an unanswered question about linked steps or refused content, saves what is waiting when the editor is left, and **Save** stays available.
+- Sign out removes every draft in the browser, whoever made it. An expired session keeps them.
+- The preference and draft mechanism is core (`useEditorAutoSave`, `editorDrafts`, `AutoSaveStatus`), for any later editor. System Architecture's diagram editors have no auto-save and are unchanged.
+- Time: no new time field. Users and groups: `review_editor_ids` records the signed-in person who edited; a group does not edit. Nested projects: the review guard follows the parent project.
+
+**Security review (identify, verify, remediate; approval gate, authorisation, tenant isolation, audit, bundle import, client storage).**
+
+- *Identify:* approval of content changed after submission, or by the person who changed it; a stale approval; a marker naming a Pain Point the viewer may not see; another diagram's or owner's records taken over by a grid save; markup in names reaching the SVG; imported content arriving Active; Confidential content left in a browser.
+- *Verify:* `test_workflow_capture_lifecycle.py` covers staying in review, the 409 for a stale approval, the guard's refusal of an editor, its inheritance, lock, rights and audit; `test_workflow_capture_blueprint.py` covers rights, foreign ids, linked-step refusal, marker visibility and escaping; `test_workflow_capture_bundles.py` covers imports arriving as Draft. The browser test covers drafts being removed at Sign out.
+- *Remediate:* none outstanding. **Accepted weakening, on the user's instruction:** with the guard off, a person who changes a workflow during review may approve it where they did not submit it, so approval separation covers the submitter and creator only. Browser drafts are unencrypted and outlive an expired session; recorded as a known gap in the data classification policy. The access control, data classification and data retention policies are updated.
+
+**Found during the phase and fixed.**
+
+- A change made to a BPMN drawing while it was being saved was overwritten by the saved content.
+- In both diagram editors, pressing Enter in a name or label field rebuilt the field and lost keyboard focus.
+- A blueprint marker for another project's Pain Point failed with a server error.
+
+**Documentation website.** The lifecycle and export and import pages are updated; the module's own pages are Phase 17.
+
+**Verification.** The full backend suite gave 11,618 passed, 23 skipped and 3 failed: discarding a revision ran one statement over its write ceiling, because stages were read for a workflow with no blueprint (they are now read only for a blueprint), and the demonstration fixture generated from the policies needed regenerating for the new known gap. Those tests, the scaling shapes and the module's tests then passed (219). `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,482 Storybook and unit tests pass. Browser: the 24 Workflow Capture tests pass, and twice over, against a temporary database; the 22 report layout draft and designer tests, which share the saving status component, pass. The other browser specifications and the pipeline jobs run in the local CI phase.
+
+
+## Module 16 (Workflow Capture): linking scope and lane actors (2026-12-08)
+
+**Decided by: User.**
+
+- The "Appears in workflows" list covers every record type, not a chosen few, and combines links with lane actors.
+- A lane actor may be a Persona, Stakeholder, Stakeholder Group, architecture element, user, organisation group or project group. This replaces the earlier agent decision that users and groups do not apply to lane actors.
+
+## Pre-commit hook: duration and a skipped check (2026-12-08)
+
+**Decided by: Agent.**
+
+- `check_status_wording.py` parses only files that mention the word, since no other file can produce a finding (136 of about 3,700). Its run falls from 8 to 12 seconds to about 1.5, with the same scope.
+- The governed-records trigger piped into `grep -q` under `pipefail`. On a large diff the writers ended early and the check was silently skipped. The changed lines are now collected first, with a test at both ends of a large diff. The same pattern is removed from the restore self-check and the image manifest step.
+- The comment-style and documentation-link checks also scan new files that git does not yet track, so a finding appears before the file is staged.
+- The governed-records check takes 6 to 7 seconds (it imports the whole backend registry) and stays sequential.
+
+## Module 16 (Workflow Capture) Phase 9: calls between diagrams, publishing to the organisation, and links in bundles (2026-12-09)
+
+**Built.** A call activity, or any step of a service blueprint, calls a diagram of the same workflow, the project, the project tree or the organisation (an organisation workflow calls only the organisation's). A called diagram lists its callers and cannot be removed while called; a reader who cannot open the target sees a locked reference. **Publish to organisation** makes an organisation-owned Draft copy of a project workflow, or a new version of the copy it already has, after a preview. Project, organisation and template bundles carry the links between the records of every module. `called_diagram_id`, `publish_key`, `published_from_workflow_id`, `takes_republish` and the version source columns are in the unreleased migration 0220, so a local database already at 0220 is downgraded to 0219 and upgraded again.
+
+**Answers to questions (Decided by: User).**
+
+- **Blueprint calls.** Any step of a service blueprint may call a diagram, not only a call activity, with the same visibility, loop and used-by rules.
+- **A call activity with no diagram** is a warning in the flow check. A chosen diagram that is missing, archived or out of reach is an error.
+- **Publish attachments.** Only the pictures the text shows are copied, and the preview lists them.
+- **A call to a project workflow that already has an organisation copy:** the publisher may call that copy, publish the step as a plain task, or cancel.
+- **A pending revision:** the publisher chooses the content, with the approved version offered first.
+- **Links in bundles.** Fixed for every module now: a project bundle had carried only the links some modules stored in their own sections.
+
+**Design decisions (Decided by: Agent).**
+
+- *Calls.* A call is content of the step, not of the BPMN document, so setting one leaves the drawing and its version number alone. Loops are refused, counting calls held by a version still being served. Where the caller's owner requires approval, only approved content is called from another workflow. A reference names the owning project's code, so two codes alike are told apart. The way back from a called workflow is built from that workflow's own caller list, so the address cannot name anything the reader may not see.
+- *Editors and outline.* A call chosen in a diagram editor is saved at once, and only while there are no unsaved changes. The outline shows the call under the step's name rather than in a column, and the Lane and Stage columns keep a floor width.
+- *Publish.* A workflow never approved publishes its draft; an archived one may be published. The organisation copy of a called workflow is offered only if the publisher can open the called workflow. Where no copy exists, the dialog asks nothing and sends a plain task. Pictures already on the copy are used again. Two source records with one `publish_key` never become one record of the copy.
+- *Approval separation.* Whoever published into an organisation workflow since it was last activated counts as a submitter.
+- *Audit.* One event per publish, listed by the project and by the organisation, with ids and counts only.
+- *Bundles and files.* An import never sets where a copy came from or which copy takes a republish, and a version's source is information only. A call to another project's diagram does not travel and the import says so. A record list file never names another project's diagram.
+- *Links in bundles.* A core service (`services/bundle_record_links.py`) keys each bundled record and writes the links after every module has imported, so no module names another's records (`docs/modules.md` §4k).
+- *Access tokens.* Publishing has no restriction of its own for a token limited to projects: it follows every organisation route (see the security review).
+- *Write ceilings.* A workflow's create, edit and moves each run one or two more statements, for the calls and the publisher check.
+- Time: no new time field. Users and groups: the copy's owner is the publisher; a source owner, user or group, is not carried. Nested projects: no new project-scoped definition table; the callable targets follow the project tree.
+
+**Security review (identify, verify, remediate; authorisation, tenant and project isolation, approval gate, audit, bundle import).**
+
+- *Identify:* a call or its caller list revealing a workflow of a project the reader cannot open, or crossing organisations; a refusal that confirms a hidden diagram exists; private project content reaching the whole organisation through a publish; publishing as a route around the organisation's approval; a bundle's link or call resolving to a record the import did not create.
+- *Verify:* `test_workflow_capture_calls.py` covers the project tree, another tree, the organisation, the locked reference, a token limited to one project and one answer for refused and missing targets. `test_workflow_capture_publish.py` covers what stays behind (links, comments, tags, other attachments), the choices for calls, the rights needed, the hidden source, the Draft landing, the publisher's approval refusal and the audit detail. `test_bundle_record_links.py` and `test_workflow_capture_bundles.py` cover hand-edited keys, records of another project and references outside the bundle.
+- *Remediate:* none outstanding for what this phase adds. **Open, in existing behaviour:** a Personal Access Token's project list does not limit organisation routes, so a token limited to projects can write the organisation records its owner may, a publish included. It is recorded in the access control policy's known gaps, and tightening it is a platform decision.
+
+**Known limits.** Links across projects are not carried in bundles; links to organisation workflows are not exported while organisation workflows are off; a compliance standard file carries no links. Lane actors do not exist yet, so a publish has no project-scoped actor to clear. The rule that a current workflow may not call a proposed one belongs to the current-and-proposed work.
+
+**Found during the phase and fixed.**
+
+- Project, organisation and template bundles dropped most links between records of different modules.
+- The publish dialog named the organisation copy by an unqualified code.
+- Long text split a Lane name mid-word in the written outline.
+- In `docs/solution-architecture.md` the Workflow Capture section stood between the System Architecture introduction and its diagram.
+
+**Documentation website.** The lifecycle and export and import pages are updated; the module's own pages are Phase 17.
+
+**Verification.** The full backend suite gave 11,656 passed and 23 skipped. `mypy`, `ruff` and the repository check scripts report nothing. Frontend: type-check, lint, production build and 6,499 Storybook and unit tests pass. Browser: the 26 Workflow Capture tests pass against a temporary database, the call and publish tests also three times over. The other browser specifications (the single sign-on ones need Keycloak) and the pipeline jobs run in the local CI phase.
+
+
+## Storybook 11 upgrade (2026-12-09)
+
+**Decided by: User** (upgrade now). Storybook 10's configuration loader calls `module.register()`, which Node 26 reports as deprecated; 10.6.10 still does. `storybook` and the four `@storybook/*` packages move to 11.0.3, which no longer installs `react-docgen`, `react-docgen-typescript` or `@joshwooding/vite-plugin-react-docgen-typescript`, so the `glob` override written for the last of these is removed.
+
+**Changes the upgrade required (Decided by: Agent).**
+
+- Its axe-core (4.14) applies the rule that a control's visible words are part of its accessible name. The blueprint step is named in the order it is drawn (code and name, markers, lane, stage), and the link trace map's record link as type, status, record. Each drawn line of both ends in a space, so the text reads as words.
+- The blueprint long-text story turns that one rule off: a word wrapped over two lines or cut with an ellipsis cannot equal the whole text the name carries.
+- `spyOn` on a method that is already a spy returns the same mock, so a story that wraps one takes `getMockImplementation()` first; two story files called themselves without end.
+
+The rule fails a story only where the story sets `a11y.test` to `error`; elsewhere it is reported in the Storybook panel.
+
+The third-party notices were regenerated; their one change is `uvloop` 0.24.0, the version the requirements now resolve to.
+
+## Module 16 (Workflow Capture) Phase 10: lane actors and the links they keep (2026-12-09)
+
+**Built.** A pool or lane names the record it stands for: a Persona, Stakeholder, Stakeholder Group or architecture element. Naming one keeps a link between the workflow and that record, shown in both records' Links panels with the lane names beside it. Each workflow chooses what its drawings write on a lane. *Performed by* accepts an architecture element, and the Stakeholder Groups page has a Links panel for the selected group. `workflows.lane_label` and `workflow_lanes.actor_type` / `actor_id` are in the unreleased migration 0220, so a local database already at 0220 is downgraded to 0219 and upgraded again.
+
+```mermaid
+flowchart LR
+    Lane["Pool or lane"] -- "actor" --> Rec["Persona, Stakeholder,<br/>Stakeholder Group,<br/>architecture element"]
+    Lane --> Sync["sync_links"]
+    Sync --> Link["Link: Involves /<br/>Is involved in"]
+    Link --> Panels["Links panel of<br/>both records"]
+    Lane --> Words["Lane words by the<br/>Lane labels setting"]
+    Words --> Screen["Screen: names"]
+    Words --> File["SVG and PNG: personal-data rule"]
+```
+
+**Answers to questions (Decided by: User).**
+
+- **No users or groups as actors.** Stakeholders and Stakeholder Groups stand for people, so the users and groups parity rule does not apply to a lane actor.
+- **No separate "Appears in workflows" list.** The actor keeps an ordinary link, changed or removed only by changing the lane.
+- **Lane labels** are a setting of each workflow, which a report may override: *Lane name* (the default), *Lane name and actor* or *Actor*.
+- **Downloads follow the personal-data rule:** a Stakeholder is written by its code unless the organisation's policy and `export_personal_data` both allow the name. Screens are unchanged.
+- **An organisation workflow may name architecture elements,** each shown only to a reader who may view it.
+
+**Design decisions (Decided by: Agent).**
+
+- *Writing.* The actor has its own endpoint, which leaves the diagram's version number alone; it and the label setting are workflow content, so they reopen an approved workflow and are versioned, published and bundled. A diagram editor saves a choice at once, only while there are no unsaved changes. Choosing an actor does not rename the lane. BPMN files carry no actors.
+- *Link.* The type is *Involves* / *Is involved in* with a dedicated endpoint, and its managed links are found by that property and their ends, so renaming the type duplicates nothing. Link rules do not apply to it. The lane names come from the new `link_detail_providers` hook, not the link's note. Links and lane names reflect the content being edited.
+- *Choices.* Archived records and types whose module is off are not offered.
+- *Deleting a record* for good (Stakeholder erasure, Stakeholder Group or architecture element deletion) clears the lanes that name it, through the new `on_record_deleted` hook, without reopening an approved workflow. Old versions keep the id and read as unavailable; a restore leaves it out.
+- *Publishing* keeps actors the organisation owns, clears project records (the lane keeps its name) and lists them in the preview.
+- *Bundles* carry actors by portable key, resolved after the links; a record that does not arrive is left out with a warning.
+- *Lane labels* are not a report-designer field: they are a display setting, and the report override belongs to the reports work.
+
+**Security review (identify, verify, remediate).**
+
+- *Identify:* a lane could name a record its author cannot see, or of another organisation; a reader or a downloaded file could receive the name of a record they may not view, or personal data the export rules exclude; a refusal could confirm that a hidden record exists; an imported bundle could attach a lane to another tenant's record; the audit trail could collect names.
+- *Verify:* `test_workflow_capture_actors.py` covers each: the choices and refusals per scope with one answer for hidden and missing records, the unavailable actor for a reader without the right, an element not shared with the project, download words with the policy off and on, publish, restore, deletion, bundle and template behaviour, audit detail (ids and sensitivity tags only), and a statement count that does not grow with the number of named lanes. `tests/test_link_nesting.py` lists the new reader of links.
+- *Remediate:* none outstanding. Naming an actor needs the right to change the workflow, and the list of choices needs the same right.
+
+**Known limits.** A lane name that a person typed as someone's name is written in files as typed: the personal-data rule covers the actor, not free text. Reports apply the setting and the rule when they are built. The performance dataset generates lanes with no actor.
+
+**Documentation website.** No page outside the module changes its description; the module's own pages are Phase 17.
+
+**Verification.** The full backend suite gave 11,673 passed and 23 skipped. Frontend: type-check, lint, production build and 6,518 Storybook and unit tests pass. Browser: the 27 Workflow Capture tests pass against a temporary database, and the demonstration seed runs in full. `mypy`, `ruff` and the repository check scripts report nothing. The remaining browser specifications and the pipeline jobs run in the local CI phase.
+
+The browser specifications that use stakeholder records and groups also pass on a clean database seeded with `seed_e2e_dataset.py`; one of them signs in as a seeded persona and fails on an unseeded database.
+
+**Group-owner specification time budget (Decided by: Agent).** `group-owners.spec.ts` failed once beside another worker and in all 16 copies run four at a time, with every request succeeding and the page still loading when the 5-second or 30-second limit expired. One test named groups as owners and then deleted a group, over about a dozen full page loads, taking 20 to 23 seconds of the 30 with two workers. It is two independent tests, each creating its own records: 12.5 to 20 seconds each, 16 of 16 passing with two workers. No limit is raised. Four workers stays above what a development machine sustains.
+
+## Module 16 (Workflow Capture) Phase 10a: current and proposed workflows (2026-12-09)
+
+**Built.** A workflow of the project or the organisation can start a proposal: **Derive proposal** copies its diagrams, steps, lanes, stages, connections, lane actors, calls and pictures into a new draft with the perspective Proposed, fresh codes and no links, comments or tags. A proposal's **Related records** panel lists the records linked to its source workflow and steps (Pain Points first) and makes an *Addresses* link to a Pain Point or Risk only when a row action is chosen. **Adopt as current** turns an active proposal into the current workflow, records `adopted_at` and optionally archives the workflow it was derived from in the same change. A **Compare** page shows a current workflow beside one or more proposals. A current workflow cannot call a proposed one. `workflows.adopted_at` is in the unreleased migration 0220, so a local database already at 0220 is downgraded to 0219 and upgraded again.
+
+```mermaid
+flowchart LR
+    Cur["Current workflow"] -- "Derive proposal" --> Prop["Proposal (draft, Proposed)"]
+    Cur -. "linked records" .-> Panel["Related records panel"]
+    Panel -- "row action: Link to proposal or step" --> Link["Addresses link"]
+    Link --> Prop
+    Prop -- "active, then Adopt" --> Now["Current, adopted_at set"]
+    Now -. "ticked: archive" .-> Cur
+    Cur --> Cmp["Compare page"]
+    Prop --> Cmp
+```
+
+**Design decisions (Decided by: Agent).**
+
+- *Derive.* Allowed from a workflow of any perspective, not only a current one: a proposal for a proposal is a legitimate working practice. The default copies the approved content; a draft revision is copied only when the source belongs to the same owner as the proposal and its reader chose it. The title defaults to the source's title followed by "(proposed)". The copy reuses the content replay of a restore and the id translation of a publish (`content_copy`), so all three agree on what content is. The version history of the proposal starts with a *Derived from a workflow* version.
+- *Scope.* Derive and Adopt exist on both routers. The related-records panel, the linked-records read and the Addresses link are project-only, because links belong to projects and an organisation workflow has no Links panel.
+- *Related records.* The panel reads the source's links through the shared artefact resolver, so a record the viewer cannot open is omitted and not counted. The source is shown as locked when the viewer cannot open it. A step is chosen once in the panel and applies to each row action. Only a Pain Point or a Risk can be addressed (the plan's decision); other kinds are listed for reading, and the proposal's own Links panel, which is the shared link finder, links any other record. The plan's separate search box in the panel is not built; instead the shared Links panel offers a search box over its own links once it is taller than the window (by record, type and relationship), so a long list can be narrowed on every record page. **Decided by: User** (2026-12-09). The panel is an overlay `SidePanel`, as the style guide has no docked variant.
+- *Adopt.* The proposal must be active and not stale (it quotes its `row_version`). With approval required it needs the approver right and the approval-separation rule applies; otherwise the manage right. The previous workflow can be archived only when it is current, belongs to the same project or organisation and is not archived already; the box is never ticked by default; archiving runs through the normal archive transition in the same transaction and is refused while its diagrams are called, naming the callers. Other proposals of the same source are left alone. Adopting is refused while the proposal calls a proposed workflow.
+- *Reuse rule.* A current workflow cannot call a proposed one: the call check, the offered call targets, the flow check (`call_proposed`, an error), a change of a called workflow to Proposed while a current workflow calls it, and a change of a proposal to Current while it calls a proposed workflow all enforce it. A proposal may call either perspective.
+- *Records.* `adopted_at` is a past instant, stored in UTC. It travels in the project bundle and is cleared for a project made from a template, as a template carries drafts. Version events `derived` and `adopted` are added. The detail response lists the proposals the viewer may open, and each carries its state; adopting is offered to those who may.
+- *Compare.* The page is read-only and reads each side as the workflow page does. A drawn diagram is the server's SVG with SVG and PNG download; a written diagram is its ordered steps. The Pain Points are the workflow's own links.
+- *Seed.* The demonstration has a second proposal made with Derive and linked to its Pain Point.
+- *Write ceilings.* Every workflow write returns the detail response, which now reads the derived proposals with one statement, so each ceiling is one higher.
+- *Save and activate.* Not applicable: a proposal is derived as a draft and activated through the normal lifecycle, with its approval gate.
+
+**Security review (identify, verify, remediate).**
+
+- *Identify:* deriving could copy content the viewer may not read (a draft, another project's workflow, a project record into an organisation proposal); the panel could reveal that a record in a hidden project exists or write links without a click; an adoption could bypass approval or separation of duties, or archive a workflow that others call; the perspective rules could be bypassed by changing a called workflow's perspective; the audit trail could collect titles.
+- *Verify:* `test_workflow_capture_proposals.py` and `test_workflow_capture_related.py` cover the scope of a source (the same project, nested projects, the organisation, an unrelated project, a hidden project), the draft-or-approved choice, the omission of records the viewer cannot open and the absence of counts, that opening the panel writes nothing, link refusals, adoption with approval and separation, a stale version, archiving blocked by callers with nothing written, and every path of the reuse rule. The audit events `derived` and `adopted` hold ids, counts and flags only. The bundle test covers `adopted_at`.
+- *Remediate:* none outstanding. Deriving needs both manage rights of the owner the proposal will belong to; adopting and linking need the rights of their existing equivalents (the lifecycle right or approver right, and the shared link authoring checks).
+
+**Known limits.** A source workflow that is archived can still be derived from. A proposal derived in a project from an organisation workflow is a project workflow, whose calls follow the project's call rules. The performance dataset generates no proposals.
+
+**Documentation website.** The module's pages are Phase 17.
+
+**Verification.** See the phase notes of the plan; the browser tests of derive, related records, compare and adopt pass against a temporary database.
+
+
+## Module 16 (Workflow Capture) Phase 11: reports, bundles, MCP tools and the skill (2026-12-09)
+
+**Built.** Five reports (`ReportDefinition`s, so each is also an MCP tool and a Reports-catalogue entry): *Current vs proposed workflow* (details, lanes, steps, failure paths, the server's drawing of each BPMN diagram and blueprint, and the pain-point matrix), *Steps with no requirement*, *Pain points by step*, *Workflows with unlinked steps* and *Workflows relying on the default failure mode*. 37 MCP tools (read, check, write the outline, set a lane actor, move between states, derive, adopt, publish, link what a proposal addresses) with `mcp_guidance.md` and the regenerated module-tools reference. The project and organisation bundles already carried diagrams, `derived_from_workflow_id` and `adopted_at` (Phases 2, 9 and 10a); the round-trip test covers the derived-from link.
+
+```mermaid
+flowchart LR
+    R["Report collector"] --> H["held_workflows (served content)"]
+    H --> D["drawings.svg_of"]
+    R --> L["report_traversal.linked_records"]
+    L --> M["pain-point matrix"]
+    M -. "Score column if any rating" .-> Q["services.record_ratings"]
+    Q --> P["Context & Strategy provider"]
+    T["MCP tool"] --> E["the screen's endpoint"]
+    E --> G{"MCP request?"}
+    G -->|"approve or adopt"| A["AI approval setting"]
+```
+
+**Design decisions.**
+
+- *AI approval (Decided by: User).* Approving a workflow and adopting a proposal where approval is required are reachable through MCP only when the organisation and the project allow AI approvals, as for requirements, decisions and stages; the audit event records `via: mcp`. A person using the application is unaffected.
+- *Pain Point score in the matrix (Decided by: Agent, after the User asked how other modules switch behaviour on another module).* Other modules do this only through a registry hook, never an import, so a generic `ModuleDefinition.record_ratings` extension point and `services.record_ratings.rating_texts` were added (`docs/modules.md` 4l25). The Score column appears only when some linked Pain Point has a score.
+- *Reports cover project workflows only (Decided by: Agent).* Links belong to projects, so coverage for an organisation workflow would always read empty; the report states this.
+- *A gap is judged on every link, a name on the readable ones (Decided by: Agent).* A step with a requirement the viewer cannot open is not reported as lacking one, and the hidden record is not named.
+- *Served content.* A report reads what a reader is shown (the active version, or the live draft where the reader works on it), through `views.diagrams_in_view`, the same read as the workflow page.
+- *Lane words.* A report may override the workflow's *Lane labels* setting (D47); `actors.drawing_labels` applies the personal-data rule, so an actor's name appears only where the person may see it.
+- *Pictures.* The drawing route and the reports share `drawings.svg_of`; a written diagram has no picture and its outline is in the tables.
+- *The picture route* answers a BPMN diagram's XML download from the served diagram and refuses a blueprint with 400 ("A service blueprint downloads as SVG only.").
+- *Composite requirement codes.* `related.leading_code` replaces `split_record_label`: a Compliance-style code such as `SW-PERF-001` was not matched, so the requirement name was blank in the Related records panel; fixed in the panel and used by the reports.
+- *Not exposed to MCP.* BPMN XML: an AI writes the outline and a person draws the BPMN.
+- *Guards (Decided by: Agent).* The update-tool guard treats `row_version` like `version` as the optimistic-lock field (the module's update bodies are partial, an omitted field is unchanged); the Current vs proposed report always returns its declared tables, empty when no workflow is chosen or found; the AI-approval check reads the approval setting only for an MCP request, so the application's write path keeps its statement ceiling.
+
+**Security review (identify, verify, remediate).**
+
+- *Identify:* an MCP client approving or adopting without the AI-approval opt-in; a report naming a record, step, workflow or actor the reader may not see; a report of a project the reader has no access to; an organisation workflow leaking through a project report; spreadsheet formula injection in exported cells; log or audit values.
+- *Verify:* `test_workflow_capture_mcp.py` covers the approval gate in both states and the tool manifest; `test_workflow_capture_reports.py` covers hidden records (not named, not counted), project scoping, the lane-label override with and without the right to see actors, and the report's codes through `ReportContext.code`. Report cells pass through the shared report export, which applies the spreadsheet prefix.
+- *Remediate:* none outstanding. Tools are plain proxies to existing routes, so the route's rights, module gates and audit event apply.
+
+**Known limits.** The Score column uses the project's default model and the weighted-average roll-up; another model or roll-up is not selectable in the report. Reports do not cover organisation-owned workflows. The AI exercise of the new tools is Phase 18.
+
+**Documentation website.** The module's pages are Phase 17.
+
+## Module 16 (Workflow Capture) Phase 12: seeds, Storybook and Playwright (2026-12-09)
+
+**Built.** Every earlier phase had shipped its stories (every component and page of the module has a `.stories.tsx`; the three files without one are hooks and a column definition), its `workflow-capture.spec.ts` cases and its part of the demonstration seed. This phase closed what was left: a Playwright case that opens the Reports dialog on *Current vs proposed workflow*, enters a workflow code and checks the matrix (Score column for a scored Pain Point, the proposal step that records addressing it, "Whole workflow" and "No addressing link recorded" for a Pain Point no proposal links), and a seed test that scores the Pain Point as the demonstration does and checks the same report on the seeded data.
+
+**Design decisions.**
+
+- *The report spec builds its own organisation (Decided by: Agent).* It does not read the demonstration data, so it passes alone, repeated or in any order, as the testing rules require; the seed test pins the demonstration data separately.
+- *No Storybook story for the reports (Decided by: Agent).* A report is rendered by the generic Reports catalogue and run page, which have their own stories; the module adds no component for it.
+- *The e2e seed (`seed_e2e_dataset.py`) is unchanged (Decided by: Agent).* No spec reads a fixed workflow; each builds its own world.
+
+**Security review (identify, verify, remediate).** No product code changed. Identify: a spec or seed leaving data behind or using a shared account. Verify: the spec deletes its organisation on cleanup; the seed test runs in the backend suite's own database. Remediate: none outstanding.
+
+## Module 16 (Workflow Capture) Phase 13a: one step set per workflow, the design (2026-12-09)
+
+**Status.** Design only; no code changed. It settles what D53 to D72 left open (the shape of the tables, how an outline position and an explicit connection stay consistent, and everything that names a diagram). Phase 13b1 starts after the user has reviewed this section. **Decided by: User** for D73 to D78; D79 to D92 are **Decided by: Agent** and the user may object to any of them before 13b1.
+
+**Why.** D53 makes a workflow one set of steps shown through three views, not a container of separate diagrams. The built model stores a BPMN drawing as XML with rows projected from it, a blueprint as rows, and a written outline as rows, per diagram. Risk addressed: building the new model before its rules are written down leaves versions, bundles, publishing and the flow check each reading the old shape. Outcome: every table, rule and affected file is named here, so 13b1 to 13c are mechanical.
+
+### Questions answered in this phase (Decided by: User)
+
+| # | Decision |
+|---|----------|
+| D73 | A blueprint **area** belongs to the lane (a step takes its area from its lane). Areas are configurable per workflow: free names, order, and for each area whether a line is drawn above it and what the line is called. Replaces the five fixed areas of D34 and the "area on the step" wording of D55 and D63. |
+| D74 | A BPMN import drops what the model has no field for (data objects, timer and message definitions, vendor extension elements), listing each kind and count in a preview before anything is written. Export writes standard BPMN 2.0 from the steps. No XML is stored. |
+| D75 | One layered layout algorithm is written twice, in TypeScript and in Python, and pinned by shared test cases, as the blueprint layout already is. `@dagrejs/dagre` is removed. |
+| D76 | A branch is written with explicit connections: a step flows to the next in the outline unless it has an explicit outgoing connection, and a step that is the target of an explicit connection is not entered from the step above (rule in "Order and connections"). |
+| D77 | Phase 13b is split in two: **13b1** (model, API, outline resolution, flow check, versions, bundles, publishing) and **13b2** (layout, server drawings, BPMN export and import, reports, MCP tools, seeds). The plan counts 24 phases. |
+| D78 | The BPMN and Blueprint views are editors inside their tabs. The panel beside the canvas shows the selected step's settings, and with nothing selected shows the workflow's own settings (lists of pools, lanes, areas and stages, visible views, failure mode), as the report designer does. Replaces the own-page editor of Phase 5. |
+
+### Tables
+
+```mermaid
+erDiagram
+    WORKFLOW ||--o{ STEP : owns
+    WORKFLOW ||--o{ LANE : owns
+    WORKFLOW ||--o{ AREA : owns
+    WORKFLOW ||--o{ STAGE : owns
+    WORKFLOW ||--o{ FLOW : owns
+    WORKFLOW ||--o{ VERSION : keeps
+    STEP o|--o{ STEP : "parent of"
+    STEP }o--o| LANE : "sits in"
+    STEP }o--o| STAGE : "sits in"
+    STEP }o--o| WORKFLOW : "calls"
+    LANE o|--o{ LANE : "pool holds"
+    LANE }o--o| AREA : "belongs to"
+    FLOW }o--|| STEP : source
+    FLOW }o--|| STEP : target
+```
+
+`workflow_diagrams` is removed. All edits are to the unreleased migration 0220 (a local database is reset: downgrade to 0219 and upgrade, or recreate).
+
+| Table | Columns (changes from the built shape) |
+|-------|----------------------------------------|
+| `workflows` | Gains `hidden_views` (JSONB list of `outline`, `bpmn`, `blueprint`; default empty, D87). Every other column is kept, including `default_failure_step_id` (any step of the workflow). |
+| `workflow_steps` | `workflow_id` replaces `diagram_id`. Gains `parent_step_id` (self, nullable), `called_workflow_id` (replaces `called_diagram_id`; `ON DELETE SET NULL`), `bpmn_x` and `bpmn_y` (nullable, D84). `lane_id` now names a pool or a lane (D79). `diagram_element_id` is removed. `position` is the order among siblings (0-based, renumbered densely on a move). Kept: owner columns, `unique_code`, `name`, `description`, `step_type`, `stage_id`, `removed_at`, `publish_key`, `row_version`, `creator_id`. |
+| `workflow_lanes` | One table for pools and lanes (`kind`). `workflow_id` replaces `diagram_id`. Gains `pool_id` (self, only on a lane; a CHECK keeps a pool's own `pool_id` empty) and `area_id` (only on a lane). `area` (string) and `diagram_element_id` are removed. Actor columns and `publish_key` are kept. `position` orders pools, and lanes within their pool. Names are unique among pools of a workflow and among the lanes of one pool (case-insensitive), so a typed name selects the existing value (D63). |
+| `workflow_areas` (new) | `workflow_id`, `name`, `position`, `line_above` (boolean), `line_label` (text, may be empty), `publish_key`. Names unique per workflow. |
+| `workflow_stages` | `workflow_id` replaces `diagram_id`; the rest is kept. |
+| `workflow_flows` | `workflow_id` replaces `diagram_id`; `diagram_element_id` is removed. Holds explicit connections only (D57). Kinds are unchanged: `sequence`, `message`, `association`, `failure`. |
+| `workflow_versions` | `content` is one document: the workflow fields and `hidden_views`, then `lanes`, `areas`, `stages`, `steps` (each with `parent_ref`, `lane_ref`, `stage_ref`, `called_workflow_id`, `bpmn_x`, `bpmn_y`, `publish_key`) and `flows`. There is no `diagrams` key. |
+
+A pool or lane in `workflow_lanes` is one row type, so the actor columns, the *Lane labels* setting, the publish translation of actors and the actor link all stay as built. `ModuleDefinition` registrations (artefact types, search, record tables, placements, `markdown_fields`) are unchanged in shape: the long-text inventory gains the new tables only if they hold a `Text` column (they do not; `line_label` and names are strings within `NAME_MAX`).
+
+### Outline, inheritance and connections
+
+```mermaid
+flowchart LR
+    ST["Steps, lanes, areas, stages, flows<br/>(database)"] --> OL["Outline resolution<br/>effective values, implied connections"]
+    OL --> LY["Layout"]
+    LY --> SC["Browser: GraphCanvas and grid"]
+    LY --> SV["Server: SVG, BPMN file, reports"]
+    CS["Shared test cases"] -.-> OL
+    CS -.-> LY
+```
+
+Outline resolution and layout each exist in TypeScript and Python (D75, D90); the dotted edges are the shared cases that keep them in step.
+
+**Effective values (D55, D65, D79, D80).** The outline is a tree of steps ordered by `position` among siblings. A step's *effective* place (a pool or lane) and stage are its own value if set, else the previous sibling's effective value, else its parent's. A child therefore starts from its parent's value, and a step after a parent's group continues from the parent's previous sibling, never from the parent's last child (a child's lane does not leak out). An inherited lane applies only while it lies in the effective pool; a step that sets a pool but no lane has no lane. A step's effective area is its effective lane's area. Effective values are never stored, so moving a step re-inherits at once.
+
+**Implied connections (D57, D76, D81).** For each step X and its next sibling Y:
+
+```mermaid
+flowchart TD
+    X["Step X, next sibling Y"] --> Q1{"X is an end event?"}
+    Q1 -- "yes" --> N["No implied connection"]
+    Q1 -- "no" --> Q2{"X has an explicit outgoing<br/>sequence connection?"}
+    Q2 -- "yes" --> N
+    Q2 -- "no" --> Q3{"Y is the target of an explicit<br/>sequence connection?"}
+    Q3 -- "yes" --> N
+    Q3 -- "no" --> Q4{"Same effective pool?"}
+    Q4 -- "yes" --> S["Implied sequence X to Y"]
+    Q4 -- "no" --> M["Implied message X to Y"]
+```
+
+Worked example (1 Check order, 2 Stock available? gateway, 3 Ship, 4 Backorder, 5 Notify customer): the person adds explicit connections 2 to 3, 2 to 4 and 3 to 5. Then 1 to 2 is implied; 3 and 4 are entered only by their explicit connections, so 3 to 4 is not implied; 4 to 5 is implied because 4 has no explicit exit and 5 is not an explicit target. If 3 to 5 is forgotten, step 3 has no way out and the flow check says so (an error that blocks activation, never a draft).
+
+**Moving a step** changes only `parent_step_id` and `position`. Explicit connections name step ids, so they are untouched; implied connections are recomputed. An explicit connection that becomes a duplicate of an implied one is kept and the implied one is suppressed, so nothing is drawn twice.
+
+**Containers and calls (D54, D68, D82).** A step has children or a call, not both: BPMN has no element that is both a sub-process and a call activity, so a person who needs both uses a child step that calls (**integrity reason**, as D13 limits failure to activities). A step with children is a collapsed box in BPMN and a card with a child count in the blueprint. A child's implied connections run among the siblings of its own parent. A container has its own automatic start and end.
+
+**Step types (D82).** `call_activity`, `sub_process` and `blueprint_step` leave `StepType`: a step with a call is drawn and exported as a call activity, a step with children as a sub-process, and a blueprint shows every step. `transaction` and `adhoc_sub_process` stay as container variants (a step of one of those types with children). A step with children whose type is a task type is a sub-process. Failure-capable steps (D13) are tasks, any step with a call and any step with children.
+
+**Start and end (D66, D70, D83).** Each pool's process (steps with no pool form one process) has an automatic start before its first step in outline order and an automatic end after its last step in outline order (a container's process: its first and last child); an explicit start or end event step replaces the automatic one. Any other step with no outgoing connection is a dead end and an error, so a branch that finishes the process needs an explicit end event step. The flow check (3.7) keeps its rules over this resolved graph: every step is reachable from its process's start through sequence connections, every non-end step has a way out, a gateway's outgoing connections are labelled (a warning), a call that cannot be followed is an error, a call with no target is not possible (a call is set by choosing a workflow), no call cycles, and the failure-path rule (D12, D13) is unchanged. Reading order of a written workflow with no explicit connection is the outline order (D30), which is now the general rule.
+
+### Views
+
+- **Outline.** The tree. Editable in place; the Phase 14 and 15 work refines it.
+- **BPMN.** Pools as participants, lanes as lanes, steps as shapes placed by the layout (D75) and then by overrides (D56). A step moved to another pool or lane in this view sets its place attribute; it does not place itself. Messages between pools are the implied and explicit message connections.
+- **Blueprint.** Rows are lanes grouped by area (D73), columns are stages, a cell holds the steps of that lane and stage in outline order. A lane with no area is drawn after the last area with no line above it. Lines are drawn above the first lane of an area that has `line_above`, or above the first lane of a later area when the area has none (as built).
+- **Hidden views (D64, D72, D87).** `hidden_views` hides a tab and its pictures; the stored attributes (overrides, stages, areas) remain. At least one view stays visible. Nothing hides by default.
+- **Pictures and files.** The server draws every picture from the resolved content and the layout (3.10): the BPMN SVG and `.bpmn` file, the blueprint SVG, and report pictures for each visible view.
+
+### Layout (D75)
+
+BPMN layout: steps are layered left to right by longest path from the process start over sequence connections (a cycle is cut at its back edge in outline order), each step sits in the band of its effective lane, steps of one lane and layer are stacked, pools are stacked top to bottom, and connections are routed orthogonally with the built routing. Ties are broken by outline order, so the result is deterministic; every number is a whole number, so the two implementations agree exactly (the blueprint rule already in force). A step with an override is fixed at its position, other steps flow around it, and a layer is never reordered because of an override. The blueprint layout is the built one with areas from `workflow_areas`. Shared cases: `bpmnLayoutCases.json` (new), `bpmnDrawingCases.json` and `blueprintDrawingCases.json` (kept), `outlineCases.json` (new, for resolution).
+
+### Agent defaults to confirm (Decided by: Agent)
+
+| # | Default | Reason |
+|---|---------|--------|
+| D79 | A step stores one `lane_id` that may name a pool or a lane; the screen shows two drop-downs (pool, lane). Choosing a lane sets its pool; choosing a pool alone leaves no lane. A new lane typed on a step is created in the step's effective pool. | The two attributes of D65 are equivalent to one place reference and one column keeps the move, inheritance and publish rules single. |
+| D80 | Inheritance runs from the previous sibling, else the parent (above). | D55 says "the step above"; a parent's last child would leak its value out of the group. |
+| D81 | An implied connection between steps in different pools is a message connection. | The outline is the timeline; BPMN allows only message connections between pools. |
+| D82 | Step-type changes and "children or a call, not both" (above). | BPMN has no combined element; derived types cannot disagree with the data. |
+| D83 | Automatic start and end per pool process (above). | Matches D66 and keeps one process per pool, as the built flow check does. |
+| D84 | `bpmn_x` and `bpmn_y` are whole numbers in the coordinates of the step's effective pool (the page when it has none); they are cleared when the step's effective pool changes. They travel in versions, bundles and publishing, and are not offered to MCP tools, reports or the outline. | An absolute position is what "keeps its position" (D56) means; a pool change makes it meaningless. |
+| D85 | The diagram content setting (D33) has two values: *Not required* and *Steps required* (at least one step). `no_empty_diagrams` and `diagram_required` are removed, with the organisation default and lock as built. | With one step set there is no empty diagram to tell apart. |
+| D86 | A new workflow has no areas. A person (or MCP) uses *Use the standard areas* to create the five; a lane with no area is allowed. | Creating five rows per workflow would raise every create's statement count and write ceiling for a feature few workflows use. |
+| D87 | `hidden_views` as above; the Outline tab can be hidden. | D64 says any view. |
+| D88 | **Import.** The file's coordinates are discarded (layout is automatic; the preview says so). Steps are ordered by a depth-first walk from the start event over sequence flows in document order, then any left over in document order. A flow is stored only where the rules above would not imply it. Pools and lanes become pools and lanes; message flows between pools are implied where adjacent and explicit otherwise; an error boundary event becomes a `failure` connection; a call activity or element whose called process is not a workflow of the importing scope becomes a plain step and is listed. | D61, D72, D74 made concrete. |
+| D89 | **Deleting a step with children** asks: *move the children up one level* (default) or *delete them too*. A step or child with links or comments keeps the existing reject-and-choose rule (3.3). | A child may hold links; losing them silently is the defect class 3.3 exists for. |
+| D90 | The API returns each step's effective values and the implied connections, and the browser applies the same rules to unsaved edits (Auto-save off, drafts, a drag) so the screen never waits on the server. | Browser drafts (D35) must re-flow offline; shared cases prevent drift. |
+| D91 | Caps carried over and set: 500 steps, 1,000 explicit connections, 100 pools and lanes, 100 stages, 20 areas per workflow, nesting depth 8. | Bounds the layout and the check, as the XML caps did. |
+| D92 | The BPMN XML parser (`bpmn_xml.py`) is kept for import only (untrusted-input rules unchanged, no external entities, size and element caps) and a new writer produces export. The module no longer edits a stored document. | The import path is the only reader of foreign XML; storing none removes the sync risk of 3.3. |
+
+### What changes, by phase
+
+| Phase | Work |
+|-------|------|
+| **13b1** | `models.py`, migration 0220, `enums.py` (`StepType`, `ContentRule`, remove `DiagramKind`), `schemas.py`, `records.py` (diagram functions out; lane, area, stage, step, flow and move on a workflow), `record_routes.py`, `record_tables.py`, `views.py`, new `outline.py` (effective values and implied connections), `validation.py`, `calls.py` (workflow-level targets, used-by, cycles), `versions.py`, `restore.py`, `export_versions.py`, `export.py` (bundle sections and template reset), `publish.py`, `derive.py`, `content_copy.py`, `adopt.py`, `actors.py`, `transitions.py`, `settings.py` and settings routes and strings, `errors.py` (`DiagramCalled` to `WorkflowCalled`), `summaries.py`, `search.py`, `perf_dataset.py`, `scaling_probes.py` (new write ceilings), `module.py`. Removed: `bpmn_save.py`, `bpmn_lanes.py`, `blueprint_save.py`, `blueprint_routes.py`. Tests: every file under `tests/` that names a diagram is rewritten for the workflow shape; `test_link_nesting._REVIEWED_LINK_READERS` loses `bpmn_save.py` and `blueprint_save.py`; `test_org_record_tables`, `test_seed_demo_workflows` and the registry suites run. |
+| **13b2** | New `layout_bpmn.py`, `blueprint_layout.py` (areas), `bpmn_svg.py`, `blueprint_svg.py`, `drawings.py`, `drawing_routes.py` (per-view downloads: `/workflows/{id}/views/bpmn` as SVG or `.bpmn`, `/views/blueprint` as SVG), new `bpmn_export.py` and `bpmn_import.py` (replacing `bpmn_write.py`; `bpmn_xml.py` reduced to the import reader), `reports*.py` (pictures per visible view; views, not diagrams, named), `mcp_tools.py` and `mcp_guidance.md` and the generated `backend/mcp_skill_reference/module-tools.md`, `seed_demo_data.seed_workflows`, tests. |
+| **13c** | The frontend files below, stories, the Playwright spec and the docs screenshots that Phase 17 later takes. |
+
+**Routes (13b1 unless stated).** Removed: `POST/PUT/DELETE /workflows/{id}/diagrams[/{diagram_id}]`, `.../diagrams/{id}/bpmn` (GET, PUT), `.../convert`, `/workflows/{id}/diagrams/import`, `.../file`, the blueprint GET and PUT. Changed to the workflow: `/workflows/{id}/lanes`, `/stages`, `/flows`, `/steps` (the `diagrams/{diagram_id}` segment goes), `/call-targets`. Added: `/workflows/{id}/areas` (CRUD) and `/areas/standard`, `PUT /steps/{id}/move` (parent and position), `GET /workflows/{id}/outline` (tree, effective values, implied connections), `PUT /workflows/{id}/views` (hidden views). 13b2 adds the view downloads and `POST /workflows/import-bpmn` (preview, then apply, creating a new draft workflow, D61).
+
+**MCP tools (13b2; 37 become about 39).** Removed: `add_diagram`, `update_diagram`, `delete_diagram`. Changed to a workflow, not a diagram: `add_lane`, `update_lane`, `delete_lane`, `set_lane_actor`, `add_stage`, `update_stage`, `delete_stage`, `add_step` (gains `parent_step_id`, `lane_id`, `stage_id`, `after_step_id`), `update_step`, `add_flow`, `update_flow`, `delete_flow`. Added: `add_area`, `update_area`, `delete_area`, `move_step`, `set_views`. Reports keep their keys; their text names views. The tester session of Phase 18 exercises the changed set.
+
+**Reports (13b2).** `current-vs-proposed-workflow`, `steps-without-requirement`, `pain-points-by-step`, `workflows-with-unlinked-steps`, `workflows-relying-on-default-failure`: collectors read the served steps (`views`), the outline table lists steps in outline order with their effective lane and stage and the pictures follow `hidden_views`. The pain-point matrix and the Score column (D69) are unchanged.
+
+**Frontend (13c).** Rewritten: `WorkflowDetailPage` (summary and a tab per view, D62), `WorkflowOutline` (the tree), `BpmnEditorPage` and `useBpmnEditor` (an editor inside its tab, D78), `BlueprintEditorPage`, `BlueprintGrid`, `useBlueprintEditor`, `bpmnConvert`, `bpmnImport`, `bpmnExport` (server file), `bpmnModel`, `bpmnPools`, `bpmnArrange` (own layout, no dagre), `blueprintModel`, `blueprintLayout`, `WorkflowComparePage`, `CallParts`, `callChoice`, `OutlineForms`, `StepFormModal`, `StepPanel`, `WorkflowContentPanel`, `DiagramInterchange`, `DiagramSaving` and `useDiagramSaving` (saving per workflow), `PublishDialog`, `FlowCheckCard`, `types.ts`, `api.ts`, `help.ts`, `workflowFixtures.ts`, `module.ts` (the two `diagrams` and `blueprints` routes go). New: the pool, lane, area and stage lists panel (`HeadedSection`, hybrid drop-down shared component), a views switch, the layout and resolution in TypeScript. Removed from `package.json`: `@dagrejs/dagre`. Every changed component keeps or gains a story with a `LongText` variant and `expectStressStable`; `bpmnDrawing.stories.tsx`, `blueprintDrawing.stories.tsx` and `laneLabels.stories.tsx` run the shared cases. The Playwright spec `tests/playwright/tests/e2e-workflows/workflow-capture.spec.ts` is rewritten case by case (write, draw, link a step, blueprint, call, publish, delete with links, approval, validation, restore, derive, adopt, compare, auto-save and browser drafts, review guard, the reports page) for the tab layout.
+
+**Documentation.** Phase 17 describes the final model. `docs/solution-architecture.md` (Workflow Capture section), `docs/modules.md` and the SOC 2 data-classification and access-control policies are checked for diagram wording when 13b1 closes, and the plan's 3.1 to 3.11 are edited to the new model as each phase lands.
+
+### Challenges to the model (read before 13b1)
+
+- **Capability removed.** A workflow can no longer hold two separate diagrams, and a foreign BPMN file loses elements the model has no field for (D74). Both follow from D53 and D74; the import preview states the loss before it happens.
+- **Two implementations of the resolution and the layout (D75, D90).** This is the largest cost of the model: every rule in "Outline, inheritance and connections" exists in two languages. The shared cases are the guard, so a rule is not finished until its case passes in both.
+- **An outline position now carries meaning.** Moving a step changes how it connects, so the BPMN and blueprint editors must show implied connections as drawn lines the person can see and convert to explicit ones; 13c includes that control.
+- **D79's single `lane_id`** is a storage choice that differs from the wording of D65; it behaves the same, and is listed so the user can object.
+
+**Security review (identify, verify, remediate).** No code changed in this phase.
+- *Identify (for 13b1 and 13b2):* foreign XML on import (entities, size, element counts); a workflow's lanes, areas and stages leaking across owners through a copied id on publish, derive or a bundle; a `called_workflow_id` pointing at a workflow the reader may not open; position overrides and names reaching logs; a version still served by a caller reading a different shape from the live rows.
+- *Verify:* each is already guarded in the built code (`bpmn_xml` parse limits, `content_copy` id translation, `calls.check_call` and `refs`, audit detail of ids and counts, `views` served-content reads) and the plan above keeps each guard by moving it, not removing it. 13b1 and 13b2 each re-run the relevant tests and record the outcome here.
+- *Remediate:* none outstanding. No new permission, secret or personal-data field; the new tables hold names and numbers within the existing classification (Internal).
+
+## Module 16 (Workflow Capture) Phase 13b1: one step set, backend core (2026-12-09)
+
+The backend now holds one set of steps per workflow, as designed in Phase 13a. Migration 0220 is edited in place (the module is unreleased), so **a local database must be reset** (downgrade to 0219 and upgrade, or recreate it).
+
+| Area | What 13b1 built |
+|------|-----------------|
+| Model | `workflow_diagrams` is gone. A workflow owns its lanes (pools and lanes), areas, stages, steps and connections; a step stores its own parent, position, lane, stage, called workflow and saved BPMN position. |
+| Outline | `outline.py` is a pure resolution: inherited pool, lane, area and stage, implied connections, processes, derived types. Its cases are shared with the browser in `outlineCases.json`. |
+| API | Lanes, areas (with the standard set), stages, steps (with `parent_step_id`, `position`, `after_step_id`, `called_workflow_id`), a step move, a delete with a `children` choice, connections and view hiding are routes of the workflow. |
+| Flow check | Reads the resolved graph; the content rule has two values (D85). |
+| Calls | Workflow-level: cycles, used-by, visibility and the `workflow_called` refusal. |
+| Versions, restore, derive, publish, bundle, template | One content document with `lanes`, `areas`, `stages`, `steps`, `flows` and `hidden_views`; steps match on `publish_key`; a bundle and a version share one conversion pair. |
+| Lists | The step list has a Parent step column and its Calls cell is the called workflow's code. |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D93 | Reports, MCP tools and their skill reference, and the demonstration seed move to the one-step-set model in 13b1, not 13b2: they read tables that no longer exist, so leaving them would break the suite. 13b2 keeps the layered layout, the server drawings, BPMN export and import, report pictures and the downloads. | Agent |
+| D94 | The tests of the downloaded drawing and of a saved BPMN document are removed with their routes; 13b2 restores their cases on the new routes. | Agent |
+| D95 | An import that drops a connection (a missing step, or one the connection rules forbid) says how many were left out, as it already does for calls. | Agent |
+| D96 | The Current vs proposed report no longer carries the `drawings` parameter or pictures until 13b2 draws them from the new views. | Agent |
+| D97 | A step list file names the parent step by its code and the step's position is among its siblings; changing either moves the step through the same rule as the move route. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a copied id crossing owners on publish, derive, restore or a bundle; a called workflow the reader may not open; a hand-edited bundle or version (types, parents, cycles, refs, sizes); a lane actor the reader may not know.
+- *Verify:* `content_copy` and `Alloc` translate every id; `calls.check_call` and `calls.drop_invalid` apply the same reach and visibility rules on every path; `export_versions.rebuild` sanitises untrusted input (limits, cycle cutting, connection rules, view hiding) and tests feed it hostile bundles and versions; actors are filled through the reader's rights. No audit detail carries free text.
+- *Remediate:* none outstanding. No new permission, secret or personal-data field.
+
+## Module 16 (Workflow Capture) Phase 13b2: one step set, backend views (2026-12-10)
+
+The backend now draws and exchanges the one step set: a layered layout in Python, the BPMN and Blueprint pictures, per-view downloads, BPMN export and import with a preview, report pictures, MCP tools and the demonstration seed.
+
+| Area | What 13b2 built |
+|------|-----------------|
+| Layout | `layout_bpmn.layout` is pure: longest-path layers (cycles cut where they close), rows per lane, shared column widths across pools, saved positions (pool-relative) used as given, one boundary event per failure connection. Its cases are shared with the browser in `bpmnLayoutCases.json`; `blueprintDrawingCases.json` is regenerated for the area-based Blueprint. |
+| Drawings | `drawings.picture_of` draws a visible view from the content the reader is shown, with the actors and Lane labels words; `drawing_routes` serves `GET .../views/bpmn?format=bpmn\|svg` and `.../views/blueprint`, audited as `records_exported` (counts and keys only). |
+| BPMN export | `bpmn_export.export_bpmn` writes collaboration, processes, lanes, flow nodes, sequence, message and association flows, error boundary events and the diagram. A step with children is an open sub-process. Actors, codes, links and call targets are never written. |
+| BPMN import | `bpmn_import.plan` reads with the hardened `bpmn_xml` reader, rebuilds through `export_versions.rebuild` and stores only connections the order would not imply. `POST .../import-bpmn/preview` lists pools, lanes, steps, connections, implied connections, dropped content and discarded positions and writes nothing; `POST .../import-bpmn` makes a draft workflow. |
+| Reports | The Current vs proposed report draws each visible BPMN and Blueprint view of each workflow shown (the `drawings` parameter, `data.drawings`), honouring `hidden_views` and `lane_labels`. |
+| MCP | `set_views`, `preview_bpmn_import` and `import_bpmn`; guidance and `module-tools.md` regenerated. |
+| Seed | The current workflow has the standard areas, with the Pilot lane in Customer actions and the Analyst lane in Backstage actions. |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D98 | A BPMN data object imports as a step of type data object (the type exists), so it is not dropped; this refines D74. | Agent |
+| D99 | Import ordering walks from the start events along sequence and failure links and a step waits for all its non-looping predecessors, so a branch is finished before the step that joins it; leftovers follow in document order. This refines D88. | Agent |
+| D100 | A BPMN `documentation` element becomes the step description, and a call activity or sub-process becomes a task (children and call targets come only from this system). | Agent |
+| D101 | A step with a saved position is placed as given and excluded from stacking; other steps do not move for it. | Agent |
+| D102 | Automatic start and end events are drawn in pictures and written to the file with reserved ids (`Step_auto-start`, `Step_auto-end`) that the importer treats as automatic, so a round trip adds no steps. | Agent |
+| D103 | Layout column widths are global across pools (one width per layer), so layers line up and every pool has one width. | Agent |
+| D104 | The Blueprint orders lanes by area, draws each area's line above its first lane, draws a line with no later lane at the bottom, and marks a step that has children with a count. | Agent |
+| D105 | `VersionEvent.BEFORE_CONVERSION` is replaced by `IMPORTED` ("Imported from a BPMN file"). | Agent |
+| D106 | Pictures draw a sub-process collapsed, the file writes it open with its steps inside. | Agent |
+| D107 | Previewing and importing a BPMN file need both Workflow Author rights and the module's manage right, as creating a workflow does. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* XML external entities, entity expansion and DTD use; oversized or deeply built documents; duplicate or overlong ids; text from a file or workflow becoming markup in an SVG or in the exported XML; the file naming a record the reader may not open; free text in an audit event.
+- *Verify:* `bpmn_xml.BpmnDocument.from_text` rejects any DOCTYPE or ENTITY, a size over 1 MB and element, step, connection and pool caps; the request body is capped at the same size (422); tests cover entity, malformed, non-BPMN, duplicate id, long name and 501-step files (400). All text goes through XML and SVG escaping (a test feeds markup and control characters). The importer takes no ids, actors, codes or call targets from the file (a fresh allocation gives every id). Audit events carry counts and the format only (tests assert the names are absent).
+- *Remediate:* none outstanding. No new permission, secret or personal-data field.
+
+**Reset note:** `VersionEvent` is a stored string with no database constraint, so no migration changed; a local database needs no reset for this phase.
+
+## Module 16 (Workflow Capture) Phase 13c: one step set, frontend (2026-12-10)
+
+The browser now speaks the one-step-set model: a workflow page with one tab per view, an outline tree, BPMN and Blueprint editors that share one edited content, BPMN import from both lists, and the `bpmn-moddle` dependency removed.
+
+| Area | What 13c built |
+|------|----------------|
+| Page | Details, flow check and one save bar (Save, Auto-save, Undo, Redo) above the tabs Outline, BPMN and Service blueprint. A view the workflow hides has no tab and keeps its data; the visible views are chosen in the workflow settings group and stored at once (`PUT .../views`). |
+| Editing | `useWorkflowEditor` holds the content with Undo history. Every view changes it through the pure `contentModel` functions, each followed by `resolveContent` (the shared `outlineCases.json` pins it to the server). `contentSync` writes only the differences on Save; unsaved edits are kept as a browser draft. |
+| Outline | A `DirectoryTable` of steps in outline order with an indent and a fold control per parent, a sortable Calls column, a row menu (add below, add child, move, make a child, connect, delete), a connections list that marks implied connections and can make one explicit, and hybrid pickers for pool, lane and stage (`CreatableSelect`). |
+| BPMN | `GraphCanvas` drawn from `layoutBpmn` (the shared `bpmnLayoutCases.json`), saved position overrides, pools and lanes, collapsed sub-processes opened one level at a time, snap to grid, and downloads from the server. |
+| Blueprint | `BlueprintGrid` from `blueprintLayout` (the shared `blueprintDrawingCases.json`), keyboard moves between cells, a "Not on the grid" list, Pain Point markers from `GET .../markers`. |
+| Import | `useBpmnImport` offers "Import BPMN file" in the actions menu of the project and organisation workflow lists. The browser reads the file as text and sends it to the server; it never parses BPMN. |
+| Dependencies | `bpmn-moddle` and its four dependencies are removed; `@dagrejs/dagre` stays because the Architecture module uses it. |
+| Tests | Stories rewritten for every changed component, each repeated-text view with a `LongText` variant and `expectStressStable`; the Playwright spec `workflow-capture.spec.ts` rewritten for the tabs (31 tests). |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D108 | One local content with Undo history serves every tab; Save stores differences; the history starts afresh after a save so records made here carry the server's ids from then on. | Agent |
+| D109 | `edit(change)` runs the change exactly once, synchronously, and returns the new content, so a caller can note the id of a record it makes. | Agent |
+| D110 | The outline is a `DirectoryTable` with indentation and fold controls, not a `role="tree"` widget, so it keeps the shared column chooser, sorting and row menus. | Agent |
+| D111 | The visible views are stored when chosen and are not part of the edits; the editor model carries the list of the stored workflow, so a change takes effect at once even with unsaved edits. The Playwright run showed the page ignoring a stored change before this. | Agent |
+| D112 | A lane's actor is stored through the lane-actor endpoint as part of Save, after the lane exists. | Agent |
+| D113 | The New step dialog has no `QuickLinkField` or `TagField`: the step is created in the unsaved content and has no record to link or tag until Save. Tags, links and comments are on the step's panel once it is stored. | Agent |
+| D114 | Pain Point markers on the Blueprint come from their own endpoint (`GET .../markers`), not the content, because each viewer sees only the Pain Points they may open. | Agent |
+| D115 | The step a call leads to is a sortable, optional "Calls" column, not a second line under the name (a second line broke the one-line row rule of the stress test). | Agent |
+| D116 | `HeadedSection` and `DetailCard` take a `context` (words only a screen reader hears), so groups that repeat in one page keep distinct landmark names. | Agent |
+| D117 | The workflow page body is keyed by the workflow's id, so following a call or a return link starts a fresh editor and never shows the previous workflow's content, edits or save status. | Agent |
+| D118 | "Import BPMN file" is a row of the existing actions menu of both lists, shown only to a person who may manage workflows. | Agent |
+| D119 | The BPMN view has no pool resize and no "Convert to BPMN": pool and lane sizes follow the layout and a step's place is saved as an override, so the earlier specs for them are replaced by moving a step and by the view-hiding test. | Agent |
+| D120 | The pool, lane and stage picker that can create a value as it is typed is the shared `CreatableSelect`, not a per-page control. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a BPMN file read in the browser; a step's text drawn on a canvas or grid; browser drafts of unsaved content; the markers endpoint exposing Pain Points the viewer may not open; the views endpoint changing a workflow without the right; removed dependencies.
+- *Verify:* the browser only reads the file as text and the server validates it (D74, 13b2); node and cell text is rendered by React as text, never as markup; drafts are per person and workflow and are removed on sign-out (checked by the Playwright test); `GET .../markers` applies the same read gate as the workflow and the viewer's own access to each Pain Point (backend test); `PUT .../views` needs Workflow Author rights (13b1 route gate walker passes); removing `bpmn-moddle` removes its parser from the browser.
+- *Remediate:* none outstanding. No new permission, secret or personal-data field.
+
+**Found and fixed in this phase:** the page kept the previous workflow's editor when the address moved to another workflow (D117); the editor ignored a stored change of visible views (D111). Both have a story. One full run of the new Playwright spec failed once at `loginAs` (the "Sign out" button was not shown 5 seconds after a 200 login, straight after a frontend rebuild) and did not recur in three repeats or the next full run; it is recorded here as an observation of the shared sign-in helper, not fixed.
+
+**Reset note:** no migration changed in this phase; a local database needs no reset.
+
+
+## Module 16 (Workflow Capture) Phase 14: workflow page structure (2026-12-10)
+
+The workflow page is Details, the views and Configuration as tabs, with the versions beside the title. Frontend only: no endpoint, migration or permission changed.
+
+| Area | What Phase 14 built |
+|------|---------------------|
+| Tabs | Details (purpose, description, owner, derived-from, publish and adoption facts, proposals), then a tab for each visible view, then Configuration (the workflow settings: lane labels, default failure mode, visible views, and the lists of pools, lanes, areas and stages). The Outline tab holds only the steps. |
+| Opening tab | The address (`?tab=`) wins; a `?step=` address opens Outline; otherwise the tab the person last used for this workflow; otherwise Details. A remembered view that the workflow now hides is ignored. |
+| Versions | The Revision and Versions cards are removed. A chevron beside the title (`WorkflowVersionSwitcher`, built on the shared `EntitySwitcher`) lists the kept versions newest first with event, date and an Active marker; a row opens the version in a viewer with a Restore as draft action. While a revision is pending the popover's header chooses the content shown (Draft revision or Active version) and its footer discards the revision; the header menu keeps its Discard revision row, and a badge says when the active version is shown. |
+| Shared component | `EntitySwitcher` gains button rows (`onSelect`), a muted `detail` line, a `badge`, `header` and `footer` slots and an optional `currentId`; links stay the default. |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D121 | The workflow page opens on Details, the first tab; Configuration is the last tab and holds the settings and the structure lists. | User |
+| D122 | The tab last used is remembered per signed-in person and per workflow, in the browser's `localStorage` (never on the server), and used when the address names no tab. | User |
+| D123 | The opening tab resolves in this order: the address, a step to show (Outline), the remembered tab, Details. The remembered key holds the user id, and is not cleared at sign-out because a tab name is not content (unlike browser drafts). | Agent |
+| D124 | The flow check and the Save, Auto-save and Undo bar stay above the tabs, so a refused activation or an unsaved change is in sight on every tab. | User |
+| D125 | Every row of the versions popover opens the viewer and nothing else; the choice between the draft revision and the active version is a separate control at the top of the popover; Restore as draft is an action of the viewer. | User |
+| D126 | Discard revision is offered in the popover as well as in the header menu, through the same confirmation, so no move of the removed Revision card is lost. | Agent |
+| D127 | The popover row carries version, event, date and the Active marker; the author, note and source of a version moved to the viewer. The Revision card's explanatory paragraph became the Content shown field's help, and a "Showing version n" badge marks the active version being shown. | Agent |
+| D128 | `EntitySwitcher` is extended rather than a sibling control built, so the project switcher and the version list share one popover, filter and row style. A failed or empty list draws no chevron, as before. | Agent |
+| D129 | Lane labels are shown once, in Configuration, and not repeated in Details. Configuration reuses `ViewPanel`'s no-selection state, the same groups the canvases' side panel shows. | Agent |
+
+**Capability check (challenge in the phase brief):** every action of the removed Revision card (switch between draft and active content), Versions card (view, restore) and header (discard revision, locked-state padlock on the track) is still reachable: the first two from the popover, discard from the popover and the header menu, the padlock unchanged in the header.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a browser-stored value (the remembered tab); a version's content shown in a dialog; a restore started from a new place.
+- *Verify:* the stored value is a tab key under the person's own key and holds no workflow content, and a stored key that is not a current tab is ignored; the viewer reads the same version endpoint as before and the Restore action is shown only with the right to manage, with the server checking it again; no new request, permission or personal data.
+- *Remediate:* none outstanding.
+
+**Checks run:** `tsc`, `eslint`, every `scripts/check_*.py`, `check_doc_links.py`, the 46 story files of the module and of every `EntitySwitcher` consumer (490 tests), and the whole `workflow-capture.spec.ts` (31 tests) against a rebuilt stack on a fresh database.
+
+**Found and fixed in this phase:** closing a step opened from a `?step=` address (no `tab` in it) dropped the page onto the remembered tab, so the Outline vanished under the person; closing a step now keeps the tab the page is on (story `AStepAddressOpensTheOutline`, Playwright "opens the workflow of a step with the step marked"). Docker's disk filled during the image build and stopped the Postgres container mid-`CREATE DATABASE`; it recovered from its log after `docker builder prune` and the phase database was recreated.
+
+**Reset note:** no migration changed in this phase; a local database needs no reset.
+
+## Module 16 (Workflow Capture) Phase 15: Proposals tab beside Links (2026-12-10)
+
+A workflow's proposals are a tab of the page's aside card beside Links, and the aside's tab strip gains a place (`order`) and a default (`defaultOpen`) for any page's tabs. Frontend only: no endpoint, migration or permission changed.
+
+| Area | What Phase 15 built |
+|------|---------------------|
+| Extension point | `DetailAsideTab` (the `extraTabs` of `DetailLayout`) gains `order` (Links 0, Activity 10, an extra tab 20 unless it names its own; equal orders keep the order given) and `defaultOpen` (selected while the viewer has not chosen a tab or chose one the page does not offer). The viewer's stored `detail_aside_tab` wins over a default; its default value is now empty, so "never chose" is distinguishable from "chose Links". |
+| Proposals | The Proposals card is removed from the Details tab. `proposalsTab` returns the tab (label `Proposals (n)`, built from the proposals the page already loads) or `null` when there are none, so a workflow with no proposals has the same aside as any record. The tab holds the list and one actions menu (Compare, Derive proposal); both remain rows of the page's actions menu. |
+| Organisation workflows | The page has an aside for an organisation workflow too: Links shows the existing note that links are managed in a project, and Proposals appears as a tab, so the organisation's proposals are not lost with the card. |
+| Not built | A module registry field (`TierAModuleDefinition`) for tabs. |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D130 | The tab mechanism is the existing `extraTabs`, extended with `order` and `defaultOpen`; no `TierAModuleDefinition` registry field. The user declined the registry offered as the recommendation. A module's own page already adds a tab without a core import, so the registry would only serve a tab added to a page the module does not own, for which there is no consumer. | User |
+| D131 | An organisation workflow's page gets the aside (Links note plus Proposals tab) and the card is removed for both scopes, in place of keeping the card on organisation pages. | User |
+| D132 | `defaultOpen` yields to the viewer's stored choice. `detail_aside_tab` is a single preference for every page, so a viewer who has ever chosen a tab keeps it wherever it is offered; a page that wants a tab seen cannot force it. | Agent |
+| D133 | The Proposals tab is not `defaultOpen`: Links stays the aside's first view. | Agent |
+| D134 | The tab's actions are one `ActionMenu` ("Proposal actions") because it has two rows; the Compare row carries the page's own wording (Compare with current for a proposal). | Agent |
+| D135 | The `proposals` field help is removed with the card: a tab has no `(?)` caption, and the explanation it held is not needed beside a list headed by its own count. | Agent |
+
+**Capability check (challenge in the phase brief):** Compare and Derive proposal are rows of the page's actions menu as before and of the tab's menu; Adopt and Related records are unchanged in the header menu; an organisation workflow keeps its proposals through the new aside.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* an organisation workflow's page now shows an aside; a stored tab key is read from the viewer's preferences.
+- *Verify:* the aside's Links panel for an organisation workflow makes no request (it returns the note before loading a graph, as for every organisation-owned record) and Activity is not offered without a project; the proposals shown are what the server already returned, which omits those the viewer cannot open; the stored key is matched against the tabs on the page and anything else is ignored; no new request, permission or personal data.
+- *Remediate:* none outstanding.
+
+**Checks run:** `tsc`, `eslint`, every `scripts/check_*.py`, the 38 story files of the module, `DetailLayout`, `ArtefactLinksPanel` and the Requirement and Change Request pages (the other `extraTabs` consumers), and the whole `workflow-capture.spec.ts` (31 tests) against a rebuilt frontend on the Phase 14 database.
+
+**Reset note:** no migration changed in this phase; a local database needs no reset.
+
+## Module 16 (Workflow Capture) Phase 16: the steps outline (2026-12-10)
+
+The outline shows the columns a visit needs, draws nesting with a guide line, and shows a step's connections in a card instead of a section listing every connection. Frontend only: no endpoint, migration or permission changed.
+
+| Area | What Phase 16 built |
+|------|---------------------|
+| Columns | Code, Type and Calls start hidden (`optional`, `defaultHidden`); Stage stays hidden; Pool and Lane start hidden while every step has the same effective value and are shown when they differ (`defaultHidden` computed from the steps; a stored choice wins). Name and Description are drawn by default. |
+| Name cell | The name is a button the cell draws (the control that opens the step), so it is the same with Code hidden or shown; `DirectoryTable`'s `onRowClick` is no longer used. Child steps have a guide line (`outline.css`) from the parent, a tick at their own level, and a line that ends level with the last child's first line. |
+| Connections | The Connections section is removed. `HoverCard` gains `focusWithin`; the Name cell of a step with connections opens a card (Outgoing and Incoming, explicit and implied) on hover and on keyboard focus. `connectionsOf` reads them; `ConnectionGroups` draws them in the card, the step's panel (read-only viewers) and the dialog. |
+| Editing connections | A step's actions menu gains `Edit connections` (a dialog of that step's connections with Edit, Delete and Make explicit rows and a New connection button, returning to the dialog after the connection form). `Connect from this step` stays. |
+| Sub-record rule | `scripts/check_optional_columns.py` fails an optional `code` column outside `SUB_RECORD_LISTS` (file to parent record; the steps outline names `workflow`), with `backend/tests/test_optional_columns.py` pinning it. The rule text was already in `CLAUDE.md` and the style guide's column-chooser pattern. |
+| Style guide | New "Pattern: nested rows and a row's relations"; "Defaults may depend on the rows" in the column chooser pattern. |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D136 | A record that exists by itself always shows its Code; a sub-record's Code may be optional, and each such list is named with its parent in the checker's `SUB_RECORD_LISTS`. | User |
+| D137 | The workflows list keeps its optional Steps column. | User |
+| D138 | The connections that the removed section offered stay reachable through a dialog opened from the step's row menu, in place of making the hover card interactive or leaving edits to the BPMN view. | User |
+| D139 | The card is a `HoverCard` with a new `focusWithin` option (opens on focus of a control inside, no pin on click) rather than a new popover, so the shared hover, delay and Escape behaviour is reused. A tap runs the name's own action (opens the step), so the connections are also in the step's panel for a viewer who cannot edit, and in the dialog for one who can. | Agent |
+| D140 | The Name cell draws its own open button and the table's `onRowClick` is not used, because with Code hidden the Name becomes the first column and `onRowClick` would wrap the fold control in a second button. | Agent |
+| D141 | Pool and Lane defaults depend on the effective values of the steps (hidden while all agree, including no pool at all), compared on effective ids so an inherited value counts. | Agent |
+| D142 | Guide lines are positioned against the cell (`td:has(.outline-name)`) and not as borders of the name box, so a taller neighbouring cell cannot break the line; they are hidden under 720px where rows stack as cards, and absent while the table is sorted by another column. | Agent |
+| D143 | There is no card-level New connection button: a connection starts from a step (`Connect from this step`, or New connection in a step's dialog), where its From step is preselected and editable. | Agent |
+
+**Capability check (challenge in the phase brief):** the hover card is opened by hover, keyboard focus and, through the panel and the dialog, by touch; New connection, Edit connection, Delete connection and Make explicit remain, from the row menu. A step with no connections has no card.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a card and dialog showing step names and codes; connection edits made in the browser's edited content.
+- *Verify:* the content shown is what the page already loaded and the server returned for the viewer; edits go through the same editor and save request, with the server checking permission and validity again; no new request, stored value or personal data.
+- *Remediate:* none outstanding.
+
+**Checks run:** `tsc`, `eslint`, every `scripts/check_*.py`, `test_optional_columns.py`, the 41 story files of the module plus the `HoverCard`, `PersonHoverCard` and `OrgUserNameCell` stories (266 tests), and the whole `workflow-capture.spec.ts` (31 tests) against a rebuilt frontend.
+
+**Reset note:** no migration changed in this phase; a local database needs no reset.
+
+## Module 16 (Workflow Capture) Phase 17: the canvases (2026-12-10)
+
+The BPMN canvas and the Service blueprint grid take more of the window, the graph canvas pans on a sideways two-finger swipe, and the grid zooms. Frontend only: no endpoint, migration or permission changed.
+
+| Area | What Phase 17 built |
+|------|---------------------|
+| Graph canvas (every consumer) | A wheel event that is mostly sideways pans the canvas (`components/graphWheel.ts`, a capture-phase listener in `GraphCanvasView`). A pinch needed no change: browsers send it as a wheel event with the Control key, which React Flow already zooms and cancels, so the page does not zoom. A vertical wheel keeps zooming. |
+| BPMN view | The canvas is at least 420px and at least seven tenths of the window's height (`useFillViewportHeight` gains `minViewportShare`; the other callers keep 0). |
+| Blueprint grid | Zoom 25% to 200% by a transform inside a sizer (`blueprintZoom.ts`: step, fit, pinch, keep-the-point), the shared `ZoomControls` row above the box, the keys `+`, `-`, `0` and `F`, a pinch (Control-wheel, and Safari's gesture events), and a two-finger swipe that scrolls the box. The grid scrolls inside a box as tall as the window allows (same minimums as BPMN) and no taller than the grid at 100%. A drop divides the pointer's position by the zoom. |
+| Style guide | "Gestures" in the graph canvas pattern and a new "Pattern: zoom for a drawing made of markup". |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D144 | A plain wheel keeps zooming on every canvas. The user declined React Flow's pan-on-scroll (which would make the wheel pan on every canvas, Architecture included) and chose "pinch only, wheel stays zoom". | User |
+| D145 | The plan's sideways two-finger pan is still built, as a rule that touches no vertical wheel: only an event whose horizontal movement exceeds its vertical movement (and has no Control or Command key) pans. This is a reading of the plan, not of the user's answer, and is recorded so the user can remove it. | Agent |
+| D146 | The pan is generic to `GraphCanvas`, not an option, because it changes no existing gesture: a sideways swipe zoomed the canvas by its small vertical part before, which nobody wants. | Agent |
+| D147 | The grid zooms with a CSS transform in a sizer sized to the scaled grid, in place of CSS `zoom` or redrawing at another size, so text wraps as laid out, the drawing matches a download, and the browser's own scrolling keeps working. Limits 25% and 200%, a step of 1.25, opening at 100% and not remembered. | Agent |
+| D148 | The zoom row is a shared component (`components/ZoomControls`) drawn above the box, not laid over the grid's corner, because an overlay covered the last lane's name and the left stage. | Agent |
+| D149 | The box's height comes from the grid's size at 100% and the window, never from the zoom, so zooming never moves the page below it; a short grid gets a short box. | Agent |
+| D150 | The keys act only from a control inside the grid and never with Control, Command or Alt, which the browser keeps. Safari's pinch arrives as gesture events and is handled, but no Safari was available to try it here, so that path has no test. | Agent |
+
+**Capability check (challenge in the phase brief):** a trackpad pinch never zooms the page over either canvas; a gesture cannot move a step (the grid's wheel handling only zooms or scrolls, and the canvas pan moves the viewport, not a node); keyboard placement (arrows, Delete) and dragging a step to a cell work zoomed (stories); long-text stability of the grid is unchanged (the `LongText` story of the view passes); the server drawings were not touched.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* new wheel and gesture listeners on two containers; a pointer position used to place a dropped step.
+- *Verify:* the listeners read numbers from the event and change a view position or a zoom held in the browser; nothing is stored, logged or sent; a drop still goes through the editor and the save request, which the server validates again.
+- *Remediate:* none outstanding.
+
+**Checks run:** `tsc`, `eslint`, every `scripts/check_*.py`, the 511 story files of `components`, `modules/architecture` and `modules/workflow_capture` (4,154 tests, which cover every other `GraphCanvas` consumer), and the whole `workflow-capture.spec.ts` (32 tests, one new) against a rebuilt frontend.
+
+**Reset note:** no migration changed in this phase; a local database needs no reset.
+
+## Module 16 (Workflow Capture) Phase 17a: the side panel scroll fault (2026-12-10)
+
+Opening a step's panel could scroll the application out of view. Frontend only: no endpoint, migration or permission changed.
+
+**Cause (reproduced, 40-step outline at 1280 x 800).** `useBodyScrollLock` set `overflow: hidden` on both `<html>` and `<body>`. The viewport takes its overflow from `<html>` when that is not `visible`, so `<body>` (height 100%) stopped being the viewport's scroller and became a scroll container of its own. Programmatic scrolling ignores `overflow: hidden`, so the outline's `scrollIntoView({ block: "center" })` moved the body by 1920px when the panel opened from a step address, and a page that had been scrolled 1327px jumped to the top when a panel opened over it. A hidden body also detaches the sticky header from the viewport.
+
+| Area | What changed |
+|------|--------------|
+| `hooks/useBodyScrollLock` | Locks `<html>` only, saves the viewport offset when the first dialog opens, restores it if the document scrolls while locked, and restores it on unlock. Every `Modal` and `SidePanel` (every list that opens a side panel) takes the fix; none needed an edit. |
+| `WorkflowOutline` | The marked step is no longer scrolled to on open. When no panel is open (including when one closes) a step that is out of view is centred; a visible step does not move. |
+| Other `scrollIntoView` callers | `ActionMenu` (`nearest`, inside its own menu), `ResourceMenu` and `ReportRunner` (page-level, no dialog) and `ResearchFindingsPanel` (a page hash) were read: none scrolls the document while a dialog is open, and the lock now undoes it if one does. An element inside a dialog's own scroller is not affected. |
+| Tests | Story `SidePanel` "Holds The Page While Open" (fails on the old lock, checked); `Modal` lock story and the Pain Point modal spec assert `<html>` is the locked element; new `workflow-step-panel-scroll.spec.ts`: from an address and by a click on a scrolled page the header, rail and scroll offset are unchanged, and closing returns to the page. |
+
+**Second defect found on the same screen (reported by the user with a screenshot).** `.detail-layout__aside` (the Links, Activity and Proposals panel of every record page at 1280px or wider) was `position: sticky; top: 1rem; max-height: calc(100vh - 2rem)`. It ignored the sticky application header (56px) and the announcement banner, so once the page scrolled the panel's tab strip sat under the header and its last rows fell below the window, with no way to scroll to them. It now sticks at `header + announcement + space-3` with a matching `max-height`. The overview editor's `.overview-edit-bar` (`top: 0` in the page flow) had the same fault and takes the same offset. The other sticky rules were read: they sit in a scroller of their own or already use the offset. Tests: story `DetailLayout` "Aside Sticks Below The Header And Banner" (fails on the old rule, checked) and a Playwright case that scrolls a long outline and asserts the panel's top is below the header, its bottom inside the window and its first tab clickable.
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D151 | The shared lock is fixed rather than the one caller, because any dialog over a scrolled page jumped it, and the lock holds the offset so no later caller can reintroduce the fault. | Agent |
+| D152 | Only `<html>` is locked. The earlier pairing with `<body>` is what created the second scroller; no browser the product supports needs both. Safari's touch scrolling behind a dialog is untested here. | Agent |
+| D153 | Opening a step panel does not scroll the outline; the marked step is brought into view when the panel closes if it is out of view. A person opening a step from its address sees the page at its top while the panel is open. | Agent |
+| D154 | The aside's sticky offset is the header plus the announcement banner, read from the same custom properties as the nav rail and the resource menu, so a banner of any height is allowed for. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a scroll listener on `window` and an inline `overflow` style.
+- *Verify:* the listener reads and sets a scroll offset only; nothing is stored, logged or sent.
+- *Remediate:* none outstanding.
+
+**Checks run:** `tsc`, `eslint`, `check_comment_style.py`, the `SidePanel`, `Modal` and `WorkflowOutline` stories, the new spec, the Pain Point modal spec and the whole `workflow-capture.spec.ts` against a rebuilt frontend.
+
+**Reset note:** no migration changed in this phase; a local database needs no reset.
+
+## Module 16 (Workflow Capture) Phase 18: canvas editors in a popover on the element (2026-12-10)
+
+The BPMN and Service blueprint views no longer have a panel beside the diagram. Frontend only: no endpoint, migration or permission changed.
+
+| Area | What changed |
+|------|--------------|
+| `ViewPanel` (removed) | Split in two. `WorkflowSettingsPanel` holds the workflow's own settings (visible views, lane labels, default failure mode, the lists of pools, lanes, areas and stages) and is the whole of the Configuration tab. `SelectionEditor` holds the editor of a step, a connection (explicit or implied), a pool or lane and a stage. `viewSelection.ts` holds the selection type and `selectionExists`. |
+| `LaneStageEditors` | New: `LaneDetailsFields` (pool, area, actor), shared with the Configuration tab's lists, and `LaneEditor` and `StageEditor` (name, order, delete, and Add lane on a pool). |
+| `CanvasEditorPopover` | New: the shared `Popover` anchored to a canvas element found by selector (waits up to 30 frames for a newly added one), as the element's box or as a point inside it, closing when the element never appears. |
+| `Popover` | `anchorRef` takes a `PopoverAnchor` (`getBoundingClientRect`, `contains`, optional `focus` and `observe`), so a popover can point at a part of an element and be told when the element moved without a scroll or resize. An element still satisfies it. |
+| `BpmnView`, `BlueprintView` | Full width. A click or Enter on a shape, line, pool, lane, stage or cell opens its editor; Escape, Close or a press outside closes it and returns the focus to the element. The Blueprint's "Not on the grid" card moves below the grid. `?tab=bpmn&step=<id>` (and the Blueprint's) opens that step's editor; closing it drops the step from the address. |
+| `BlueprintGrid` | Every button carries `data-element="<kind>:<id>"`; `onViewChange` reports a scroll or zoom. Defect found and fixed: a stage or lane name cut to fit its cell was not part of the button's accessible name (axe `label-content-name-mismatch`); the name now starts with the words as drawn and the whole name is the description, as for a step. |
+| `WorkflowStructure` | `show` and `initialOpen` removed (only the BPMN panel and a selected lane used them). The two help texts `bpmnSelection` and `blueprintSelection`, which nothing displayed, were removed. |
+| Tests | Stories for the editor of each element kind (including `LongText` variants that assert the editor keeps its width and nothing leaves it), the settings panel, the popover and the page; a Playwright case for both canvases (no panel, click, Enter, Escape, outside press, drag, wheel, scroll, the Configuration tab); the existing cases updated to edit a step in the popover and the structure on the Configuration tab. |
+
+**Pan and zoom (asked, answered by the user).** The editor closes at the first pan or zoom gesture rather than following the element. The BPMN canvas closes it on any wheel event over the canvas (a vertical wheel and a pinch zoom, a sideways swipe pans), and a press on the pane or the zoom controls closes it as any press outside does; the Blueprint closes it on a scroll of the grid's box and on any zoom change. A press that starts a pan or drag is a press outside, so the editor is closed before the gesture begins.
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D155 | An editor closes at the first pan or zoom of its diagram instead of following the element, so it never points at the wrong place, and a person who wants to edit again clicks the element. | User |
+| D156 | The editor opens on a click or on Enter, not on selection. A selection made elsewhere (the outline, an address, the other tab) and the selection a drag makes open nothing, so a drag never opens an editor; the d3 drag suppresses the click that ends it. Closing the editor keeps the element selected. | Agent |
+| D157 | A step added on the canvas opens its editor at once, as the panel it replaces showed the new step; a connection drawn between two shapes does not, so drawing several in a row is not interrupted. | Agent |
+| D158 | A step, a Blueprint cell and a lane or stage button are pointed at by their box (the editor opens below with left edges level); a connection and a pool or lane, which can be as large as the diagram, by the point of the click (for a key, the middle of the part in view). | Agent |
+| D159 | The anchor is a virtual `PopoverAnchor` on the shared `Popover` and not a one-off positioned box, so every popover keeps one placement, focus-trap and press-outside implementation. The popover is told when the element moves because an edit re-laid the diagram (`observe`), which a pan or zoom never does. | Agent |
+| D160 | Arrow keys move a selected shape only once the editor is closed and the focus is back on it; the editor takes the focus when it opens, as every popover does. | Agent |
+| D161 | `?tab=bpmn\|blueprint&step=<id>` opens the step's editor on that canvas; an address with `?step=` and no tab still opens the Outline, as before, because that is where a step link from another record leads. A step that is not on the canvas (a child step in the Blueprint) closes the editor and drops the step. | Agent |
+| D162 | The settings the empty panel showed (visible views, lane labels, default failure mode, pools, lanes, areas, stages and Edit workflow) were already all on the Configuration tab, which now renders `WorkflowSettingsPanel` alone. | Agent |
+| D163 | `useDialogA11y` returns the focus on close with `preventScroll`. A press outside a popover closes it before the page receives the click, and a scroll to the trigger moved the pressed control (the Blueprint's Place button) from under the pointer, so the click was lost. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* DOM lookups by a selector built from record ids, and a popover that renders editors holding links and comments.
+- *Verify:* ids are passed through `CSS.escape` and the lookup is inside the canvas's own element; the editor draws the same components, with the same permission checks (`editable`, the server's gates), as the panel did; nothing is stored, logged or sent by the new code.
+- *Remediate:* none outstanding.
+
+**Checks run:** `tsc`, `eslint`, `check_comment_style.py`, `check_doc_links.py`, the whole Storybook suite (817 files, 6,637 tests, as the dialog focus change reaches every `Modal`, `SidePanel` and `Popover`), and the whole `workflow-capture.spec.ts` (33 tests, one new) against a rebuilt frontend.
+
+**Reset note:** no migration changed in this phase; a local database needs no reset.
+
+
+## Module 16 (Workflow Capture) Phase 19: Blueprint toolbar, line names and text placement (2026-12-10)
+
+The zoom controls move to the Service blueprint's toolbar, the names of the three lines become a per-workflow setting, and the layout places the words on connections and the names of lines so that no text meets anything. Backend and frontend; the unreleased migration 0220 gained one column.
+
+**The overlap, reproduced.** The seeded workflow "Inspect a wind turbine" (the user's address) has a failure connection "Pictures unusable" from *Review the pictures* (Report stage, Analyst) back to *Fly the pattern* (Inspect stage, Pilot). The layout drew the words centred on the vertical stretch of that connection, which runs on the divider between two stages: the element was the **connection text**. It met its own line, the edge of the step *Transfer the pictures* and a rule of the grid. The line names and the marker text were not involved. Rebuilt in `blueprintDrawingCases.json` as a shared case.
+
+| Area | What changed |
+|------|--------------|
+| Toolbar | `ZoomControls` is drawn by the view at the end of the toolbar row beside Add and Export (`useBlueprintZoom`). `BlueprintGrid` still owns the zoom (its box, the point kept under the pointer) and offers a `controls` handle and `onZoomChange`. `ZoomControls` is a `group`, not a `toolbar`, so it can sit inside one. |
+| *Line names* setting | `workflows.line_names` (`header`, `right`, `hidden`; default `header`): create and edit form, the Configuration tab, the workflow's versions and restore, Derive, project and organisation bundles, the list's CSV (export and import), the MCP create and update tools, the BPMN import (default) and the demo dataset. A download follows the setting. |
+| Layout (`blueprint_layout.py`, `blueprintLayout.ts`) | The band of a line grows with the lines of its name (at most two lines of 28 characters, an ellipsis after that); hidden names keep the band. A connection with words never runs straight between two steps; it runs in the free corridor beside the column, and that corridor grows to the width of its widest words plus 8. The words take the first free place beside the connection, otherwise the place that meets the fewest things. `overlaps` lists every text that meets something. |
+| Drawings | The screen (`BlueprintGrid`) and the download (`blueprint_svg.py`) write the words at `label_box`/`label_anchor` and the line names at the layout's `x`, `anchor` and `box`. |
+| Tests | New `test_workflow_capture_blueprint_text.py` (13) and `test_workflow_capture_line_names.py` (3); the shared cases grew from 5 to 10 (the demo workflow in all three modes, a crowded case with long words and names in two); stories for the toolbar (one line at wide and narrow widths, one button height), the three modes and a check in the browser's own font that words meet no step and no other words; three Playwright cases. |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D164 | The names of the lines are a setting with three values: header column, right edge, hidden. Asked with a preview of each; the answer was "make it a config, and have an option to also hide them". | User |
+| D165 | The default is the header column: it is the only placement nothing else is drawn in, so no connection can cross a name. | Agent |
+| D166 | The setting belongs to the workflow, as *Lane labels* does, and travels with it everywhere that setting travels. A download has no override parameter (not asked; the report override exists for the lane words only). | Agent |
+| D167 | Text widths are estimated (0.55 em a character, rounded up) and not measured, so the browser and the server agree to the pixel. A story measures the words in the browser's own font and fails if one meets a step or other words, so the estimate is held to real text. | Agent |
+| D168 | A connection with words never runs straight between stacked steps, because the gap there (8 pixels) cannot hold text. It runs beside the column, where room is reserved. Connections without words are drawn as before. | Agent |
+| D169 | Room is reserved per corridor: right of a stage for connections that leave it forwards or stay in it, and right of the stage before for those that go back. Every stage of a workflow with words on a connection may therefore be wider than 180; `stages[].width` carries it. | Agent |
+| D170 | When no free place exists near a connection, its words go where they meet the fewest things, `overlaps` reports it, and the drawing is still produced. A hard failure would stop a download for a workflow someone is still drawing. Measured: 480 steps and 624 worded connections lay out in 0.4 seconds with no meeting. | Agent |
+| D171 | Names at the right edge can be crossed by a connection that passes through the last corner; the setting's help says so. The check reports it, so a shared case in that mode holds only content where nothing crosses. | Agent |
+| D172 | The zoom stays in the grid, reached through a handle, instead of lifting its state into the view as the plan's wording suggested: the grid knows its box and the point to keep, and the view only needs to call and to show the level. | Agent |
+| D173 | The unreleased migration 0220 is edited in place for the new column (no follow-up migration), as the branch rule says. | Agent |
+
+**What is left to Phase 21.** The check covers texts. Lines meeting other lines (several connections sharing the corridor's single vertical stretch, a connection crossing a step it passes) are routing, and the check there is the same function extended; Phase 21 follows this one.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* user text now written into the drawing in new places (the words of a connection, the names of lines, both into SVG), a new enum on a record reachable from the form, the list import, the MCP tools and a bundle, and a placement search whose cost grows with the drawing.
+- *Verify:* both texts go through the existing XML escaping and control-character removal (a test draws `<script>` in the words and finds it escaped); the value is a closed enum checked by the schema, the CSV parser and the bundle reader, and a value outside it is rejected (422) or read as the default; the search stops at the first free place and counts meetings only when none is free, bounded by the drawing's size (480 steps in 0.4 seconds).
+- *Remediate:* none outstanding.
+
+**Reset note:** the migration `0220_workflow_capture` was edited (one column), so a local database at the earlier shape needs the downgrade to 0219 and the upgrade again, or a new database.
+
+**Checks run:** `tsc`, `eslint` (module and `ZoomControls`), `mypy` (no findings), the comment, doc-link, field-help and Markdown-field scripts, the module's backend tests (228), the seed, perf dataset, scaling shape, write ceiling, MCP skill, record table, long-text, bundle and template guards (244), the Storybook stories of the changed components, and the workflow-capture Playwright spec (36; the toolbar test failed once because Escape deselects the step the arrow keys then move, and was corrected to select by Enter). The full suites run in the local CI phase.
+
+
+## Module 16 (Workflow Capture) Phase 20: the flow check as a toolbar issues button (2026-12-10)
+
+The Flow check card above the tabs is replaced by a toolbar button with a count and a popover list, built on one shared component that the state machine editor's Validation button now also uses. Frontend only; no migration changed.
+
+| Area | What changed |
+|------|--------------|
+| Shared component | `components/IssuesButton.tsx` (button, count badge, popover list, optional check action) and `components/issueSummary.ts` (counts, plural, accessible name). The architecture module's `ValidationButton` is now an adapter over it; `validationIssues.ts` and the module's `VALIDATION_SEVERITY_LABEL` are removed. |
+| Workflow Capture | `FlowCheckButton` (adapter) in the page's *Workflow content tools* toolbar, above the tabs; `FlowCheckCard` and `FLOW_SEVERITY_LABEL` are removed. A refused submission or activation opens the list. |
+| Tests | `IssuesButton` stories (unchecked, no problems, errors and a selecting row, warnings alone, focused subject, text rows, long text); the `WorkflowDetailPage` stories and the `workflow-capture` spec follow the button; the state machine stories keep passing on the shared component. |
+| Docs | Style guide "Pattern: issues button"; the lifecycle page of the docs website describes the button. |
+
+**Decisions made in this phase**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D174 | The shared component lives in `components/`, and each module keeps a thin adapter that maps its own issue type to `IssueRow`. A module may not import another module's files, so moving the architecture button to the workflow module (or the reverse) was not possible; and the state machine editor was moved onto the shared component, not left beside a second copy. | Agent |
+| D175 | The check still runs on request: the list holds *Check workflow*, and before a check the button has no count and the list says "Not checked.". Opening the list does not run it, because an active workflow is already checked when shown and a draft is checked on request or on refusal (unchanged behaviour). The state machine's issues are always current, so its button passes no check action. | Agent |
+| D176 | A refused submission or activation opens the list, which replaces the card that showed the refusal automatically. | Agent |
+| D177 | The button sits in the page's existing content-tools toolbar, above the tabs, so it is on every tab and for a reader who cannot edit (the toolbar was empty for them). | Agent |
+| D178 | A problem row is the shared text row with the step's code as a muted suffix, and selecting it opens the step and closes the list; the previous *Open STP-002* button per row is gone. A problem about the whole workflow is plain text. | Agent |
+| D179 | A space separates the label and the count in the button (`Flow check 1`): without it the visible text `Flow check1` fails axe's label-in-name rule for a two-word label, which the one-word *Validation* had not triggered. The state machine stories' text assertion follows (`Validation 1`). | Agent |
+| D180 | The list opens with its left edge on the button's (`align="start"`) instead of right edges level, since the button is not at the end of its toolbar row. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* the issue messages come from the server and are drawn in a popover; no new request, field or permission.
+- *Verify:* the messages are text children (React escapes them), nothing is logged or stored, and the check endpoint and the activation gate are unchanged.
+- *Remediate:* none outstanding.
+
+**Checks run:** `tsc`, `eslint`, the stories of `IssuesButton`, `ValidationButton`, `StateMachineEditorPage` and `WorkflowDetailPage`, and the `workflow-capture` Playwright spec against a rebuilt frontend. The full suites run in the local CI phase.
+
+**Reset note:** no migration changed; a local database needs no reset.
+
+## Module 16 (Workflow Capture) Phase 21: connection routing (2026-12-10)
+
+**What was built.** A shared step after the base routing of both drawings keeps connections apart: `connection_separation.py` (server) and `connectionSeparation.ts` (browser), whole-number rules that return the same points in both. The BPMN layout (`layout_bpmn.py`, `layoutBpmn.ts`), the Service blueprint layout (`blueprint_layout.py`, `blueprintLayout.ts`), the BPMN file waypoints and the pictures all take their points from it. A new per-workflow setting, `connection_routing` (`merge` default, `separate`), is carried like `line_names` (form, Configuration tab, versions, restore, Derive, bundles, CSV, MCP, BPMN import default, perf generator). The shared cases (`bpmnLayoutCases.json`, `blueprintDrawingCases.json`) are generated from the server by `backend/scripts/regen_workflow_drawing_cases.py` and gained a mutual pair (one row or column, different rows, different pools), a hub of six, a back connection beside a forward one, a gateway with two arrivals and two departures, and a boundary event with a message pair, each in both routings.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D181 | Merging is a setting, default *Merge*: under Merge, connections that leave one side of a shape (or arrive on one) share a point and a stretch of line; under Separate each has its own point and track. | User |
+| D182 | Where sides cannot be avoided, the connections end at separate points on one side, and a short jog between a point and its connection's route is drawn at 45 degrees before it runs parallel (the picture the user supplied). Only jogs of at most 24 units that leave 4 units of straight line before the arrow head are angled; a longer jog stays at right angles so an arrow head is always on an axis-aligned stretch. The user may ask for angled approaches on longer runs. | User (angle), Agent (limits) |
+| D183 | A connection that returns along the shapes of an earlier one is turned onto the other axis (a different side leaving and arriving) where the shapes are 20 units clear of each other and no other shape of the drawing is in the way; otherwise both keep the same sides and are kept apart by their points (departures on one half of the side, arrivals on the other, by the right-hand rule). Only shapes that have a connection are known to the step, so a shape with none can still be crossed; the base routers do not avoid shapes either. | Agent |
+| D184 | Points on a side are spread evenly about its middle (12 units apart at most, closer on a short side), ordered by where each connection's other end lies along the side so that connections do not cross, and pulled onto the outline of a diamond or circle. | Agent |
+| D185 | The middle stretch of a three-stretch path moves in steps of 6 units (up to 8) until it shares no stretch of line with an earlier connection; a back connection moves outward only. Blueprint corridors are 10 units, so about three tracks fit; beyond that an overlap is left. | Agent |
+| D186 | A line overlap that cannot be avoided is reported by the shared-case tests (`line_overlaps` in both implementations), not by the Flow check, because it is a drawing fault a person fixes by moving shapes and the Flow check reports content rules. Every shared case has none. | Agent |
+| D187 | Saved vertices: connections have no stored vertices (the layout is computed from the content), so nothing is preserved or migrated; a later feature that stores a person's own bend points must say whether the step moves them. | Agent |
+| D188 | The Blueprint's words for a connection are placed after the points move: candidates are tried again with wider boxes where none is free, diagonal stretches are not candidates, and a diagonal counts as a set of small rectangles in the overlap check. `overlaps` now also reports two connections that share a stretch of line, and each flow carries its `source` and `target`. | Agent |
+| D189 | Association, self-loop and same-element connections, and ends that are not on an axis, are left as routed. | Agent |
+
+**Known residuals.** Words on connections whose lines are nearly parallel can still meet each other in the BPMN view (labels sit at path midpoints, unchanged by this phase); crossings of lines are allowed; the BPMN and Blueprint views of a mutual pair in one column (or one row of a Blueprint) share the two sides and are separated by points only, since no other axis has room.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a new enum setting on workflows, accepted from forms, imports (CSV, bundles, BPMN import), MCP and Derive; the routing code reads only drawing geometry.
+- *Verify:* the value is validated against the closed `ConnectionRouting` enum at every entry (an unknown value is refused, a blank CSV cell keeps the current value), the setting travels with the other workflow fields under the same write gates and audit events, and nothing user-written is logged; geometry is whole-number arithmetic with bounded loops (8 tracks per connection).
+- *Remediate:* none outstanding.
+
+**Reset note:** the unreleased migration 0220 gained `workflows.connection_routing`; a local database must be reset (downgrade to 0219 and upgrade, or recreate it).
+
+**Checks run:** server tests of the module and of the registration, migration, scaling, write-ceiling, bundle, long-text, comment-style and doc-link guards; `ruff`, `mypy`; `tsc`, `eslint`, every Storybook story of the module; the `workflow-capture` Playwright spec (all 37 cases) against a rebuilt stack. The full suites run in the local CI phase.
+
+## Module 16 (Workflow Capture) Phase 22: BPMN drag fault (2026-12-11)
+
+**What was found.** Reproduced with a real mouse and a CDP touch drag against the running stack (every ordinary step, event, gateway, sub-process and annotation moves and the view stays still), then with the user's picture. Two faults:
+- A press on an **error boundary event** (and on an automatic start or end event) panned the canvas. These shapes are not draggable (the layout places them), and React Flow pans on a press on any node that lacks the `nopan` class, which it adds only to draggable nodes.
+- A shape dragged **past the right edge of its pool** was reported with its dropped position, while the canvas kept the shape inside the pool (`extent: "parent"`), and the layout drew the pool at a width set by the unplaced steps only. The shape was drawn at the edge, its connections ended at the saved position beyond it, in empty space (the user's "connection not connected to it").
+
+**What was built.** `GraphCanvasView`: a node that is not movable and is a marker carries `nopan`; a new node option `leavesParent` lifts the parent confinement. `bpmnCanvas.ts`: steps set `leavesParent`. `layout_bpmn.py` and `layoutBpmn.ts` (equal by the shared cases): a placed step in a pool is kept clear of the pool's name strip and top edge, and the pools (all one width) and the pool's last band grow to hold it. `BpmnView.move`: a pool is the band across the whole canvas, so a step dropped beside or past a pool's edge belongs to the pool whose band it is in; one dropped outside every pool keeps its own pool and its place relative to it. A shared case, "steps placed past the edges and above their pool", was added to `regen_workflow_drawing_cases.py`; two existing cases that placed a step beyond their pool's width draw it inside the grown pool now.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D190 | A press on a shape the layout places never pans the canvas. A pool or lane (a large background) still pans like empty canvas. A boundary event and an automatic start or end event are movable shapes (D195 and D196), so a press on them moves them. | Agent |
+| D191 | A pool grows to hold a placed step (width for all pools, the last band for height) instead of confining the step to the pool the unplaced steps sized. The alternative, clamping the step, was rejected because a pool with only placed steps is as small as one step, so a person could not spread steps across it. | Agent |
+| D192 | A step may be dragged past its pool's edge or into another pool (`leavesParent`), as the view's own header says ("puts it in the pool and lane it is dropped in"); the confinement had made that impossible across pools. | Agent |
+| D193 | A saved position above or left of a pool is drawn at its top edge or name strip (never negative), in both layouts and in the BPMN file and pictures. | Agent |
+| D194 | The earlier story and spec checked only that "Unsaved changes" appeared after a drag from the centre of an ordinary step, which a pan cannot fail; the new ones assert that the viewport did not change for a placed shape and that a moved shape's connection ends at the shape. | Agent |
+| D195 | An error boundary event can be dragged and snaps to the nearest of the four edges of its activity, keeping its distance along that edge; the place (`side`, `offset`) is stored. A flow from a boundary event leaves outward from its edge (the router turns the picture so that edge is the bottom, routes, and turns the path back, in both languages). An event with no place stays on the bottom edge, spread along it. Asked: slide along the bottom edge only, along any edge, or drag the activity. | User |
+| D196 | The automatic start and end events of a process can be dragged, and they stay automatic (an explicit event step still replaces them, they keep out of the outline). Their place is stored per process, as `{x, y}` in the coordinates of a saved step position, and Arrange clears it. Asked: store a place per process, or make a step of the event on the first drag. | User |
+| D197 | The places are one JSONB dictionary on the workflow, `drawing_places`, keyed by the records they depend on (`auto-<start\|end>-<parent step or top>-<pool or none>` and `boundary:<source step>:<target step>`), not by the connection's id because a restore recreates connections. A key whose records are gone is dropped (`drawing_places.clean`); a copy (Derive, publish), a kept version, a restore and the project and organisation bundles carry the places under the new ids. Bounded: whole numbers up to 100 000, four sides, at most 2 000 places. | Agent |
+| D198 | An automatic event's id is built from its process (`drawing_places.auto_key`) in place of a running number, so its place survives a re-layout and a change of the steps. The BPMN file keeps the `Step_auto-` prefix, so an import still leaves such events automatic; an import discards their places like every other position of an event it recreates. | Agent |
+| D199 | The browser writes the places with the content (`PUT .../workflows/{id}/places`, after the steps they name exist, under the server's ids for new steps), and `contentSync` treats equal places as nothing to write so a second pass finds no difference. The write needs the right to change the workflow, reopens an active workflow for change as a step edit does, and is audited as `places_changed` (a count, never a value). | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* no new input, endpoint, setting or stored field; positions already travel as `bpmn_x` and `bpmn_y`, and the layout reads only whole numbers.
+- *Verify:* the values are validated by the step schemas as before, the layout bounds them with whole-number `max` and `min`, and the drawn size is bounded by the stored position range already accepted.
+- *Remediate:* none outstanding.
+
+**Moving the events (after the report).** The user asked that boundary events and the automatic start and end events be movable too (D195 and D196). `drawing_places.py` holds the key rules, validation and carrying of the places; `bpmn_routing.py`/`bpmnRouting.ts` route a flow from a boundary event on any edge; `layout_bpmn.py`/`layoutBpmn.ts` place the event by side and offset and the automatic event at its place (shared cases "error boundary events moved to other edges" and "automatic events with places", and nine route cases, added); `BpmnView.move` snaps a dropped boundary event to the nearest edge and keeps an automatic event in its own pool; Arrange clears the level's places; `contentSync` writes them.
+
+**Security review (identify, verify, remediate), places.**
+- *Identify:* a new stored JSONB field written from a request, a bundle and a version, and read by the layout.
+- *Verify:* every entry is validated (key shape, ids that exist in the workflow, four sides, whole numbers within 100 000, at most 2 000), the write sits behind the author gate and the module sub-component gate like the other record routes, a bundle's entries are validated again on import and cannot name a record outside the bundle, and the layout clamps an offset to the edge. Nothing is logged but a count.
+- *Remediate:* none outstanding.
+
+**Reset note:** the unreleased migration 0220 gained `workflows.drawing_places` (it is edited in place, not followed by another migration); a local database must be reset (downgrade to 0219 and upgrade, or recreate it).
+
+**Checks run:** server tests of the module (including the new places tests: validation, drawing, endpoint, rights, version restore, Derive and a project bundle round trip) and of the write-ceiling, scaling, perf-dataset, long-text, template, skill-reference, comment-style and doc-link guards; `ruff`, `mypy`; `tsc`, `eslint`, every Storybook story of the module and of `GraphCanvas`; the `workflow-capture` Playwright spec (all 38 cases, the drag case now moves a boundary event to the top edge and an automatic event and checks the stored places after a reload) against a rebuilt stack on a new database. The full suites run in the local CI phase.
+
+## Module 16 (Workflow Capture) Phase 23: tree rows (2026-12-11)
+
+**What was found.** The outline's guide line began in the first child's row, so it started below the parent's name row and stopped short of the chevron; the chevron was a small button (`btn btn-sm btn-icon`) with an outline; a "2 child steps" badge repeated what the chevron shows; and the pools and lanes of the Configuration tab were indented boxes with no line, so one parent and child relation was drawn two ways. The repository already had `TreeToggle` (the plain chevron), `TreeView`, `FolderTreeList`, `DisclosureRow` and `TreeSelect`. `TreeView` and `FolderTreeList` are list shells that draw their own rows, with no line; the outline's cell and the pool rows (an `ItemRow` with actions) need the row only, so the shared piece is the row, built on `TreeToggle`. A second fault was found in the old rule: a level's line ended where the next row was shallower, so it ran one row too far beside the last child's own children.
+
+**What was built.** `components/TreeRow.tsx` (`TreeRow`, `TreeRowDetails`), `components/treeGuides.ts` (the state of each level's line from the visible depths), the `.tree-*` rules in `styles/theme.css`, `TreeToggle` gained a `label` and `--tree-toggle-size`/`--tree-toggle-glyph`. `WorkflowOutline` and `WorkflowStructure` draw through them; `outline.css` is removed. Stories for the row, the guide rule, the outline and the pools; a Playwright case that measures the lines; `testing/gridStability.ts` compares a tree row's controls without its indentation.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D200 | One shared row (`TreeRow`) for the steps outline and the pools and lanes, built on `TreeToggle`, in place of a copy per page. `TreeView` and its siblings stay list shells for trees that need no line. | Agent |
+| D201 | The guide line is drawn from the layout: its horizontal place is the static position of an absolutely placed line in the chevron's column (nothing measured), its vertical extent is the host's own box (the table cell or `.tree-host`), and its elbow is level with the chevron's centre (`--tree-elbow-y`). A row of fields (`align="field"`) centres the chevron and the elbow on the row. Reason: the line holds with wrapped names, any font size and a row made tall by another cell. | Agent |
+| D202 | A leaf keeps the chevron's width (`TreeToggleGap`) while any row has children, so names of a level line up (the old outline put a leaf's name under its parent's chevron). A list with no branch is not indented. | Agent |
+| D203 | One step of indentation is the shared `--tree-indent` (1rem), not the outline's own 1.25rem. | Agent |
+| D204 | The child-count badge is removed. The folded chevron points right and its accessible name and tooltip carry the count ("Show the 2 child steps of X"); the "Selected step" badge stays. | User (remove the badge), Agent (the name) |
+| D205 | A level's line ends at the elbow of its last child and does not run beside that child's children (`treeGuides`, pure and tested with fixed depth cases). | Agent |
+| D206 | A pool folds its lanes; a lane of no pool is at the root, before the pools. The fold state is kept in the page and not stored (like the outline's). A lane is at depth 1 under its pool with the same line and elbow; adding a lane to a folded pool unfolds it. | Agent |
+| D207 | `gridStability` rule 1b compares tree-row controls less the row's own indentation, since depth is what a tree shows. Other rules are unchanged. | Agent |
+
+**A flake found in the full run.** The BPMN spec's keyboard step failed once under two workers: a click on a shape opens its editor in a popover, and the spec pressed Escape without waiting for the popover, so Escape arrived before the editor existed and the focus later moved into it (the shape was not focused). The spec now waits for the "Edit step" dialog before Escape (three repeats pass). Not caused by the tree rows; fixed in the same change. The full Storybook run also failed two new geometry stories that expected the line to start at the chevron box's bottom edge; the line starts under the chevron's glyph, inside its box, so the assertion (story and Playwright case) now checks that it starts below the chevron's centre and no lower than its bottom edge (parallel copies of the stories pass).
+
+**Security review (identify, verify, remediate).**
+- *Identify:* presentation only; no input, endpoint, stored field, permission or dependency changed.
+- *Verify:* the fold control keeps its role, state (`aria-expanded`) and name; the row menus and permission checks are untouched.
+- *Remediate:* none outstanding.
+
+
+## Module 16 (Workflow Capture) Phase 24: the Configuration tab (2026-12-11)
+
+**What was found.** A screenshot audit of the tab (project page story at 1500, 800 and 420 px, the panel with long text, and the user's own screenshot) found: (1) a stray "Details" card heading above the settings, the first tab's name on the last tab; (2) the default failure mode printed with its Markdown marks (`**plan the flight again**`), though the same text is formatted on the Details tab; (3) three identical `(?)` buttons, one per view checkbox; (4) every name field filled the card's width, so a pool's field and a lane's field ended at different places and a row's menu was a card's width from its name; (5) up to five Add buttons across the group headings (New pool, New lane, New area, Use the standard areas, New stage); (6) the lane labels, line names and connection routing each took a full row. No control was missing, so the phase is layout and consistency only.
+
+**What was built.** `WorkflowSettingsPanel`: the three short settings share a row (`FormGrid` of `RecordFieldGroup`), the views are one captioned group with one `(?)` and checkboxes that need no help of their own, and the default failure mode is `MarkdownView` at a readable width. `WorkflowStructure`: a list stops at `44rem` (pools and lanes, which also hold each lane's actor) or `26rem` (areas and stages), a name field at `18rem`; Pools and lanes has one `Add` menu (Pool, Lane), Areas has `New area` and an actions menu holding *Use the standard areas*, Stages has `New stage`; an added row is made at once and its name field is focused with its text selected (`InlineTextInput` `selectOnMount`). The page's card is headed "Configuration". Stories for the panel (a realistic workflow, the shared row, `LongText` with the real shape), the lists (the Add menus, selected names, bounded widths) and the page; a Playwright case; `buildStructureContent` for the fixture.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D208 | The settings are read on the tab and changed in the workflow's settings form (Edit workflow), the one place that stores them, as a compact grid rather than as inline selects. Reason: inline selects would store a setting per click, and on an active workflow each change would start a revision. | User (compact summary) |
+| D209 | The structure lists stay one column, each at a bounded width, rather than two columns or folding sections. | User |
+| D210 | One Add control per group, with the extra in a menu; an addition is made at once with the name selected, not in a dialog. This is the style guide's rapid-repeated-entry exception: stages, lanes and areas are built by adding several in a row and a dialog for a single name is heavier than the list. A row's details (a lane's pool, area and actor; an area's line) open from its actions menu and no longer open on their own after an add. | User (menus), Agent (no dialog, no auto-open) |
+| D211 | The default failure mode stays on the tab as formatted text, as the user's list of settings included it; it is also on the Details tab. | Agent |
+| D212 | A name field is capped at `18rem` and a list at `26rem` or `44rem` through `maxWidth` on the field's own wrapper (the wrapper is `display: block`, since an inline element ignores a maximum width). Reason: "very long fields" was the review's finding; the full name is still typed and kept, only the box is bounded. | Agent |
+| D213 | The card's heading is "Configuration", the name of the tab. | Agent |
+
+**Control inventory (before and after).** Workflow settings: Edit workflow, the three read values, the three view checkboxes (the last visible view stays on) and the failure mode: all kept. Pools and lanes: New pool and New lane became Add > Pool and Add > Lane; per row: name, actor link, Edit details, Add lane, Move up, Move down, Delete: kept. Areas: New area kept; Use the standard areas moved into the Areas actions menu; per row: name, line note, Edit details, Move up, Move down, Delete: kept. Stages: New stage and per row name, Move earlier, Move later, Delete: kept.
+
+**Tests.** Storybook (settings panel 8, lists 16, page 42, fields 27, all passing, including the long-text stability check on a pool, lanes with actors, areas and stages); Playwright case "lays the Configuration tab out compactly" and the three existing cases that add a pool or lane changed for the Add menu (the lane-actor case opens the lane's details first); the full workflow-capture spec run; the style-guide checks (`check_headed_section`, `check_field_help`, `check_grid_long_text`, `check_menu_rows` and the others) pass.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* presentation and focus only; no input, endpoint, stored field, permission or dependency changed. The failure mode is rendered through `MarkdownView`, the same sanitised path as the Details tab.
+- *Verify:* a read-only viewer still sees the lists as text and no Add control; every control keeps its accessible name; no raw HTML is inserted.
+- *Remediate:* none outstanding.
+
+
+## Module 16 (Workflow Capture) Phase 25: step numbers and the connections card (2026-12-11)
+
+**What was found.** The outline is read by position, but a step showed no number, so a person could not say "step 3" or follow a connection by position. The connections card (hover or focus on a step's name) listed *Outgoing* before *Incoming*, named the other step by code and name only, said nothing about why a connection exists (only a kind other than a sequence was named) and hid a group with no rows.
+
+**What was built.**
+- `Resolved.numbers` in `outline.py` and `outline.ts`: a step's number is its place in the outline (`1`, `1.1`, `2`), taken in the walk that already orders the steps, and pinned by `numbers` in every case of `outlineCases.json` (four cases added: nesting, twelve siblings, a step moved to another parent, an annotation). `StepOut.number` carries it on every read (live, kept version) and `resolveContent` writes it for an unsaved edit, so the browser, the server, a version and the export give the same number.
+- A **Step number** column, first in the outline and shown by default, sortable (the sort key `number` replaces `order`; the value is the number padded per segment, so 10 follows 9 and 1.10 follows 1.9). The default sort is by it, which is the outline order and the tree; a click on the header reverses it into a flat list.
+- The step export has a `step_number` column after the code, export-only (`RecordColumn` without `parse`), read from the same resolution in one statement per workflow set.
+- `connectionsOf(content, stepId)` returns the other step itself and a `reason`; `ConnectionGroups` draws *Incoming* first, then *Outgoing*, each row as `<reason> – to|from – <number> <name> (<code>)` in one clamped `CellText`, the code muted through `ScopedRecordCode`. The reasons are `FLOW_REASON_LABEL` (On completion, On failure, On message, Associated with); a connection's own label replaces them. A row opens the step at the other end where the screen can (the card and the step panel).
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D214 | The number is derived on every read from the outline walk and never stored, so a move renumbers and the code stays the stable name. Every step counts, including an annotation, because the number is the place in the outline. | Agent |
+| D215 | The column is shown by default and stays in the column chooser (the flexible reading) instead of being fixed; it is `optional`, not `defaultHidden`. | Agent |
+| D216 | Sorting by the number is the outline order; the sort key is renamed from `order` to `number` (the key was never released). Ascending draws the tree; descending is a flat list, as any other sort. | Agent |
+| D217 | The export carries the number as a derived column the import ignores (an import with a changed number changes nothing). Reason: the file is the import file, and a number a person edited cannot be applied to a position that the outline decides. | Agent |
+| D218 | One label map (`FLOW_REASON_LABEL`) words a connection's reason on every screen; a connection's own label (a gateway condition) is its reason when it has one. Implied connections use the same words with the *Implied* badge; the automatic start and end are not steps and are not listed. | Agent |
+| D219 | An incoming row reads "from" where an outgoing row reads "to", since "to" on an incoming row states the opposite direction. | Agent (for the user's review) |
+| D220 | Both groups are always drawn; an empty one says "None". The old "This step has no connections." line is removed. | Agent |
+| D221 | A row of the hover card opens its step by pointer or touch; the card holds no tab stops (the `HoverCard` contract), so its rows are not tabbable and a press on one does not move focus. The keyboard route is the step's panel (Enter on the name), whose connection rows are ordinary buttons. | Agent |
+
+**Tests.** Shared outline cases in both implementations (and a server test of renumbering after a move); the step API carries the number; the export carries the column and a file with a wrong number imports unchanged; stories for the column (first, default, follows an added or nested step, numeric sort over eleven steps and a nested one) and for the rows (both groups, empty group, failure, labelled, implied, every kind, a row opening a step, long text); a Playwright case for the column and the card. Run: the module's server tests and the guard tests (500 passed), all 317 module stories, the workflow Playwright specs (46 passed; the lane-actor spec timed out at 32.6 s while four pytest workers ran beside it and passed in 19.5 s alone, so the two are run one after the other), every `scripts/check_*.py`, ESLint, `tsc -b`, ruff and mypy.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a derived read-only value in the step API and the step export; no input, endpoint, stored field, permission or dependency changed.
+- *Verify:* the number is computed from the workflow's own steps, so it names nothing a reader could not already see; the export column is export-only and spreadsheet-safe text of digits and dots.
+- *Remediate:* none outstanding.
+
+**For Phase 32 (docs).** The website's outline page describes the Step number column and the connections card (incoming first, the reasons, "None"); the glossary gains *Step number*; the export page names the derived column. Screenshots of the outline are taken after Phases 25 to 30.
+
+
+## Module 16 (Workflow Capture) Phase 26: drag a step to reorder or move it (2026-12-11)
+
+**What was found.** Reordering the outline meant opening a row menu once for every one-place move, and a step could not be moved to another parent at all from the outline's menu in one action. The repository had no row-reorder control (drag existed only in the calendar and on the canvases) and no drag library.
+
+**What was built.**
+- One shared control, `RowReorder` and `ReorderGrip` (`components/RowReorder.tsx`), over a pure slot engine (`components/reorderSlots.ts`). A drop place is a gap between two visible rows plus a depth; the engine turns it into a parent and a position counted with the moved row removed, refuses a place inside the mover's own subtree and honours the list's own rules through `allowParent` and `allowSlot`.
+- Three routes on one grip: a mouse or pen drag; a touch held for 250 ms, then dragged (a swipe still scrolls); the keyboard (Space lifts, Up and Down move the line, Right and Left change the parent, Space drops, Escape cancels) with a live announcement for each step. An insertion line (with a dot at its start) shows where the row will land; the page scrolls while the pointer is near its edge; a chip shows the row being moved.
+- The grip is unavailable, with its reason in its accessible name and tooltip, while the list is sorted away from its own order ("Sort by Step number, ascending, to move steps.").
+- A click or Enter on the grip opens a menu of one-step moves (Move up, Move down, Make a child of the row above, Move out of its parent).
+- The outline's Move up, Move down, Make child and Move out menu rows are removed. A move reports itself in a toast with Undo ("Moved Fly the pattern to step 2.1."), and says so when the step's effective pool, lane or stage, or its implied connections, changed (`moveEffects.ts`, which compares the outline before and after).
+- The Configuration tab's pools and lanes, areas and stages adopt the control (a lane stays within its own pool, a pool stays after the loose lanes). `contentModel` gained `reposition`, `moveLaneTo`, `moveAreaTo` and `moveStageTo`.
+- A drag survives a concurrent edit: the confirming pass of `syncContent` took the server's reloaded content as the new baseline while still holding the page's stale copy of every record, so a save that moved or edited one record wrote the old name of a record another session had renamed. The confirming pass now takes, for each record the person did not edit, the values the server holds.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D222 | The library is `@dnd-kit/core` 6.3.1 (MIT), with its mouse, touch and keyboard sensors and its drag overlay, wrapped once in `RowReorder`; the collision and drop geometry are the control's own (`collisionDetection` returns nothing) because a drop place needs a depth as well as a row. An own pointer implementation was rejected: it would re-implement auto-scroll, touch activation and the keyboard sensor. The notices (`frontend/public/licences/third-party-*.json`) are regenerated and `check_licences.py` passes. | User |
+| D223 | Move up and Move down rows are removed from the outline (**the user's decision, 2026-12-11**) and from the Configuration tab's lists. The canvas popover editors for lanes and stages keep their Move rows: they edit one record from a canvas and show no list to drag within. | User (outline), Agent (canvas editors) |
+| D224 | WCAG 2.5.7 (Dragging Movements) is met by a single-pointer alternative on the same grip: a click opens a menu of the one-step moves. The menu offers four moves, and the longer distances are covered by repeating a move or by the keyboard route. | User |
+| D225 | The Configuration tab adopts the control now rather than later, so the product has one reorder pattern, not two. | User |
+| D226 | A click within 300 ms of a drag's end opens no menu, so a release over the grip is not read as a click. | Agent |
+| D227 | A drop between two rows chooses a depth from the pointer's horizontal place (the keyboard uses Right and Left); a place the list refuses (a parent that would break a rule `moveProblem` states, a lane outside its pool) shows no line and drops nothing. A row folded under a parent has the gap after its subtree, not inside it. | Agent |
+| D228 | Reordering stores nothing new: the same move request and versions as before, so there is no migration, no endpoint change and no bundle change. | Agent |
+| D229 | The confirming pass of `syncContent` adopts another session's stored values for any record the person did not edit. A record the person did edit still writes the person's values (the last save wins for that record), as before. | Agent |
+| D230 | The check scripts treat `reorder` as a row-controls column: never sortable, never optional (`useOptionalColumns`, `check_optional_columns.py`). | Agent |
+
+**Tests.** Storybook: the slot engine (nine stories), the shared control (ten: a real-pointer drag into and out of a parent, a release on a row, a refused parent, keyboard lift and drop, Escape, the grip menu, a flat list, an unavailable grip, `LongText`), the outline (drag renumbers, a move says what else it changed, no move while sorted by Name) and the Configuration lists (stage, area, pool and lane moves). Playwright (`workflow-capture.spec.ts`): drag up, into a parent and out of one with a real pointer, reload keeps the order, the keyboard route with its announcement, a touch long-press drag, the grip unavailable while sorted by Name, page scroll while dragging near an edge, and a move that keeps another session's rename.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* one new runtime dependency (`@dnd-kit/core` and its three small packages) and a client-only interaction; no endpoint, permission, stored field or migration changed. The move still goes through the existing step move endpoint and its permission, version and cycle checks.
+- *Verify:* the licences are MIT and appear in the regenerated notices; `npm audit` reports nothing for the added packages; a drop onto a descendant is refused by the engine and again by the server; a viewer sees no grip.
+- *Remediate:* none outstanding.
+
+**For Phase 32 (docs).** The outline page describes the grip (drag, hold on touch, Space and arrows, the click menu), the unavailable grip while sorted away from Step number, and the confirmation with Undo; the Configuration page names the same grip on pools, lanes, areas and stages; the accessibility page states the WCAG 2.5.7 route. Screenshots are taken after Phases 25 to 30.
+
+## Module 16 (Workflow Capture) Phase 27: the outline's Flow column (2026-12-11)
+
+**What was found.** The outline showed the order of the steps and, in a card, one step's connections, but nothing showed the shape of the flow down the whole list: where it branches, where a loop returns and where a failure leaves.
+
+**What was built.**
+- An optional **Flow** column in the steps outline, off until chosen and kept in the column choice, that draws the connections (explicit and implied) as a branch graph: a step is a dot level with its name's first line; the main sequence is one straight lane joining each row to the next; any other connection leaves its row in a curve, runs down a lane of its own and rejoins its target with an arrowhead; a loop (a connection to an earlier row) runs in a lane outside the forward branches it spans. A failure is dashed and red, a message dotted and blue, an association dotted with no arrowhead; no kind rests on colour alone.
+- `flowGraph.ts`: a pure function (`layoutFlowGraph`) from the visible rows, the connections and each step's visible anchor to a lane per connection and the piece each row draws; its table of cases is `flowGraph.stories.tsx` (a sequence, an unconnected step, a branch, a branch and merge, a loop beside a forward branch, parallel branches, lane reuse, a failure beside the sequence, an association, a folded parent, an explicit connection standing for its implied twin, the lane cap, a missing step).
+- `FlowGraphCell.tsx` and `flowGraph.css`: each row draws only its own pieces (a dot, vertical lines, an elbow, an arrowhead) from its lane numbers and its own box, so nothing is measured and the lines of two rows meet whatever their heights (a story and a Playwright case check the join with wrapped, very long names).
+- A folded parent draws the connections of its hidden steps against its own row; a connection inside the folded group is not drawn and twins that result are drawn once.
+- The column is unavailable while the list is sorted away from outline order: the heading stays, its cells are empty and its `(?)` says why.
+- Hovering or focusing a row, or hovering a line, highlights the connection and shades the rows it joins; the rest fade. Where the viewer may change the workflow, a click on a line opens the connection's editor (a stored connection in its own dialog, an implied one in the connections dialog of its source step).
+- `DirectoryTable` gained `rowExtras` (a class and a `data-row-id` per row), and the outline's table now starts every cell at the top of its row (`alignTop`), so a step's dot and tree chevron stay level with the name's first line in a row made tall by another cell.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D231 | The Flow column is screen only, hidden by default, unavailable (with its reason) when the list is not in outline order, and never part of Sort by, Export or Import, because the BPMN and Service blueprint drawings already carry the flow in downloads. It is named in `check_every_column_sortable.py`'s `UNSORTABLE` with this reason. | User (screen only, hidden by default, unavailable when sorted away), Agent (the rest) |
+| D232 | The graph is `aria-hidden`: the text form of the same connections is the step's connections card (Phase 25) and its panel, so a keyboard or screen reader user loses nothing. Because a click on a line is a pointer shortcut, the keyboard route to the same editor stays the row's "Edit connections" action. | Agent |
+| D233 | A connection joining neighbouring rows takes the main lane, the strongest kind first (sequence, message, failure, association) when several join one pair; the others take a lane of their own. | Agent |
+| D234 | Lanes: forward connections take the lowest free lane, shortest first; a loop takes a lane outside the forward connections it spans; two connections touching one row never share a lane (the end of one and the start of another would read as one line). | Agent |
+| D235 | At most four lanes are drawn beside the main sequence; further connections are counted and each of their two rows shows "+n". The column's width follows the lanes drawn, with a floor that holds its heading. | Agent |
+| D236 | A message and an association are both dotted; the association differs by having no arrowhead and by its colour. A BPMN drawing uses dashed for a message; the graph follows the plan's wording (failure dashed, message dotted) instead, since its failure line is the one that must read apart in a narrow column. | Agent |
+| D237 | The column is hidden below 720px, where rows stack as cards and have no column to run a line down. | Agent |
+| D238 | The outline's table is top-aligned (`alignTop`) whether or not the Flow column is drawn, so the tree lines and the graph keep to the first line of the name; this also corrects the chevron and its guide lines in rows made tall by a wrapped description. | Agent |
+
+**Tests.** Storybook: the lane rules (13 stories); the outline (off on a fresh visit and listed in the chooser, the drawing and its joins, a folded parent, unavailable while sorted away and returning, hover and focus highlight, a line opening its editor, a read-only outline's line being only a picture, `LongText` with the lines still meeting); `DirectoryTable` `rowExtras`. Playwright: the column is off on a fresh visit and kept once chosen, lines join across rows and the dot is level with its name in light and dark, a failure is dashed and a forward branch solid, a loop arrives with an arrowhead, hovering shades the two rows, a line opens its editor, and the column is unavailable on Sort by Name and back on Step number.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a client-only drawing of data the page already holds; no endpoint, permission, stored field, dependency or migration changed.
+- *Verify:* the click on a line opens the same dialogs as the row menu and saves through the same edit path, so a viewer without edit rights has neither the click nor the dialog; the drawing shows no value the connections card does not.
+- *Remediate:* none outstanding.
+
+**For Phase 32 (docs).** The outline page describes the Flow column (the chooser, the lanes, line styles and arrowheads, folded parents, the unavailable state, hover and click) with a screenshot taken after Phases 28 to 31; the accessibility page states that the graph is a picture and the connections card is its text form.
+
+## Module 16 (Workflow Capture) Phase 28: BPMN boundary events (2026-12-11)
+
+**What was found.** At the "Pictures unusable" event on "Review the pictures" the error boundary event was 36 units on an 80-unit box (nearly half its height), its name was written over the box on the left and right edges and ran into the step's own text, the activity's text used all but 12 units of its width so it could run under an event on a side edge, and its symbol (a six-point zigzag) read as the letter N rather than as a failure or as the BPMN error mark.
+
+**What was built.**
+- Two workflow settings, stored on the workflow and in each version, carried by Derive, restore, the project bundle, the BPMN import (defaults) and the list's CSV: **Boundary event symbol** (`boundary_symbol`: Cross, Lightning bolt, Exclamation mark; default Cross) and **Boundary event position** (`boundary_position`: On the edge, Outside the edge; default On the edge). Both are on the workflow form, shown on the Configuration tab, and offered by the MCP create and update tools.
+- One drawing rule in the shared shapes and layout (`bpmnShapes.ts`/`bpmn_shapes.py`, `layoutBpmn.ts`/`layout_bpmn.py`): the event is 24 units (was 36); drawn above the box with an opaque fill; on the edge its centre is on the edge, outside its edge touches the box from outside; it is kept 4 units from a corner (and 20 more from the sign of an activity on the top edge); events without a place are spread along the bottom, leaving the middle free on a sub-process, call activity, transaction or ad-hoc sub-process whose plus sign is there; an activity's text keeps 16 units clear of its left and right edges so it never meets an event on any edge.
+- The event carries no text of its own. Its name is the failure connection's label, which the connection already draws on its line; the event's accessible name is "Error boundary event: <label>". This removes the second copy that ran over the box and removes the long-name collision with neighbouring shapes.
+- The browser and the server draw the same marks (`bpmnDrawingCases.json` `errorBoundaries` hold each symbol at two sizes; `bpmnLayoutCases.json` holds events on every edge, outside the edge and on a sub-process, regenerated by `scripts/regen_workflow_drawing_cases.py`).
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D239 | The mark is a per-workflow setting with Cross as the default, in place of a fixed lightning bolt. The BPMN 2.0 mark for an error event is the bolt, so Cross and Exclamation mark are departures from the notation; the help text of the setting says so. The mark is drawing only: a downloaded `.bpmn` file always writes an error boundary event, so other BPMN tools show their own mark. | User |
+| D240 | The position is a per-workflow setting too (On the edge, the BPMN position, or wholly outside); the default is On the edge because it shows that the event belongs to the step and is the notation's position. | User (a setting), Agent (the default) |
+| D241 | The event is made smaller (36 to 24 units) because it was large beside its box. | User ("massive compared to the size of the box"), Agent (the size) |
+| D242 | The redrawn bolt is kept as an option (not removed) so a workflow can follow the notation exactly. | Agent |
+| D243 | The event shows no name of its own: the connection's label carries it. A failure connection with no label shows no name at all, as before for the server drawing. | Agent |
+| D244 | The inset for an activity's text applies to every activity, with or without an event, so a label's wrapping does not change when a failure path is added or the position changes (a label wraps 3 characters sooner than before). | Agent |
+| D245 | Only the error boundary event exists in the model, so the timer, message and escalation symbols the review asked about have no drawing to review; each would add a case to `boundary_symbol` when its step kind is added. | Agent |
+| D246 | A person's stored place keeps its meaning (the edge and the distance along it) but is now kept clear of the corners, so a place of 0 draws 16 units in (36 on the top edge of an activity). | Agent |
+| D247 | Room is limited on a 120 wide box: four events on one edge touch (24 apart), and a sub-process, call activity, transaction or ad-hoc sub-process keeps its plus sign clear for one or two events only (a third can cover it). The spread is not widened, because a person can drag an event to another edge. | Agent |
+
+**Tests.** Backend: `test_workflow_capture_boundary_events.py` (settings stored, validated, changed; picture and BPMN file follow them; Derive, bundle, CSV and restore carry them; no activity text meets an event on any edge, in either position, for three lengths of name and four host types; on the edge or wholly outside; events never meet each other, a corner, the plus sign or the activity's sign) and the shared case tests. Storybook: `BoundaryEventsOnEveryEdge`, `BoundaryEventsOutsideTheEdge`, `BoundaryEventsWithAnExclamationMark` and the two settings in the workflow form. Playwright: one case that draws the event small on the edge, then changes both settings and sees the event outside the box and the downloaded picture change.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* two enumerated workflow settings added to a stored record; no new endpoint, permission, dependency or secret.
+- *Verify:* both are validated against closed enums on create and update (422 otherwise), read and written through the existing workflow routes and their manage gate, audited with the existing workflow update event, and carried through the bundle by `bundle_value`, which falls back to the default for an unknown value. The drawing markup holds numbers and constants only.
+- *Remediate:* none outstanding.
+
+**Review table.** Modular boundary, tenancy, codes, search, placements, save and activate: not applicable (settings of an existing type). Bundles: both settings round-trip (test). Migration: the unreleased 0220 was edited, so a local database must be reset (downgrade to 0219 and upgrade). Seeds: the demo and E2E data use the defaults. MCP: `boundary_symbol` and `boundary_position` on the create and update tools; the reference is regenerated. Perf: the write ceilings and generator carry the two columns. Website: the Workflow Capture pages do not exist yet; the notation legend is Phase 32.
+
+**For Phase 32 (docs).** Describe the two settings and the three marks (with the note that the bolt is the BPMN mark and the others are departures), take the BPMN screenshot after Phases 28 to 31, and put the marks in the notation legend.
+
+## Module 16 (Workflow Capture) Phase 29: Service blueprint text placement (2026-12-11)
+
+**What was found.** At the demo workflow, "Pictures unusable" (the failure connection from "Review the pictures" back to "Fly the pattern") was placed left of its line, 4 units from the line that joins "Transfer the pictures" to "Review the pictures", where it read as that line's text, while the far side of the failure line was empty. The placement took the first free place on a fixed side, so it never compared the space around a place, and the text stayed on one line at the widest the corridor allowed (23 characters).
+
+**What was built.** One placement rule, in the server layout (`blueprint_layout.py`) and its browser twin (`blueprintLayout.ts`), held equal by `blueprintDrawingCases.json`:
+- The words of a connection wrap to 14 characters a line and at most three lines (was 23 and two); the last line ends with an ellipsis when the text is cut. The layout keeps the whole text as `label_full`; the screen shows it as a tooltip on a cut text (an SVG `<title>`), and a download carries it as the `<title>` of the words.
+- Every free place beside each straight stretch of the connection, on both sides and along the stretch, is scored: (1) quality: a place 8 units clear of every other connection, step and text, else a place at least as near its own connection as to anything else, else any free place; (2) room beside it, up to 12 units; (3) the stretch (the middle one first); (4) distance from the middle of the stretch; (5) generation order, which puts the side the connection runs towards first (right of a downward stretch, left of an upward one). The grid's own rules are not counted, since they lie everywhere. When no place of the first pass is of the best quality, the places beyond the ends of the stretch are tried too.
+- Words with the fewest free places choose first; the connections' own order is also tried and the order that leaves fewest badly placed words is kept. Equal results keep the first, so the same diagram always draws the same.
+- `overlaps` also reports words that sit against their own connection yet lie nearer another connection than their own. Words that a crowded corridor has forced away from their connection are not reported, because no better place exists.
+- Placement checks each place against its neighbours through a cell index (`_Taken`, `Taken`), since the first version took 7.4 s for 150 connections.
+- Two new shared cases (a very long text; two parallel connections with words); the demo workflow case is the arrangement the review reported.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D248 | Words wrap at 14 characters and three lines, ending with an ellipsis, in place of 23 characters and two lines; the corridor narrows to match. The plan said two lines, three for very long ones. | Agent |
+| D249 | A place is chosen by clearance, then by closeness to the middle of the line, with the side following the direction of the connection as the last tie-break. Clearance is capped at 12 units so two roomy sides do not flip the choice on a small edit. | Agent |
+| D250 | Words may sit in the next stage's cell when that side is free (the demo's failure line, right side). The alternative, keeping every text inside the corridor it reserved, leaves the user's case beside the wrong line. | Agent |
+| D251 | The nearness check in `overlaps` applies only to words placed beside their own connection. In a corridor where two connections run 5 units apart over one stretch (a skipped step and its neighbour's connection), no place exists that is nearer the right one, and a check that always fails there could only be satisfied by moving the connections, which the routing rules decide. | Agent |
+| D252 | The full text of a cut label is a native SVG `<title>` on the screen, pointer-active only for a cut text. It is not a control, so the native-title rule does not apply, but touch and keyboard users do not get it; the text is complete in the connection's editor. | Agent |
+| D253 | Words are placed in two orders (fewest free places first, then connection order) and the better kept, rather than a full search, so the cost stays at about twice a single pass. | Agent |
+| D254 | A cell index replaces scanning every drawn rectangle for each candidate place (a pass over 150 connections fell from 7.4 s to under 1 s on the server). | Agent |
+
+**Tests.** Backend: `test_workflow_capture_blueprint_text.py` (the failure words take the roomy side, wrap to two lines and keep clear of other things; the side follows the direction; a very long text wraps to three lines, ends with an ellipsis, keeps its whole text and the SVG carries it as a title; the same diagram draws the same and an edit elsewhere does not move a text; every shared case passes `overlaps`). Storybook: `TheFailureWordsTakeTheRoomySide`, `AVeryLongTextWrapsAndKeepsItsWholeText`, `TheSameDiagramDrawsTheSame` and the shared-case checks in `blueprintDrawing.stories.tsx`; `LongConnectionText` in `BlueprintView.stories.tsx` (`TextStress`, three lines, ellipsis, tooltip). Playwright: the demo arrangement built through the API puts the failure words right of the line, on two lines, nearer their own line than any other; the words stay put across a reload and the SVG download draws them at the same coordinates with the whole text as its title.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a layout change plus one new derived field (`label_full`) in a drawing; no new endpoint, permission, dependency, stored value or secret.
+- *Verify:* the whole text enters the SVG only through the existing XML-escaping (`_safe`), and the screen renders it as a React text child; the layout is pure and bounded (the cell index and the two ordering passes).
+- *Remediate:* none outstanding. Three over-long lines left from Phase 28 (`bpmn_shapes.py`, `layout_bpmn.py`, `test_workflow_capture_boundary_events.py`) failed `ruff` and were wrapped.
+
+**Review table.** Modular boundary, tenancy, codes, search, placements, save and activate, bundles, migration, MCP: not applicable (drawing only, no stored field). Seeds: the demo workflow already holds the failure connection. Perf: layout cost measured (40 steps and 45 connections 0.18 s, 120 and 150 0.84 s on the server). Website: the Workflow Capture pages do not exist yet (Phase 32).
+
+**For Phase 32 (docs).** Describe that words on a connection wrap to three lines and show the whole text on hover (screen) and as a title (download); screenshot of the Service blueprint after Phases 29 to 31.
+
+## Module 16 (Workflow Capture) Phase 30: Configuration tab rows (2026-12-12)
+
+**What was found.** Reproduced in Storybook at the demo workflow's pools and lanes with a lane's details open, and with long text. Three faults, two causes:
+- *The last lane's line ran past its branch and the branch sat above the middle of the name field.* A row of fields sets the elbow to `50%` (`--tree-elbow-y`). The branch of a child is a pseudo-element of its line, and `top: var(--tree-elbow-y)` on it resolves a percentage against the line, not the row. A middle child's line is the height of the row, so its branch was right; the last child's line is only as tall as the elbow, so its branch landed at a quarter of the row (11 px above the middle of a 36 px field, 14 px at two-line rows) while the line ran on to the middle.
+- *The actions menu sat a wide gap from the controls.* `ItemRow` places its actions at the row's far edge, and the lists are bounded at 44 rem and 26 rem while the name field is 18 rem, so the gap was 330 px at 44 rem (about 70 px in the areas and stages).
+- A second, smaller fault of the same kind: an area row held its "Line above" note inside the content beside the menu, so the menu centred on two lines and sat below its field.
+
+**What was built.**
+- `theme.css`: the branch of a last child (`.tree-row__line--end.tree-row__line--own::after`) sits on the line's lower edge, so the line ends on its branch and the branch meets the middle of the field whatever the field's height. The branch of a middle child is unchanged.
+- `ItemRow` gains `actionsFollowContent` (`.item-row--follow`): the content keeps its own size and the actions follow it. `WorkflowStructure` uses it on every row of its four lists.
+- The name column is one width in every row of a list (`NAME_WIDTH` less `--tree-depth` times `--tree-indent`), so a lane's name field is narrower than its pool's by the indent and the column after it starts at the same place at every depth; when any lane has an actor, a fixed-width column (`ACTOR_WIDTH`) follows in every row (empty in a row without one), so the menus stand in one column directly after the controls.
+- The "Line above" note of an area is drawn under its row, indented by the grip.
+- Stories: `BranchesMeetTheMiddleOfFieldRowsAndTheLastLineStops` and `LongTextInFieldRows` (`TreeRow`, fields of 36 and 64 px), `LinesAndMenusSitBesideTheControls` and `ActorsKeepTheMenusInOneColumn` (`WorkflowStructure`); the first and third fail with either fix removed (checked). Playwright: "keeps the last lane's line on its branch, the branch level with its field and each menu beside its controls at every width" (1400, 1000 and 600 px, a lane's details open).
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D255 | The fix for the last child's branch is in the shared tree rule (the branch on the line's lower edge), not in the Configuration tab, because the steps outline draws the same row; the outline's last child's branch moves up one pixel onto the line's end, which closes a one pixel hang the corner had. | Agent |
+| D256 | The menu follows the controls at one gap, in one column per list (a fixed name column and, where any lane has an actor, a fixed actor column), not directly after each row's own last control. A menu at a different place in each row (after a long or a short actor link, after a pool and after a lane) would break the column the stress check and the eye both read down. The cost: a row with no actor in a list that has actors keeps a blank actor column before its menu. The alternative (each menu after its own last control) is a one-line change if the user prefers it. | Agent |
+| D257 | `actionsFollowContent` is a prop of the shared `ItemRow`, not a class of this module, because every row of fields beside an actions menu has the same fault. Other `ItemRow` users keep the default (text fills the row). | Agent |
+| D258 | The list width caps (44 rem, 26 rem) stay: they bound the panel under a row and the details form; the rows no longer depend on them to keep a menu close. | Agent |
+
+**A failure that is not explained.** In the first full run of `workflow-capture.spec.ts` after this change, "opens the workflow of a step with the step marked" failed at its Name assertion (line 299) and the other 47 tests passed. It passed alone three times and 16 times at four workers, and the whole file then passed (48 of 48); a run at eight workers failed it at the earlier sign-in or address assertion (host saturation, the repository's known worker limit), not at line 299. The failing run's screenshot and error context were overwritten by the next run, so the page's state at the failure is not known and the cause is not established. This is an open finding, not a closed one: the next failure of it is kept before any other run and read for what the step dialog showed (a read-only panel before the edit permission loads, a missing dialog, or another value). It was not changed by this phase's code (the step dialog is untouched).
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a layout change in shared styles and one component; no new endpoint, permission, dependency, stored value or secret.
+- *Verify:* the rows render the same text children and controls as before; no value reaches markup differently.
+- *Remediate:* none outstanding.
+
+**Review table.** Modular boundary, tenancy, codes, search, placements, save and activate, bundles, migration, MCP, seeds, perf: not applicable (presentation only). Style guide: the tree pattern states the last child's branch rule and the text-beside-controls pattern states `actionsFollowContent`.
+
+**For Phase 32 (docs).** Screenshots of the Configuration tab's pools, lanes, areas and stages (menus beside the fields, lines ending at the last lane) after Phases 30 and 31; no description changes.
+
+## Module 16 (Workflow Capture) Phase 31: choose connections when adding and editing a step (2026-12-12)
+
+**What was found.** Reproduced from the review: in the BPMN view, Add step created a step named for its type at the end of the outline (after "Report sent", an end event) with no connection. An end event has no implied exit (D57), so the step had no way in; nothing said so, and connecting it needed a separate dialog opened from a menu. The outline's `New step`, `Connect from this step`, `Edit connections` and the line click each opened a different surface (`NewStepDialog`, `ConnectionDialog`, `StepConnectionsDialog`).
+
+**What was built.**
+- `connectionPlan.ts` (pure): `defaultComesFrom` (the selected step, else the last step of the level that is not an end event), `addStepWithConnections` (places the step directly after the first step it comes from, then makes each requested connection that the order does not already make, until every one exists, and reports each as made by the order, stored, or refused with BPMN's reason; also what else the order added and which steps would lose their only way in), `isNotConnected` and `stepsWithoutWayIn`.
+- `StepConnectionFields.tsx`: one field group, **Comes from** and **Goes to**, each row a reason (`FLOW_REASON_LABEL`), a step and a condition. `NewStepDialog` (BPMN toolbar, a type dropped on the canvas, the outline's New step, Add step below and Add child step) holds the rows until Save and shows "What will be created" before it; `StepSettings` (the BPMN and Service blueprint popovers and the outline's step panel) edits the stored connections with one undo step each and lists the implied ones with Make explicit.
+- `ConnectionDialog` and `StepConnectionsDialog`, the menu rows `Connect from this step` and `Edit connections` and the blueprint's Connect button are removed; a click on a Flow column line opens the editor of the step the line leaves.
+- A step in a process of two or more steps with no connection at all, stored or implied, is `Not connected`: a badge in the outline, a flag above the shape (`GraphCanvasNode.flag`, in the shape's spoken name) and a warning in the form. The flow check already lists the step (`unreachable`).
+- Backend: `StepCreate.connections` (at most 20 `{step_id, direction, flow_kind, label}`) makes the step and its connections in one request with one `created` audit event carrying the connection ids and none of the connections' own events; any refusal (an end that is not a step of the workflow, a connection BPMN does not allow, a repeat) stores nothing. `after_step_id` naming an end event is refused unless a connection reaches the new step. The MCP tool `workflow_capture_add_step`, its guidance and the generated reference carry `connections`. A step created without connections runs the same statements as before, so the write ceilings are unchanged.
+
+**What the user chose (Decided by: User).** The BPMN add opens the form first, so nothing is added until Save. Inserting after a step that already has an explicit exit keeps that exit and adds a branch; nothing is replaced (the user changed the recommended answer, because the step that already leaves may be there on purpose).
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D259 | Adding a step in the BPMN view opens the New step form (the same dialog as the outline), starting from the selected step or, with none, the last step that is not an end event. A canvas drop keeps its position and lane. | User |
+| D260 | A new connection from a step that already has an explicit exit is a branch; the existing exit stays. | User |
+| D261 | The order carries the sequence: the step is placed directly after the first step it comes from, and a stored connection is made only where the order cannot (a branch, a failure path, a message, a step that is not next to the one it joins). The form says which of the two each row becomes. | Agent |
+| D262 | The editor and the form share one field group; the stored connections of a step are edited in the step's editor, so the three earlier surfaces are removed rather than kept beside it. | Agent |
+| D263 | "Not connected" means no connection at all (stored or implied, association excluded) in a process of two or more steps. A step with a way out but no way in is not marked; the flow check lists it as unreachable. | Agent |
+| D264 | The browser's save still stores a new step and its connections with the existing requests (a draft held in the browser, resumed by the save's `created` map). The one-request create is the API and MCP path, where a client has no draft. | Agent |
+| D265 | The step lists in the fields leave out end events as a source and start events as a target, but keep a step a row already names. The notation check is not tightened: BPMN's rule that an end event has no exit is not in `link_problem`, and adding it would change import and the shared drawing cases. Recorded as an observation. | Agent |
+| D266 | `after_step_id` naming an end event is refused only when no connection reaches the new step: placing a branch's step after the end event of the branch before it is ordinary, but placing a step there with no way in is the defect. | Agent |
+| D267 | A form that holds its own draft (the New step form) takes every keystroke of the name and description (`live` on `CommitField`, `CommitMarkdownField` and `StepFields`); the selection panels keep reporting on leaving the field so one edit stays one undo step. A name reported only on leaving the field left Save unavailable while the name was typed. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* one request now creates several records (step, connections). The same author gate (`step_author`) covers it; the connections are read only after the workflow is locked.
+- *Verify:* each end is checked to be a step of the same workflow before a connection is stored (`_flow_problem`), the count is capped (20 per request, 1,000 per workflow), the audit event carries identifiers only, and a failure stores nothing (tested).
+- *Remediate:* none outstanding.
+
+**Review table.** Modular boundary: the flag is a generic `GraphCanvasNode` field and the connection fields are in the module. Tenancy, codes, search, placements, bundles, migration: not applicable (no stored field). Save and activate: not applicable. Seeds: unchanged (the demo workflow's steps are all connected). MCP: `add_step` gained `connections`; skill reference regenerated; the fresh-session check is Phase 33. Perf: no new statement on a create without connections.
+
+**For Phase 32 (docs).** Describe the New step form (Comes from, Goes to, What will be created), connections in the step's editor, and the Not connected marker; screenshots of the form, the editor's connection groups and a flagged shape.
+**For Phase 33 (MCP).** Exercise `add_step` with `after_step_id` and with `connections` (a branch from a gateway, a failure path), and the refusal after an end event.
+
+## Module 16 (Workflow Capture) Phase 32: settings saved in place on the Configuration tab (2026-12-12)
+
+**What was found.** The lane label, line names, connection routing, boundary event and default failure settings were read on the Configuration tab and changed only in the workflow's edit dialog, behind an *Edit workflow* button, so a person on the tab had to leave it to change one value. The update endpoint already applies only the fields a request names (`model_fields_set`), takes the version lock and writes the audit event, so no backend change was needed.
+
+**What the user chose (Decided by: User).** The typed default failure mode is stored by one **Save** beneath the group, not on leaving the field. The user asked how the module's other fields behave (the diagram element editors report a value on leaving the field because they edit content that auto-saves; record settings elsewhere use a Save, per the style guide's "Pattern: settings group save") and chose the Save button, which also keeps one audit event and one version check for the text and its step.
+
+**What was built.**
+- `WorkflowSettingFields.tsx`: `WorkflowSettingChoices` (the five lists) and `WorkflowFailureFields` (the text and, once described, the step), controlled and storing nothing. The create and edit dialog (`WorkflowFields`) and the tab use them, so each label, help text and option list exists once. `failureHandlers.ts` lists the steps that may handle a failure.
+- `WorkflowSettingsPanel`: each list choice calls `WorkflowApi.updateSettings` (the update endpoint with only that field and the version it was based on), shows a toast, and on a failure shows the stored value again with the server's message. The failure text and step are one draft in a `SettingsForm` (Save unavailable until it differs from what is stored); an emptied text sends no step with it. Every control is unavailable while a save is in flight and until the page has loaded the stored result.
+- A save refused with 409 (another person saved first) stores nothing and shows an alert with **Reload**. A failure draft remembers the stored values it started from; if someone else changes them it is reported as stale, Save is unavailable and **Discard my changes** returns to the stored text.
+- The *Edit workflow* button is removed from the tab (the page header's edit action stays for the title, purpose, description, owner and source). A viewer without the structure right (`canChangeSettings`) sees the lists unavailable and the failure mode as formatted text. *Failure handled by* is now on the tab.
+- Tests: backend `test_workflow_capture_settings.py` (each choice stored alone as one audited change, a stale version refused with nothing stored, the text and step stored together and a step without text refused, an active workflow starting a draft revision as the dialog's save does); stories for the panel (each outcome above) and for the shared fields; a Playwright case that changes every setting on the tab, reloads, saves the failure mode and meets a conflict.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D268 | A list choice stores as it is made (a lone control acts at once, Principle 7); the typed failure mode and its step are one group with one Save, following the user's preference and the settings group pattern. | User |
+| D269 | The tab stores through the workflow's own update endpoint, naming only the changed fields, so the version lock, the audit event and the reopening of an active workflow are the dialog's. A settings-only change records no version: the dialog's save does not either, and versions are taken at a transition or an explicit save. | Agent |
+| D270 | One shared settings field group serves the dialog and the tab, rather than a second copy of five selects and a text field. The dialog keeps the fields (a create form takes every field the edit form edits). | Agent |
+| D271 | Controls stay unavailable until the page loads a new workflow object, not until `row_version` changes, so a store that changes no version cannot leave them unavailable. | Agent |
+| D272 | A stale failure draft is detected by comparing the stored text and step with those the draft began from, because the page's own list changes also move `row_version`; a version comparison would call every own change a conflict. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* the tab now writes workflow settings; no endpoint, permission, dependency or stored field is new.
+- *Verify:* the same author gate and version lock as the dialog's save apply (`workflow_author`, `check_version`); the write is audited with the field names only (tested); the controls are unavailable without the structure right and the server checks it again.
+- *Remediate:* none outstanding.
+
+**Review table.** Modular boundary: all inside the module. Tenancy, codes, search, placements, bundles, migration, MCP, seeds, perf, save and activate, Markdown, users and groups: not applicable (no new field or record). Style guide: "Pattern: settings group save" names the Configuration tab as an example.
+
+**For Phase 33.** The structure rows save in place by the same means; the group is a `HeadedSection` holding a `FormGrid`.
+**For Phase 49 (docs).** Screenshot of the tab; describe that a list choice is stored at once and the failure mode on Save.
+
+## Module 16 (Workflow Capture) Phase 33: the Configuration structure as tables with settings that open in place (2026-12-12)
+
+**What was found (audit, before any change).** The Configuration tab's pools, lanes, areas and stages were stacks of fields: the name was the only value in view, so a lane's pool, area and actor, and an area's line, were visible only after the row's menu and *Edit details*; the actor sat in a column that existed only when some lane had one; the name field was a fixed 18rem and cut a long pool name ("Laboratory with a really quite l"), and at phone width the name field shrank to a few letters (`Observe`, `Rigge`); there were no column headings, so the section read as a stack of rows and not as data. Control inventory before: grip, tree chevron, name field, actor link (some rows), actions menu (Edit details, Add lane, Delete) per row, an area's "Line above" note under its row, one Add per group. After: the same controls, with *Edit details* replaced by a settings button, the actor, kind, area and line as columns, and the area's line note as a column.
+
+**What the user chose (Decided by: User).** From text mockups of the options: the tree keeps **indentation and guide lines** (the shared `TreeRow`, as the outline), and a row's settings open in a **panel under the row** (a settings button at the row's end, different from the tree chevron), not editors inside the columns. The review had already fixed that lanes stay inside their pools.
+
+**What was built.**
+- `DirectoryTable` gains `rowDetails` (`from` column key, `render` returning the panel or `null`): a row of its own under the record's row, starting level with the named column; the row above loses its bottom rule so the two read as one; stacked cards keep them as one card. Not used with two-line (`tier`) tables.
+- `WorkflowStructure` draws pools and lanes (columns Name with the tree, Kind, Actor, Area, and the row's buttons), areas (Name, Line above) and stages (Name) as `DirectoryTable`s, each in `RowReorder` with the grip as the first column and each bounded in width. The settings button is `ToggleButton` with the new `expanded` option (`aria-expanded`, the accent edge) and the sliders icon; several rows may be open. The panel is `TreeRowDetails` for a pool or lane (the line of its lanes passes behind it) and the area's line fields for an area. The row's menu is Add lane (pools) and Delete only.
+- Removed because nothing uses them now: `ItemRow` `actionsFollowContent` (and `.item-row--follow`), and the `.tree-host` class (the `TreeRow` and its stories now sit in table cells only).
+- Style guide: "Pattern: settings rows as a table" added; the tree pattern and the text-beside-controls pattern lose the list-item host and `actionsFollowContent`.
+- Tests: stories for the structure (every column, the settings open level with the name, several open, the menu rows, the tables bounded, the guide line and the columns in line, `LongText`), for `DirectoryTable` `rowDetails`, `ToggleButton` `expanded` and the converted `TreeRow` stories; Playwright: the tree, the geometry at three widths (columns and buttons in line, the last lane's branch, no sideways overflow when stacked), and one case that opens a lane's settings with the keyboard, changes its pool, opens an area's line, checks the menu rows and deletes a pool.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D273 | The lists are `DirectoryTable`s with a new generic `rowDetails`, not a hand-written grid or a second table component, so a row's panel works for any table and the stacked card layout is the shared one. | Agent |
+| D274 | The settings button is a toggle with its own icon at the row's end; the tree chevron stays at the name and only folds lanes. The two are told apart by place and look, as the review asked. | Agent |
+| D275 | No column is sortable and there is no column chooser: the order of pools, lanes, areas and stages is the person's own (the grip, `RowReorder`), and fewer than five columns need no chooser. Each column is named in `scripts/check_every_column_sortable.py`'s `UNSORTABLE` with that reason. | Agent |
+| D276 | The lists keep storing through the editor and its save (Auto-save, undo), not through a per-row request: they are part of the workflow's versioned content, and the workflow-settings endpoint of the previous phase holds only the settings fields. The row's changes are therefore as "in place" as a step's. | Agent |
+| D277 | A pool's Area and Actor columns: Area shows a dash for a pool (a pool has no area); Actor is shown for both, as the lane editors offer it. Kind is a column so a loose lane and a pool are told apart without the tree. | Agent |
+| D278 | `actionsFollowContent` and `.tree-host` are removed outright (the lists that needed them are tables now), with their stories and style guide text, in line with the rule that what nothing uses is not kept. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* presentation only: no endpoint, permission, stored field, migration or dependency changed.
+- *Verify:* the read-only viewer gets no grip, settings button or menu (story), and the same author gate and version lock apply to the saves as before; the settings panel renders only for an editor.
+- *Remediate:* none outstanding.
+
+**Review table.** Modular boundary: all inside the module apart from the generic `rowDetails` and `expanded` options. Tenancy, codes, search, placements, bundles, migration, MCP, seeds, perf, save and activate, Markdown, users and groups: not applicable (no new data or field).
+
+**For Phase 49 (docs).** Screenshots of the Configuration tab after Phase 33 (the three tables, a lane's settings open, a narrow screen); describe the columns, the settings button and that the menu holds Add lane and Delete.
+**Local database.** No reset needed.
+
+## Module 16 (Workflow Capture) Phase 34: the element editor as a movable dialog with Save (2026-12-12)
+
+**What was found (audit, before any change).** The editor of a step, connection, pool, lane or stage opened as a 28rem popover anchored to the clicked element (`CanvasEditorPopover`, a point-anchored `Popover` with a close on pan or zoom). It was narrow for the step's connections, actor, calls and failure fields, applied every change to the page's content as the person typed (so it had no Save, unlike every other form of the product), and its header was a `HeadedSection` with a hand-drawn Close button and an actions menu with *Move up* and *Move down* rows, which the row-reorder rule forbids. Control inventory before: heading, actions menu (step: Delete step; lane: Add lane, Move up, Move down, Delete; stage: Move earlier, Move later, Delete), Close, the fields, a Delete connection button; no confirmation on a connection, lane, pool or stage delete. After: the shared `Modal` header (name with its code muted, actions menu, Save, a Move dialog button, Close), the same fields, Delete behind a Tier 1 confirmation for every kind, no Move rows.
+
+**What the user chose (Decided by: User).**
+- The editor is a dialog, kept as the review asked, and movable by its header so the diagram can be seen beside it.
+- It follows the rest of the application: a **Save** in the header, with the staged edits stored by it (asked as "do we have save buttons elsewhere in the app? if so go for consistency").
+- The backdrop is **the same dark backdrop as every dialog**; the diagram is visible while the dialog is moved aside but not usable.
+- The place the dialog was left in is **kept for the session**.
+- Only the canvas editors change; the outline's step panel stays a side panel.
+
+**What was built.**
+- `Modal` and `ModalBase` gain `movable` (a name) and `heading` (drawn content; `title` stays the accessible name). `useMovableDialog` owns the card ref and applies the offset as a CSS transform: a pointer drag from the header (not from a control in it), arrow keys on a **Move dialog** button (Shift for a larger step, Home to centre), clamped to the window with the header reachable, re-clamped on resize, kept in `sessionStorage` under the name, inert at phone width. `DialogMoveHandle` is the button (skipped for first focus through `data-skip-initial-focus` in `dialogA11y`).
+- `ElementEditorDialog` (a staged copy of the content through `useStagedContent`; Save stores it as one undo step after trimming the typed names; Close or Escape with a change asks first), `SelectionEditor` and `LaneStageEditors` reduced to the fields (every text field `live`), the header actions menu with Delete (Tier 1 confirmation for a step, connection, pool, lane and stage), Add lane (a pool) and Make explicit stored at once.
+- Removed because nothing uses them now: `CanvasEditorPopover` and its stories, `Popover`'s `PopoverAnchor` and `observe` (the Phase 18 generalisation, reverted to the element anchor), `BlueprintGrid`'s `onViewChange`, `BpmnView`'s wheel handler and its `context` prop, and `moveLane` and `moveStage` from `contentModel` (the Configuration tab's grip moves lanes and stages).
+- Style guide: "Pattern: editor of a diagram element" rewritten and "Pattern: movable dialog" added.
+- Tests: `ElementEditorDialog` stories (every element kind saved, closed with a change, deleted, made explicit, the viewer, centred and wide, moved by keyboard and pointer, kept inside the window, the place kept, `LongText`), `Modal` stories for `movable`, and the BPMN, Blueprint and page stories updated; Playwright: the dialog's open, centre, width, header, Escape and Close focus return, backdrop, a real pointer drag, the arrow keys, Home, the kept place, a pick list opened inside it, an edit shown only after Save, `?step=`, and a phone-width case (full width, no move button, discard prompt).
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D279 | The dialog stages its edits and a Save stores them, like every other form, instead of applying each change at once. | User |
+| D280 | The backdrop is the same as every dialog's; the diagram is not usable while the dialog is open. | User |
+| D281 | The dialog's place is kept for the browser session under one name (`workflow-element`) for every element kind, and Home on the move button returns it to the centre. | User |
+| D282 | Only the canvas editors become the dialog; the outline's step side panel is unchanged. | User |
+| D283 | Movability is an option of the shared dialog (`movable`), implemented as an imperative transform owned by a hook, so a drag does not render the dialog's body and no other dialog changes. At phone width it is off. | Agent |
+| D284 | A structural change (Delete, Add lane, Make explicit) stores the staged changes and the structural one together at once, then closes the dialog (Add lane and Make explicit stay on the element), because the element or the result cannot be seen in the dialog. | Agent |
+| D285 | Deleting a connection, pool, lane or stage now asks first (Tier 1, as a step already did), since Save and Close make the dialog the place where a deliberate action is expected; Add lane says so with a toast. | Agent |
+| D286 | The *Move up*, *Move down*, *Move earlier* and *Move later* rows are removed outright (the Configuration tab's grip is the order control) with their functions in `contentModel`. | Agent |
+| D287 | The dialog's accessible name is `Edit <kind>: <name>` with pool and lane told apart; an empty required name blocks Save silently and a repeated pool or lane name blocks it with the reason; typed names are trimmed on Save. | Agent |
+| D288 | A step's dialog uses the large size (two columns of fields); a connection, pool, lane or stage the standard size. | Agent |
+| D289 | `Popover`'s non-element anchor (added in the previous canvas editor phase, never released) is removed, not kept for a use nothing has. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* presentation and client state only: no endpoint, permission, stored field, migration or dependency changed. The one new stored value is the dialog's offset in `sessionStorage` (two numbers under a fixed key; no record content).
+- *Verify:* the viewer's dialog has no Save, no menu and unavailable fields (story); the author gate, version lock and the page's own Save are unchanged; the stored offset is read through a numeric check and cannot place the card out of view (clamped).
+- *Remediate:* none outstanding.
+
+**Review table.** Modular boundary: the generic `movable` and `heading` options are in the shared dialog; the module registers nothing new. Tenancy, codes, search, placements, bundles, migration, MCP (no tool or schema changed), seeds, perf, save and activate (a dialog inside a workflow, not a create form), Markdown (the step description stays Markdown), users and groups: not applicable. Time and dates: not applicable.
+
+**For Phase 49 (docs).** Describe the element dialog (opens on a click or Enter, Save and Close, the actions menu, the Move dialog button and the header drag, that the place is kept for the session, that a viewer sees fields unavailable, that the outline's step panel is a side panel); screenshots of the dialog on the BPMN and Service blueprint tabs, one moved aside, and one on a phone.
+**Local database.** No reset needed.
+
+## Module 16 (Workflow Capture) Phase 35: outline columns, Flow first and a thin Step column (2026-12-12)
+
+**What was found (audit, before any change; screenshots and measured column widths at 1280, 1000 and 760px).** The Flow column started hidden and sat after the Step number column, so most people never saw the shape of the flow. The Step number column was 103px wide to hold values such as `1` and `2.1`: its heading "Step number" wrapped onto two lines beside the sort arrow, and the table's automatic layout gives a column whose cells are short the width of its unwrapped heading, whatever its `minWidth` (5rem) says. Nothing else stretched the table; the Name and Description columns were narrower only because of this column. The Flow column's width followed the lanes drawn, but the graph is capped at four lanes (`MAX_FLOW_LANES`), so the width was always the 5.5rem floor.
+
+**What the user chose (Decided by: User).** The heading reads **Step**; the chooser keeps "Step number" (asked as three options: "Step", a fixed width with "Step number", or "No."; "Step" was recommended because keeping the longer heading saves only about 15px).
+
+**What was built.**
+- `WorkflowOutline`: Flow is the first data column (after the grip) and is on by default (`defaultHidden` removed); a stored column choice still wins, so a person who saved a choice without Flow keeps it hidden. The Step column has the heading "Step" (`chooserLabel: "Step number"`) and `fixedWidth` 4.5rem, with the number allowed to break (`overflow-wrap: anywhere`) so a deep number such as `10.1.1.1` stays in its cell; its `minWidth`, which also made the column stick to the table's left edge, is removed. Flow has `fixedWidth` 4.5rem (four lanes of 0.875rem plus the heading and its help). Heading and sort wording that told a person to "Sort by Step number" now says "Sort by Step" (the grip's reason, the Flow and outline help).
+- Stories: Flow shown first on a fresh visit, a saved choice without Flow keeps it hidden, the Step column is thin and keeps deep numbers inside, `LongText` includes the Step column; the stories that read the number read the cell labelled Step instead of a cell index. Playwright: the Flow column on a fresh visit, the Step width against the Name width, hiding Flow remembered across a reload, the Step cells by label.
+- Style guide: "Relations between rows are a column of their own" rewritten for the first, default-on column and the thin identifier column.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D290 | The Step column's heading is "Step"; "Step number" remains the chooser name and the glossary term. | User |
+| D291 | Flow is the first data column and on by default; a stored column choice wins over the new default, so no stored value is rewritten. | User (first and on by default) / Agent (stored choice wins) |
+| D292 | Flow and Step have fixed widths (4.5rem each), not a lane-dependent width or an automatic one, because the cap of four lanes makes the lane term constant and automatic sizing is what widened the Step column. | Agent |
+| D293 | Flow keeps its width while the list is sorted away from outline order (its cells are empty and its heading's help gives the reason) instead of collapsing, because the heading with its help needs about the same width and a column that changes width moves the Name column under the pointer. | Agent |
+| D294 | No cap for many branches is added: the lane cap and the `+n` count already bound the Flow column's width. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* presentation only. No endpoint, permission, stored field, migration or dependency changed; the saved column choice is the existing `ui_preferences` key.
+- *Verify:* the column choice is read through the existing `useColumnChoice`, which ignores an id that is not a column; the Flow picture stays hidden from assistive technology and its connections stay available as text.
+- *Remediate:* none outstanding.
+
+**Review table.** Modular boundary: all changes are in the module. Tenancy, codes, search, placements, bundles, migration, MCP (no tool or schema changed; the step export's `step_number` column keeps its name), seeds, perf, save and activate, Markdown, users and groups, time and dates: not applicable.
+
+**For Phase 49 (docs).** The outline page describes Flow first and shown by default, the Step column, that a saved column choice wins, and the "Sort by Step" wording; the glossary keeps *Step number*; screenshots of the outline at desktop width and with Flow hidden.
+**Local database.** No reset needed.
+
+## Module 16 (Workflow Capture) Phase 36: a grip only on a row that can move (2026-12-12)
+
+**What was found (audit, before any change).** `ReorderGrip` was drawn on every row of the outline and of the Configuration tables whenever the viewer could edit, so a workflow's only pool, the only step of a one-step outline, a lane alone in the only pool and the only stage each showed a grip whose menu said "No other place to move this ...". Whether a row can move is already known: `slotsFor` (`reorderSlots`) is the function the drag, the keyboard and the menu choose from, and a row it gives no slot has no legal move. The Configuration lists are the only other users of the control, and each states its own rules (`allowSlot` for the pools and lanes, `nest={false}` for areas and stages, `allowParent` for the outline).
+
+**What was built.**
+- `reorderSlots.movableRows(rows, rules)`: the ids of the rows with at least one slot, from `slotsFor` itself, so there is no second copy of the rule. `MoveRules` is the one type of the three rules (`nest`, `allowParent`, `allowSlot`) that `RowReorder` takes.
+- `RowReorder` computes the set once per render and gives it to the grips; `ReorderGrip` draws nothing for a row outside it (no button, so neither the drag, the keyboard lift nor the menu exists for that row) and renders an empty anchor that registers the row, because the drag measures every row's box and a row without a grip must still be measured.
+- `WorkflowStructure` and `WorkflowOutline` build one rules object per list, spread it into `RowReorder` and give it to `movableRows`, and leave out the grip column when no row has a grip, so a workflow with one pool, one lane and one stage shows none of the three columns. Where some rows have a grip and others do not, the column keeps its fixed width so the cells line up.
+- The outline builds its reorder rows from the outline order (every step while the table is sorted away from it), so a sorted outline keeps the unavailable grip with its reason on the steps that can move and none on a one-step outline.
+- Stories: `movableRows` cases; `RowReorder` (a list of one, a list of one while sorted away, a parent whose only child is inside it, a grip that appears with a second row and goes with a deletion); Configuration (the only pool has no grip while its lanes do and adding a pool gives both; nothing moves anywhere); the outline (a one-step workflow, then a second step). Playwright: one test covers the one-step outline, one pool with one lane, a second lane, a second pool and its removal.
+- Style guide "Pattern: row reorder" states the rule; the CLAUDE.md row-reorder rule names it.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D295 | A row draws a grip only if `slotsFor` gives it at least one place; the set is `movableRows`, built from the same function and the same rules as the drag, never a second rule such as "has siblings" (a lane alone in its pool can still be dropped into another pool, a step can change parent). | User (grip only where a row can move) / Agent (the rule) |
+| D296 | A row with no move has no unavailable grip either, in or out of order: a grip with no possible move has no reason a person could act on. A list sorted away keeps the unavailable grip with its reason only on rows that could move once it is in order. | User / Agent |
+| D297 | When no row has a grip the column is omitted by the list; when some have, the column keeps its fixed width and the other rows hold an empty anchor so cells line up and every row is still measured. | Agent |
+| D298 | The keyboard lift and the menu of one-step moves follow the same rule because they belong to the grip, so a row with nothing to move offers neither. | Agent |
+| D299 | `movableRows` and `MoveRules` live in `reorderSlots` (pure, no component); consumers import them there, because a function re-exported from the component file breaks fast refresh. | Agent |
+
+**Security review (identify, verify, remediate).**
+- *Identify:* presentation only. No endpoint, permission, stored field, migration or dependency changed.
+- *Verify:* the move itself still goes through `onMove` and the page's edit path, whose rules (the structure right, the version lock, the move validation `moveProblem`) are unchanged; a hidden grip removes a control, never a check.
+- *Remediate:* none outstanding.
+
+**Review table.** Modular boundary: the shared change is a generic option of the shared control and applies to every list that uses it; nothing names a module. Tenancy, codes, search, placements, bundles, migration, MCP, seeds, perf, save and activate, Markdown, users and groups, time and dates: not applicable.
+
+**For Phase 49 (docs).** The Configuration and outline pages say a grip is shown only where a row can move (a workflow's only pool and a one-step outline have none; a second pool or step brings them); no screenshot changes beyond the Configuration tab of a one-pool workflow.
+**Local database.** No reset needed.
+
+## Module 16 (Workflow Capture) Phase 37: one Event step type with a derived look and a flow role (design, 2026-12-12)
+
+**Status.** Design only; no code changed. Phase 38 builds it. **Decided by: User** for D300 and D301 (option A, and a setting for both a start and an end); the rest is **Decided by: Agent** and the user may object before Phase 38.
+
+**Why.** *Start event*, *Intermediate event* and *End event* are three stored step types, but only one of them behaves differently: an end event gets no implied exit (D57), so a step cannot be placed after it and an end that is dragged away from the last position needs its type changed by hand. The look of the other two follows from where the step sits (nothing enters a start, something enters and leaves an intermediate event). Risk addressed: types that must be kept in step with the outline order; a rule that cannot be expressed (a failure that ends the flow in the middle of the outline) without such a type; building the replacement before it is agreed, as Phase 13a did for the step set. Outcome: one stored `event` type whose drawn form is derived, and one setting for the two cases the order cannot express.
+
+**Alternatives put to the user** (text mock-ups in the question; screenshots were not made because nothing is built).
+
+| Option | What it is | Cost | Result |
+|--------|-----------|------|--------|
+| **A** | One `event` type, drawn as start, intermediate or end from its connections, plus a per-event setting for what order cannot say | One new stored column that travels in versions, bundles, MCP, import and export | **Chosen** |
+| G | `event` plus a kept `end_event` type | No column, but the end remains a type that has to be chosen and kept in step with the order, which is the reported problem in a smaller form | Rejected |
+| B | Keep three types, remove the connection restrictions | The implied-exit rule still depends on a type; answers only "cannot be connected" | Rejected |
+| C | One `event` type, the last event of a pool ends it | A failure that ends the flow in the middle of the outline cannot be expressed (the Phase 31 problem again) | Rejected |
+
+**The design.**
+
+```mermaid
+flowchart TD
+    E["Event step"] --> Q1{"Something enters it?<br/>(sequence or failure, stored or implied)"}
+    Q1 -- "no" --> Q2{"Role Start, or Automatic<br/>and first step of its process?"}
+    Q2 -- "yes" --> START["Drawn as a start event"]
+    Q2 -- "no" --> Q3
+    Q1 -- "yes" --> Q3{"Does it lead anywhere?<br/>(sequence or failure, stored or implied)"}
+    Q3 -- "no" --> Q4{"Role End, or Automatic<br/>and last step of its process?"}
+    Q4 -- "yes" --> END["Drawn as an end event"]
+    Q4 -- "no" --> MID
+    Q3 -- "yes" --> MID["Drawn as an intermediate event"]
+```
+
+- **Stored.** `step_type = "event"` replaces `start_event`, `intermediate_event` and `end_event`. A new `workflow_steps.flow_role` column (`VARCHAR(16) NOT NULL DEFAULT 'automatic'`, enum `FlowRole`: `automatic`, `start`, `end`) holds the setting. It is meaningful for an event only: a create or update that sets another role on a step of another type is refused with a message (400), and changing a step's type away from `event` resets it to `automatic`. Labels: "Automatic", "Starts the flow here", "Ends the flow here"; the field is "Flow role", with `help` describing all three.
+- **Derived.** The look is the function in the diagram, one implementation in Python (`outline`) and one in TypeScript (`outline.ts`), pinned by the shared `outlineCases.json`; `Resolved` gains `event_looks` (step id to `start`, `intermediate` or `end`) and `derived_type` takes the look, so the drawing, the export and the flow check read one value. Message connections take no part in the look. The three names survive only as **drawn types** (`DrawnType`: a derived value that is never stored and never accepted by the API); `bpmn_shapes`, `bpmnShapes.ts`, the sizes and the BPMN element names stay keyed by them.
+- **A role only makes an entry or an exit, and only suppresses the implied connection on its own side.** Start: the previous sibling does not flow into it. End: it does not flow into the next sibling. Everything else is the existing rule, so the order, explicit connections and the other steps are never rewritten. An explicit connection always wins over a role: a Start event something enters is drawn as an intermediate event, an End event with an exit likewise, and no connection is refused because of a role.
+- **Process edges.** The first step of a pool or container is its entry and the last its exit. An automatic start is drawn before the first step unless its look is a start, and an automatic end after the last step unless its look is an end; a Start-marked event elsewhere is an extra entry and does not suppress the automatic start.
+- **Unconnected events.** An Automatic event in the middle of the outline with no way in or no way out has no start or end look: it is drawn as an intermediate event and reported as *Not connected* (Phase 31) and by the flow check, as any other step.
+- **Flow check.** The `multiple_starts` rule is removed (**Decided by: User**: more than one entry is allowed). The roots of the reachability check are the first step of each process and every event with a start look; a step needs a way out unless its look is an end (the last step keeps its automatic end). No new rule: an entry and an exit exist for every process by the automatic ones, and a dead end elsewhere is already `no_outgoing`.
+- **Notation.** The three event-type connection rules (a start event sends no message, an end event receives none, a failure path cannot lead to a start event) are removed from `link_problem` because the look is derived and a rule on it would change the validity of a stored connection when another one is edited. The file stays valid by writing a start-look event that sends a message as an intermediate throw event and an end-look event that receives one as an intermediate catch event (**integrity reason**: BPMN forbids both). A failure handler may be any event, since a failure path gives it an incoming connection.
+- **Phase 31 refusal.** `add_step` after a step refuses only when the anchor is an event whose role is End and nothing connects into the new step; a derived end (the last step) gains an exit when a step is added after it, so it is no longer refused.
+- **BPMN import.** `startEvent` becomes `event` with role Start, `endEvent` becomes `event` with role End, `intermediateThrowEvent` and `intermediateCatchEvent` become `event` with role Automatic, so a file's entries and exits stay where the file put them whatever the outline order. The role is set from the element, never from the graph. A start event that has an incoming connection, or an end event that has an outgoing one, round-trips as an intermediate event (a departure the docs state); event definitions (a timer, a message) stay in the existing "dropped" count. Boundary events (error boundary, Phase 28) are a separate kind and are unchanged.
+- **BPMN export and drawings.** The element is written from the drawn type; the server and browser drawings (`drawing_content`, `layoutBpmn`) add the automatic start and end from the looks above.
+- **API, MCP and exports.** Tools and endpoints take `step_type: "event"` and `flow_role`; a removed type value is rejected (422) with the valid values listed. A step read carries `flow_role` and the read-only `event_look` (`start`, `intermediate`, `end`, or null for a step that is not an event) beside the existing derived values (`effective_*`). The step record table gains a **Flow role** column (the label, so the exported CSV is the import file) and its **Type** column shows "Event"; `report_fields` gains Flow role.
+- **UI.** The BPMN palette's Events group has one **Event** item; the step editor has **Flow role** (a `LabeledSelect` with `help`) for an event; the outline and the BPMN view show the derived type's label (for example "Start event") beside the step as today, since that is what a reader looks for.
+- **Storage.** The module is not on `main`, so the type values and the column are edited into the branch's own migration (`0220_workflow_capture`) with no alias, no backfill and no follow-up migration; **a local database that has already applied that migration must be reset** (Phase 38 states it). Nothing stored on this branch is carried forward: no bundle or snapshot of the removed values is read, and `bundle_value` is unchanged.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D300 | One stored `event` step type replaces start, intermediate and end; the look is derived from the connections (option A). | User |
+| D301 | A person can mark an event as an entry anywhere and as an exit anywhere, so there are two settings and a second entry in a process is allowed (the `multiple_starts` error is removed). | User |
+| D302 | The two settings are one three-valued column, `flow_role` (`automatic`, `start`, `end`), not two booleans: a step cannot be both, one field reads and exports simply, and Automatic is the default so a person need not set anything unless order cannot say it. | Agent |
+| D303 | The look is derived from sequence and failure connections only; an explicit connection overrides a role in the look and no connection is refused because of a role. A role only suppresses the implied connection on its own side. | Agent |
+| D304 | The three names stay as derived drawn types so shapes, sizes and BPMN element names are not rewritten; the stored `StepType` has no event look. | Agent |
+| D305 | The notation's three event-type rules are removed; the export keeps the file valid by writing an event that sends a message from a start look as an intermediate throw event, and one that receives a message at an end look as an intermediate catch event. | Agent |
+| D306 | BPMN import sets the role from the element (start and end stay where the file put them); an entered start or a left end round-trips as an intermediate event and the docs say so. | Agent |
+| D307 | The Phase 31 refusal after an end applies only to an event whose role is End. | Agent |
+| D308 | The unreleased type values and column are edited into the existing migration with no alias; a local database that has applied 0220 is reset; nothing reads the removed values. | Agent (rule: Unreleased work is not legacy) |
+
+**Code that names an event type (searched, 2026-12-12).** Search used: `start_event|end_event|intermediate_event|START_EVENT|END_EVENT|INTERMEDIATE_EVENT|startEvent|endEvent|intermediateThrowEvent|intermediateCatchEvent|\bEVENTS\b|EVENT_TYPES` over `backend`, `frontend/src`, `mcp-server`, `perf` and `tests`.
+- *Backend (module `workflow_capture`):* `enums` (`StepType`, labels, new `FlowRole`), `models`, `migrations/0220_workflow_capture`, `schemas`, `outline` (implied exit and entry, looks, `derived_type`), `validation` (`multiple_starts`, roots, `no_outgoing`), `records` (`_NOT_HANDLERS`, the Phase 31 refusal, role checks on create, update and type change), `bpmn_notation` (`TAG_BY_TYPE`, `TYPE_BY_TAG`, `EVENTS`, sizes, `link_problem`), `bpmn_shapes`, `bpmn_svg`, `bpmn_xml` (the event-definition count, reading the element), `bpmn_import` (roots, automatic events, the read map), `bpmn_export`, `drawing_content` (automatic start and end), `layout_bpmn`, `mcp_tools` and `mcp_guidance.md` (type values, `flow_role`, the check wording), `record_tables` (Type and Flow role, import), `report_fields`, and every file that copies a step's columns (those that name `bpmn_x`): `shapes`, `versions`, `export_versions`, `restore`, `export`, `drawing_places`, `models`, `schemas`; `perf_dataset` and `scaling_probes` (the generated and probed steps populate the column); `backend/scripts/seed_demo_data.py` (three workflows) and `backend/scripts/regen_workflow_drawing_cases.py`.
+- *Frontend (`modules/workflow_capture`):* `types` (`StepType`, labels, `FlowRole`, `event_look`), `outline` (looks, `derivedType`), `bpmnNotation` (`EVENT_TYPES`, the palette group, link rules), `bpmnShapes`, `bpmnCanvas`, `layoutBpmn`, `connectionPlan`, `StepConnectionFields`, `failureHandlers`, `contentModel`, `contentSync`, `api`, `StepSettings` or `StepPanel` (the Flow role field), `WorkflowOutline`, `BpmnView`, `help`, `workflowFixtures`, the four shared case files (`outlineCases`, `bpmnCases`, `bpmnLayoutCases`, `bpmnDrawingCases`) and their stories; Playwright `workflow-capture.spec.ts` (the "Events" palette and the two `end_event` API posts).
+- *Not affected:* `mcp-server` (core tools; the module tools reference is generated), `perf/` scenarios (they read through the API), the seeds `seed_e2e_dataset.py`, and the project, organisation and template bundle hooks (a key's name is unchanged; the step content gains one field).
+- *After the build:* the same search must find the three names only in the drawn-type code (`bpmn_shapes`, `bpmn_notation`, `bpmn_svg`, `layout_bpmn`, `outline`, `bpmnShapes`, `bpmnNotation`, `layoutBpmn`, `outline.ts`) and the shared case files for drawings; each such file is checked, not assumed.
+
+**Test list (Phase 38).**
+- *Look, both languages, from one `outlineCases.json`:* first event is a start; last is an end; a middle event is intermediate; a middle event with role End has no implied exit and the next step needs its own way in; a middle event with role Start has no implied entry; an explicit connection into a Start event or out of an End event makes it intermediate; a lone event; an unconnected middle event; a failure path into an event; a message-only entry; nested containers.
+- *Backend:* `flow_role` on a non-event is refused and resets on a type change; the removed type values are rejected on create, update, import and MCP; the flow check (no `multiple_starts`, a second entry is reachable, an End event mid-outline needs no exit, an unconnected event is reported, `no_outgoing` for a middle step); the Phase 31 refusal after a role-End event and acceptance after a derived end; BPMN import of each of the four event elements, an entered start, a left end and an intermediate catch event; export writes each look, a start-look event that sends a message and an end-look event that receives one; the automatic start and end in the drawing and the layout; a version, restore, copy, bundle and project export round trip carrying `flow_role`; the record table export and import with the Flow role column; the MCP schema, the generated module tools reference and `test_mcp_skill_reference.py`; the perf dataset parity and scaling probe tests still pass; both seeds run.
+- *Frontend:* stories for the Flow role field, the palette's single Event item and each drawn look (`LongText` for the editor), `connectionPlan` and `stepsWithoutWayIn` with roles, the shared drawing cases; Playwright: add an Event, reorder it to the first and the last position and see it redrawn, set Ends the flow here on a middle event, connect it, and an imported BPMN file with a start and an end.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* the design adds one stored enum and widens no access path; step creation and update go through the module's existing permission checks and version lock, which this design leaves unchanged.
+- *Verify:* `flow_role` is validated against `FlowRole` at the schema and again against the step type in the record layer; the step audit event lists the changed field names, never text; no Restricted-classified value is involved.
+- *Remediate:* none outstanding. Phase 38 repeats the review of what it builds.
+
+**Review table.** Modular boundary: all changes are inside the module; no core file or core enum gains a per-module value. Migration: edited in place (unreleased), local reset stated. Bundles: the step's content gains one field, so version, restore, export and import carry it (listed above). MCP: tool schema, guidance and generated reference change; Phase 50 verifies with a fresh AI session. Export and import: one new column on the step record table. Perf: probe and generator populate the column; no extra statement per request, so the write ceilings stand. Codes, search, placements, tags, save and activate, users and groups, time and dates, Markdown, nested projects: not applicable.
+
+**For Phase 38.** Build in this order: the shared look function and cases in both languages, then storage and schemas, then validation and the notation, then import, export and drawings, then the editor, palette and outline, then MCP, seeds and tests; run the search above until only the drawn-type files remain.
+**For Phase 49 (docs).** The workflow pages describe the single Event, the three drawn forms, the Flow role setting, that an imported start with an incoming connection or an end with an exit becomes an intermediate event, and that a local database is reset; glossary entries for *Event* and *Flow role*.
+**Local database.** The build edits an unreleased migration, so a local database that has applied it must be reset.
+
+## Module 16 (Workflow Capture) Phase 38: event types, build (2026-12-12)
+
+**Status.** Built as designed in Phase 37 (D300 to D308); no further user questions were needed. **Decided by: Agent** for D309 to D312.
+
+**Built.** One stored step type `event` with `flow_role` (`automatic`, `start`, `end`; column in the unreleased migration 0220, edited in place) and a derived `event_look` (start, intermediate, end) computed by `outline.resolve` (Python) and `outline.ts` (TypeScript) and pinned by the shared `outlineCases.json`. The three old names remain only as drawn types (shapes, sizes, BPMN element names, layout, drawings). Backend: enums, models, schemas, records (role refused on a non-event, reset when the type leaves `event`), outline (implied connections skip an End role's exit and a Start role's entry), flow check (`multiple_starts` removed; roots are each process's first step and start-look events; `no_outgoing` skipped for end-look events), notation (the three event connection rules removed), BPMN import (start, end and intermediate elements become `event` with the role from the element) and export (a start-look event that sends a message is written as an intermediate throw event, an end-look event that receives one as an intermediate catch event, so every file stays valid), drawings, versions, restore, copy, bundles, record table (Flow role column), report field, MCP tools, guidance and generated reference, seeds, scaling probe and dataset generator. Frontend: types, outline, notation (palette Events group holds one **Event**), layout, canvas, connection plan, step editor (**Flow role** select with help, reset on a type change), step panel, outline, help text, fixtures and stories.
+
+| ID | Decision | By |
+|----|----------|----|
+| D309 | A lone grouped palette item keeps the group name as a heading above it, so the Events group shows one **Event** row, not a parent row. | Agent |
+| D310 | `event_look` is computed on read (a `StepOut` field) and never stored; only `flow_role` is stored. | Agent |
+| D311 | The BPMN export keeps files valid by writing a start-look event that sends a message as an intermediate throw event and an end-look event that receives one as an intermediate catch event. | Agent |
+| D312 | The Playwright test that named a lane's actor in the Configuration tab and on the blueprint is split in two. It ran 18 seconds alone and passed the 30-second limit when run beside other tests; the failed save in its trace (404) came from the organisation being deleted at teardown after the timeout. | Agent |
+
+**Repository search.** `start_event|end_event|intermediate_event|START_EVENT|END_EVENT|INTERMEDIATE_EVENT|startEvent|endEvent|intermediateThrowEvent|intermediateCatchEvent|EVENT_TYPES` over `backend`, `frontend/src`, `mcp-server`, `perf`, `scripts`, `tests` and `docs/website` now finds only the drawn-type files (`bpmn_shapes`, `bpmn_xml`, `bpmn_svg`, `bpmn_notation`, `bpmn_export`, `bpmn_import`, `drawing_content`, `outline`, `layout_bpmn`, `bpmnShapes.ts`, `bpmnNotation.ts`, `layoutBpmn.ts`, `outline.ts`, `bpmnCanvas.ts`, the shared case files, `regen_workflow_drawing_cases.py`) and tests of the removed values.
+
+**Tests.**
+- Backend: the whole workflow capture folder (326 tests, including the new `test_workflow_capture_events.py` with 16 tests: role rules, removed values refused, looks, a role-End event mid-outline, a second entry, a loose event, BPMN import of each event element, bundles carrying `flow_role`, message events on export, the drawing, version, restore and copy, record table import and export); `test_seed_demo_workflows.py`, `test_perf_dataset.py`, `test_scaling_shapes.py`, `test_write_ceilings.py`, `test_perf_runner.py`, `test_mcp_skill_reference.py`, `test_comment_style.py`, `test_search.py`, `test_long_text_inventory.py` (326 tests) all pass; `ruff`, `scripts/check_mypy.py` (no findings), `check_comment_style.py`, `check_doc_links.py`, `check_governed_records.py`, the frontend check scripts and `check_playwright_shards.py` pass.
+- Frontend: `tsc -b` and `eslint` clean; Storybook for the module, 46 files and 392 tests, passes, including new stories for the Flow role field, the single palette Event and the drawn looks; the shared outline and BPMN case files agree in both languages.
+- Playwright: `workflow-capture.spec.ts`, 56 tests, passes with two workers on a temporary database. New tests: an event drawn as a start, then an end, then an intermediate event as it is moved, given a role and connected; the single Event in the palette. Three full runs failed in different tests each time (the actor test above; then a few tests that took over 30 seconds on a host with a load average near 20); the actor test was split and the last full run passed. The other timeouts passed when run alone and were not reproduced as a fault of the code; they remain an open watch item for a loaded host.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* one stored enum added to the step; the MCP tools and the record table accept the new field.
+- *Verify:* `flow_role` is validated against `FlowRole` by the schema and against the step type in the record layer; the removed type values are refused on create, update, import, bundle and MCP; a role never refuses or changes an access check; the audit event lists field names only; the record table import goes through the type's own update path.
+- *Remediate:* none outstanding. The dependency and image scans are the plan's security review phase.
+
+**Local database.** The build edits the unreleased migration 0220 in place, so a local database that has applied it must be reset (or a new database used; the end-to-end run above used a temporary one).
+
+## Module 16 (Workflow Capture) Phase 39: an approved demonstration workflow and a visible approval (2026-12-13)
+
+**Status.** Built. One question was put to the user (**Decided by: User**, D317): the Versions list names the approver. **Decided by: Agent** for D313 to D316 and D318.
+
+**What an approved workflow shows and locks (reproduced on the running stack before the seed was written).**
+
+| State | Shown | Locked |
+|-------|-------|--------|
+| Active (approved), no revision | Active step on the lifecycle track; the change notice ("A change to the content starts a draft revision"); Save, Auto-save, Undo, Redo; the edit and actions menu | Nothing is locked: a change starts a draft revision. Delete is not offered. |
+| Active with a revision pending, showing the draft | The *Revision pending* badge; Draft on the track; editing controls | Nothing; the approved version stays in use for readers |
+| Active with a revision pending, showing the approved version (`?view=active`) | *Showing version N*; the Flow check only | Everything: no edit control, no Save, no change notice (`mayEditContent` is false) |
+| An organisation's workflow opened from a project | The workflow with no edit control | Everything (the server serves no project write for it) |
+
+So the "read-only fields" the review item asks to see are those of the approved version served beside a pending revision; an approved workflow with no revision has no read-only field.
+
+| ID | Decision | By |
+|----|----------|----|
+| D313 | The demonstration keeps one project, Falcon-3, and turns approval on in it (with a separate approver required) at the point the organisation workflow is active and the current workflow is submitted. Every other workflow already holds its state, so nothing else changes; a second project would have lost the Pain Point, requirement and actor links the other workflows show. The one consequence is that Falcon-3 no longer offers *Save and activate* for a workflow, which is the rule of a project that requires approval. | Agent |
+| D314 | The existing current workflow ("Inspect a wind turbine") becomes the approved one with a revision pending: its author submits it and a colleague approves it, then the step rename of the seed starts a revision over the approved version. One new workflow, "Respond to a lost control link", is written by the colleague and approved by the project manager, with no revision, so the approved state alone can be seen. The proposals stay drafts. | Agent |
+| D315 | The seed goes through the real transition endpoints with two people. The colleague is the demonstration's engineer, who is given the Workflow Author and Workflow Approver module roles on Falcon-3; the separate approver rule is switched on, never off, and neither approval is a self-approval. `seed_workflows` takes the colleague's headers and user id; its test creates a second member for them. | Agent |
+| D316 | Falcon-3 is the only project the seed changes the approval setting of; the organisation's own workflows keep the organisation's setting (off), so the shared organisation workflow is activated directly. | Agent |
+| D317 | An approval keeps its own kind of version, `approved`, in place of `activated`, and the Versions list reads "Approved by <name>, <date>". The stored event is an addition to the unreleased module's version events (no migration: the column is a string), with `ACTIVATION_EVENTS` naming the two that put a workflow in use, so the revision, the publisher check and the bundle reset treat both alike. A workflow activated where approval is not required keeps *Activated*. An imported file is unaffected: where an organisation refuses imported approval state the event becomes *Saved*, as *Activated* does. | User |
+| D318 | The new Playwright test builds its own organisation, project, approver and approval setting through the API (the demonstration's organisation is one fixed name, so a spec cannot seed it again); the seed's states are pinned by the backend seed test, which runs the seed function on a fresh project and asserts each workflow's state, version, approver and that the approver is not the creator. The seed as a whole skips an organisation that exists, so a second run changes nothing. | Agent |
+
+**Tests.**
+- Backend: `test_seed_demo_workflows.py` (12 tests including the project's approval setting and separate approver, the current workflow approved by the colleague with a revision pending, the second workflow approved with no revision and not self-approved, and the states of all four workflows); lifecycle tests for the `approved` version and the revision that serves it; a bundle test that an approved version travels as history and becomes *Saved* where imported approval state is refused.
+- Frontend: `tsc -b` and `eslint` clean; the version switcher stories (7) pass with a new story naming the approver.
+- Playwright: a new test shows a workflow approved by a second person (no Self-approved marker, the change notice and Save while active, "Approved by" in the versions, a revision, then the approved version read-only with no Save and no notice); the two neighbouring approval tests and the restore test pass.
+- The demonstration seed was run against the local stack after the change: the three states above read on screen.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* the seed grants two module roles and switches approval and the separate approver on in a demonstration project; the version list names the approver.
+- *Verify:* the seed uses the same transition and role endpoints as the product, so no gate is bypassed and no approval is written directly; the colleague holds the two roles on one project only; the approver's name is already shown to project readers in the version viewer's *By* field and the audit log, so the list discloses nothing new; no secret or Restricted value is touched.
+- *Remediate:* none outstanding. The dependency and image scans are the plan's security review phase.
+
+**For Phase 49 (docs).** Screenshots of "Respond to a lost control link" (Approved, no revision), of "Inspect a wind turbine" with the revision pending and its approved version shown read-only, and of the Versions list reading "Approved by"; the demonstration's notes name each state; dismiss the demonstration banner before a capture. **For Phase 50.** The fresh AI session can try to approve its own submission on the seeded project and expects a refusal.
+
+
+## Module 16 (Workflow Capture) Phase 40: the version control reads "Version N" as a pill (2026-12-13)
+
+**Status.** Built. One question was put to the user (**Decided by: User**, D319): which number the pill shows. **Decided by: Agent** for D320 and D321.
+
+| ID | Decision | By |
+|----|----------|----|
+| D319 | The pill shows the version the page shows. With a pending revision and the active version selected, it reads the served version (`revision.active_version_no`); in every other case it reads the newest kept version, because the content shown continues from it. The pill's tooltip says which of the two it is (the version in use, a draft revision that continues from it, or content that continues from it), so a draft with changes after its newest version is not read as that version's exact content. The *Revision pending* and *Showing version N* badges stay beside it. | User (the number is the version shown); Agent (the draft case) |
+| D320 | The pill is an option of the shared `EntitySwitcher` (`pill: { text, label, help }`), not a copy in the module: the trigger becomes a `.badge` button (`badgeClassName("muted")` with `badge--rich`) with the text and the chevron after it, and a hover or focus border. Its accessible name is the caller's `label` ("Version 3, all versions"), which contains the visible text; the popover keeps the switcher's own `label` ("Versions") as its name. A switcher with no `pill` is unchanged. | Agent |
+| D321 | The number is derived in the module, from the list the switcher already loads: the newest `version_no` is kept in the switcher's state when the options load, so the pill needs no new request and no new field on the workflow. No pill is drawn while the list is empty or loading (the switcher draws nothing then, as before). | Agent |
+
+**Tests.**
+- Frontend: `tsc` and `eslint` clean; Storybook for `EntitySwitcher` (new story: the pill trigger, its name, the shared pill class and the popover it opens), `WorkflowVersionSwitcher` (new stories: the newest kept version, and the served active version while it is shown) and the workflow page (the stories that opened the popover use the pill's name); the 49 workflow module story files and the switcher, page title and record header stories pass, with the accessibility and button-size checks.
+- Playwright: `workflow-capture.spec.ts` (57 tests) passes against the rebuilt stack; the revision test asserts the pill reads "Version 1" once the active version is shown.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a presentation change to a trigger; it adds a number derived from a list the viewer may already read.
+- *Verify:* no new request, field or permission; the number is the `version_no` the Versions popover already shows; no secret or Restricted value is touched.
+- *Remediate:* none outstanding. The dependency and image scans are the plan's security review phase.
+
+**For Phase 49 (docs).** A screenshot of the workflow page title with the pill, with and without a pending revision; the style guide's *Title switcher* row now names the pill form.
+
+## Module 16 (Workflow Capture) Phase 41: a peek at a step's child steps (2026-12-13)
+
+**Status.** Built. Two questions were put to the user, with a mock-up of each form (**Decided by: User**, D322 and D323). **Decided by: Agent** for D324 to D330.
+
+| ID | Decision | By |
+|----|----------|----|
+| D322 | The peek is a **read-only drawing of the child flow** (the form the user chose), not the popover list the Agent recommended. The recommendation stood on layout: a list changes nothing the drawings share. The drawing does not either, because it is screen only and sits in a surface of its own, so the recommendation's reason was met by a different build. The Agent's list is still there, under the drawing, as the text form and the actions. An inline expansion on the canvas was not chosen, so no drawing code, server drawing or download changed. | User |
+| D323 | The interface says **child step**, the product's term in the outline, the glossary and the drawings, not the user's "sub-step". | User |
+| D324 | The drawing is a **static SVG** (`ChildFlowDiagram`) built from `bpmnContent` and `layout`, the layout of the BPMN view and of a drill-in, not a second graph canvas: it holds no tab stop and takes no pointer input, so it can sit in a hover card; it loads no canvas code; and it is one image for assistive technology. Each shape is the BPMN view's own markup (`shapeSvg`, `errorBoundarySvg`) drawn as an `<image>` from a data address, and a name is SVG text, so neither the markup nor a name is ever inserted into the page. A drawing wider than its room shrinks to 0.55 and then scrolls in its own box (a preview, which cannot scroll, shrinks to 0.3 and is always whole). | Agent |
+| D325 | **Two surfaces over one drawing** (`ChildStepPeek`): a `HoverCard` preview on hover and keyboard focus, which holds no control, and a `Popover` on a press (mouse, touch, Enter, Space), which holds focus and returns it on Escape and carries the rows (a row opens the child step's editor; `Open sub-process` and one row per child with children of its own drill in, in the BPMN view only). A hover card cannot hold a tab stop, which the rows need, so one surface could not do both. `HoverCard` gained `suspended` (the card is not drawn and does not take Escape) so the preview is withheld while the pop-over is open and until the pointer or focus leaves the trigger afterwards; without it the preview reopened over the pop-over when focus returned. | Agent |
+| D326 | **Placement.** In the BPMN view the trigger is a canvas **pin** anchored to the shape's top right corner (`pins` and `renderPin`, which the canvas already offers a consumer for a marker and "whatever opens from it"); it follows the shape while it is dragged and is not a node badge, which a marker node ignores. On the Service blueprint it is a sibling of the step's card, centred on the card's top right corner, because the card clips its content and the layout, which the Python twin and the downloads share, must not change. The count words in the card and in the drawings are unchanged. | Agent |
+| D327 | **A child with children of its own** shows its count in its row (`1 child step`) and, in the BPMN view, has a row that opens the next level; it is drawn in the preview as a sub-process, and its own children are listed by its own peek one level in. The Service blueprint has no levels, so it shows the count only. | Agent |
+| D328 | **No unreadable-child case.** A step has no read restriction of its own: a viewer who can read the workflow reads every step in it, so a parent whose children the viewer may not read cannot occur, and there is no such story. | Agent |
+| D329 | **A latent fault is fixed with the change:** a key typed in a pop-over opened from a blueprint step is React-bubbled through its portal to the grid's zoom keys, so `f`, `+`, `-` and `0` would have zoomed the grid while a list was open. The zoom handler now ignores a key whose target is outside the grid's box. | Agent |
+| D330 | `LINE_HEIGHT` of the label code (`bpmnShapes`) is exported so the drawing places a label as the BPMN view does. The drawing's scroll box is marked `data-skip-initial-focus`, so the first focus in the pop-over lands on a row, not on the box. | Agent |
+
+**Reproduction (before the change).** A step with child steps showed "2 child steps" in the blueprint card and a sub-process marker in the BPMN view; the children appeared only after drilling in (a double-click, or Open sub-process with the step selected), which changed the whole canvas, so there was no way to see them while keeping the diagram in place.
+
+**Tests.**
+- Frontend: `tsc -b` and `eslint` clean; the new `ChildStepPeek` stories (16: trigger name, hover and focus preview, press and Enter, a row opens the step, drill-in, Escape returns focus with no preview, no drill-in, no children, nested children with and without a drill-in, an unsaved child, branches and a failure line, long text, dark theme), the view stories (BPMN: preview, keyboard to a child's editor, drill-in; blueprint: the corner trigger and its list) and a `HoverCard` story for `suspended`, all with the accessibility checks; the 47 workflow module story files pass (415 tests), as do the `HoverCard` and person card stories. All 34 `scripts/check_*.py` pass.
+- Playwright: one new test in `workflow-capture.spec.ts` (hover, focus, Enter, Escape, a row, Open sub-process in the BPMN view; the corner trigger on the blueprint) against the rebuilt stack, and the whole file.
+- Screenshots read: the BPMN preview and list, and the blueprint list. Two faults found and fixed from them: the focus outline on the drawing's scroll box at the pop-over's open (D330) and a preview whose wide drawing was cut at the card's edge (it now shrinks to fit).
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a drawing built from step names and types, shown in a card and a pop-over; two data addresses per shape.
+- *Verify:* every name is drawn as SVG text by React, never as markup; each shape's markup is our own numbers-only string, drawn through an `<image>` data address, in which a script would not run; the drawing reads the content the page already holds, so no request, field or permission is added and a viewer sees only steps they could open; no secret or Restricted value is touched.
+- *Remediate:* none outstanding. The dependency and image scans are the plan's security review phase.
+
+**For Phase 49 (docs).** Screenshots of the peek in the BPMN view (preview and list) and on the blueprint (list); the style guide's *Peek at a record's contents* pattern describes the behaviour.
+
+## Module 16 (Workflow Capture) Phase 42: the service blueprint draws every step, in an implicit stage and lane where it has none (2026-12-13)
+
+**Status.** Built. Two questions were put to the user (**Decided by: User**, D331 and D332); the rest **Decided by: Agent**. Browser layout, its Python twin, the screen, the server drawing and the downloads change together; no migration, no seed change (a step keeps a null lane and stage).
+
+| ID | Decision | By |
+|----|----------|----|
+| D331 | The **"Not on the grid" card and its Place buttons are removed** (the option the Agent recommended). With every step drawn, the card and the implicit row and column would be two mechanisms for one situation. A step is moved with a drag, the arrow keys or its editor's Lane and Stage fields; Add stage and Add lane remain the way to create real ones. | User |
+| D332 | **A drop on the implicit row or column clears the stored lane or stage and lets it inherit**, with a message where that gives a real one. A step's unset lane or stage takes the one of the step before it (there is no stored "none" distinct from "inherit"), so a step after a placed step dropped on "No lane" is drawn in that step's lane; the message says which ("Prepare the order is drawn in the Frontstage actions lane, which it takes from the step before it."). The Agent's alternative was to refuse such a drop with a reason; the user chose the permissive form. | User |
+| D333 | The default is **implicit, not hidden and not stored.** "No stage" (after the last stage) and "No lane" (after the last lane, and after lanes of no area) are drawn only while a top-level step has no stage, or no lane, in effect, and are independent of each other. Stored defaults would be created silently (an audit event, a version change, a lock, a bundle row, a unique name to keep, and a delete to undo); an invisible one would hide steps where nobody could find them. A real stage or lane added later is placed before the implicit one, which stays while a step is in it. A line of an area with no lane after it still falls below the last row. A stored id is never `implicit-stage` or `implicit-lane`. The order was reversed in Phase 61 (D497, D498): the implicit column and row are the first. | Agent |
+| D334 | **The layout is the one place that knows.** `layout` (TypeScript) and `layout` (Python) read a step whose lane or stage is null or unknown as being in the implicit one, and mark the stage and lane entries `implicit`; the result no longer carries `off_grid` (the count is always zero) and the downloaded picture no longer writes "n steps are not on the grid". The shared cases (`blueprintDrawingCases.json`) gain seven cases (lanes and no stages, stages and no lanes, neither, a lane without a stage and a stage without a lane, every step placed, a real stage added later, an area line with an implicit lane) and the old off-grid case is renamed; both implementations are compared with them. Downloads write the two names muted and in italics. | Agent |
+| D335 | **The implicit names are focusable text, not buttons.** They cannot be selected or edited, so a button would promise an action that does not exist. Each has a tooltip (hover and keyboard focus) that says what it is and how to set a real one (`help.blueprintNoStage`, `help.blueprintNoLane`), which adds one tab stop each in reading order. | Agent |
+| D336 | **Arrow keys always reach the implicit row and column.** On each axis the implicit cell is the last place, whether or not it is drawn: an arrow key past the last real lane or stage clears the stored value and the row or column appears. Without this, a step leaving the last implicit cell could never come back by keyboard, and the keyboard would offer less than a drop. | Agent |
+| D337 | **The BPMN view needed no change.** Its layout already draws a step with no pool or lane (shared cases "lanes that belong to no pool", "a pool with lanes holds a step that is in none of them" and the empty case), so the same null case is covered there. | Agent |
+| D338 | **The shared long-text check found nothing to measure.** `expectStressStable` measured the blueprint view only through the removed card's rows; the grid, which is absolutely placed by `blueprintLayout`, has no grid or row the harness recognises. The blueprint stories use `expectBlueprintStable` (no step, stage or lane name is cut by its box, and the drawing is no wider with long text, except where connection words grow a corridor by design). | Agent |
+
+**Reproduction (before the change).** The user's workflow ("Inspect a wind turbine with automatic upload", two lanes, no stages, six steps, two with a lane and none with a stage) drew no step on the grid and listed all six under *Not on the grid*; *Place* was unavailable while the workflow had no stage and gave no reason. After the change the same shape (two steps, a lane and no stage, as the end-to-end test builds it) draws both steps in the "No stage" column and "No lane" row, shown in a screenshot read with the tooltip open; moving one step out leaves the row and column while the other is in them, and moving the last one out removes them.
+
+**Tests.**
+- Backend: `test_workflow_capture_layout.py` (implicit entries and the line left at the bottom, the picture's muted italic names and no "not on the grid" note), `test_workflow_capture_views.py` (a step created with no lane or stage stays null in the data and the downloaded picture draws "No lane" and "No stage"), the shared drawing cases for the blueprint (both implementations), `check_mypy.py` and `ruff check` clean, every `scripts/check_*.py` passes.
+- Frontend: `tsc -b` and `eslint` clean; new stories for the grid (the implicit names explain themselves, a drop on the implicit cells) and the view (a step with no lane or stage is drawn in them, they are drawn only while used, arrow keys out of and into them, the inherited-lane message, a workflow with neither lanes nor stages); the 47 workflow module story files pass (421 tests).
+- Playwright: one new test (both steps in the muted cell, no card, the tooltip, an unset value taking the step before it, null in the data, the SVG with both names, the row and column leaving with the last step) and the existing keyboard test, which now starts from the implicit cell instead of pressing Place, against the rebuilt stack.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a drawing rule and two fixed names; no endpoint, field, permission, migration or stored value is added.
+- *Verify:* the implicit names are constants of the layout, never user text; the downloaded picture escapes every word through the existing `_safe`; a move through an implicit cell writes only the step's own lane and stage through the content the page already saves, under the same permission.
+- *Remediate:* none outstanding. The dependency and image scans are the plan's security review phase.
+
+**For Phase 49 (docs).** Screenshots of the Blueprint with and without stages (the implicit column, with its tooltip) and of a step moved out of it; the style guide's *Implicit rows and columns on a grid drawing* pattern describes the rule; the website's Service blueprint page says a step with no lane or stage is drawn in "No lane" and "No stage", that they are shown only while used, and that a cleared value takes the previous step's.
+
+## Module 16 (Workflow Capture) Phase 43: Approved workflows, no Perspective, one approval rule, a lock and Start revision (design, 2026-12-13)
+
+**Status.** Design only; no code changed. Phases 44, 44a and 44b build it. **Decided by: User** for D339 to D343 (answers to the questions put on 2026-12-13); the rest is **Decided by: Agent** and the user may object before Phase 44 starts.
+
+**Why.** The user's review of the workflows list and page found: Status and Perspective read as two statuses; the status says *Active* where the product says *Approved*; an approved workflow's settings can still be changed; and a step after approval ("in use") resembles a requirement's completion. Putting each to the user showed the cause is wider than naming. Workflows are the one governed type that can switch approval off (an organisation default, a lock and a project override), where Decisions and the other governed types have *Approved* as a gated state that always needs an approver, and only the steps before it can be turned off. And *Perspective* (Current or Proposed) duplicates what versions and a *Supersedes* link already say.
+
+**Decided by the user (2026-12-13).**
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D339 | "In use" is not a state, a marker or a field. A workflow is Approved; the approved version a reader gets is the one in use. | User |
+| D340 | *Perspective* is removed entirely, with the mechanisms built on it: Derive proposal, Adopt as current, the Proposals tab, the "current may not call proposed" rule and the *Derived from* field. A new design of a workflow is a draft version of it, or a new workflow that *Supersedes* the old one. This reverses 3.9 and D16 (both signed off by the user on 2026-10-23) and the user chose it knowingly, having been told that competing alternatives become separate workflows. | User |
+| D341 | The workflow approval setting (`approval_required`, with its organisation default, lock and project override) is removed. *Approved* is a gated state: only an approver moves a workflow into it, and the platform's approval separation setting decides whether the creator may. *In review* becomes an optional step, turned on or off by the shared lifecycle settings as for Decisions (`LifecycleDefinition.optional`). | User |
+| D342 | An Approved workflow is read-only, settings and content alike. A change begins only with an explicit **Start revision**, which replaces today's silent revision on the first content change. The server refuses a change to an Approved workflow on every write path. | User |
+| D343 | Four proposal tools stay, no longer tied to Perspective: **Copy workflow** (the former Derive proposal), the **Related records panel** for any workflow, **Compare** of any two workflows or versions, and **archiving the replaced workflow when its replacement is approved**. | User |
+
+**The states.**
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> InReview: Submit (optional step)
+    InReview --> Draft: Return
+    InReview --> Approved: Approve
+    Draft --> Approved: Approve (review step off)
+    Approved --> Draft: Start revision (served version kept)
+    Draft --> Approved: Approve the revision
+    Approved --> Archived: Archive
+    Draft --> Archived: Archive
+    InReview --> Archived: Archive
+    Archived --> Draft: Reinstate
+    state "In review" as InReview
+```
+
+A workflow with a pending revision has the status Draft and still serves its Approved version, as today (`active_version_id` becomes `approved_version_id`); this is what Phase 39 shows. Status is one badge: Draft, In review, Approved, Archived. The list and the header show nothing else beside it.
+
+**The design (Decided by: Agent unless tagged).**
+
+- **Names.** Stored value `approved` (`WorkflowStatus.APPROVED`, label "Approved") replaces `active` everywhere. The version event `activated` is removed (nothing reaches Approved without an approver; `approved` stays and `ACTIVATION_EVENTS` becomes `APPROVAL_EVENTS`); the audit actions `activated` and `reopened` become `approved` and `revision_started`. A version row's served flag `is_active` becomes `is_served`; `revision.active_version_no` becomes `approved_version_no`; the view choice `draft | active` becomes `draft | approved`. The module is unreleased, so each is edited in place with no alias (D347).
+- **Approval.** `settings.APPROVAL_REQUIRED`, its routes, the organisation lock and the project override, the "Save and activate" option and the `activate` field on create are removed; a type with an approval gate never offers it. `approval.resolve` goes: approval is always required, still raised by `require_approver` and `enforce_approval` (the creator is the person who made the record). The review guard setting stays, and `WorkflowApprovalPanel` shows who may approve and the review guard only. A project whose approval policy names the approvers keeps them. With separation off in the platform, a creator who is also an approver approves their own workflow and the header's self-approved badge says so, so "Approved" is honest in every configuration.
+- **Calls.** A workflow may call only an Approved workflow, with or without a pending revision, in every project (previously only where approval was required). Reason: integrity; a caller must not depend on content nobody approved.
+- **The lock.** One function, `transitions.require_unlocked(workflow)`, replaces the active branch of `reopen_for_change`: an Approved workflow refuses a change with 409 and the message "This workflow is approved. Start a revision to change it." The call sits where `reopen_for_change` is called today (every content write in `records.py`) and in `update_workflow` for the settings, so the API, the MCP tools, the list import (which goes through the type's update path) and the bundle import into an existing record all meet it. Locked: title, purpose, description and every setting on the Configuration tab, the lanes, areas, stages, steps, connections and the BPMN or blueprint positions. **Not locked** (they do not change what was approved, as today): the accountable owner, tags, places, links, comments, attachments, archiving and the supersede action. A workflow in review keeps today's rule (an edit is accepted, recorded against its editor, and an approval of an older read is refused).
+- **Start revision.** `POST /workflows/{id}/start-revision` with the `row_version`, needing the manage permission; it takes the snapshot the silent reopen takes today, sets `approved_version_id` and moves the workflow to Draft; audit `revision_started` (ids and version numbers only). It is refused (409) on any status but Approved. The page of an Approved workflow shows every field unavailable with one notice and one action, **Start revision**; the MCP tool `workflow_capture_start_revision` is the same call, and a tool that changes content on an Approved workflow returns the lock message that names it. **Discard revision** stays.
+- **Two actions begin a revision themselves** because the person has just chosen them and the confirmation says so: **Restore a version** into an Approved workflow, and **Publish into** an Approved organisation workflow. Each calls `start_revision` in the same transaction before it writes. No other path may.
+- **Perspective removal.** Removed: the `perspective`, `derived_from_workflow_id` and `adopted_at` columns, the schema, filter, report and export fields, the list column, filter and sort, the form field, `adopt.py`, `proposal_routes.py`, `AdoptDialog`, `ProposalsPanel`, `proposalsTab`, the proposals count, the "Proposal" help text and the MCP tools `preview_adopt` and `adopt_workflow`; the call rule on perspective in `calls.py`. The "Current vs proposed workflow" report and `WorkflowComparePage` are removed in Phase 44a and rebuilt in Phase 44b, so no phase leaves a broken page.
+- **Copy workflow** (Phase 44b). A new draft that starts as a copy of a workflow's lanes, areas, stages and steps with fresh codes, as Derive proposal does (no step lineage, no links, comments or tags); sources as today: the same owner, an ancestor or descendant project the caller can open, and the organisation's for a project copy. Title default "<source> (copy)". The dialog has a checkbox **Replaces this workflow**, unchecked, offered only where both workflows are in a project (organisation-owned records take no links, so an organisation workflow is revised with versions). The MCP tool `derive_proposal` becomes `copy_workflow` with a `replaces` boolean.
+- **Supersedes** (Phase 44b). A workflow link type *Supersedes* / *Is superseded by*, seeded by the module with the same name Context & Strategy and Decisions use (seeds merge), `dedicated_endpoint=True`, source and target `workflow`, created only by the module's own action (`POST /workflows/{id}/supersede`, a body naming the replaced workflow, shown as **Replaces…** in the actions menu and set by the Copy dialog). A cycle and a workflow replacing itself are refused (409); the Links panel shows the link and offers no generic create or delete for it.
+- **Archive on supersede** (Phase 44b, D343). When the replacing workflow is Approved (or at once if it already is), the replaced workflow is archived by the normal archive transition in the same commit, with its own gate and audit event. If the replaced workflow is called by another workflow (the "used by" rule) or the approver lacks the right to archive it, the approval stands, the archive is not applied and the response names the reason; nothing is archived silently. The approval confirmation says "Approving also archives WFL-003" before it runs.
+- **Related records panel** (Phase 44b). The side panel of records linked to a source workflow and its steps, with *Link as Addresses*, is offered on any workflow. The source defaults to the workflow it replaces and has a picker for any other workflow the person can open; the panel no longer needs a proposal.
+- **Compare** (Phase 44b). The compare page takes two to four readings, each a workflow or a version of one, drawn side by side read-only (diagram, outline or grid) with purpose and description; the report becomes **Workflow comparison** (a `ReportDefinition`, `record_types` stated) with the same pain-point matrix (one column per compared workflow, cells the code of the step carrying its Addresses link, "Whole workflow" or "No addressing link recorded"). The MCP report tool is renamed to match.
+- **Status wording.** The list and the header draw one Status badge. The list loses the Perspective column and filter. Phase 47 therefore tidies only Status and hides Steps.
+- **Storage (D347).** The module is unreleased: `0220_workflow_capture` is edited so the status default and `approved_version_id` have their final names and the three Perspective columns do not exist; the `approval_required` row is no longer read (the `workflow_settings` table stays; it holds the content rule and the review guard). A seeded project that held the removed key loses it with the reset. **A local database that has applied 0220 must be reset** when Phase 44 builds.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D344 | The stored status is `approved`; `activated` and `reopened` events and audit actions become `approved` and `revision_started`; `active_version_id` becomes `approved_version_id`; a version's `is_active` becomes `is_served`. | Agent |
+| D345 | A workflow calls only an Approved workflow in every project, because approval is no longer optional. | Agent |
+| D346 | The lock is one server function at the points `reopen_for_change` is called, so every path meets it; owner, tags, places, links, comments, attachments, archive and supersede stay changeable because they do not change what was approved; Restore and Publish-into start a revision themselves. | Agent |
+| D347 | Everything removed or renamed is edited out of the unreleased migration, with no alias and no reading of the old value; a local database that applied 0220 is reset. | Agent (rule: Unreleased work is not legacy) |
+| D348 | Supersedes is a module-seeded, dedicated-endpoint link type between workflows (project workflows only, because an organisation-owned record takes no link); archiving the replaced workflow runs through the normal archive transition on approval and is skipped, with the reason shown, where the workflow is called or the approver may not archive it. | Agent |
+| D349 | Copy workflow's "Replaces this workflow" is unchecked by default; the Related records panel's source defaults to the replaced workflow with a picker; Compare takes two to four readings. | Agent |
+| D350 | Build in three phases: 44 (rename, lock, Start revision, approval setting removed), 44a (Perspective and its mechanisms removed, including the compare page and the report), 44b (Copy workflow, Supersedes, archive on supersede, Related records panel for any workflow, general Compare and its report). | Agent |
+
+**Challenges raised and the answers.** (1) Removing *Perspective* loses side-by-side competing alternatives, derivation from another project and the proposal comparison matrix as first-class concepts; the user chose it, and D343 keeps the useful parts through Copy, Supersedes and Compare. (2) Approval off was a deliberate earlier decision (3.4, 2026-12-07); the user reversed it for consistency across the application. (3) With approval always required, a small project cannot activate its own workflow without an approver; the platform's separation setting is how a project that wants one person to do both allows it, with the self-approved badge. (4) The lock refuses edits that were silently accepted before, so every MCP client that edited an approved workflow now meets a 409; Phase 50 checks that the message names *Start revision*.
+
+**Files that name the old values (searched 2026-12-13).** Search used: `WorkflowStatus|"active"|ACTIVE|active_version|activate|activated|is_active|perspective|Perspective|derived_from_workflow|adopted_at|adopt|Adopt|proposal|Proposal|approval_required|APPROVAL_REQUIRED` over `backend/app/modules/workflow_capture`, `frontend/src/modules/workflow_capture`, `mcp-server`, `backend/scripts`, `backend/tests`, `tests/playwright` and `docs/website`.
+- *Backend (module):* `enums` (`WorkflowStatus`, `Perspective`, `PublishSource`, version events), `lifecycles` (the path, `moves`, optional and gated states), `transitions` (`reopen_for_change`, the activation branch), `approval` and `settings` and `settings_routes` and `configuration` (the setting), `models`, `migrations/0220_workflow_capture`, `schemas`, `records` (`update_workflow`, `reopen_for_change` calls, `derived_from_workflow_id`), `record_routes`, `proposal_routes`, `adopt`, `derive`, `calls`, `publish`, `restore`, `versions`, `views` (the revision block), `validation`, `health`, `search`, `summaries`, `record_tables`, `report_fields`, `reports`, `reports_support`, `reports_compare`, `export`, `export_versions`, `related`, `bpmn_import`, `shapes`, `perf_dataset`, `scaling_probes`, `mcp_tools`, `mcp_guidance.md`, `module` (link seeds, the report and tool lists), and the module's tests (`lifecycle`, `proposals`, `validation`, `mcp`, `bundles`, `calls`, `publish`, `records`, `settings`, `related`, `reports`, `tables`, `places`, `line_names`, `connection_routing`, `boundary_events`, `actors`).
+- *Frontend (`modules/workflow_capture`):* `types`, `api`, `help`, `module`, `useWorkflowLifecycle`, `WorkflowDetailPage`, `WorkflowVersionSwitcher`, `WorkflowApprovalPanel`, `NewWorkflow`, `WorkflowFormModal`, `WorkflowFields`, `ProjectWorkflowsPage`, `workflowColumns`, `workflowSort`, `workflowFixtures`, `contentEditor`, `WorkflowOutline`, `WorkflowContentPanel`, `AdoptDialog`, `DeriveProposalDialog`, `ProposalsPanel`, `proposalsTab`, `WorkflowComparePage`, `RelatedRecordsPanel`, and their stories.
+- *Elsewhere:* `mcp-server/skill/reqtrack-mcp/SKILL.md` and its tests (the word *active* in the module tools reference is generated), `backend/scripts/seed_demo_data.py`, `backend/scripts/seed_e2e_dataset.py`, `backend/tests/test_seed_demo_workflows.py`, `tests/playwright/tests/e2e-workflows/workflow-capture.spec.ts`, `docs/e2e-workflows.md`, the docs website pages under `docs/website/docs/workflows/` and the glossary (*Approved*; remove *Perspective*, *Proposal*, *Adopt*; add *Start revision* and *Supersedes*). `backend/app/schemas/stage_workflow.py` and the stage workflow are a different feature and are not affected.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* the lock and the approval rule are authorization controls; the risks are a write path that bypasses the lock, and a regression of the approval gate when the setting is removed.
+- *Verify:* every content write already calls `reopen_for_change`, which is the single place the lock replaces; list import and bundle import go through `records`; the MCP tools proxy the same routes. `require_approver` and `enforce_approval` already gate the move into the gated state and need no new code; removing the setting removes a way to skip them, so the control becomes stricter. Start revision needs the manage permission, is scoped by owner, and writes ids only to the audit log.
+- *Remediate:* none outstanding. Phase 44 adds a test that walks every write route of the module and asserts a 409 on an Approved workflow (the route-walker pattern used elsewhere), and Phase 51 repeats the review of what is built.
+
+**Review table.** Modular boundary: all changes are inside the module; the link seed uses the existing `link_type_seeds` mechanism and no core file gains a per-module value. Tenancy, codes (unchanged), search (the status label changes, `Perspective` field removed from the field picker), placements, tags: no change. Bundles: the removed columns leave the project and organisation bundles and the Approved name enters them; a round-trip test is part of Phase 44. Export and import: the record table loses *Perspective* and *Derived from* and the status uses the label *Approved*. MCP: tools are removed, renamed and added (Phase 50 verifies with a fresh session). Perf: probes and generators populate the final columns; the write ceilings for the new Start revision step are declared. Save and activate: removed for this type (approval gate). Users and groups: approvers are already principals. Time and dates: no new field. Nested projects: no new definition table. SOC 2: the control becomes stricter (approval cannot be switched off for a workflow); Phase 49 reviews the policy text and the control matrix.
+
+**For Phase 44.** Build in this order: the enum and lifecycle, the lock and Start revision, the removal of the approval setting and its screens, the calls rule, the page (read-only banner, Start revision), MCP tools and skill, seeds, then the sweep of the search above until no old value remains.
+**For Phase 44a.** Remove Perspective and its mechanisms as listed; the compare page and report go with it.
+**For Phase 44b.** Build Copy workflow, Supersedes, the archive on approval, the Related records panel for any workflow, Compare and its report.
+**For Phase 49 (docs).** Describe the states, the lock and Start revision, that approval cannot be switched off for a workflow and how the review step is turned off, Copy workflow, Supersedes and the archive on approval, and Compare; screenshots of an Approved workflow with its notice and *Start revision*, the Copy dialog, a comparison and the Approval panel; the glossary entries above.
+**For Phase 50.** The fresh AI session tries to change an approved workflow's settings and content through each tool and expects the refusal that names *Start revision*, starts a revision, copies a workflow with `replaces`, approves the replacement and sees the replaced one archived.
+**Local database.** No reset for this phase. Phase 44 edits an unreleased migration, so a local database that applied 0220 must be reset then.
+
+## Module 16 (Workflow Capture) Phase 44: Approved workflows, the lock and Start revision (build, 2026-12-13)
+
+**Status.** Built; the signed-off design of Phase 43 (D339, D341, D342, D344 to D347). Phases 44a (remove Perspective) and 44b (Copy workflow, Supersedes, Compare) are separate. **Decided by: User** for the design (Phase 43); the choices below are **Decided by: Agent** and the user may object.
+
+**What changed.** `active` became `approved` in the status, labels, API, reports, MCP tools, bundle, record tables, template classification and seeds (the unreleased migration `0220_workflow_capture` is edited in place; no alias). The version event `activated` is gone and the audit actions `activated` and `reopened` are `approved` and `revision_started`; `active_version_id` is `approved_version_id`; a version's `is_active` is `is_served`; `revision.active_version_no` is `approved_version_no`; the view choice `?view=active` is `approved`. The `approval_required` setting, its routes, the organisation lock, the project override, *Save and activate*, the `activate` field of create and of the MCP create tool, and the Approval panel's switch are removed. Approval is always required: `require_approver` and `enforce_record_approval` gate the move into *Approved*. The path is a `LifecycleDefinition` (`path=(draft, in_review, approved)`, `optional=(in_review,)`, `gated=(approved,)`), so a project turns *In review* off through the shared lifecycle settings and `services.lifecycles.check_move` enforces it.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D351 | The lock is `transitions.require_unlocked`, called first by `begin_change` (the only entry for a settings or content write), so every route, MCP tool, list import and bundle import meets it. It answers `WorkflowLocked`, a 409 whose message is "This workflow is approved. Start a revision to change it." A walker test classifies every write route of the module as locked or open with a reason, so a new route fails until it is classified. | Agent |
+| D352 | What stays open on an Approved workflow: its owner, tags, placements, links, comments, attachments, saving a version, archiving, and the moves of the status. The diagram's saved positions (`PUT /workflows/{id}/places`), the hidden views and the settings are content and are locked. D346 named "places" among the open items; it meant the shared component and category placements, not the drawing positions. | Agent |
+| D353 | `POST /workflows/{id}/start-revision` (the manage permission, the `row_version`, 409 on any status but Approved) and the MCP tool `start_revision` are the one way to open an Approved workflow. Restore and Publish into an Approved workflow call `transitions.revise` themselves in the same transaction, because the person chose the action and its confirmation says so. An Approved workflow is archived, never deleted (the delete route keeps its draft-only rule). | Agent |
+| D354 | A step may call only a workflow that is Approved or holds an approved version (`calls._was_approved`), in every project. A workflow imported from a bundle arrives as Draft, so a call to it stays and the flow check reports `call_not_approved` until it is approved. | Agent |
+| D355 | An organisation's own workflow has no project to configure, so it always passes through *In review*; the response carries `review_step` so the page's Promote goes to *In review* or straight to *Approved*. | Agent |
+| D356 | The AI-approval gate (`approval.require_ai_approval`) is applied on the transition route for every move to *Approved*, after the permission checks, as it was for the move to active. | Agent |
+| D357 | The write ceilings of the workflow probe rise by four (create 67, a settings update 61, the moves 92 and 102, discard 77, start 75): the response lists the moves a person may make, which now resolves the project's lifecycle through the shared engine (settings, organisation requirements, exemptions, governance profile) once per request, where the earlier fixed move map ran no statement. `offered_path` resolves it once for the moves and for `review_step`. | Agent |
+| D358 | An import that refuses imported approval state keeps a `submitted` version as history and turns the `approved` one into `saved`; the bundle test pins both. | Agent |
+
+**Deviation from the plan.** None in scope. `adopt.py` and `proposal_routes.py` are adapted to the always-approver rule and remain until Phase 44a removes them.
+
+**Tests.** Backend: the lifecycle file rewritten for the new path (the optional step, the gate, approval separation, the lock message); `test_workflow_capture_lock.py` (the walker over every write route with the classification check, Start revision opens a draft and keeps the served version, refusals, what stays open); the calls, bundles, publish, proposals, validation, settings, actors, tables, related, records and MCP files converted (new MCP test: Start revision through MCP is marked `via` and the lock refuses an MCP edit); the write ceilings, scaling shapes, perf dataset, template content, search and MCP skill reference tests pass; `check_mypy.py`, `ruff` and `check_comment_style.py` are clean. Frontend: the fixtures and stories updated; new `ApprovedNotice` stories and detail-page stories (read-only with the one action, a reader without the action, a refused submission). Playwright: the approval, revision and second-person specs rewritten (an Approved workflow is read-only, Start revision opens it, the server refuses another change with a message naming it, approval cannot be switched off).
+
+**Security review (identify, verify, remediate).**
+- *Identify:* the lock and the always-required approval are authorization controls; the risks are a write path that skips the lock, and a regression of the approval gate when the setting was removed.
+- *Verify:* the walker test fails for any unclassified write route and asserts a 409 naming Start revision on each locked one with the content unchanged afterwards; `begin_change` is the only entry for content writes and the list import and the bundle import go through the same record functions; approval goes through `require_approver` and `enforce_record_approval` on every route including create (there is no create-and-approve path), so removing the setting removed a way to skip them; Start revision needs the manage permission, is scoped by owner and records ids and version numbers only.
+- *Remediate:* the lock message of the delete route for an Approved workflow reads "Only a draft workflow can be deleted" (accurate, not misleading). Nothing outstanding. The access control policy (control 28) and the lifecycles page of the website are updated to the new rules; Phase 51 repeats the review of what is built.
+
+**Local database.** An unreleased migration was edited: a local database that has applied `0220_workflow_capture` (the shared `reqtrack_test`, a running e2e stack, a developer's database) must be reset before the module is used.
+
+**For Phase 49 (docs).** The workflow pages of the website describe the states, the lock, Start revision and the review step (the lifecycles page already does); the glossary gains *Approved* and *Start revision* and loses *Active*; screenshots of an Approved workflow with its notice and Start revision.
+**For Phase 50.** Exercise `workflow_capture_start_revision`, and each writing tool on an Approved workflow expecting the refusal that names Start revision.
+
+## Module 16 (Workflow Capture) Phase 44a: Perspective and the proposal mechanisms removed (2026-12-13)
+
+**Status.** Built; the signed-off design of Phase 43 (D340, D343, D347). **Decided by: User** for the removal (Phase 43); the choices below are **Decided by: Agent** and the user may object.
+
+**What changed.** The `perspective`, `derived_from_workflow_id` and `adopted_at` columns, the `ck_workflows_not_derived_from_self` constraint and their index entry are removed from the unreleased migration `0220_workflow_capture` (edited in place; no alias). Removed with them: the schema fields, the list column, filter and sort, the form fields (*Perspective*, *Derived from*), the report and record-table columns, the bundle and export fields, the version events `derived` and `adopted`, the call rule on perspective, `adopt.py`, `derive.py`, `proposal_routes.py`, `reports_compare.py`, the MCP tools `derive_proposal`, `preview_adopt`, `adopt_workflow`, `link_addresses` and `get_related_records`, the *Current vs proposed workflow* report, and on the frontend `AdoptDialog`, `DeriveProposalDialog`, `ProposalsPanel`, `proposalsTab`, `RelatedRecordsPanel` and `WorkflowComparePage` with their stories and Playwright specs. The seeds, the scaling probe and the dataset generator populate only the final columns. The MCP tool count is 41.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D359 | The records linked to a workflow stay readable: `GET /workflows/{id}/linked-records` and the MCP tool `get_linked_records` remain (the types and records only, no addressing information), because the Related records panel of Phase 44b reads them for any workflow. | Agent |
+| D360 | The compare page, its report and the Related records panel are deleted now and rebuilt in Phase 44b from commit `14f25fd9` (the last commit holding them), generalised to any two workflows or versions. This leaves no page that reads a removed column. | Agent |
+| D361 | The version events `derived` and `adopted` are removed with the columns; no stored version row carries them because the migration is unreleased. | Agent |
+| D362 | A step import that names a workflow of another project answers with the same row error as one that does not exist ("The workflow does not exist or cannot be used here."); the earlier test of this property covered the removed *Derived from* column and now covers the step file's *workflow* column, where a different message was an existence oracle. | Agent |
+
+**Tests.** Backend: the module's tests rewritten where they used derive as setup (related, reports, bundles, lock, MCP, records, tables, publish, line names, boundary events, connection routing, places) and the proposal tests deleted; the demo seed test (3 workflows); the MCP skill reference regenerated. Frontend: stories of the removed screens deleted and the others updated; the list and form stories no longer name *Perspective*. Playwright: the derive, adopt, compare and report specs deleted; the list import and create specs no longer use the removed fields.
+
+**Flaky story found and fixed.** The first story of `BpmnView.stories.tsx` failed once in a full module run: the diagram library is a lazily loaded chunk, so the canvas still read "Loading diagram…" when the first lookup gave up. The file now preloads the chunk in a story `loader`, as the other canvas stories do; the module's 377 stories then passed together.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* removing the proposal routes removes write paths (derive, adopt, addresses); the risk is a route left behind or an existence oracle in the step import now that the removed column's test no longer covers it.
+- *Verify:* the route walker test classifies every remaining write route; the removed names were searched for in the whole repository; `linked-records` keeps the owner and module gates and lists only records the viewer may open.
+- *Remediate:* the step import's cross-project workflow message differed from the not-found message (D362) and was made identical, with the test pinning it. Nothing outstanding; Phase 51 repeats the review.
+
+**Local database.** An unreleased migration was edited: a local database that has applied `0220_workflow_capture` must be reset before the module is used.
+
+**For Phase 44b.** Restore the compare page, the Related records panel and the report from `14f25fd9`, drop their perspective and addressing parts and add the general Compare.
+**For Phase 49.** The workflow pages of the website and the glossary never describe *Perspective*, *Proposal* or *Adopt*.
+
+## Module 16 (Workflow Capture) Phase 44b: Copy workflow, Supersedes, Related records and Compare (2026-12-13)
+
+**Status.** Built; the signed-off design of Phase 43 (D343, D348, D349). **Decided by: User** for D343 (Phase 43); the choices below are **Decided by: Agent** and the user may object.
+
+**What changed.** **Copy workflow** (`POST /workflows/copy`, the actions-menu row, the MCP tool `copy_workflow`) makes a draft copy of a workflow's approved or draft content, deep-copied through the same content copier as Publish (new ids, pictures copied, no links, comments, tags or places), with the version event `copied` and an optional *Replaces this workflow* (unchecked). **Supersedes** is a module-seeded, `dedicated_endpoint` link type between project workflows, merged by forward name with the seeds of Context & Strategy and Decisions; `POST /workflows/{id}/supersede` (and `DELETE .../supersede/{id}`) and the **Replaces…** row make and remove it; a self link and a cycle are refused. When a workflow that replaces others is **approved**, each replaced workflow is archived by the normal archive transition in a savepoint, and an outcome is returned for each (archived, or kept with the reason: something calls it, the lifecycle refuses, the approver may not archive it); the approval confirmation says "Approving also archives WFL-002 …" and a kept workflow is reported after. The **Related records panel** is for any project workflow: a source picker, default the first workflow replaced; a Pain Point or Risk is linked to the workflow or a step with the Addresses link only from a row's action. **Compare** (`/compare?reading=<id>[:<version id>]`, up to four readings) shows purpose, views, steps and linked Pain Points; the **Workflow comparison** report and its MCP tool read the same readings (`CODE` or `CODE@N`) and add a Pain Point matrix that says only what was recorded. The unreleased migration `0220_workflow_capture` widens an existing restricted *Supersedes* type to accept workflows (edited in place). The demonstration draft "…with automatic upload" replaces the current workflow.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D363 | Only a workflow of the same project can be replaced, so a project workflow cannot replace or be replaced by an organisation workflow: an organisation record takes no link, and archiving across tenants would need a permission this module does not have. The Copy dialog offers *Replaces this workflow* only for a project workflow. | Agent |
+| D364 | The archive on approval runs through `transitions.transition` (the one move function) inside a savepoint, so the archive gate, the "called by" rule, the lifecycle and the audit event are the normal ones; a refusal never undoes the approval and is returned as an outcome with its reason, never forced. | Agent |
+| D365 | The panel's `addressed_by` is computed against the workflow the panel is for, not the source, so it answers "does this workflow already address this record"; a *Supersedes* link is left out of the related records, because Replaces and Replaced by show it. | Agent |
+| D366 | A comparison takes two to four readings; more are left out with a note, as the report states. A version reading is read-only; the picture routes take `version_id`, only for the owner's workflows, so a drawing of a kept version is the same path as the served one. | Agent |
+| D367 | The approval step of the write probe rises from 102 to 103 statements: the move reads what the workflow replaces (one statement) before it archives anything. | Agent |
+| D368 | The related-records read answers a locked source (a workflow the viewer may not copy from) as a reference with `locked: true` and no records, so the panel cannot be used to learn what a hidden workflow links to. | Agent |
+
+**Tests.** Backend: copying (sources, content, no links copied, replaces, refusals), supersession (cycle, self, organisation owner, archive on approval and each kept case, undo), the related read and its refusals, the comparison report (readings, versions, matrix, pictures, notes), the widening migration for *Supersedes*, a project bundle round-trip of which workflow replaces which, the route classification of the lock walker, the MCP tool count (46) and skill reference, the demonstration seed. Stories: the Copy and Replaces dialogs, the panel (including a source picker and a locked source), the compare page (versions, four-reading limit, `LongText`) and the detail page (the new rows, the approval text). Playwright: copy as a replacement, link from the panel, approve and see the old workflow archived, compare.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* the archive on approval is a side effect that could archive a workflow the approver may not archive; the panel and the comparison read another workflow's links and content; the new write routes could be unclassified under the lock.
+- *Verify:* the archive uses the normal transition with the approver's own permission and the "called by" rule, the tests cover each refusal; both reads check `may_copy_from` and the record resolver, so a record or workflow the viewer cannot open is neither listed nor counted; the route walker fails for an unclassified write route.
+- *Remediate:* nothing outstanding; Phase 51 repeats the review.
+
+**Local database.** An unreleased migration was edited again: a local database that has applied `0220_workflow_capture` must be reset before the module is used.
+
+**For Phase 49 (docs).** Describe Copy workflow, Supersedes and the archive on approval (with the cases where the replaced workflow is kept), the Related records panel and Compare with its report; the glossary gains *Supersedes*; screenshots of the Copy dialog, the approval confirmation and a comparison.
+**For Phase 50.** The fresh AI session copies a workflow with `replaces`, approves it and sees the replaced workflow archived (or kept with a reason), reads the related records and links one, and runs the comparison report.
+
+## Module 16 (Workflow Capture) Phase 45: One version control that changes what the page shows (2026-12-13)
+
+**Status.** Built. Placement and the banner's actions are **Decided by: User** (asked interactively); the rest is **Decided by: Agent** and the user may object. No migration, no seed change.
+
+**What changed.** The pill beside the title is the one version control. Its popover lists the current content first (the draft revision while a revision is pending, otherwise the state: Draft, In review, Archived) and then every kept version, newest first, marking the version in use (*Approved*) and the row shown (*Shown*). Choosing a row changes what every tab shows: a kept version is shown read-only with its choice in the address (`?version=<version id>`), and *Return to current* drops it. The version preview dialog, the second *Content shown* choice, the `?view=draft|approved` address and the *Showing version N* badge are removed (the module is unreleased, so no alias). The server reads `version_id` on `GET /workflows/{id}` and on `GET /workflows/{id}/check` (and the picture and marker routes already took it) and answers with `shown_version` (the version row: number, event, who, when, note, whether it is the version in use) in place of `revision.showing`; `revision` now only says that a revision is pending and which version is in use. The API's `view` parameter stays for readers and the MCP tools. *Restore version as draft* is a row of the actions menu while a kept version is shown (people who may change the workflow); the restore confirmation is the same as before (`useVersionRestore`, `RestoreVersionDialog`). The notice (`ShownVersionNotice`) states the version is read-only and what is known of it (event, person, date and note), which the removed preview used to show. `RecordHeader` gains the generic `addonBeforeCode` option so the pill sits between the title and the code.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D369 | The pill is placed before the code (Title, Version 3, CODE), through a generic `RecordHeader` option `addonBeforeCode`, not a workflow-specific header. | User |
+| D370 | The banner offers *Return to current* only; Restore stays a row of the actions menu. | User |
+| D371 | A kept version is read from the owner's own workflow only: `version_id` on another owner's workflow (a project reading its organisation's workflow) is a 404, as for the version routes, so a project is never shown an organisation's unapproved or older content. A reader who is not an author or approver is still shown the version in use by default, and `shown_version` names it. | Agent |
+| D372 | When both `view` and `version_id` are sent, `version_id` wins; the page sends only `version_id`. | Agent |
+| D373 | An Approved workflow with no pending revision has no separate current row: its version in use is its current content, so choosing that row returns to the current content rather than adding `?version=` and a read-only notice for what is already the page. | Agent |
+| D374 | While a kept version is shown the Approved notice is not drawn (the version notice is the more specific one), and every edit control follows `shown_version === null` (the draft revision remains editable only when it is the content shown). | Agent |
+| D375 | With no kept version the control is not drawn, as before; the current row alone would be a choice of one. | Agent |
+
+**Tests.** Backend: a kept version is shown with its own content, named, with the live state, and nothing is written; the version asked for wins over `view`; the flow check reads the version asked for; a version of another workflow, a missing id and another owner's workflow are 404 on the detail and the check; the lifecycle and lock tests assert the new `revision` and `shown_version` shapes. Stories: the switcher (rows, choice, pill, Approved workflow without a current row, discard), the version notice, the detail page (choose a version, return, restore from the menu with the linked-steps question, a reader who cannot restore) and `RecordHeader` (`addonBeforeCode`). Playwright: the revision, approval-by-a-second-person and restore specs choose a version, see the notice and the address, return and restore.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a new way to read another version's content by id; a read-only version that an edit control might still change; a version of another owner's workflow.
+- *Verify:* the id is checked against the workflow and its owner (`_kept_version`, 404 otherwise, a test for each case); every write route is unchanged and the lock tests still pass; the edit controls and the editor are off while `shown_version` is set and the server refuses writes to a locked or kept version regardless of the screen.
+- *Remediate:* nothing outstanding; Phase 51 repeats the review.
+
+**For Phase 49 (docs).** Screenshots of the title with the version pill before the code, the popover (current row, versions, Approved and Shown markers) and a kept version with its notice; the workflow pages describe choosing a version, the read-only notice, *Return to current* and *Restore version as draft*. **For Phase 47.** A list row opens a version through `?version=<version id>`. **For Phase 50.** `get_workflow` keeps its `view` parameter; the tool descriptions are unchanged, so the fresh session only needs to read a version through the existing version tools.
+
+## Module 16 (Workflow Capture) Phase 46: Flow check only where the content can change (2026-12-13)
+
+**Status.** Built. Everything is **Decided by: Agent** (the phase spec was settled in the review of 2026-12-13, with no new question for the user); the user may object. Frontend only: no migration, no seed change, no MCP tool change.
+
+**What changed.** The toolbar offers *Flow check* only for content that can still change: a draft, a workflow in review, an archived workflow, and a revision. An Approved workflow and a kept version show no button. The *No longer valid* badge of an Approved workflow is now a button that opens the list of problems, so the reasons stay one click away. `IssuesButton` gains `anchorRef`: with it no button is drawn and the list opens from the given control, with no *Check workflow* action (nothing is checked again, since the content cannot change).
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D376 | "Can still change" is the status (not Approved) and no kept version shown, not the viewer's rights, so a reader of a draft keeps the button (a check reads, it does not write). | Agent |
+| D377 | The badge is the shared `FilterBadge` (the style guide's clickable pill), with a tooltip, and it opens the same popover list through `anchorRef` rather than a second list component. | Agent |
+| D378 | The list opened from the badge says "This workflow no longer passes the flow check. It stays Approved; start a revision to correct it." in place of the approval wording, and offers no *Check workflow* action. | Agent |
+| D379 | The Approved content is checked when it is shown (as before); a kept version is never checked and carries no badge, because the badge speaks of the workflow's current content and the result would be that of an older copy. | Agent |
+| D380 | The badge shows for errors only (as before), so warnings on an Approved workflow have no route to them. A warning blocks nothing, so this follows the phase spec; offering a "N warnings" badge is a small later change if it is wanted. | Agent |
+
+**Tests.** Stories: `IssuesButton` opened from another control (no button, no check action, a row selects its subject); the workflow page for an Approved workflow that passes (no button, no badge), one that no longer passes (badge opens the problems, no check action, a step opens) and a kept version (no button, no check request). Playwright: the Approved-workflow spec asserts no Flow check button with a warning only, then the badge opening the list with the error and no *Check workflow*; the draft specs still run the check from the button.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a control that hides a check could hide a failure; a change to a shared component used by the state machine editor.
+- *Verify:* the check route and the approval guard are unchanged, so approval is still refused on errors whatever the screen shows; the badge keeps the only route to reasons; the state machine editor's stories pass unchanged (the new prop is optional).
+- *Remediate:* nothing outstanding; Phase 51 repeats the review.
+
+**For Phase 49 (docs).** The lifecycles page now says the button is for content that can change and the badge opens the problems (done here); screenshots of the badge's list. **For Phase 50.** Nothing new for the tools.
+
+## Module 16 (Workflow Capture) Phase 47: workflows list their kept versions (2026-12-13)
+
+**Status.** Built. Everything is **Decided by: Agent** (the phase spec was settled in the review of 2026-12-13, with no new question for the user); the user may object. One additive field on the list row (`version_count`); no migration, no seed change, no MCP tool change (the field is derived).
+
+**What changed.** A row of the project and organisation workflow lists with kept versions has a chevron beside its title. It opens the versions in place under the Title column, one link per version ("Version 2", what made it, its date, *In use* while a revision is pending); each link opens the workflow at that version through Phase 45's `?version=<id>`. A click on the workflow itself opens it as before. *Steps* is off by default (offered in the column chooser). The list has one *Status* column (Draft, In review, Approved, Archived, with *Revision pending* under it) and no Perspective column; Phase 44a removed Perspective, so nothing was left to tidy beyond confirming it.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D381 | The list row carries `version_count` (one grouped statement for the page, `shapes.version_counts`), never the versions; an opened row reads `GET .../versions` itself, so the list's statements stay flat as versions grow. | Agent |
+| D382 | The control is the shared `TreeRow`/`TreeToggle` in the Title cell and the panel is `rowDetails` from the Title column with `TreeRowDetails`, so the version rows start level with the title text; no new expand component was built. A list in which no workflow has a version draws no chevron and reserves no room for one. | Agent |
+| D383 | The open rows are the list's own state (several may be open); the panel exists only while its row is open and reads again when `version_count` changes, so a version made meanwhile appears and no cache outlives its row. | Agent |
+| D384 | Every version link is the workflow's address with `?version=<id>`. The version control of the page treats the served version as the current content only while a revision is pending (`approved_version_id` is set only then), so the list has no "current" special case; *In use* marks the approved version served during a revision. | Agent |
+| D385 | *Steps* is `defaultHidden`, so a person's saved column choice still wins and a person who never chose sees it off. | Agent |
+| D386 | The versions are readable by anyone who can read the workflow (the route has no author gate), so the chevron is shown to every reader; nothing about a version is shown that the page's own version control does not show. | Agent |
+| D387 | The version rows list is a stacked list of single-link rows, so it opts out of the grid check's "one control per line of a row" rule (`data-wrap-ok`); the Long text story asserts each row keeps its one-line height instead. | Agent |
+
+**Tests.** Backend: the list and the detail carry `version_count` (none, two after approval, unchanged by a pending revision). Stories (project page and organisation panel): collapsed and opened, only a workflow with versions has a chevron, the link addresses, Steps hidden, an *In use* row during a revision, `LongText` with the versions open. Playwright: a list row opens its versions, Version 1 opens read-only with the banner, Version 2 returns to the current content.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a count and a list of versions shown to a reader; a row of another (nested) project opening versions in its own project.
+- *Verify:* the versions route is the existing one with its project-scope and module gates; a nested-project row asks its own project (`rowProjectId`); the count reveals only a number the same reader gets from the versions route.
+- *Remediate:* nothing outstanding; Phase 51 repeats the review.
+
+**Found on the way.** The page's version control describes an Approved workflow with no revision as showing a "current version" through `is_served`, which the server sets only during a revision; with no revision no row is marked, which is harmless (a version opens as a kept copy with a way back). Not changed.
+
+**For Phase 49 (docs).** The workflow list page: the chevron, the versions panel, Steps in the column chooser; a screenshot of an opened row. **For Phase 50.** Nothing new for the tools.
+
+## Module 16 (Workflow Capture) Phase 48: New workflow Advanced options (2026-12-13)
+
+**Status.** Built. Frontend only: no migration, seed, API or tool change. D390 and D391 are **Decided by: User** (answered interactively); D388 and D389 are **Decided by: Agent**.
+
+**What changed.** The create and edit dialog of a workflow shows Title, Owner, Purpose and Description first. The settings (Lane labels, Line names, Connection routing, Boundary event symbol and position, Default failure mode and, when editing, Failure handled by) are in a closed *Advanced options* section after them, and after the quick-link and tag fields of a create form.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D388 | The section is the shared `CollapsibleSection` (plain variant, closed until the person opens it, the choice remembered per person under `workflowAdvancedOptions`), inside the one `WorkflowFields` group, so the create and edit dialogs are identical (style guide, "create and edit share one field group"). `WorkflowFields` takes `beforeAdvanced` so a create form's links and tags sit between the core fields and the section. | Agent |
+| D389 | The defaults a new workflow starts with are one constant (`DEFAULT_SETTINGS` in `types.ts`), used by the blank form. | Agent |
+| D390 | The bar of a collapsible section carries no pill, count, summary or accent border, anywhere: `CollapsibleSection` has no `summary` or `marked` prop and `SettingGroup` no `changed` or `summary`. Axe reported the pill as a label-in-name violation on 45 bars across 14 story files, and the user judged "N changed" and item-count pills of little value (a person must know the original value to read them) and the app to have too many pills. Removed: the layout setting groups (changed counts, Page and Margins values, page-style counts), the running band's More options count, the architecture outline item counts, the code prefix counts, the scoring level counts, the requesters count and the new project nesting summary. A value that differs from its default on Advanced options is therefore not marked while the bar is closed (the user chose this over a title count). | User |
+| D391 | The one pill kept is `problem`: a section with a server problem inside opens itself and cannot be shut, and the pill text is in the bar's accessible name ("Borders 1 problem section"). The Advanced options section has none, because the server returns no per-field error for these settings. | User (the problems pill), Agent (none on Advanced options) |
+
+**Tests.** Stories: closed by default with the core fields in the dialog and the settings behind the bar (also with a changed setting); the create dialog saves a changed setting; the edit story opens the section to reach the failure handler. Playwright: a new case for the closed section and the saved setting on the Configuration tab; the cases that edit settings in the dialog open the section first (`openAdvancedOptions`).
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a layout change that hides settings; a hidden setting that is still sent.
+- *Verify:* the values sent are the same object whether the section is open or closed, and the create and update routes, their validation and the approved-workflow lock are unchanged.
+- *Remediate:* nothing outstanding; Phase 51 repeats the review.
+
+**Found on the way.**
+- `QuickLinkField` renders nothing when it has no link options, so the story that asserted "Link to" is absent for an organisation workflow proves nothing; the ordering of the links and the section is checked by structure, not by that field.
+- The shared bar's pill failed axe's label-in-name rule on 45 bars across 14 story files (measured with the storybook accessibility level raised to "error"); the user decided to remove the pills (D390), done in this phase.
+- Running Playwright with `--project=default` without `--no-deps` also runs the `global-state-mutators` project (its Keycloak cases fail with no Keycloak in the stack); `logo-band.spec.ts:41` timed out at 30 s once in the first of two such runs and passed in the second, with no change to code it touches. Cause not found: it is a candidate for a root-cause pass in Phase 52.
+
+**For Phase 49 (docs).** Screenshots of the New workflow dialog with Advanced options closed and open (and one with a changed value). **For Phase 50.** Nothing new for the tools.
+
+## Module 16 (Workflow Capture) Phase 49: Workflow Settings page on the shared settings patterns (2026-12-14)
+
+**Status.** Built. Frontend and documentation only: no migration, API, seed or tool change, and no change to who may change a setting (the server's checks are unchanged). D392 to D394 are **Decided by: User** (the review and the interactive answers); D395 and D396 are **Decided by: Agent**.
+
+**What changed.** The project and organisation Workflow Settings pages were two unheaded controls: a full-width select with an "Inherit" option, then a muted line ("In effect: Guarded, from this project."). Each setting is now a headed group (`HeadedSection`): **Review** (Changes during review) and **Approval** (Content needed to approve). On the project page the group's heading carries the shared `OverridePill` (Set on this project, Inherited from parent project, Inherited from organisation or Module default, with **Use inherited value** while the project has its own), the select shows the value in effect at a fixed 14rem, and a project the organisation has locked sees the value as text with the reason. The organisation page draws the same groups: the default's control, then **Projects cannot change this** beneath it.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D392 | A project's layered setting shows the value in effect in one control and names its source in a pill beside the group heading, with the shared reset; there is no "Inherit" option and no "In effect" sentence. It follows Baseline policy and Scoring. | User (the complaint about the sentence, the headings and the select), Agent (the shape) |
+| D393 | A single-line field is as wide as its value, never the page: new style guide pattern "Pattern: field width", with `testing/fieldWidths.ts` (`fieldWidthViolations`, a select or input over 30rem fails; `data-field-wide-ok` states a reason). The Workflow Settings stories run it. It is not run after every story, because existing forms would fail it. | User (the rule), Agent (30rem, opt-in check) |
+| D394 | The organisation page has the same styling as the project page, with each lock inside its group. | User |
+| D395 | The four panels (review and content, project and organisation) are one generic `ProjectTierSetting` / `OrgTierSetting` (`WorkflowTierSettings.tsx`), so a third setting adds no layout. `APPROVAL_SOURCE_LABEL` is replaced by `APPROVAL_SOURCE_PILL`. | Agent |
+| D396 | The two selects share one width (`FIELD_WIDTH`, 14rem) rather than each sizing to its options, as "Pattern: selects" asks for selects stacked on a page. | Agent |
+
+**Tests.** Stories (review, content and the page): a heading per group, the pill and its reset, an inherited value, a locked value drawn as text, a failed load with Retry, the organisation default and lock, and no field over 480px. Playwright: the project case for the review guard and for the content rule use the pill and the reset, and assert the select is under 480px. `fieldWidthViolations` was shown to fail with a full-width select before it was relied on.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a layout change on a page that sets who may approve what and whether projects may choose.
+- *Verify:* the calls, payloads and the lock are unchanged (`setProject` takes the guard or `null`, `setOrganization` the whole setting); a locked project cannot send a change because the control is not drawn.
+- *Remediate:* nothing outstanding; Phase 58 repeats the review.
+
+**Found on the way.**
+- The docs website still called the content setting "Diagrams needed to approve"; it now names **Content needed to approve** and describes the pill and the reset.
+- One full run of the workflow stories failed two `BlueprintView` stories ("A click opens the editor on the cell", "Long text keeps the editor within its width", at 1.7 s and 1.4 s against 0.5 s alone); the failure text was not kept. Both click a shape, wait for its editor dialog, press Escape and wait for the dialog to go and the focus to return. Not reproduced in four further runs: the folder twice, six and eighteen parallel copies of the file. **Open:** cause not found; the next occurrence is to be captured with its message and fixed at the cause (not with a longer timeout).
+- Other forms in the product draw a single field at the full width of the page; the new pattern and check are written for them, and the sweep of existing forms has not been done (321 `LabeledSelect` uses, not measured).
+
+**For Phase 56 (docs).** Screenshots of the project page (default, inherited from the organisation, own value, locked) and the organisation page. **For Phase 57.** Nothing new for the tools.
+
+## Module 16 (Workflow Capture) Phase 50: New workflow Description is three lines and grows (2026-12-14)
+
+**Status.** Built. Frontend only: no migration, API, seed or tool change. D397 is **Decided by: User** (the review item); D398 and D399 are **Decided by: Agent**.
+
+**Cause.** The shared `TextAreaField` already grows with its text (`MarkdownEditor` over `AutoGrowTextarea`, with `rows` as the minimum). Phase 48 left the Description with `rows={6}`, so an empty box held six lines and looked like a fixed-height field; no `fixedHeight`, dialog style or private textarea was involved. The fix is the minimum, not the field.
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D397 | An empty New workflow Description is three lines high and grows with its text, as a requirement's description does. | User |
+| D398 | The minimum is one constant (`DESCRIPTION_ROWS`, `WorkflowFields.tsx`). The edit form uses the same field group, so it has the same minimum (create and edit share one field group). Purpose keeps the shared default of two lines. | Agent |
+| D399 | The shared field is not changed: a markdown field's `rows` is a minimum in every view (Visual, Write and Preview), so no growth code was added. | Agent |
+
+**Tests.** Story `DescriptionIsThreeLinesAndGrows`: empty, the Description is one line taller than the Purpose and under four lines; six pasted lines grow it by at least two lines; clearing returns it to the empty height (shown to fail with `rows={6}`). Playwright: the same checks in the New workflow dialog, in the Visual view that people see by default.
+
+**Security review (identify, verify, remediate).**
+- *Identify:* a presentation change to one field's minimum height.
+- *Verify:* the value, its `maxLength` (`TEXT_MAX`) and the payload are unchanged.
+- *Remediate:* nothing outstanding; Phase 58 repeats the review.
+
+**Found on the way.** The `BlueprintView` flake recorded in Phase 49 did not occur: the whole `workflow_capture` story folder (48 files, 423 tests) passed in one run. It stays open until it recurs and its message is captured.
+
+**For Phase 56 (docs).** Screenshot of the New workflow dialog with a long description (three lines when empty, grown). **For Phase 57.** Nothing new for the tools.
+
+## Module 16 (Workflow Capture) Phase 51: Workflow types, design sign-off (2026-12-14)
+
+**Status.** Design only: no code, migration, seed or tool change. Phase 52 builds the workflow type; two generic Governance extensions the user chose are split out as Phases 52a and 52b (D409 and D411). The user answered four design questions interactively; every decision below says who made it. The user reviews this entry before Phase 52 starts.
+
+**What a workflow type is.** A project vocabulary of kinds of workflow. The three seeded types are *Data flow*, *User interaction* and *People and systems*. It is a classification a rule, a matrix, an approval right and a list filter can select by. It is not the diagram kind (BPMN or Service blueprint), not a tag (a rule cannot select by a tag's meaning and a tag is free text) and not a status.
+
+**Findings that shaped the design (checked in the code, 2026-12-14).**
+- Traceability rules and matrix rows already select by a record sub-type (`source_subtype`; `ModuleDefinition.record_subtypes`; the `subtype` rule condition). Only the Requirement and the Action are registered; no module registers one yet. A module registers its own with no edit to a core file, so **no workflow-only branch in core is needed**.
+- The rule picker lists a sub-type's names from `rule_fields.subtype_options`, which knows the project's own list only for the Requirement and the Action and otherwise reads `subtype_providers`, which is organisation-wide. A module whose types a project can add to would not see its project-only types in a rule. This needs one generic hook (D406).
+- An approval permission atom has an optional sub-type dimension (`workflow:approve_baseline:<type>`), validated against `subtype_providers`, and `approval_policy.may_approve` and `require_approver` already take `subtype`. The workflow's `approval.py` does not pass one yet.
+- An approval **policy** (who may approve) is one row per owner (profile or project) and record type (`governance_approval_policies`); it has no sub-type. It changes for every record type (D409).
+- No Governance mechanism can require that a field be filled before a record is submitted or approved: the baseline "required fields" check runs only before a baseline, and workflows take no part in baselines (D411).
+- Organisation-owned records of other types (Stakeholders) reference an organisation type; a project record references a project type row (`org_type_id` and `project_type_id`, one of them, by CHECK). Risk's bundle carries `risk_project_types`, `risk_hidden_org_types` and `type_name` on the record; Risk has an MCP tool `list_risk_types` and a `risk_type_id` argument. Workflow types follow all of these.
+
+```mermaid
+flowchart LR
+    V["Workflow types<br/>organisation list, project list"] --> W["Type on a workflow<br/>optional, locked while Approved"]
+    W --> S["record_subtypes<br/>subtype_providers<br/>record_subtype_options"]
+    S --> R["Traceability rules and matrix rows<br/>limited to one type"]
+    S --> A["Approval right per type<br/>workflow:approve_baseline:type"]
+    S --> P["Approval policy per type<br/>Phase 52a"]
+    W --> C["Step rule condition<br/>Workflow type"]
+    W --> F["Type rule setting<br/>Phase 52"]
+    F --> G["Required fields policy<br/>Governance profile, Phase 52b"]
+```
+
+| # | Decision | Decided by |
+|---|----------|------------|
+| D400 | The vocabulary is a `TypeVocabulary` of kind `workflow_type`: an organisation list (`workflow_type_definitions`) and a project layer (`project_workflow_types`: rename, reorder, disable, add, hide an organisation default). Each type has a **Definition** (an optional text, `extra_columns`) that is the type's meaning in its help; the management panels are the shared `OrgTypeVocabularyPanel` and `ProjectTypeVocabularyPanel` with `withDefinition`, on the Workflow Settings page, with the shared hide and restore. Management uses the gates the other vocabularies use; no new permission. | Agent (the shape), User (that there is a project vocabulary of types) |
+| D401 | Seeded types: *Data flow* (how data moves between systems, stores and processes, from input to output), *User interaction* (how a person and a system exchange steps, such as screens, requests and responses) and *People and systems* (how work passes between people and systems across roles and handoffs). Seeded for each new organisation; the one migration (`0220`, unreleased, edited in place; a local database is reset) gives every existing organisation the same three. Never seeded for a project. | User (the names), Agent (the definitions and where seeding happens) |
+| D402 | **Nested projects: a project with no workflow type configuration of its own shows its nearest ancestor's list, else the organisation's** (`inherit_from_ancestors=True`); its first change copies the inherited configuration into it. Organisation defaults can be hidden in a project and restored, and hidden defaults travel in the project bundle. This is the explicit check the nested-projects and organisation-defaults rules require. | User |
+| D403 | A workflow's type is **optional**. It is two nullable columns on `workflows`, `project_type_id` (a project type row) and `org_type_id` (an organisation type), with a CHECK that at most one is set and a second CHECK tying a project-owned workflow to the first and an organisation-owned workflow to the second. A type in use cannot be deleted (`org_type_in_use`, `project_type_in_use` count workflows and kept versions); it is disabled or, in a project, hidden. | User (optional), Agent (columns) |
+| D404 | The type is **locked while a workflow is Approved**, like the lane label and the routing: changing it needs Start revision, because it selects which rules and approval rights apply and re-typing an approved workflow would move it out from under them. Every change to the type goes through the same unlocked check and writes the old and new name in the audit `changes`. Versions carry the type as its name and its ids (a kept version is a copy, not a reference); restoring or copying a version and Derive and Copy workflow resolve it by id, then by name in the target's list, else clear it with a warning. | User (the lock), Agent (versions and restore) |
+| D405 | Publishing a project workflow to the organisation keeps the type when it is, or overrides, an organisation type (the same organisation type is used), and clears a project-only type; the preview lists it under what cannot cross, as it lists a lane actor owned by the project. The organisation's list is never added to by a publish. | Agent |
+| D406 | **Traceability rules and matrix rows select a workflow by type with no new core branch.** The module registers `ModuleDefinition.record_subtypes["workflow"]` (the live row's type name, for many workflows in one statement; a workflow with none is absent, so a rule limited to a type skips it and a rule with no type applies to all). One new generic field, `ModuleDefinition.record_subtype_options` (`(db, organization_id, project_id or None) -> names`, the project's effective list or, for a profile's rule, the organisation's), is read by `rule_fields.subtype_options` before `subtype_providers`, so any module whose project can add types to its vocabulary is offered them in a rule; Requirement and Action keep their present path. | User (rules and matrices), Agent (the hook) |
+| D407 | **An approval right can be given for one type**: `subtype_providers["workflow"]` lists the organisation's active type names, so a custom role or module role can hold `workflow:approve_baseline:Data flow`. `approval.may_approve` and `require_approver` pass the workflow's type name as `subtype`, so the right for the type or the whole-workflow right admits. A project-only type cannot scope a permission, because atoms are organisation-wide (as Decision Types); the picker says so. Every other call that uses the workflow approve right (the submit-and-approve paths, the MCP approve tool) is checked in the build. | User (approval permission per type), Agent (the limit) |
+| D408 | **A step's rules can test its workflow's type**: a module `rule_condition_fields` entry, `workflow_type` ("Workflow type"), for the step type, reading each step's workflow type in bulk (one statement for any number of steps). Without it a rule on steps could not tell a Data flow workflow's steps from another's. | User |
+| D409 | **Approval policies by type become a generic Governance feature (new Phase 52a).** `governance_approval_policies` gains an optional `subtype` (null is every record of the type; unique per owner, type and sub-type). **The most specific row wins within one source** (a profile or the project itself): a record of sub-type S is judged by that source's row for S, else its row for the whole type. Sources still merge exactly as today (an Enforced profile is never relaxed, `only` keeps its meaning), so no source relaxes another. The check reads the sub-type through `record_subtypes`, so it serves every record type that has one (Requirement and Action now, Workflow after Phase 52). The policy table, its API, the bundle contribution and the MCP tools take the sub-type. | User |
+| D410 | **A project and an organisation can each require a type: a layered setting `type_rule`** on the Workflow Settings page, beside the review guard and the content rule (organisation default, optional lock, a project's choice, nested projects follow their parent; an organisation's own workflows follow the organisation's value). Three values: **Optional** (the default), **Required to submit or approve** (the Flow check reports an error "The workflow has no type" and the workflow cannot be submitted for review or approved without one; drafts, imports, copies and bundles are not blocked) and **Required when created** (also the New workflow dialog marks Type required and the create API, MCP create and an import row without a type are refused; existing untyped workflows stay, and are held to the submit and approve rule as well). A governance profile can require it too through D411. | User (projects and organisations can enforce it), Agent (the three levels and the gate) |
+| D411 | **Governance profiles can require a field before a record is submitted or approved (new Phase 52b).** A generic "Required fields" policy for any record type, owned by a profile or a project, naming list-column keys (`RecordColumn.key`, as the baseline required-fields check does, so a project's custom fields are covered) and the move (submit for review, or approval) at which each is required. One call in the lifecycle move path every governed type already takes refuses the move with the fields named, so Workflow type is the first user and no type has code of its own. Merge across sources is union (a source can add a requirement, never remove one); a profile's rows travel as a contribution; an exemption works as for every other profile policy. Phase 52b starts by reading the move path and the baseline required-fields check and stating the exact hook before building. | User |
+| D412 | **What a type may not do.** A type carries no behaviour: it does not change the status path, the views, the settings, the content rule, the lock or who approves. Governance selects *by* it through the seams in D406 to D411, and the rule or right that names a type is what carries behaviour. Selection is by the type's name, as for Requirement, Action and Decision types, so a rename leaves a rule or right naming the old name in the problem state the engine already shows. A type is not an artefact type, so it has no code and no search provider; the workflow list finds by it through a filter. | Agent |
+| D413 | **The list and the forms.** The create and edit forms share one field group (`WorkflowFields`) with a Type select (`LabeledSelect`, enum-style options from the effective list, a `help` that describes every type from its Definition) placed with the core fields, not under Advanced options. The list adds a Type column (optional in the column chooser and shown by default), a Type filter in the filter panel (several types), Sort by Type, and the Type column in Export and Import (by name, resolved in the project's effective list; a name not in the list is a row error). A workflow's page shows the type in the record header's details and the type's Definition in its help. | Agent |
+| D414 | **Bundles and templates.** The project bundle carries `workflow_project_types` and `workflow_hidden_org_types` (both template configuration) and the organisation bundle `workflow_types`; each workflow carries `type_name`. An import creates the project types first, then resolves each workflow's type by name in the project's effective list; a name not found is cleared with a warning, never added to the vocabulary silently. The type is content, so a template project keeps it on a workflow; `template_reset` clears approval state only. A round-trip test and the template classification test cover it. | Agent |
+| D415 | **MCP.** A tool `list_workflow_types` (the effective list, with each Definition), a `workflow_type_id` argument on create and update and as a list filter, and the type (id and name) on a workflow's output. The module tools reference (`generate_mcp_module_tools_reference.py`) and `mcp_guidance.md` are updated in Phase 52; Phase 57 exercises create with a type, filtering by type and a rule limited to one type. Phases 52a and 52b change the Traceability and Governance tools the same way and Phase 57 exercises them. | Agent |
+| D416 | **Profiling.** `WorkflowTypeDefinition` and `ProjectWorkflowType` are marked `RequestCached`; the list reads each page's types in bulk; the scaling probe's create and the dataset generator populate a type (a ratio in `perf/datasets/profiles.yaml`, `version` bumped) and the write ceilings are set to what a create with a type runs, no higher than three above it. The type of the perf dataset's workflows is one of the three seeded types. | Agent |
+| D417 | **Seeds.** `seed_demo_data.py` gives each demonstration workflow a type, adds a project-only type, a rule limited to Data flow workflows and a custom role holding the approve right for one type; `seed_e2e_dataset.py` gets the same fixed set the browser tests use. | Agent |
+| D418 | **Phase order.** 52 (the type) then 52a (policies by type) then 52b (required fields), then the docs phase. 52a and 52b are generic Governance work and could be reordered; they follow 52 because the type is the first thing to select by. The two phases are added to the plan, so it counts 68. | Agent |
+
+**Checks the design made (Agent).**
+- *Modular boundary.* No core file imports from the module. Three generic extension points are added (`record_subtype_options`, a sub-type on the approval policy, a required-fields policy); none is a workflow branch, an enum member or a core stylesheet entry. A workflow type is not a new artefact type, so no `ProjectSequenceCounter` or link-type entry is involved.
+- *Users and groups.* A type names no person. The approval policy rows of 52a name roles and groups as they do today; a custom role holding the per-type right can be given to a group.
+- *Time.* No time field, comparison or schedule is added.
+- *Moves and approval.* The type is read at the moment of the check; Start revision on an Approved workflow is the only way to change it, and the revision needs approving again by someone holding the right for the type then in force.
+- *Prefer the flexible reading.* Nothing is restricted without a reason: a type is optional, a draft may have none, a project may add types, and the one restriction (the lock on an Approved workflow) is for the integrity of governance.
+- *Not built (stated reasons).* A type does not set defaults for the workflow (views, lane labels): it would make a type carry behaviour (D412). A type is not searched as text: it is found by the filter.
+
+**Security review (identify, verify, remediate).**
+- *Identify.* The type selects which governance applies, so changing it is a governance-relevant write. Risks: a person who may manage a draft changes its type to leave a rule limited to one type; a type renamed or hidden leaves a rule or right pointing at a name that matches nothing; a project-only type cannot scope an approval right; a bundle import writes a type into another organisation; D409 and D411 change who may approve and what blocks a move for every record type.
+- *Verify.* The first is real and is accepted with two limits: the change is audited with the old and new name and is locked once the workflow is Approved, and a rule that must hold for every workflow is written with no type, so it cannot be left by re-typing. The second is the engine's existing behaviour (a rule that names something no longer available is kept and shown with a problem and is never evaluated, so a rename stops a rule applying until the rule is edited; the problem is visible, not silent). The third is the stated limit in D407. Import resolves a type only in the target's own vocabulary (organisation-scoped lookups), and a type id from another organisation is refused as other vocabularies do.
+- *Remediate.* Each is a test in the build phase: an audit event with old and new on a type change, the refusal on an Approved workflow, an import with a type of another organisation, a rule naming a renamed type showing its problem, a per-type right that admits for one type and not another, and (52a) a sub-type row that never relaxes an Enforced profile. The SOC 2 access-control and change-management policies were read for their authorization and review sections; Phase 52 and 52a record the outcome against the "Known Gaps" there if a control changes. Phase 58 repeats the review.
+
+**For Phase 52 (build).** D400 to D408 and D410 to D417: backend (vocabulary tables, workflow columns and the CHECKs, schemas, routes, versions, restore, copy, publish, bundles, export and import columns, `record_subtypes`, `subtype_providers`, `record_subtype_options`, the step rule condition, the `type_rule` setting and Flow check rule, MCP tools and skill, probes and generator, seeds); frontend (the field group, list column, filter and sort, the two panels on the settings page, the setting group, the record header, stories); Playwright (create with a type, filter by it, a rule that applies to one type only, the setting blocking approval). **For 52a and 52b:** each begins with the design step stated in D409 and D411 and asks the user the questions it finds. **For Phase 56 (docs).** The glossary gains *Workflow type*; the Traceability and Governance pages describe selecting a rule by workflow type, the approval policy by type and the required-fields policy; screenshots of the types panels, the Type field and the setting group. **For Phase 57.** The tools named in D415.
+
+## Module 16 (Workflow Capture) Phase 52: Workflow types, build (2026-12-14)
+
+**Status.** Built as designed in "Phase 51" (D400 to D408, D410 to D417). The unreleased migration `0220_workflow_capture.py` was edited in place to hold the type tables and the two workflow columns, so a local database that already ran it must be reset. Deviations and additions the build made are below.
+
+| ID | Decision | Decided by |
+|---|---|---|
+| D419 | **The list filter is by type name, not id.** `type` on the workflow list and on the record-table export selects workflows by the effective type name (the organisation type's name, or the project type's override), the way the other vocabularies' filters do, so a filter built on one project's list also reads in an organisation list. | Agent |
+| D420 | **Who manages the types.** The organisation's types follow the organisation administrator gate and a project's own types follow the project settings authority (`manage_settings`), as the other `TypeVocabulary` panels do; no new permission. | Agent |
+| D421 | **`may_approve_some` for capabilities.** A capability check ("may this person approve any workflow in this project") must not need a workflow, so `approval.may_approve_some` answers it by holding the plain right or the right for any one type. `may_approve(..., workflow)` stays the check at the moment of approval and passes the workflow's type name as the sub-type. | Agent |
+| D422 | **`record_subtype_options` is a generic module hook** (`ModuleDefinition`, consumed by the Traceability rule picker): it lists the sub-type names a project offers for a record type, so a rule or matrix row can be limited to one. No core file names the workflow. | Agent |
+| D423 | **A type a kept version names cannot be deleted** (409); it can be disabled. A kept version is the evidence of what was approved, and its type must stay readable. The project-only type with no version using it deletes normally; an organisation default is hidden, not deleted. | Agent |
+| D424 | **One lookup, not one per write.** `workflow_types._held` memoises a workflow's type name and Definition once per write request (`@lookup_memo`), and a type is read for the "before" value of an audit event only when the request names a type. This keeps the write ceilings exact (create 74, tags 45; the step ceilings in `scaling_probes.py`) after the type added a statement per request. | Agent |
+| D425 | **Type id matching in the form.** The form's value is the effective entry's id and the stored value is the project row's id; the frontend matches by id then by name, and a saved type that is no longer listed (disabled or hidden) is offered as an extra option so a draft is not silently re-typed. An unchanged type is omitted from an edit, so it is never re-validated. | Agent |
+| D426 | **The end-to-end seed is unchanged.** `seed_e2e_dataset.py` holds no workflows (the browser tests create their own), so the fixed set D417 names would have no record to attach to; the Playwright spec creates its own types and removes them. `seed_demo_data.py` carries the demonstration types, rule and role. | Agent |
+
+**Checks the build made (Agent).**
+- *Modular boundary.* No core file imports `modules/workflow_capture`. The only core changes are generic: `record_subtype_options` and `subtype_providers` on `ModuleDefinition`, consumed by the Traceability picker and the permission catalogue.
+- *Users and groups.* A type names no person; the per-type approve right is a permission atom, so a custom role holding it can be given to a user or a group.
+- *Time.* No time field is added.
+- *Governance.* Re-typing needs Start revision once Approved (lock test); the approval separation and the per-type right are checked at the approval move.
+- *Bundles.* Project and organisation round trips carry the types, hidden defaults and each workflow's `type_name`; an import resolves the name in the target.
+- *Not changed.* No SOC 2 control changes: a type adds a classification and one permission atom under the existing RBAC and audit paths.
+
+**Verification (Agent).** Backend: the module, Traceability, seed and MCP-reference suites (999 tests) and the record-table, search, long-text, perf-dataset, write-ceiling, scaling, report, bundle, template and permission suites pass; mypy, ruff, the comment-style, doc-link and governed-record checks and the frontend field-help, required-marker, sort, column and layout checks report nothing; Storybook for the module passes (442 stories). Playwright: the new `workflow-types.spec.ts` (4 tests) passes twice; the full suite ran 564 tests with 560 passing. The four failures (comment editing and attachments, group people, delivery calendar, navigation controls) are in files this phase does not touch; each passed when its four files were re-run together, and twice more on a second pass, while the host load average was about 18. The group-people test failed once in the combined re-run for the same reason: its steps ran past the 30-second limit beside other workers (its search request reached the server after the test's own cleanup had deleted the organisation). They match the earlier recorded pattern of different long end-to-end tests exceeding 30 seconds on a loaded host; no cause in this change was found, and the watch item stays open.
+
+**Security review (identify, verify, remediate).**
+- *Identify.* Re-typing a draft to leave a type-limited rule; an import naming a type the project does not offer; a per-type right granted for a name that no longer exists; a hidden or disabled type still named by a kept version.
+- *Verify.* Each is covered in `tests/test_workflow_capture_types.py`: the audit event with old and new type, the refusal on an Approved workflow until a revision starts, a type the list does not offer refused (also on import and restore, which clear or reject it), a per-type right admitting for one type and not another, a rule limited to a type counting only workflows of that type, and the refusal to delete a type a workflow or kept version names.
+- *Remediate.* No defect found beyond the statement growth in D424, which was fixed.
+
+**For Phase 56 (docs).** The glossary gains *Workflow type*; the Traceability and Governance pages describe limiting a rule to a type; screenshots of the types panels, the Type field and the Workflow types setting group. **For Phase 57.** The `list_workflow_types` tool and the `workflow_type_id` argument are in the module tools reference; the fresh-session check covers create with a type, the filter and the list tool.
+
+
+## Module 16 (Workflow Capture) Phase 52a: Approval policies by record type (2026-12-14)
+
+**Status.** A Governance approval policy (`governance_approval_policies`) may be limited to one sub-type of a record type: a requirement type, a decision type or a workflow type (any type whose module registers `record_subtype_options`). Within one source the most specific row wins; sources still merge as before, so no source is relaxed and an Enforced profile is never relaxed. Migration `0221_governance_approval_policy_subtype.py` is new (the table's migration `0210` is on `main`, so it is not edited).
+
+| ID | Decision | Decided by |
+|---|---|---|
+| D427 | **A check with a record reads the record's own type.** Approval, the edit path (the current and the new type when the approving edit re-types), a change request (the type of the requirement it changes), the record status route and the baseline check of required approvals (each pending requirement under its own type) pass the record's sub-type. A check with no record, the stage and component track lock, reads the whole-type row only. | User |
+| D428 | **Nested rows under the record type.** The profile and project screens list a type's policy as a row under its record type, add one from the row's menu (**Add approvers limited to one X type**) and name the type in a required **Limited to** field of the dialog. | User |
+| D429 | **A type a policy names cannot be renamed, deleted or hidden while it does** (409, naming the policy); disabling is allowed because the name stays. Applies wherever the type's vocabulary has a list: the organisation's and a project's requirement types, a project's decision types and a project's workflow types. | User |
+| D430 | **Resolution per source.** For each source (each applied profile, then the project's own row or else the nearest ancestor's) the row for the record's type is used, else the whole-type row; the merged sources then follow the existing rule (`only` keeps its meaning). A project owner chain is walked nearest first, trying the type row, then the whole-type row, per owner. | Agent |
+| D431 | **Storage.** `governance_approval_policies.subtype` is a nullable `VARCHAR(200)`; `NULL` is the whole type. Uniqueness is four partial unique indexes (profile and project, each for `subtype IS NULL` and `IS NOT NULL`) because a unique constraint treats nulls as distinct. | Agent |
+| D432 | **A name must be offered.** `PUT` with a `subtype` the owner's list does not offer is refused (422); removing a row accepts a name that is no longer offered, and an import of a profile's rows does not validate the name (the organisation list may differ from the source's), while a project's type rows are imported late, after its own type lists exist. | Agent |
+| D433 | **The removal block is a generic hook.** `ModuleDefinition.validate_subtype_removal` (`registry.run_subtype_removal_hooks`) lets a vocabulary refuse a rename or removal without importing Traceability; `TypeVocabulary(subtype_of=...)` calls it for the requirement and workflow types and the Decisions module calls it from its own type routes. | Agent |
+| D434 | **The loosening guard** (a personal access token cannot widen or remove a restriction) is keyed by owner, type and sub-type; a type's after-state resolves with the fallback to the whole-type row, so removing a type row that restricted more than the whole-type row is refused. | Agent |
+| D435 | **Decisions get per-type policies too.** The Decisions module registers `record_subtypes` and `record_subtype_options` for decision types, so the policy offers a Decision Type with no Traceability code naming it. | Agent |
+| D436 | **The end-to-end seed is unchanged; the demonstration seed gains one row.** `seed_e2e_dataset.py` holds no governance profiles (the browser test creates its own data). `seed_demo_data.py` lets the Safety Assurance group also approve Business Requirements in the Enforced profile. | Agent |
+| D437 | **Row order caveat.** `PolicyTable` keeps a type's rows under their record type for the default and the Record type sort; sorting by another column orders all rows by that column, so a type row may sit apart from its record type (each row still names both). | Agent |
+| D438 | **Row label is two lines.** The record-type cell of a limited row shows the record type (up to two lines) and, beneath it, "Limited to X" (up to two lines): a single-line label made the table scroll sideways with long text (found by the long-text stress story). | Agent |
+| D439 | **The requirement approve ceiling rises from 64 to 65.** Reading the requirement's type to select the policy row is one statement the request needs (an untyped requirement still reads its current version once); it is done once per approval and per approving edit. | Agent |
+
+**Checks the build made (Agent).**
+- *Modular boundary.* No core file names a module. The core changes are generic: the resolver signature takes a `subtype`, `validate_subtype_removal` is a new `ModuleDefinition` field, and `TypeVocabulary` takes `subtype_of`.
+- *Users and groups.* A type row names roles and groups exactly as the whole-type row does; nothing is user-only.
+- *Time.* No time field is added.
+- *Bundles.* A project's rows (with their `subtype`) travel in the project bundle (type rows in `import_late`) and a profile's in the organisation bundle; round-trip tests cover both. Template projects copy them as configuration.
+- *Perf.* The approval policy tables are `RequestCached`; the scaling probes and write ceilings are unchanged and pass.
+- *MCP.* The four approval policy tools take `subtype`; the module tools reference and `mcp_guidance.md` are regenerated and updated. The fresh-session check of these tools belongs to the MCP phase.
+- *Docs.* `docs/modules.md` (resolver contract, merge, hook), the Traceability and Governance website page on lifecycle and approval policies, its MCP page, the glossary and the access control policy are updated.
+
+**Security review (identify, verify, remediate).**
+- *Identify.* A type row that relaxes a profile's restriction; a record re-typed in the approving edit to reach a more permissive row; a change request judged under the wrong type; a token removing a type row to loosen a restriction; a renamed or deleted type leaving a policy that silently applies to nothing; a policy naming a type of another organisation.
+- *Verify.* Each is a test in `test_governance_approval_policy_subtype.py`: a project row never relaxing a profile's, the approving edit judged under both types, a change request refused under the type of its target, the loosening guard for a type row, the rename, hide and delete refusals (requirement types, an organisation type a profile names, a decision type and a workflow type) with disable allowed, and a name the list does not offer refused.
+- *Remediate.* No defect found beyond D438 (layout) and a collision found while testing (two modules registering `record_subtypes` for one type keep the first registration, so a test module that claimed `decision` was ignored once the Decisions module registered it; the test now uses its own type).
+- *Not changed.* No SOC 2 control weakens; the access control policy's approval-path control (item 14) states the per-type row.
+
+**Verification (Agent).** Backend: the new `test_governance_approval_policy_subtype.py` (19 tests) and the Traceability, Decisions, Workflow Capture and Context & Strategy module suites, approval separation, requirement types, bundle hook, template content, module registry, governed records, write ceiling, scaling shape, perf dataset, MCP reference, long text, comment style and doc link suites (1,689 tests) pass; mypy, ruff and the comment-style and doc-link checks report nothing. The full backend suite was not run (about 6 hours here); the plan's local CI phase runs it. Frontend: type-check, lint, the field-help, required-marker, sort, column, menu and long-text checks report nothing; Storybook for the five affected files passes (49 stories, plus the new ones). Playwright: `governance.spec.ts` (18 tests, including the new limited-policy test) and the approval separation, requirement approval and change request approval specs pass on a fresh database named `reqtrack_wc_52a`.
+
+
+## Module 16 (Workflow Capture) Phase 52b: Required fields at status changes (2026-12-15)
+
+**Status.** The Governance baseline policy gains a record-move kind. With **Check forward status changes** selected and the Required fields check enabled, a record that moves forward along its lifecycle path (submit, approve, activate) is refused while a required field is blank, for every governed record type. A required field may be limited to one record sub-type (a requirement type, a decision type, a workflow type). The Workflow type is the first use: a project or profile requiring the Type field of a workflow refuses its submission.
+
+| ID | Decision | Decided by |
+|---|---|---|
+| D440 | **The existing baseline policy is extended, not replaced by a second policy.** `governance_baseline_policies.applies_to_moves` joins `applies_to_stage` and `applies_to_manual`; sources merge by union exactly as today, and the profile and project screens, bundle contribution, setup files and MCP tools carry it. | User |
+| D441 | **"Submit" is derived from the lifecycle path, with no per-type declaration.** | User |
+| D442 | **Every forward move is checked** (a state later on the type's `LifecycleDefinition.path`), not only the submit and approval. A draft save, a backward move and a move to a state off the path are never refused. An off-path current state (an archived record restored to draft) counts as the start of the path, so a restore is not a forward move. | User |
+| D443 | **One hook for every governed type.** `services.lifecycles.check_move` calls `services.baseline.check_record_move` after its own checks pass, so a new governed type needs no code. `check_record_move` reads the record by code through its `RecordTableProvider` and needs no actor, because the check judges the record. | Agent |
+| D444 | **A stage baseline judges the whole batch first.** `_check_approved_moves` runs the checks over every requirement the baseline would approve, and `lifecycles.moves_checked` makes the per-record check skip, so the refusal approves none and the cost does not grow per record. | Agent |
+| D445 | **A required field may be limited to one record sub-type** (`governance_baseline_required_fields.subtype`, nullable; two partial unique indexes). A record of sub-type S must have the whole-type fields and the fields limited to S; a limit never relaxes another source. The type, the sub-type and the field must be offered when set (422); a record type is offered when it has a lifecycle and a record table, not only when a baseline holds it. | Agent |
+| D446 | **A sub-type a required field names cannot be renamed or removed** while the field is required (409, naming the policy), through the same `validate_subtype_removal` hook as approval policies (D433). | Agent |
+| D447 | **A conservative `PolicyResolver.may_apply`.** One organisation-scoped existence read (`applies_to_moves`) lets a forward move skip full policy resolution when no policy in the organisation selects moves. It is one `RequestCached`, `lookup_memo` statement per request; full resolution would add three to four. A generic field on `PolicyResolver`, so core names no module. | Agent |
+| D448 | **Write ceilings rise by one for each forward move** of every governed type (the one `may_apply` statement the request needs), and by one for the requirement approval, decision, guiding principle, strategy, future state, pain point, persona, stakeholder, need, architecture, change request, enhancement request, traceability exception and workflow forward moves. Backward and off-path moves are unchanged. | Agent |
+| D449 | **The refusal is a 409 with the existing shape** (`{message, failures[]}`), the message "The status change was refused." and one failure per record and blank field. | Agent |
+| D450 | **A moves-only policy is valid** (the constraint is `applies_to_stage OR applies_to_manual OR applies_to_moves OR approval_checks <> 'off'`). Migration 0222 adds the columns and constraint with existence guards; a local database on an earlier unreleased migration needs no reset. | Agent |
+| D451 | **The demonstration seed gains one flag.** The Falcon-3 project baseline policy also selects forward status changes, and no later seed step moves a requirement. `seed_e2e_dataset.py` holds no governance policy. | Agent |
+| D452 | **Frontend.** One checkbox, **Check forward status changes** (help lists what is and is not checked), a **Limited to** select in the Add required field dialog (offered only for a type with kinds) and the Runs before column naming "status changes". | Agent |
+
+**Checks the build made (Agent).**
+- *Modular boundary.* No core file names a module: `at_moves`, `move_checks` and `may_apply` are generic registration fields; no core enum gains a module value.
+- *Users and groups.* No person or group field is added.
+- *Time.* No time field is added.
+- *Bundles.* `applies_to_moves` and the limited fields travel in the profile (organisation bundle) and project exports; limited fields import late, after the sub-types they name; round-trip tests cover both.
+- *Perf.* The write ceilings in D448 are the measured statements; the scaling shapes and perf dataset suites pass.
+- *MCP.* `set_*_baseline_policy` tools take `applies_to_moves` and `required_fields[].subtype`; the module reference and guidance are regenerated. The fresh-session check belongs to the MCP phase.
+- *Docs.* `docs/modules.md` (move kind, `at_moves`, `may_apply`) and the Baseline policies website page.
+
+**Security review (identify, verify, remediate).**
+- *Identify.* A forward move reaching a state without the check (a transition function that skips `check_move`, the status edit route, a stage baseline, a change request); a restore from an archived state counted as forward; a project policy relaxing a profile's required field; a field limited to a kind a record can leave to escape it; a renamed kind leaving a field that applies to nothing; a draft blocked by the policy.
+- *Verify.* Each is a test in `test_governance_required_fields_at_moves.py` (19): the refused move naming each field and changing nothing, a draft save, a backward move, a policy that does not select moves, the check not enabled, a limited and a whole-type field, a union across sources, the stage baseline pre-check, a workflow type required to submit and limited to one workflow type, validation, a moves-only policy, rename and removal blocks, the audit event and both bundle round trips.
+- *Remediate.* No defect found in the existing paths; the archived-to-draft restore case found while building is fixed (D442).
+- *Not changed.* No SOC 2 control weakens; the change adds a preventive check.
+
+**Verification (Agent).** Backend: the Traceability module suite, the Workflow Capture suite, lifecycle, baseline, governance seam, bundle hook, template content, module registry, governed records, write ceiling, scaling shape, perf dataset, MCP reference, comment style and doc link suites pass; mypy and ruff report nothing. The full backend suite was not run; the plan's local CI phase runs it. Frontend: type-check, lint, the field-help, required-marker, select, menu, grid, headed-section, title and help-beside-button checks report nothing; Storybook for the baseline settings, project panel and profile tab stories passes. Playwright: `governance.spec.ts` (19 tests, including the refused forward move) and `governance-layout.spec.ts` pass on a database named `reqtrack_wc_52a`. The SSO specs need Keycloak, which was not running.
+
+## Module 16 (Workflow Capture) Phase 53: Versions tree in the list (2026-12-16)
+
+**Status.** The kept versions under a workflow's row in a workflow list (project list and organisation panel) are drawn as a tree: one guide line runs from the workflow's chevron down to the last version, with a branch to each, and the In use marker sits in a slot of its own. Frontend only: no API, migration, seed, MCP tool or bundle change.
+
+| ID | Decision | Decided by |
+|---|---|---|
+| D453 | **A version is a depth-1 `TreeRow` of its workflow's row**, with guides from `treeGuides` (every version `through`, the last `end`), so the line and branches come from the shared tree row and no bespoke line is drawn. The panel starts at the Title column's edge (the chevron's column), so the branches hang from the chevron; the loading and error messages keep `TreeRowDetails`. | Agent |
+| D454 | **`.tree-host` is defined.** The `TreeRow` documentation named it as the box a line runs the height of, but no rule existed, and a cell holding several tree rows drew every line the height of the cell. The class sets `position: relative` and clears the cell's top padding and edge allowance, so a list of tree rows in one cell (the versions panel is one table cell) draws each row's line from that row. | Agent |
+| D455 | **The In use marker has a fixed slot, not a place in the Status column.** A version line is a grid of fixed tracks (`5.5rem` number, `4rem` marker, the summary), so the marker is at one offset on every line and is never placed by the length of a summary. The Status column was not used because the panel is one cell spanning Title to Owner and cannot know where the Status column starts; a row-per-version table would need a new `DirectoryTable` feature for one list. | Agent |
+| D456 | **Version rows carry a story for two, three and eight versions** (line under the chevron, no gap to the chevron's stem, line through every version but the last and ending level with the last version's text, the marker in its slot beside a long and a short summary) and the Playwright list test asserts the same geometry. | Agent |
+
+**Found and fixed in passing (Agent).**
+- *`BlueprintView` story "Long Text Keeps The Editor Within Its Width" failed once in a full directory run (the dialog was still open after Escape).* Cause: the story pressed Escape as soon as the dialog was in the document, but `useDialogA11y` moves focus into the dialog and registers its Escape listener in an effect that runs after the first draw, so under load the key arrived first and was lost. The story now waits for focus to be inside the dialog before sending Escape; no timeout changed. The failure did not recur in two further full runs of the directory or three runs of six parallel copies of the file before the change, which is consistent with a load-dependent ordering race, and the directory run after the change passed.
+- *An empty tracked file `frontend/src/modules/workflow_capture/orkflowFixtures.ts`* (a mistyped `sed -i` in the Phase 47 commit) is removed; nothing referenced it.
+
+**Checks (Agent).**
+- *Modular boundary.* The change is inside the module except for the generic `.tree-host` rule and its use of the existing shared `TreeRow`; no core file names a module.
+- *Users and groups, time, bundles, search, codes.* No person, time, record, column or table is added.
+- *Security review.* No data access, authorisation, secret, log or audit path changed; the panel reads the same versions endpoint through the same client. No finding.
+- *Style guide.* "Pattern: tree" gains the rule for several tree rows in one cell.
+
+**Verification (Agent).** `tsc -b` and `eslint` clean; the Workflow Capture and shared component story directories pass (456 files, 3690 tests); the list Playwright spec passes against a rebuilt frontend image; `check_grid_long_text`, `check_comment_style` and `check_doc_links` pass. The full pipeline runs in the plan's local CI phase.
+
+## Module 16 (Workflow Capture) Phase 54: Element type chooser and event triggers (2026-12-16)
+
+**Status.** The Type field of a step (outline form, New step dialog, BPMN element editor) lists a short common list of types, each with its symbol and meaning, with the rest one level down under More types; the BPMN Add step menu tiers the types the same way. The common list is a layered project setting. An Event takes an optional trigger (message or input, timer, condition) and the words it waits for. The Architecture symbol picker and the new chooser share one field and one listbox.
+
+The user's answers (interactive questions, 2026-12-16): the common list is Task, User task, Service task, Event, Exclusive gateway, Parallel gateway; the shown list is configurable **per project**; the trigger is a kind plus a short "Waits for" text.
+
+| ID | Decision | Decided by |
+|---|---|---|
+| D457 | **The common types are Task, User task, Service task, Event, Exclusive gateway and Parallel gateway** (`DEFAULT_COMMON_STEP_TYPES`, server and browser); every other type is one level down under More types, grouped as the Add step menu already groups them (Activities, Events, Gateways, Data and notes). | User |
+| D458 | **The shown list is a layered module setting, `common_step_types`**, held in the existing `WorkflowSetting` rows (project, then parent project, then organisation with a lock, then the default), so it needs no table and has inheritance, the lock, the audit event, the project configuration section and the bundle already. The value is the canonical, comma-joined list (the column is widened to 512 characters), the API takes and returns lists, and the workflow detail carries the resolved list (`common_step_types`) so the pages draw it without another request. A project sets it on Workflow Settings through a checkbox per type in the chooser's groups; an organisation sets its default and may stop projects choosing. | User (per project), Agent (storage and screens) |
+| D459 | **At least one type stays common** (the API returns 400 for an empty list and the last checkbox is unavailable). A chooser whose first level is empty offers only its second level, and *Use inherited value* is the way back from any list. Not a security rule: relax it if a use for an empty first level appears. | Agent |
+| D460 | **An event's trigger is two columns on the step**: `trigger` (a closed vocabulary: none, message, timer, condition; shown as None, Message or input, Timer, Condition) and `trigger_detail` (plain text of up to 200 characters, labelled "Waits for"). It is for an event only: the API returns 400 for a trigger or its words on another type or words with no trigger, and a step that stops being an event, or whose trigger is set to None, loses both. A closed column rather than a free tag keeps the BPMN, drawing and filter meaning of each kind fixed. | User (kind plus words), Agent (columns) |
+| D461 | **The trigger is a marker inside the symbol, never a fourth look.** The start, intermediate and end looks stay derived from the connections; the browser (`bpmnShapes.ts`) and the server (`bpmn_shapes.py`) draw the same envelope, clock or lightning mark, an end event drawing the filled (throwing) message, and the shared drawing cases pin both. A timer or a condition on an event that ends the flow cannot happen, so the flow check warns (`trigger_on_end`) rather than refusing the save. | Agent |
+| D462 | **BPMN mapping.** An import reads a message, timer or conditional event definition into the trigger (the words come from the message's name, the timer's duration, date or cycle, the condition, else the definition's documentation); an event with several definitions or any other definition (signal, error) stays dropped content and is counted in the preview. An export writes an intermediate event with a trigger as a catching event with its definition; a throwing or ending event keeps only a message. | Agent |
+| D463 | **`PickerField` and `OptionListbox` are shared components**, extracted from the Architecture symbol picker, which now uses them (and its stories pass), as the plan asked. The chooser's rows state each type's meaning in their accessible name. The style guide gains "Pattern: option picker". | User (shared component), Agent (shape) |
+| D464 | **The Add step menu is a tree**: the common types as top-level rows (symbol, meaning as the tooltip) and a More types parent whose children are the groups; the shared menu opens its first parent, so More types starts open with a row per group. | Agent |
+| D465 | **The outline's Waits for column is optional and starts hidden until a step has a trigger** (as Pool and Lane start hidden while uniform): most workflows have none, so an empty column would only take the width of the name. A person's saved choice wins. The words are searchable (`waits_for`), reported, exported and imported through the step table. | Agent |
+| D466 | **The workflow write ceilings rise by one** (create 75, steps 65, 110, 81, 66, 83, 97 and 95): the response of a write is the workflow detail, which now resolves the common step types, one read of the (request-cached) settings table that the request needs. A request that does not return the detail is unchanged. | Agent |
+| D467 | **`contentSignature` includes the trigger and its words.** A change of an event's trigger alone left the content signature equal, so the editor treated the edit as no change and kept the old value on the screen; the new Waits for story found it. | Agent |
+| D468 | **The demonstration workflow "Inspect a wind turbine" gains a mid-flow wait** ("Wait for the next working day", a timer event reading "Next working day"); the seed test counts 19 steps. | Agent |
+| D469 | **Migration `0220_workflow_capture.py` is edited in place** (two step columns, a wider setting value; the migration is unreleased). A local or end-to-end database that ran it must be reset (drop and recreate it). | Agent |
+
+**Checks (Agent).**
+- *Modular boundary.* Every change is inside the module except the generic `PickerField`, `OptionListbox` and two stylesheet rules; no core file names a module and no core enum or column is touched.
+- *Users and groups, time.* No person or time is added.
+- *Bundles.* The trigger and its words travel in the project and organisation bundles, versions and restore, and the setting travels with the module's settings; a round-trip test covers each. The step column set is classified for templates as before (a step's content copies).
+- *Search, codes, long text.* `trigger_detail` is a plain 200-character field, searchable as "Waits for"; no new record type, so no new code, count hook, probe or generator is needed; the generator's rows carry the two columns.
+- *MCP.* The step tools take `trigger` and `trigger_detail`; the guidance and the generated reference are updated.
+- *Security review.* No authorisation, secret or log path changed; the setting routes need the project manage or organisation administrator right as the module's other settings do, and the trigger's words are plain text drawn as text. No finding.
+- *Style guide.* "Pattern: option picker" added.
+
+**Verification (Agent).** Backend: the module's tests (607 passed) and the three that failed after the first run were fixed (write route classification, the preview's dropped-definition expectation, the ceilings); `test_workflow_capture_triggers.py` (24), the drawing cases, `test_seed_demo_workflows.py` and `mypy` and `ruff` pass. Frontend: `tsc -b` and `eslint` clean; the whole story suite passes (834 files, 6876 tests); the new Playwright spec `workflow-step-types.spec.ts` (6 tests) passes against a rebuilt stack on a new database, with the Add step menu steps of `workflow-capture.spec.ts` updated for the common types. The full pipeline runs in the plan's local CI phase.
+
+## Module 16 (Workflow Capture) Phase 55: Step create flow (2026-12-16)
+
+**Status.** The New step dialog names the step above only when one exists, and a step created in the outline opens no panel. Frontend only: no API, migration, seed or tool change.
+
+**Finding (Agent).** The panel that flashed was an open-after-create, not a second save. The outline's create handler passed the new step's id to `onOpenStep`, which puts `?step=<id>` in the address and draws the step's panel; the new step still carries its temporary `new:` id, so when auto-save stored the content the id was replaced, the open step no longer existed and the panel closed. The dialog's Save only changes the edited content, so the create request is sent once, by auto-save. The first step's hint was a separate fault: `NewStepDialog` never passed the place the step takes (`inherited`), so every New step form said "Same as the step above", including the first.
+
+| ID | Decision | Decided by |
+|---|---|---|
+| D470 | **A step created in the outline opens no panel.** Save closes the dialog and the row appears; opening a record is a separate act (the row, or Edit step). Opening the panel on a temporary id is the defect, so the fix removes the open instead of making the panel survive the id change. | Agent |
+| D471 | **`inheritedPlace(content, step)` (`stepDraft.ts`) is the one rule for the place a step takes**: the step before it on its level, else its parent. The panel and the New step dialog both use it, the dialog from the step as the plan would place it (so the step it comes from, or its position under a parent, decides). | Agent |
+| D472 | **With no step to take a place from (the first step of the top level) the empty choices of Pool, Lane and Stage read "No pool", "No lane" and "No stage"**, the words the step panel uses for a step with no place. A step that has a step above keeps "Same as the step above (name)". | Agent |
+| D473 | **The BPMN and Service blueprint views are unchanged**: selecting the new step there marks it on the canvas and opens no panel, so they had no flash. | Agent |
+
+**Checks (Agent).** *Modular boundary, users and groups, time:* not touched. *Security review:* no authorisation, secret or log path changed; no finding.
+
+**Verification (Agent).** Stories: `AddsAStep` and `AddingAStepOpensNoPanel` fail with the open-after-create restored and pass without it; `TheFirstStepHintsNoStepAbove` (New step dialog, first and second step) and `TheFirstStepHasNoStepAbove` (panel). Playwright (`workflow-capture.spec.ts`): the new test records every `POST .../steps` (two steps, two requests) and watches the document for any step panel while auto-save stores the steps (none opens); the outline test no longer presses Escape to close a panel after each create, and its lane option is chosen by exact name because the empty choice now names the lane it follows. The workflow Playwright specs (74 tests), the module's stories, `tsc -b`, `eslint` and `check_comment_style.py` pass.
+
+## Module 16 (Workflow Capture) Phase 56: Workflow list status (2026-12-16)
+
+**Status.** A workflow with an Approved version in use and a pending revision reads Approved in the list, with a badge for the revision's own stage. The list's Status filter, the Status sort, the export column, the link finder and search status, the reports' status cells and the call targets read the same status. The stored `status` (the revision's, which drives the lock, the lifecycle and the rule that a workflow calls only an Approved one) is unchanged.
+
+**Question put to the user (Decided by: User).** Three readings of the Status column were offered: Approved plus a revision badge (recommended), the stored Draft with the badge reworded to name the version in use, and a separate In use column. The user chose the first.
+
+| ID | Decision | Decided by |
+|---|---|---|
+| D474 | **The Status column shows the status readers see**: Approved while an approved version is served, with a warning badge beside it for the revision. The list's Status filter and Status sort follow the shown status, so the Approved filter finds a revised workflow and Draft means no approved version in use. | User |
+| D475 | **The badge names the revision's stage**: "Draft revision" when the revision is a draft and "Revision in review" when it has been submitted. The plan's single marker with the stage in a tooltip is replaced by the chosen wording; two labels keep the stage visible without a tooltip. `revisionBadgeLabel` (`types.ts`) is the one place that words it, used by the list and the workflow page's header badge (the track there still shows Draft or In review). | Agent |
+| D476 | **One definition, `Workflow.served_status`** (a hybrid property, so the same rule is a Python value and a SQL expression): `approved` while `approved_version_id` is set, otherwise `status`. The list filter (`filter_workflows`, shared by the list routes, the record-table export and the MCP list), the Status export column, the link finder summaries, the global search status column, the report status cells and the call-target status read it. The frontend's `servedStatus` mirrors it from `has_pending_revision`. | Agent |
+| D477 | **What stays on the stored status**: the API's `status` and `has_pending_revision` fields (a client still reads the revision's stage), the lifecycle track and transitions, the lock, the call rule (`calls._was_approved` already counts a pending revision), the project health read (already counts one) and the bundle (a bundle carries the stored status and the version in use). Reason: the stored status is the record's state, the served status is how a reader names it. | Agent |
+| D478 | **The `list_workflows` tool's `status` filter reads the served status**, and its description says so; the module's tool reference is unchanged because it carries no parameter text. | Agent |
+
+**Checks (Agent).** *Modular boundary:* all inside the module; no core file, enum or column is touched. *Users and groups, time, bundles:* not touched (no new column; the bundle carries the stored status as before). *Security review:* no authorisation, secret or log path changed; the filter narrows nothing a person could not already list. No finding.
+
+**Verification (Agent).** Backend: `test_workflow_capture_served_status.py` (4: the filter, a revision in review, a discarded revision returning to Draft, search and call targets) and the whole module suite with the search, record-table, comment-style and MCP-reference tests (488 passed); `mypy` and `ruff` clean. Frontend: story `ARevisionReadsApprovedWithItsStage` (draft revision, revision in review and a plain draft), the detail page story's badge text, `tsc -b`, `eslint`; the three workflow list and page stories files pass (59). Playwright: a new test lists a revised workflow as Approved with Draft revision and checks `?status=approved` and `?status=draft`; the revision and versions-list tests pass against a rebuilt stack. The end-to-end stack's backend ran on `reqtrack_wc_54`; the shared `reqtrack_test` database predates the edited migration 0220 (D469) and lacks the workflow type table, so it must be reset before the stack runs on it.
+
+**For Phase 65 (docs).** The Workflow list page describes Status as the status readers see, the revision badge and the filter; the glossary entry for *Revision* names both badge wordings. **For Phase 66 (MCP).** Create a revision of an approved workflow, list with `status=approved` and `status=draft`, and read `status` and `has_pending_revision` on the workflow.
+
+## Module 16 (Workflow Capture) Phase 57: Child step marker size (2026-12-16)
+
+The marker that opens a step's child step peek was drawn at one screen size at any zoom, so on a diagram fitted small it was larger than the steps it belongs to and hid them and each other.
+
+| # | Decision | By |
+|---|----------|----|
+| D479 | **The marker is not offered once the diagram is zoomed out far enough**: below 40 per cent zoom, in the BPMN view and on the Service blueprint. A step with child steps keeps its other ways in at every zoom (opening it, the outline, the element editor). | User |
+| D480 | **Between full zoom and 40 per cent the marker scales with the diagram**: full size (20px) from zoom 1, shrinking in a straight line to 60 per cent of it, so it never exceeds the step it is on. Its count keeps a floor of 9px on screen and its hit area is never under 24px across (an invisible `::after`). The values are one constant, `CHILD_PEEK_SCALING` (`childPeekScale.ts`), shared by both views. | User |
+| D481 | **A generic pin option, `GraphCanvasPin.scaling`** (`{ hideBelowZoom, minScale }`, rule `pinScale` in `components/graphPinScale.ts`): the canvas sets `--graph-pin-scale` on the pin and draws nothing below the hiding zoom. A pin without it keeps one screen size and stays visible at every zoom, so comment pins are unchanged (story `AScalingPinShrinksAndIsHiddenWhenZoomedOut` asserts both). The blueprint grid scales its contents with the zoom, so it passes the counter scale (`blueprintMarkerScale`: marker scale over zoom) through the same variable and omits the marker below the hiding zoom. | Agent |
+| D482 | **The empty room under a wide diagram is not the same cause and is left as designed.** The fit fills the canvas across less its padding and never enlarges past 100 per cent (`fitMaxZoom={1}`); a wide diagram in a canvas as tall as the window leaves room below because of its aspect ratio (measured: a small fixture at zoom 1 fills 67 per cent across and 59 per cent down). Shrinking the canvas to the diagram was offered and declined. | User |
+
+**Checks (Agent).** *Modular boundary:* the option is generic on the shared canvas; the module only supplies its constant. *Security, bundles, users and groups, time:* not touched. *Security review:* no authorisation, secret or log path changed. No finding.
+
+**Verification (Agent).** Stories: `graphPinScale` (rule), `AScalingPinShrinksAndIsHiddenWhenZoomedOut` (canvas), `TheChildStepMarkerShrinksThenIsNotOffered` (BPMN view; blueprint at 80, 41 and below 40 per cent and at 200 per cent with five markers: smaller than the steps, at least 11px, none covering another, back at full size at 200 per cent) and `SeveralMarkersStayApart` (BPMN, four parents). Playwright: the BPMN marker is withdrawn when zoomed out, returns when zoomed in and still opens its list. `tsc`, `eslint`, the comment style, graph canvas import and long text checks pass.
+
+**For Phase 65 (docs).** Nothing new beyond the child step peek page: the marker shrinks with the diagram and is hidden below 40 per cent zoom. **For Phase 66 (MCP).** No tool changed.
+
+## Module 16 (Workflow Capture) Phase 58: Comment pin clusters (2026-12-16)
+
+Comment pins are drawn at one screen size at any zoom, so on a zoomed-out diagram with several comments they overlapped each other and the boxes beneath, and a person could not tell or open the one underneath.
+
+| # | Decision | By |
+|---|----------|----|
+| D483 | **The grouping grid is in diagram units, not screen pixels.** A cell is 32 screen pixels divided by the zoom, anchored at the diagram origin, so a pan moves no pin between cells and only a change of zoom regroups. A grid fixed to the screen (the first reading) regroups pins as they cross its lines while panning, which is the flicker the phase set out to avoid; overlap chaining was declined (a group can grow into a chain and shifts as pins are added). The cost of any grid is that two pins just across a cell line stay apart while touching; accepted. | User |
+| D484 | **A group opens a list of its threads.** The marker is a button named with its count and how many are open (`CommentClusterMarker`); activating it opens the shared menu list (`ActionMenuList`) with the author and first words of each thread and a Resolved hint, and a row opens that thread. Zooming in separates the pins. A "zoom to these" row was declined. | User |
+| D485 | **The group looks like a pin with a count.** The same round marker with the number of threads and a ring behind it: filled while any thread is open, outlined and muted when all are resolved (the look of a resolved pin). Stacked markers were declined. | User |
+| D486 | **The option is generic on the canvas and off by default.** `GraphCanvasPin.cluster` opts a pin in and `GraphCanvas.renderCluster` draws the group (`graphPinCluster.ts` holds the rule; the canvas knows nothing of comments). `useCanvasComments` opts every stored thread in except the open one, so the open thread leaves its group while it is read and rejoins it when closed; the comment being written, a thread being moved and the child step marker never opt in. Both comment consumers (block diagrams, state machine diagrams) get it with no per-page code. A pin hidden by `scaling` neither joins nor makes a group. | Agent |
+| D487 | **Pins at one place stay grouped at every zoom.** Several threads on one box sit on its corner and overlap at any zoom, so zooming never separates them (it did not before either: they were stacked); the list is the way into them. The plan's "selecting its anchor" is not added: opening a thread from a pin does not select its box either, so the list behaves as a pin does. | Agent |
+
+**Checks (Agent).** *Modular boundary:* generic canvas option, no module named in core. *Security, bundles, users and groups, time:* not touched; no comment text is logged (the list shows text already visible in the thread). *Security review:* no authorisation, secret or log path changed. No finding.
+
+**Verification (Agent).** Stories: `graphPinCluster` (far pins stay apart, one cell is one group at the mean place, only zoom regroups, one place always groups, opted-out and hidden pins are left out); `CanvasCommentLayer` (one comment is not a group, three are one marker that lists them and a row opens the thread and leaves the group, keyboard, resolved group muted, twenty comments all reachable, zooming in separates, long text); a crowded-comments story on each consumer page (block diagram, state machine). Playwright (`diagram-comments.spec.ts`): four crowded threads are one marker, the list opens a thread, zooming in leaves the far note on its own and zooming out joins it. `tsc`, `eslint` and the frontend checks pass.
+
+**For Phase 65 (docs).** The block diagram page describes grouped pins (done in this phase); screenshot of a group and its list. **For Phase 66 (MCP).** No tool changed.
+
+## Module 16 (Workflow Capture) Phase 59: Outline flow through sub-steps (2026-12-16)
+
+With a step expanded in the outline, the Flow column drew the step's own connection to its next step as a line running past its sub-steps, and the sub-steps' connections as a separate short line, so the sub-steps looked skipped.
+
+| # | Decision | By |
+|---|----------|----|
+| D488 | **The drawing runs through the sub-steps; nothing stored changes.** `routeThroughSubSteps` (`flowGraph.ts`) rewrites the connections handed to the layout: for an expanded parent a line enters from the parent's row to each shown sub-step with no incoming connection inside the parent, and a connection of the parent to a step outside leaves from each shown sub-step with no outgoing connection inside it. The parent's direct line is not drawn while expanded and returns when it is folded. The BPMN view, reports, Flow check and bundles read the stored connections and are untouched. The alternative (keep the direct line, dimmed) leaves the sub-steps looking skipped. | User |
+| D489 | **Every kind routes through, not only on-completion lines.** A failure or association leaving the parent also leaves from the last sub-steps. The agent's recommendation kept those on the parent's row (a failure can come from any sub-step); the user chose the uniform rule, which reads as one picture. | User |
+| D490 | **Drawn-through lines are the parent's connection and look thinner.** They carry `through` and keep the parent as `sourceId`, so a click opens the parent's connections editor (what they stand for); a 1px stroke against the usual 1.5px, not a lower opacity, so the contrast of a graphical object is kept. When a sub-step has a connection of its own to the same place, that one is drawn and stands for the drawn-through twin. | Agent |
+| D491 | **A parent with no exit keeps its direct line.** When every shown sub-step leads on inside the parent (a cycle), nothing is rerouted, so no connection disappears from the drawing. Nested parents route innermost first through each level; a folded sub-step is its own end. Entry lines are drawn to every sub-step with no incoming connection inside, including a parent with no connection of its own. | Agent |
+
+**Checks (Agent).** *Modular boundary:* the module's own files only. *Security, bundles, users and groups, time, search, placements, codes:* not touched (a display rule over stored connections). *Docs website:* no Workflow Capture page exists yet; the outline's Flow column is described by the column's own `(?)` help, updated here, and the page is Phase 65's.
+
+**Verification (Agent).** Stories: `flowGraph` (a first and last sub-step, several of each, a branch inside, a failure leaving the parent, no next step, nested parents expanded and folded, a sub-step's own connection standing for the drawn one, a cycle keeping the direct line, a folded parent unchanged), `WorkflowOutline` (expanded and folded, a thin line opens the parent's editor). Playwright (`workflow-capture.spec.ts`): expanding draws thin lines through the child steps and no direct line, a line opens the parent's connections, folding brings the direct line back. The existing 480 module stories pass.
+
+**For Phase 65 (docs).** The outline page says how an expanded step's connections read (thin lines in and out of its sub-steps; fold it for the direct line). **For Phase 66 (MCP).** No tool changed.
+
+## Module 16 (Workflow Capture) Phase 60: Save with new lanes and steps (2026-12-16)
+
+Reproduced in Playwright: with the New step form open, a lane typed into its Lane field is made in the edited content under a browser-only `new:` id; the automatic save stores it and replaces the edited content with the stored one (the lane has the server's id); the form still holds the old id, so the step saved from it carried `lane_id: "new:..."` and the server refused it (422, "Not saved"). Separately, the outline's Components and External references reads were sent every row's id, including the `new:` id of a step not stored yet.
+
+| # | Decision | By |
+|---|----------|----|
+| D492 | **The editor carries a reference from an earlier id to the server's id (`settleReferences`).** The editor keeps `{browser id: server id}` for the saves of the editing session; every `edit` repairs a reference to a browser id that has no record behind it: to the server's id when the content holds that record, otherwise empty (a place, a stage, a parent) or dropped (a connection), the reading the server has for a deleted record. This covers every form that keeps an id in its own state (a form left open across a save, an undo that removed the record), not only the New step form. | Agent |
+| D493 | **A save never sends a browser-only id.** `syncContent` runs the same repair with no settled ids before writing, so a reference with no record is emptied instead of sent, whatever its cause. | Agent |
+| D494 | **A second try starts from what the server holds.** A save that stopped part way leaves its created records in `created`; the code compared the next attempt with the stale baseline and made the same lane again (a name conflict). An attempt that follows one now reads the content first. | Agent |
+| D495 | **Edits made while a save runs are kept.** The history was replaced by the stored content when a save ended, so a change made during it was lost. The changes are now carried to the server's ids (`renameIds`) and stay as unsaved edits. What the BPMN and Service blueprint views have selected also follows a step or lane to its stored id, so the element editor of a step made a moment earlier stays open across the automatic save. | Agent |
+| D496 | **The outline asks the server only about stored steps.** `DirectoryTable`'s `placements` option takes `stored(row)`; a row for which it is false is left out of the Components and External references reads. Other lists beside the outline were checked: the step panel and the element editor already show nothing server-side for a `new:` step; the Blueprint markers are read by workflow, not by step. | Agent |
+
+**Checks (Agent).** *Modular boundary:* the module's own files, plus one generic option on the shared table (`stored`). *Security, bundles, users and groups, time, search, placements, codes:* not touched; no request, response, permission or stored field changed (the server already refused the malformed id). *Docs website:* no change (an internal save fault). *SOC 2:* no authentication, authorization, secret, logging or retention change.
+
+**Verification (Agent).** Stories (`contentIds.stories.tsx`): renaming every record and reference including a drawing place's key; a reference to an earlier id settled; a reference with no record emptied and an orphan connection dropped; a save with a missing lane sends no `new:`; a lane, stage, two steps and a connection are written under the server's ids; a second try after a refused step does not make the lane or stage again. `DirectoryTable` (a row not stored yet is left out of the read). Playwright (`workflow-capture.spec.ts`): the lane made in the New step form survives an automatic save while the form is open and the stored step is in the lane, with no request carrying `new:`; with Auto-save off, a new step causes no read naming it; a step made in the BPMN view keeps its editor open when the automatic save stores it. The first test failed before the fix with the 422 above.
+
+**For Phase 65 (docs).** Nothing. **For Phase 66 (MCP).** No tool changed.
+
+
+## Module 16 (Workflow Capture) Phase 61: Blueprint unnamed stage first (2026-12-16)
+
+The implicit *No stage* column was drawn after the last named stage, but steps are made with no stage and then moved into one, so the column they start in is the first one a person should meet (Garage Door Opener screenshot: *Processing* then *No stage*). This reverses the placement in D333.
+
+| # | Decision | By |
+|---|----------|----|
+| D497 | **The implicit stage is the first column in both layouts.** `blueprintLayout.ts` and `blueprint_layout.py` put "No stage" before the stored stages; the stored stages keep their order and positions (the implicit column has no stored position, so nothing shifts and nothing can be dropped on it as if it were an ordered stage). The shared drawing cases were regenerated and four changed. | User (2026-12-16) |
+| D498 | **The implicit lane is the first row, above the first area and its line.** The user was asked whether *No lane* moves with it and chose yes (the recommendation), so the two defaults sit together at the top left. The row belongs to no area, so no area line is drawn above it. | User (2026-12-16) |
+| D499 | **Arrow keys treat the implicit row and column as the first place on their axis.** Down and right leave the implicit cell; up and left return to it. | Agent |
+| D500 | **A new step is still made in the first stored lane and stage.** With the implicit ones first, "the first drawn" would have put a new step in the implicit cell while one was drawn and in a stored one otherwise; the target is the first non-implicit row and column, so it does not depend on whether a step happens to be in the implicit cell. | Agent |
+
+D333 is superseded for the order only; its other rules (implicit, not stored, independent, shown only while used) stand.
+
+**Checks (Agent).** *Modular boundary:* the module's own files only. *Security, bundles, users and groups, time, search, placements, codes, SOC 2:* not touched (a drawing order; no stored field, request or permission changed). *Docs website:* no workflow page exists yet; Phase 65 states the order. The style guide's implicit rows and columns pattern and the architecture document's blueprint paragraph read the new order.
+
+**Verification (Agent).** Backend: a layout test for the implicit stage before two stages in their stored order (and absent when no step uses it), the existing implicit-lane test now expecting the lane first and the area line after the first lane, the shared drawing cases (49 module layout tests), `mypy` clean. Frontend: story `TheImplicitColumnAndRowComeFirst`; the keyboard-order, arrow-key and zoom stories updated for the new order (487 module stories pass). Playwright: the blueprint keyboard test and the implicit cell test now press down and right to leave the implicit cell and assert the implicit column and row are left of and above the first stage and lane (4 pass on a rebuilt stack, backend on `reqtrack_wc_54`).
+
+**For Phase 65 (docs).** The Service blueprint page says unplaced steps start in the first column and row (*No stage*, *No lane*). **For Phase 66 (MCP).** No tool changed.
+
+## Module 16 (Workflow Capture) Phase 62: Areas on one row (2026-12-16)
+
+The Areas table showed a line as text ("None" or its label) while the same fact was a checkbox in an expanded row, and two fields sat behind a settings button; nothing said what an area is for, and *Name* and *Line name* read as one thing (user review and screenshot, 2026-12-16). The user was asked how the row should read and what the empty state offers, and chose both recommendations.
+
+| # | Decision | By |
+|---|----------|----|
+| D501 | **An area is one row of three controls: Area (name), Line above (checkbox) and Line label (text).** Each is edited in its cell; the row has no settings button and no expanded panel, only its menu (Delete area). A viewer reads the same cells as text (Yes or No, and the label or a dash). The stored fields (`name`, `line_above`, `line_label`) are unchanged, so there is no migration, bundle or tool change. | User (2026-12-16) |
+| D502 | **The line's on/off stays its own stored value, and the label is unavailable until a line is drawn.** Treating an empty label as "no line" would have removed the unlabelled line, a real use because the *Line names* setting can hide labels while the lines stay drawn. Turning the line off keeps the label, so turning it back on restores it. | User (2026-12-16) |
+| D503 | **The empty Areas names the five standard areas and offers *Add the standard areas*.** The same action stays in the group's menu (renamed from *Use the standard areas*, a verb that reads with the other *Add* controls) while the list has rows. The Areas help, the lane's Area help and the *Line names* help describe an area as a band of the Service blueprint that groups lanes, and a line as drawn above an area with an optional label, in the same words. | User (2026-12-16) |
+| D504 | **The row is a one-line `DirectoryTable` with `tier` slots on the upper line and `compactLines`, not a two-line row.** The plan called for the two-line variant, but three short fields fit one line, so a second line would have doubled every row for no field. The tiered table still gives the behaviour the user asked for: one line down to 36rem of room, then each area stacks as a card with a caption on each field, so the controls keep a usable width (a plain table squeezed its fields to under 60px at 320px). A table in card mode puts controls on separate lines by design, so the long-text story of a panel that holds it is drawn at 640px and the card width has its own story. | Agent |
+| D505 | **`scripts/check_every_column_sortable.py` names the new `line_label` column** with the reason the other columns of this table have (the order is the person's, set with the grip). | Agent |
+
+**Checks (Agent).** *Modular boundary:* the module's own files only. *Security, bundles, users and groups, time, search, placements, codes, SOC 2:* not touched (a screen over fields that already existed). *Formal wording:* *Line above*, *Line label*, *Add the standard areas*. *Docs website:* no workflow page exists yet; Phase 65 covers areas. The style guide's *Pattern: settings rows as a table* gained the rule that a row whose settings are each one short field has no panel.
+
+**Verification (Agent).** Frontend: stories for the row (edit in place, label unavailable until a line is drawn, an unlabelled line stays on, viewer as text), the empty state's button (editor and viewer), the standard areas from the empty state and from the menu, a medium and a narrow card, and the existing `LongText` story with long area names and labels; the 54 workflow stories files pass (494 tests), `tsc` and `eslint` clean, every `scripts/check_*.py` passes. Playwright on a rebuilt frontend: the Configuration layout and settings tests updated for the new row, and a new test renames an area, draws its line and sets the label on one row and sees the label on the Service blueprint (4 pass).
+
+**For Phase 65 (docs).** The Configuration page says what areas are for and that an area is one row; the standard areas are offered from the empty state. **For Phase 66 (MCP).** No tool changed.
+
+## Module 16 (Workflow Capture) Phase 63: Pools and lanes on one row (2026-12-16)
+
+The Pools and lanes table showed a lane's Area and Actor as text while they were changed in an expanded row behind a settings button, and the Pool choice in that row was an empty list when the workflow had no pool (user review and screenshot, 2026-12-16). The user was asked how the Pool control behaves, whether Area is offered while the blueprint view is hidden, and the row layout, and chose all three recommendations.
+
+| # | Decision | By |
+|---|----------|----|
+| D506 | **A pool or lane is one row of controls: Name, Kind (text), Pool, Actor and Area, each edited in its cell.** The settings button, the expanded panel and the row's `rowDetails` are removed; the row keeps its grip and its menu (Add lane, Delete). A pool row has an Actor only (dashes in Pool and Area). A viewer reads the same cells as text. Stored fields, API, bundle and tools are unchanged. | User (2026-12-16) |
+| D507 | **The Pool column is drawn only while the workflow has a pool, and a lane may be given No pool.** The old control could move a lane between pools but not out of one; the new one offers *No pool*. The lane's dialog (`LaneDetailsFields`) follows the same rule. | User (2026-12-16) |
+| D508 | **The Area cell is always offered**, not only while the Service blueprint view is shown: areas are also edited in their own table, hiding a view is reversible and a hidden control would strand a lane's value. Typing a new name creates the area, as in the dialog. | User (2026-12-16) |
+| D509 | **The row is two lines: Pool and Area above, the Actor under Pool.** Name, Kind and the grip stand outside the two lines with the new `DirectoryColumn.alignTop` (a field or tree row starts level with the upper line, and the tree elbow is the middle of one control). `compactLines` (cards under 36rem, not 49rem) because the page gives the table 44rem beside its aside, where the default would have stacked every lane as a 360px card (found by the Playwright run); the column floors (name 8rem, Kind 4.5rem, Pool and Actor 10rem, Area 8rem, menu 3.5rem) sum to under 36rem. The menu column of the three tables is 3.5rem now it holds one button. | User (layout, 2026-12-16) / Agent (threshold and widths) |
+| D510 | **Kind, Pool, Actor and Area are optional columns with a chooser** (`useOptionalColumns`): the table has five data columns, the standing rule for five, and hiding Area is useful to a workflow with no Service blueprint. `ColumnChooser` and `useOptionalColumns` take `size="sm"` so the chooser matches the group's small Add button (the story button-size check failed on a mixed row). | Agent |
+| D511 | **The actor choices are loaded once for the table** (`useActorOptions`, `ActorSelect loaded`), not once per row, and an icon link (`ActorOpenLink`) opens the chosen actor's page beside the select, because the select would otherwise have replaced the link the text cell gave. | Agent |
+| D512 | **`updateLane` gives a lane that changes pool the last place in its new group and renumbers the group it left**, so two lanes of a group never share a position (the old dialog control left the old position in the new pool). | Agent |
+| D513 | **Shared pieces added:** `CreatableSelect inline` (no visible caption, for a table cell), `ActorSelect inlineLabel`, `DirectoryColumn.alignTop` with its elbow rule in `theme.css`, and `addAreaToLane`. `scripts/check_every_column_sortable.py` names the `pool` column. | Agent |
+
+**Checks (Agent).** *Modular boundary:* the module's own files plus generic, module-neutral extension points (`alignTop`, `inline`, `size`). *Security, bundles, users and groups, time, search, placements, codes, SOC 2:* not touched (a screen over fields that already existed; the actor choices come from the same endpoint and the server still refuses any other). *Formal wording:* *No pool*, *No area*, *No actor*, *Open <actor>*. *Docs website:* Phase 65 states the row. *Style guide:* "Pattern: settings rows as a table" and "Pattern: two-line rows" updated.
+
+**Verification (Agent).** Frontend: stories for the row's controls, the Actor on the second line, no Pool column without a pool (and one appearing when a pool is added), a lane moved to another pool and to none, a refused duplicate name, a viewer's text, an actor chosen (one request for the table), an area created from a lane's row, the column chooser, the room the page gives (710px), the narrow card and `LongText` at 960px; a `CreatableSelect inline` story and a `DirectoryTable alignTop` story. Playwright: the geometry spec (line, columns, buttons at three widths), the row-editing spec (pool move, area created, keyboard) and the two actor specs. Local checks: `tsc -b`, ESLint, the column, field-help, select, long-text and comment-style scripts.
+
+**For Phase 65 (docs).** The Configuration page says a pool or lane is one row, the Pool column appears with the first pool, and the column chooser hides Kind, Pool, Actor and Area. **For Phase 66 (MCP).** No tool changed.
+
+## Module 16 (Workflow Capture) Phase 64: Workflow Settings tidy (2026-12-16)
+
+The Workflow Settings pages of Project Administration and Organisation Administration drew five headed groups one after another, the common step types as a run of wrapping checkboxes, the source and the word *Enabled* as text laid over the switches they describe, and the Add button after a long paragraph (user review and screenshot, 2026-12-16). The user was asked the order and starting state of the cards, whether the shared vocabulary panel is changed for every module or only for workflows, and the shape of the step types, and chose all three recommendations.
+
+| # | Decision | By |
+|---|----------|----|
+| D514 | **Each group is a card whose heading closes, in the order Workflow types, Workflow type, Common step types, Review, Approval.** Workflow types starts open and the other four closed; the state is remembered per person, separately on the project and the organisation page (`section_collapsed:workflow-settings:<scope>:<title>`). The two pages use the same components. | User (2026-12-16) |
+| D515 | **A closed card shows only its title and makes no request; the pill naming where a value comes from is the first line of the open body.** A pill on a collapsible bar is a summary the standing rule keeps off bars, and loading on open keeps the page from reading five settings no one looked at. `WorkflowSettingsCard` is the one card; `WorkflowTierSettings` loads in the body. | Agent |
+| D516 | **The shared vocabulary panel is changed for all ten pages that use it** (Pain Point, Risk, Stakeholder, Persona, Requirement, Feedback, External system and Workflow types). A fork for workflows would have left a second type-list layout. The panel's `description` paragraph becomes `help`, the `(?)` of the list's heading; the nine other pages draw their own heading (`VocabularyFrame`: *Pain Point types* with the `(?)` and the Add control on the right). | User (2026-12-16) |
+| D517 | **The Add control of a list inside a card is drawn in the card's heading row through a generic slot**, not by moving the button out of `DefinitionList`: `CollapsibleSection headingActions` offers an element, `DefinitionList addInHeading` portals its Add button and actions menu into it (`components/headingActions.tsx`), in place where no card offers one. A portal keeps the dialogs and state in the list. | Agent |
+| D518 | **Source and Enabled (project tier) and Active (organisation tier) are headed columns** through a new `DefinitionList extraColumns` (a heading and a fixed-size cell each; below 34rem the columns drop and each cell names itself again). The source is a `Badge`. The *Definition (what belongs under it)* heading is *Definition*, with the words of the old heading as its `(?)`. | Agent |
+| D519 | **A bar with a `(?)` or actions keeps them beside the toggle.** Axe reports a control inside `role="button"` as nested interactive; every `CollapsibleSection` with `help` (architecture outlines, server modules) had the defect, found by the a11y check on the new card. The toggle is the title; a pointer press anywhere on the bar still toggles and the keyboard uses the toggle. | Agent |
+| D520 | **Common step types are one `DirectoryTable` with a heading row per category** (new `DirectoryTable groupHeading`): symbol, type, meaning and a Common column. The Common control is a checkbox named for its row (as the Areas table's *Line above*), not a switch, so the role and the names the specs use are unchanged. No column is sortable (the categories are the order; `check_sortable_columns.py` and `check_every_column_sortable.py` name the file and its columns). | User (table, 2026-12-16); Agent (checkbox) |
+| D521 | **Stories open the cards through `withOpenSettingCards`** (a person whose preferences have every card open), because a card starts closed and `useAuth` needs a provider; a story of the closed start keeps the default. | Agent |
+| D522 | **A list with headed extra columns flows into rows below 44rem of its own width** (`definition-list--columns`; other lists keep 34rem). Its columns and buttons need about 43rem (the definition column's floor is 12rem), and at 800px the delete button ran past the card (found in a screenshot). A definition keeps a 14rem width in the flowing row and the controls go to the next line. | Agent |
+
+**Checks (Agent).** *Modular boundary:* the module's own files plus generic, module-neutral extension points (`headingActions`, `extraColumns`, `addInHeading`, `groupHeading`); no core file names a module. *Security, bundles, users and groups, time, search, placements, codes, SOC 2:* not touched (a screen over settings that already existed; the same endpoints, the same server gates). *Formal wording:* *Source*, *Enabled*, *Active*, *Common*, *Definition*. *Nested projects and organisation defaults:* unchanged (the same resolution and hiding; only the layout). *Style guide:* "Pattern: headed settings group", "Pattern: organisation defaults in a project", the `DefinitionList` text and the new "Pattern: table grouped by category". *Docs website:* the Approval and Review groups are cards (lifecycles page).
+
+**Verification (Agent).** Frontend: stories for the cards starting closed and opening on request (no request while closed), the type list's heading with its `(?)` and Add control, the headed Source, Enabled and Active columns, `LongText` for the project list at 960px, the step types table with its category rows, its meanings and the last-type rule, the table at the 710px room, the type list in a 660px card, `CollapsibleSection headingActions` (the actions outside the toggle, none while closed) and `DirectoryTable groupHeading`; the whole Storybook suite. Playwright: the cards spec (order, open and closed states kept across a reload, on both pages; the heading Add, columns and switches; the grouped table), and the type, step type and Review and Approval specs updated to open their card. Local checks: `tsc -b`, ESLint, the field-help, sortable, optional-column, headed-section, long-text and comment-style scripts. `grid-long-text.spec.ts`'s settings-page test needs the seeded persona dataset, which this host's database did not hold, so it was not run here.
+
+**For Phase 65 (docs).** The lifecycles page names the Review and Approval cards; a Workflow Settings page lists the five cards in order, which starts open and that a card remembers. **For Phase 66 (MCP).** No tool changed.
+
+
+## Module 16 (Workflow Capture) Phase 65: Docs (2026-12-16)
+
+**Done.** A Workflow Capture section of the docs website (twelve pages: overview, steps and the outline, BPMN view, service blueprint, configuration, approval and versions, flow check, reuse and replacement, workflow types and settings, reports and export, MCP integration, known limitations) with thirteen screenshots from the throwaway stack (`tests/playwright/docs-screenshots/manifest.ts`), the sidebar category, the module overview and roadmap lists, fourteen glossary terms, and the lifecycle page's stale lines (a diagram of another workflow, the active version, the Versions card). The README module description and the architecture document (tab names, the approval gate, which steps can call) follow the shipped module.
+
+**SOC 2 review (Agent).** *Access control:* the Workflow Capture approval entry named a proposal mechanism that no longer exists; the wording is removed, the controls (items 28 and 29) are unchanged. *Data classification:* the drawing personal-data rule is described as it is. *Audit logging and risk assessment:* no change, because the audit events (`revision_started`, `changed_in_review`, the publish event) and the approval separation are as recorded. No gap opened or closed.
+
+**Checks (Agent).** `check_doc_links.py` passes; the fourteen Mermaid diagrams of the new pages and the architecture section parse with the real parser; the site builds. Statements were checked against the screens and against `help.ts`, `mcp_guidance.md` and the generated tool reference (47 tools). Corrections found while writing: the Blueprint has no drag-to-connect (connections are edited as words in the panel), the dialog that brings hidden defaults back is titled "Add organisation defaults", and an organisation workflow calls only organisation workflows.
+
+**For Phase 66 (MCP).** No tool changed in this phase; the page states 47 tools in five groups, which the verification session confirms.
+
+
+## Module 16 (Workflow Capture) Phase 66: MCP tools verified with an AI client (2026-12-17)
+
+**Method (Decided by: Agent, from the repository rule).** A throwaway database (`reqtrack_wc_66`) was created beside the development stack, the backend and MCP server were rebuilt from the working tree against it and the demonstration data was seeded. Two temporary personal access tokens were issued, one for the organisation administrator and project manager (the author) and one for the second project member who holds the Workflow Author and Approver roles, each limited to the demonstration organisation. The tester was a fresh `claude -p` session in an empty directory with only the MCP server's `workflow_capture` and `requirements` toolsets (no built-in tools, settings, skills or repository), a neutral system prompt and plain-language tasks that name no tool. Eleven sessions ran, ten of them to the end (reads and reports, building an outline, BPMN import, an approved workflow's refusals and revision, approval, copy with replace, publish, every edit and delete tool, and a re-run of the insertion case after the fixes). The eleventh stopped answering after 22 minutes (the model call, not a tool) and was run again unchanged. Afterwards both tokens were revoked (each answers 401), the two AI approval switches were set back to off and the database was dropped.
+
+**AI approval switches (Decided by: User).** Asked first, because the switches are an organisation decision: the user allowed both to be switched on for the test in the throwaway database and off afterwards. With them off the tester was refused with 403 naming both switches; with them on the second approver approved, and the same approver was refused for a workflow they had created ("A different person must approve this workflow: a separate approver is required and you created it"). The author was also refused for a revision they had submitted ("you requested it"), so approval needed the second person, as the project requires.
+
+**Failures found and fixed.**
+
+| # | Failure | Cause | Fix |
+| --- | --- | --- | --- |
+| 1 | The tester could not find which workflows a step may call: the `called_workflow_id` description named a `call-targets` list that no tool returned | The route existed, the tool did not | New read tool `workflow_capture_list_call_targets`; the parameter text names it; the test pins 48 tools; the docs page, guidance and generated reference follow. Re-run: listed the candidates and set the call (Decided by: Agent) |
+| 2 | Inserting a step before a step that a loop or branch already enters left the new step with no way on, and the flow check reported eight errors a few steps away from the cause | The outline makes no connection into a step an explicit connection enters (the stated outline rule), and the description said only that consecutive steps are connected in order | `add_step` and the guidance state the rule and tell the client to connect such a step and read the flow check. Re-run: the tester named the rule, connected the step and reached zero errors (Decided by: Agent) |
+| 3 | `list_versions` marked no version as served on an approved workflow with no revision, and `shown_version` stayed empty, so "which version do people see" had to be inferred | By design `is_served` and `shown_version` exist only while a revision is pending or a kept version is shown; nothing said so | The tool descriptions and the guidance say what each field means and that `has_pending_revision` with `in_review` is a revision under review (Decided by: Agent) |
+| 4 | A call to change a lane actor that was already empty succeeded on an approved workflow while every real change was refused | A change that changes nothing is accepted by design | The guidance says so (Decided by: Agent) |
+| 5 | An edit to a workflow in review was accepted and flagged `changed_since_submission`, which the description of the approved-workflow refusal did not cover | By design a workflow in review stays editable | The guidance says so and warns against editing a colleague's submission (Decided by: Agent) |
+| 6 | Wording: a created workflow has no owner while an imported one is owned by the caller; `delete_lane` also deletes pools; `after_step_id` places a step after a group of child steps; the end-event refusal applies to `after_step_id` only; call targets show the state callers see; the published copy is read through any project of the organisation; `view` names what callers see | Descriptions | Each description states it (Decided by: Agent) |
+
+**Not changed (Decided by: Agent).** `project_id` stays optional in the core tools' schemas because a connection may carry a default project header; the refusal names the header and the tester recovered in one call. `add_step` does not warn when an insertion leaves a dead end, because the rule is now stated and the flow check reports the result; a warning field would need a new response shape on every tool of the module. `list_call_targets` takes the workflow, not a step, because the list is the same for every step (the description says so).
+
+**Per tool (task and result).**
+
+| Tools | Task | Result |
+| --- | --- | --- |
+| `list_workflows`, `list_workflow_types`, `get_workflow`, `list_steps`, `get_step`, `list_versions`, `check_workflow` | Orient: list with and without archived, by type and search; describe a workflow with lanes, areas, stages, steps, flows and moves; read a step; versions; checks of two workflows; the approved view against the draft | Worked; fixes 3 and 6 |
+| `get_linked_records`, `get_related_records`, `link_addresses` | Records linked to a workflow and its steps; which a draft already addresses; record that a draft addresses a Pain Point | Worked; the addresses link read back marked on the record |
+| `get_actor_options`, `set_lane_actor` | Candidate actors; name a Persona on a lane and see the workflow linked to it; clear it on an approved workflow | Worked; fix 4 |
+| `create_workflow`, `update_workflow`, `delete_workflow` | Create with a type; change the type, the lane label and the default failure mode; delete a draft, and one with links (refused with 409 until links are deleted) | Worked; fix 6 |
+| `add_lane`, `update_lane`, `delete_lane`, `add_area`, `add_standard_areas`, `update_area`, `delete_area`, `add_stage`, `update_stage`, `delete_stage` | Pool, lanes, bands and stages: create, rename, reorder, place a lane in a band, delete, and the effect on steps | Worked; fix 6 |
+| `add_step`, `update_step`, `move_step`, `delete_step`, `add_flow`, `update_flow`, `delete_flow` | Outline with sub-steps, an insert, a gateway with labelled exits, a failure path made with `connections`, a timer event then none, a condition event, moves in and out of a group, delete with children moved up | Worked; fixes 2 and 6. The first insert failed the flow check until the missing connection was added; after the fix the tester understood the rule and reached zero errors |
+| `set_views`, `preview_bpmn_import`, `import_bpmn` | Hide and show a view; preview and import a small BPMN file | Worked; nothing dropped; the import is owned by the caller (fix 6) |
+| `transition_workflow`, `start_revision`, `save_version` | Refusal of seven changes on an approved workflow (409 naming `start_revision`); start a revision, change it, save a version, submit; approval refused without the switches, refused for the creator and for the requester, allowed for a second approver; archive and back to draft | Worked; fixes 4 and 5 |
+| `copy_workflow`, `supersede_workflow` | Copy with `replaces`; record that one draft replaces another | Worked; approving the replacement archived the replaced workflow and `archive_outcomes` said so |
+| `preview_publish`, `publish_workflow`, `list_call_targets` | What sharing would do; share an approved workflow with the organisation; candidates for a call and a step that calls one, with the callee's `used_by` naming the caller | Worked; fixes 1 and 6 |
+| The five report tools | Comparison of two workflows and of version 2 against a current one (`WFL-001@2`); steps with no requirement; Pain Points by step; workflows with unlinked steps; workflows relying on the default failure mode | Worked; each summarised correctly |
+| Core tools used with them (`list_projects`, `list_organizations`, `get_current_user`, `search_records`, `list_artefact_link_types`, `create_artefact_link`) | Find the project, a Pain Point and a requirement; link them to steps | Worked; `list_artefact_link_types` needs `project_id` without a default header (not changed) |
+
+**Decisions.**
+
+| # | Decision | By |
+|---|----------|----|
+| D523 | **A read tool lists the workflows a step may call.** The parameter text pointed at a list no tool returned, so an assistant could not set `called_workflow_id` without a guess. The tool takes the workflow, not a step, because the list is the same for every step. | Agent |
+| D524 | **The descriptions and the guidance state each rule the testers had to infer:** the outline makes no connection into a step an explicit connection enters; what `is_served`, `shown_version` and `has_pending_revision` mean; that a workflow in review stays editable and a change that changes nothing is accepted; and the wording items of fix 6. A rule is stated where the client reads it, not enforced a second way. | Agent |
+| D525 | **The two AI approval switches were on only in the throwaway database and only for the approval tasks.** They are an organisation decision, so the user was asked first. | User |
+| D526 | **`project_id` stays optional in the core tools' schemas.** A default project header makes it optional on a connection; the refusal names the header. Changing every tool's schema for one retry is not proportionate. | Agent |
+| D527 | **No warning field on `add_step`.** The result of an insertion before a loop target is reported by the flow check, which a build ends with; a warning would be a new response shape on one tool that the other write tools would then lack. | Agent |
+| D528 | **The verification used a throwaway database, two tokens limited to one organisation, and removed all three afterwards.** A shared or production deployment is never used. | Agent |
+
+**Review table.** Modular boundary: all changes are in the module; the new tool is declared in `ModuleDefinition` through `build_mcp_tools` and no core file changed. Authorisation: the new tool reads an existing route that already requires step-author permission and the owner scope; the tokens were limited to one organisation and revoked. Bundles, codes, search, placements, tags, export and import, perf probes and generators, time and dates, users and groups, nested projects: not applicable (descriptions and one read tool over an existing route; no data, column or write). Perf: the new tool adds no statement to a request that existed. SOC 2: no policy or control changed; the token lifecycle and AI approval switches were used as designed and restored.
+
+**For Phase 67 (security).** The scan has nothing from this phase beyond the new read tool.
+
+## Module 16 (Workflow Capture) Phase 67: security review (2026-12-17)
+
+Scope: the repository's scans, then an identify, verify, remediate review of every access path the module added (139 routes at project and organisation level, the BPMN import, the SVG and BPMN downloads, attachments, publishing, calls between workflows, reports, the 48 MCP tools). **Decided by: Agent** for the method and each finding unless marked otherwise.
+
+### Scans
+
+Each is the command `ci.yml` runs, run locally.
+
+| Check | Result |
+|---|---|
+| Dependabot alerts (open) | 3, all `css-what` in `docs/website/package-lock.json` (medium; fixed in 8.1.0). Fixed on the branch; the alerts close after the merge to `main` |
+| Code scanning and secret scanning alerts (open) | 0 and 0 |
+| `pip-audit` (backend, mcp-server, converter) | No known vulnerabilities |
+| `npm audit` (frontend, Playwright, documentation site) | Production dependencies, high level: 0 in all three. Complete audits: the documentation site had `css-what` and `semver`, the frontend `semver` (new advisory); 0 after |
+| Bandit (high severity), Semgrep (the CI rule packs, error severity, 3,440 files) | 0 findings, 0 findings |
+| Gitleaks, whole history (1,003 commits) | No leaks |
+| Gitleaks, working tree | No leaks in a copy of the tracked and untracked files |
+| Image scan (Trivy 0.75.0, fixable HIGH and CRITICAL; backend, backup, frontend, mcp-server, converter, production documentation, all built with `--no-cache --pull`) | Four findings before, none after (below) |
+
+### Dependency and image updates
+
+- **`css-what` (Decided by: User, 2026-12-02: fix what Dependabot reports).** `npm audit` offers no fix because Docusaurus's `css-select` and `svgo` ask for `^6`; the fixed release is 8.1.0. A `css-what` override to `^8.1.0` in `docs/website/package.json` takes it for all four dependants, and `npm run build` and the production image build pass with it (the search index and the optimised assets use it).
+- **`semver` 6.x and 7.x (advisory published since Phase 32).** `npm audit fix` in the frontend and the documentation site; both lockfiles rewritten under Node 26 and verified with `npm ci`.
+- **Debian images.** The base images shipped fixed releases of `passwd` and `login.defs` (all three Python images) and `libc6` and `libc-bin` (the MCP server's older base) that the build does not upgrade. The Dockerfiles name them, beside the packages they already name for the same reason, so the patched releases replace the base image's copies; the backup image inherits the backend's. Scan after: 0 for all six.
+
+### Review findings
+
+| # | Finding | Outcome |
+|---|---|---|
+| 1 | The module had no walk of its own routes, only the reasoned tests of each phase and the platform-wide guards (mutating routes audited, session-only routes, permission matrix). | **Added a standing guard**, `test_workflow_capture_route_gates.py` (below). It found no route that answers a caller it should refuse |
+| 2 | Every write route checks the author or approver right inside the handler, after request validation, so a walk that sends an empty body reads a 422 and proves nothing. | The walk builds the smallest body each route's request model accepts (from its schema) and sends a file for the two upload routes, so the handler's own gate runs |
+| 3 | `GET related-records?source_workflow_id=` answers 200 for another organisation's workflow. | **Accepted, verified.** A source the reader may not use is a locked reference with nothing listed, and an identifier that does not exist answers identically, so the route is no oracle for existence (pinned by the test) |
+
+The walk (`test_workflow_capture_route_gates.py`, 139 routes) checks:
+
+- Nobody signed in: 401 on every route.
+- An administrator of another organisation: 401, 403 or 404 on every route.
+- A plain project member: every mutating route refused except the two comment routes (any member who can see a record may comment), and none of the organisation's mutating routes reachable.
+- The module switched off for the organisation: 404 on every route for the organisation's own administrator.
+- Another organisation's identifiers (workflow, step, lane, area, stage, flow, version) in every address of the project routes and of the organisation routes, and a saved version, a workflow filter and a source workflow in the query string: no 2xx and no 5xx. A control reads the same record as its owner so the identifiers are known to be real.
+- A sibling project's workflow and step identifiers in this project's addresses: no 2xx and no 5xx.
+
+No finding in the remaining areas:
+
+- **File and text surfaces.** The BPMN reader limits the size, refuses a document type declaration, never resolves entities or the network and parses without loading a DTD; the file's text is never logged. The SVG and BPMN downloads escape every word and strip the characters XML cannot carry (injected markup is a test), are sent as attachments with `nosniff` and write one export event with counts. The module logs nothing, and the front end has no `innerHTML`, `eval` or `DOMParser`.
+- **Injection and unsafe constructs.** No shell, `pickle`, unsafe YAML or string-built SQL in the module.
+- **Access control.** The approval separation, the two AI approval switches, publishing (the target organisation's role, the published copy read through any project of the organisation), calls between workflows (`can_open_project`, the token's project scope) and the 48 MCP tools (the token's organisation and project limits, checked in Phase 66 with limited tokens) were each read against the policy and have no change.
+- **Module boundary.** No core file imports `modules/workflow_capture/` other than the module list.
+
+### SOC 2 (identify, verify, remediate)
+
+Identify: the module's route surface, the dependency advisories published since Phase 32, the base images' fixed packages. Verify: the walk, the scans and the read above. Remediate: dependencies and Dockerfiles updated, the standing guard added. No Known Gap opened or closed; no policy text changed.
+
+### Decisions
+
+| # | Decision | By |
+|---|----------|----|
+| D529 | **`css-what` is overridden to `^8.1.0` in the documentation site.** The dependants ask for `^6` and no other route to the fixed release exists; the build and the image pass. The override is removed when Docusaurus raises its own range. | Agent |
+| D530 | **The Dockerfiles name the shadow packages (and the C library for the MCP server)** beside the packages already named for the same reason, never an unconditional `apt-get upgrade` (which would change the image on every build and hide what was fixed). | Agent |
+| D531 | **The module's routes are walked by one guard that sends a valid body.** An empty body is refused by validation before the handler's gate runs, so a walk that does not build a valid body passes for the wrong reason. | Agent |
+| D532 | **The walk lists the one exception to "a plain member changes nothing" (comments), each with its reason, and fails for any other mutating route a member can reach.** | Agent |
+| D533 | **The C library fix names `libc-bin` only, not `libc6`.** The licence policy admits copyleft only for a separate program or a build tool; `libc-bin` is the C library's programs, and the matching `libc6` is installed as its dependency (the rebuilt image scans clean). The shadow tools and `libc-bin` are policy system components; the third-party inventory was regenerated (it also moves unpinned transitive Python packages to their current releases). The pre-commit licence check found this, so the licence check belongs in a security phase beside the scans. | Agent |
+
+**For Phase 68 (local CI).** The guard is in the backend test run; the semver lockfile changes need `npm ci` under Node 26 (verified here); the Dockerfile changes are covered by `image-scan`. `dynamic-scan.yml` (OWASP ZAP, scheduled and manual) is not part of the pull request pipeline.
+
+## Module 16 (Workflow Capture) Phase 68: local CI review (2026-12-17)
+
+Scope: every job of `.github/workflows/ci.yml`, run locally against the branch before the pull request, with each failure fixed in the phase. **Decided by: User** (asked at the start of the phase): run everything runnable except the full backend suite, and skip the jobs that cannot run locally. The backend run was the changed and related tests instead (below).
+
+### Results
+
+| Job (`ci.yml`) | Local run | Result |
+|---|---|---|
+| Static analysis | Bandit 1.8.6 (high), Semgrep 1.108.0 (CI rule packs, error severity) | 0 findings, 0 findings |
+| Secret scan | Gitleaks over 1,004 commits and over a copy of the tracked and untracked files | No leaks |
+| Dependency scan | `pip-audit` (backend, mcp-server, converter), `npm audit --omit=dev --audit-level=high` (frontend, Playwright, documentation site) | None found |
+| Licence guard | `check_licences.py --live` | 1,683 packages and 19 system components pass (again after the Dockerfile edit below) |
+| Frontend (3 Storybook shards, lint, type-check, build, Mermaid lazy check) | Node 26; lint, `npm run build`, `tsc -b`, the whole Storybook suite in one run with coverage | 6,945 stories; 2 failed on the first run (below), 0 after |
+| Backend tests | 199 files, 4,019 tests: every backend test file changed on the branch, the Workflow Capture module's own tests and the registry-wide guard tests (search, long text, doc links, comment style, MCP skill reference, template content, scaling shapes, write ceilings, record tables, report codes, placements, organisation record tables, governed records), `-n 4`, shuffled | 3,855 passed, 163 skipped, 1 failed (below), 0 after |
+| Backend lint, types, converter, backup tool, alert rules, anonymised results | `ruff`, `check_mypy.py`, converter `unittest`, the backup image's tests (446 passed, 4 skipped), `promtool`, `perf/scrub_check.py` | All pass |
+| E2E | A fresh database seeded as CI seeds it; the MCP server's tests (149 passed) and `ruff`; the serial project (30 tests); the default project (973 tests in all, 2 workers, `CI=true`) | 949 passed on the first run, 8 failed and 5 flaky (below); every failure investigated |
+| Documentation | the five repository checks, `npm run typecheck`, the skill download build, `npm run build` | All pass |
+| Image scan | The documentation image's smoke test (base path, nested page, 404), then Trivy 0.75.0 (fixable HIGH and CRITICAL) on the six images | One new finding, fixed (below); 0 in all six after |
+| Restore test | `restore-test-selfcheck.sh` | Passed (the `nokey` and `reset` cases needed a rerun, below) |
+| Skipped | `docker-build`, `docker-publish`, `images-gate` (registry credentials and arm64 runners), `version` (GitVersion history), `cla` (pull requests only), `publish-badges`, `docs-pages-build`, `docs-deploy` (main only), `dynamic-scan.yml` and `flake-hunt.yml` (scheduled and manual) | **Decided by: User** |
+
+### Failures found and their causes
+
+| # | Failure | Cause and fix |
+|---|---|---|
+| 1 | Storybook `VisualMarkdownEditor` "Typing Markdown shortcuts formats and stores source" | The story awaited the first typed line and then read the others at once, but the stored source follows the typing a keystroke at a time. It now awaits each line |
+| 2 | Storybook `diagramArrange` "A large diagram arranges quickly" (1,975 ms against 1,500 ms) | A fixed wall-clock limit on a story fails on a busy host; arranging 400 boxes takes 230 to 320 ms alone. The story and the similar `graphLineHops` story now compare the cost for four times the input with the cost for the base input (`frontend/src/testing/timeBudget.ts`, the fastest of three runs each): measured 5 to 7, limit 12 (square growth is 16) and measured 5 to 6, limit 10 |
+| 3 | `test_mcp_id_discovery`: `workflow_capture_supersede_workflow.replaced_workflow_id` named no tool that lists workflows | The description now says "an `id` from `workflow_capture_list_workflows`"; the type filter of `list_workflows` named `list_workflow_types` without its module prefix and now names the full tool |
+| 4 | Four scoring Playwright specs (Pain Point scoring, three of the Enhancement request scoring administration) | A commit earlier on the branch removed the "N levels" pill from the folded axis blocks; the shared `expandScoringLevels` found its blocks by that text. It now opens the folded blocks inside the Levels section |
+| 5 | `lifecycle-skip` and `tags` (every attempt at 2 workers) | Each is one scenario of five to eight steps that needs about 21 s of the 30 s limit on an idle host, and 33 s or more when two workers share it. Each is now a `test.describe.serial` group over one disposable organisation, every test with its own limit (`holdCleanupsForGroup`, `installCleanupAfterAll`; `docs/development.md`) |
+| 6 | `request-requesters-and-sections` "section order" | The test reloaded before the preference save finished (each move sends its own request); it now waits for the server to hold the order |
+| 7 | `diagram-connection-speed` (378 ms against 250 ms once) | A fixed limit on the browser's drawing time; the limit is now multiplied by how much slower than 60 Hz the page is producing frames (never below 1) |
+| 8 | Trivy: `libc-bin` and `libc6` (a glibc advisory published after the Phase 67 scan) in the backend, backup and converter images | `libc-bin` is named in the backend and converter Dockerfiles, as the MCP server's already is; the rebuilt images scan clean |
+| 9 | Restore test: the `nokey` and `reset` cases failed (`RemoteProtocolError`, no report), and Keycloak had exited 137 | The Docker VM (7.6 GB) ran the e2e stack and the source and scratch stacks at once and the kernel ended a process. With the e2e stack stopped, both cases pass. Run the restore test with nothing else up |
+
+Not reproduced as defects: `connection-default-protocol`, `pain-point-type-definition`, `links-panel-create-new`, `links-panel-every-detail-page` and `stakeholder-groups` failed in the full run, each passing on its CI retry or alone. Re-run at 2 workers twice, all passed, but `pain-point-type-definition` and `links-panel-every-detail-page` timed out again at 30 s with eight busy processes added to the host. They are long single scenarios (about 25 s and a 12-record setup) with the same shape as failure 5 and were not split in this phase; the host (12 cores with the full stack in a 7.6 GB VM) is the reason they fail, and CI's retry is what passes them.
+
+### Decisions
+
+| # | Decision | By |
+|---|----------|----|
+| D534 | **The backend run is the changed and registry-wide tests, not the full suite**, because the full suite takes about six hours on this host. | User |
+| D535 | **A test that guards a cost compares two input sizes, or scales its limit by a measured host speed**, and never uses a fixed wall-clock limit alone. | Agent |
+| D536 | **A scenario of more than about twelve idle seconds is a serial group of tests**, each with its own limit, sharing one disposable organisation; the per-test cleanup hook does not delete it until the group ends. | Agent |
+| D537 | **`libc-bin` is named in the backend and converter Dockerfiles**, as in the MCP server's (D533). | Agent |
+| D538 | **The restore test runs with no other stack up**; a Docker VM of 7.6 GB cannot hold it beside the e2e stack. | Agent |
+
+### SOC 2 (identify, verify, remediate)
+
+Identify: the pipeline's jobs against the branch. Verify: every job run locally, each failure traced to its cause. Remediate: the code, tests and Dockerfiles above. No Known Gap opened or closed; no policy text changed.
+
+### Phase 68 addendum: the scheduled flake hunt of 2026-12-14
+
+The `flake-hunt.yml` run of 2026-12-14 failed one story, `GraphCanvasShapes` "A small drawing with a long outside label opens at full size with the label in view": it read the node with a synchronous `getByLabelText` while the lazily loaded diagram still showed "Loading diagram…". The two stories that read a node first (this one and "A marker's text can be drawn outside its marker") now use `findNodeEl`, which waits for the node; the other readers already wait on a diagram element first. Five parallel runs of the file pass. **Decided by: Agent.** The scheduled workflows were skipped in the Phase 68 local run (**Decided by: User**), so this failure was found afterwards.
+
+## PR 82 CI failures (2026-12-17)
+
+Three failures on the pull request's first CI run, each fixed at its cause.
+
+- **Backend job: `ruff` E501** on `workflow_capture/mcp_tools.py` (the supersede tool's body parameter). The 11,135 tests and the coverage gate passed; the lint step that follows them failed. The line is wrapped. **Decided by: Agent.**
+- **E2E, "Add block menu": the last entry is reachable with the wheel.** The spec read the popover's box straight after opening a group. The popover re-fits itself to the window on the next animation frame after its content changes size (`Popover.tsx`), so the box read was the unclamped height (847 px in a 600 px window) in all three attempts. The assertion now polls for the settled box. **Decided by: Agent.**
+- **E2E, "project admin: action types" (flaky, passed on retry).** The New project dialog opened before the organisation list had loaded. The organisation picker then mounted with `autoFocus` while a name was being typed, took the focus, and the typed text was lost (Create stayed disabled; the trace shows an empty Name and the picker focused). This is a product defect on a slow connection, not only a test race. `ProjectListPage` now draws the New project and Import project fields only once the organisations are loaded (a spinner until then); a story pins it. Verified by four consecutive runs of both specs with no retries. **Decided by: Agent.**
+- The local test database still had the earlier shape of the unreleased `0220_workflow_capture` migration, which made organisation creation fail locally (`workflow_type_definitions` missing) and failed seven state-mutating specs; the checks ran against a temporary database that has since been dropped.
+
+## Image scan: a fix the architecture cannot install is not a failure (2026-12-18)
+
+- **Finding.** The arm64 docs and frontend image legs failed the Trivy gate on busybox (HIGH, fixed in 1.37.0-r33). Both Dockerfiles already run `apk upgrade`, and the build installed r32. Alpine builds each architecture separately: on every mirror checked (the primary CDN, two others and `edge`'s stable counterpart), aarch64 stopped at r32 while x86_64 had r35. The vulnerability database lists the fix as released, so `--ignore-unfixed` did not apply, and nothing in the repository could install it on arm64.
+- **Decision (Decided by: User, from four options).** The gate is made installability-aware rather than given an exception list, a time-boxed ignore entry or an `edge` package. `scripts/image_scan_gate.py` runs Trivy with JSON output and keeps a finding when it has a released fix; for an Alpine package it then asks the scanned image's own `apk` (as root, on the image's architecture) whether any repository version reaches the fix. Only a positive "no version reaches it" sets a finding aside, as a `::warning::` on every run. Any other outcome (another package manager, no network, an unlisted package, a failed run) keeps the finding blocking, so nothing is set aside without proof and nothing is suppressed by name. When Alpine publishes the package, the same run starts failing on it and the build's `apk upgrade` installs it.
+- **Scope.** Both Trivy steps in `ci.yml` (the amd64 `image-scan` job and the arm64 smoke legs) call the script. Debian and Python findings behave exactly as before. A package that exists for amd64 only and never reaches arm64 stays a warning for as long as that holds; the warning is the visible record, and review of it belongs to whoever reads a green run's annotations.
+- **Static analysis.** Semgrep reported the Trivy image reference, read from the environment, as a tainted argument to `subprocess.run` (a list-form call with a pinned CI value, so not exploitable). The script now takes it as `--trivy-image` instead of reading `TRIVY_IMAGE`, and the workflow passes it explicitly; no suppression comment is used. Verified with the CI Semgrep invocation: no findings.
+- **Tests.** `backend/tests/test_image_scan_gate.py` pins the filtering (no fix, installable, unknown, other ecosystem, failed check) and the exit status. The availability check was also run against the real `nginx:1.31-alpine` image on both architectures (arm64: r33 unavailable, r32 available; amd64: r33 available).

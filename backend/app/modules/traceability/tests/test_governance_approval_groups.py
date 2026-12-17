@@ -262,7 +262,7 @@ def test_the_review_deadline_does_not_approve_a_restricted_stage(client, admin_t
 
 def test_every_gated_type_refuses_a_project_manager_who_is_not_named(client, admin_token):
     org, project, token, group, _ = _approvers(client, admin_token, "Only Every Gate Org")
-    for key in ("context_strategy", "decisions", "risk_management", "compliance"):
+    for key in ("context_strategy", "decisions", "risk_management", "compliance", "workflow_capture"):
         client.put(f"/api/v1/orgs/{org['id']}/modules/{key}", json={"enabled": True}, headers=auth_headers(token))
     me = client.get("/api/v1/auth/me", headers=auth_headers(token)).json()["id"]
     types = [t["artefact_type"] for t in _policy(client, token, project["id"])["types"]]

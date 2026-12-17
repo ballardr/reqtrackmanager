@@ -25,13 +25,7 @@ export function ProjectStakeholderTypesPanel({ projectId }: { projectId: string 
       projectId={projectId}
       noun="Stakeholder"
       api={api}
-      description={
-        <>
-          This project's effective Stakeholder type list — every active organisation type (with this project's own
-          override, if any) plus any type added for this project only. Disabling or hiding a type here only affects this
-          project.
-        </>
-      }
+      help="This project's effective Stakeholder type list — every active organisation type (with this project's own override, if any) plus any type added for this project only. Disabling or hiding a type here only affects this project."
     />
   );
 }

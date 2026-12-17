@@ -21,6 +21,8 @@ export const ROLE_OPTIONS: ApproverRoleOption[] = [
   { kind: "custom", key: "role-qa", label: "Quality Lead", scope: "org" },
 ];
 
+export const REQUIREMENT_TYPES = ["Business Requirement", "Project Requirement"];
+
 export const GROUP_OPTIONS: ApproverGroupOut[] = [
   { kind: "org_group", id: "group-safety", name: "Safety team", member_count: 3 },
   { kind: "org_group", id: "group-empty", name: "Review board", member_count: 0 },
@@ -37,13 +39,30 @@ export function profileApproval(overrides: Partial<ProfileApproval> = {}): Profi
     role_options: ROLE_OPTIONS,
     group_options: GROUP_OPTIONS,
     types: [
-      { artefact_type: "requirement", label: "Requirement", module_key: "", policy: null },
+      { artefact_type: "requirement", label: "Requirement", module_key: "", policy: null, subtypes: [], subtype_options: REQUIREMENT_TYPES },
       {
         artefact_type: "decision", label: "Decision", module_key: "decisions",
         policy: approvalPolicy({ roles: [{ kind: "custom", key: "role-qa", label: "Quality Lead" }] }),
+        subtypes: [], subtype_options: [],
       },
     ],
     ...overrides,
+  };
+}
+
+/** A profile whose Requirement policy has one row limited to the Business Requirement type. */
+export function profileApprovalWithSubtype(): ProfileApproval {
+  const base = profileApproval();
+  return {
+    ...base,
+    types: base.types.map((type) => type.artefact_type === "requirement" ? {
+      ...type,
+      policy: approvalPolicy({ roles: [{ kind: "project", key: "project_manager", label: "Project Manager" }] }),
+      subtypes: [{
+        subtype: "Business Requirement",
+        policy: approvalPolicy({ groups: [GROUP_OPTIONS[0]], only_these_may_approve: true }),
+      }],
+    } : type),
   };
 }
 
@@ -57,6 +76,7 @@ export function projectApproval(overrides: Partial<ProjectApproval> = {}): Proje
     types: [
       {
         artefact_type: "requirement", label: "Requirement", module_key: "", own: null, inherited_from: "Programme Alpha", ...open,
+        subtypes: [], subtype_options: REQUIREMENT_TYPES,
         effective: [
           {
             role: { kind: "project", key: "project_manager", label: "Project Manager" }, group: null,
@@ -68,10 +88,36 @@ export function projectApproval(overrides: Partial<ProjectApproval> = {}): Proje
         artefact_type: "decision", label: "Decision", module_key: "decisions", ...open,
         own: approvalPolicy({ roles: [{ kind: "custom", key: "role-qa", label: "Quality Lead" }] }), inherited_from: null,
         effective: [{ role: { kind: "custom", key: "role-qa", label: "Quality Lead" }, group: null, sources: ["project"], applies: true }],
+        subtypes: [], subtype_options: [],
       },
-      { artefact_type: "strategy", label: "Strategy", module_key: "context_strategy", own: null, inherited_from: null, effective: [], ...open },
+      {
+        artefact_type: "strategy", label: "Strategy", module_key: "context_strategy", own: null, inherited_from: null, effective: [],
+        subtypes: [], subtype_options: [], ...open,
+      },
     ],
     ...overrides,
+  };
+}
+
+/** A project whose Requirement has a policy of its own limited to the Business Requirement type, and one that is no longer listed. */
+export function projectApprovalWithSubtypes(): ProjectApproval {
+  const base = projectApproval();
+  const qa = { kind: "custom" as const, key: "role-qa", label: "Quality Lead" };
+  const limited = {
+    inherited_from: null, only_these_may_approve: true, restricted_by: ["project"], covers_change_requests: false, no_approver: false,
+  };
+  return {
+    ...base,
+    types: base.types.map((type) => type.artefact_type === "requirement" ? {
+      ...type,
+      subtypes: [
+        {
+          subtype: "Business Requirement", own: approvalPolicy({ roles: [qa], only_these_may_approve: true }), available: true,
+          effective: [{ role: qa, group: null, sources: ["project"], applies: true }], ...limited,
+        },
+        { subtype: "Retired Requirement", own: null, available: false, effective: [], ...limited, inherited_from: "Programme Alpha" },
+      ],
+    } : type),
   };
 }
 
@@ -81,7 +127,7 @@ export function restrictedProjectApproval(): ProjectApproval {
     types: [
       {
         artefact_type: "risk", label: "Risk", module_key: "risk_management", own: null, inherited_from: null,
-        only_these_may_approve: true, restricted_by: ["Regulated work"], covers_change_requests: false, no_approver: true,
+        subtypes: [], subtype_options: [], only_these_may_approve: true, restricted_by: ["Regulated work"], covers_change_requests: false, no_approver: true,
         effective: [
           { role: null, group: GROUP_OPTIONS[1], sources: ["Regulated work"], applies: true },
           { role: { kind: "custom", key: "role-qa", label: "Quality Lead" }, group: null, sources: ["project"], applies: false },

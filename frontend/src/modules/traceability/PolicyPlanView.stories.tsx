@@ -76,8 +76,9 @@ export const LongText: Story = {
           ownPolicies={null}
           profiles={POLICY_PLAN.profiles.map((profile, index) => ({
             ...profile,
-            file_name: stressText(long, profile.file_name, "name"),
-            target_name: stressText(long, profile.target_name, "name"),
+            // Profile names are unique, in a file and in an organisation.
+            file_name: profile.file_name && `${stressText(long, profile.file_name, "name")} ${index}`,
+            target_name: `${stressText(long, profile.target_name, "name")} ${index}`,
             reach: profile.reach.map((reach) => ({ ...reach, project_name: reach.project_name && stressText(long, reach.project_name, "word") })),
             rows: profile.rows.map((row) => ({ ...row, row_key: stressText(long, row.row_key + index, "word"), reason: row.reason && stressText(long, row.reason, "summary") })),
           }))}

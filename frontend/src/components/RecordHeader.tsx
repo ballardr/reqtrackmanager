@@ -38,7 +38,8 @@ import { withDetailRank } from "./detailCardOrder";
 /**
  * @param recordLabel Singular record name; the menu is named "{recordLabel} actions".
  * @param title The record's title (heading text).
- * @param titleAddon Small control shown right after the title (an `EntitySwitcher`).
+ * @param titleAddon Small control shown right after the title (an `EntitySwitcher`), and after the code unless `addonBeforeCode`.
+ * @param addonBeforeCode Draws `titleAddon` between the title and the code, for a control that qualifies the title (a version) rather than the record's identity.
  * @param code Human-readable code (`REQ-001`), shown as a small muted suffix.
  * @param codeOwner The owning organisation's code for a record the organisation owns (`PER-001` becomes `ACME-PER-001`).
  * @param subtitle Secondary line under the title (type, owner, priority).
@@ -57,6 +58,7 @@ export function RecordHeader({
   recordLabel,
   title,
   titleAddon,
+  addonBeforeCode = false,
   code,
   codeOwner,
   subtitle,
@@ -74,6 +76,7 @@ export function RecordHeader({
   recordLabel: string;
   title: ReactNode;
   titleAddon?: ReactNode;
+  addonBeforeCode?: boolean;
   code?: string;
   codeOwner?: string | null;
   subtitle?: ReactNode;
@@ -120,10 +123,11 @@ export function RecordHeader({
       >
         <div className="record-header__title">
           <Heading className="record-header__heading">{title}</Heading>
+          {titleAddon && addonBeforeCode && <>{" "}<span className="record-header__addon">{titleAddon}</span></>}
           {code && (
             <>{" "}<span className="record-header__code text-muted"><RecordCode code={code} ownerProjectCode={codeOwner} /></span></>
           )}
-          {titleAddon && <>{" "}<span className="record-header__addon">{titleAddon}</span></>}
+          {titleAddon && !addonBeforeCode && <>{" "}<span className="record-header__addon">{titleAddon}</span></>}
         </div>
       </ItemRow>
       {(badges || approval?.self_approved || version !== undefined || tags) && (

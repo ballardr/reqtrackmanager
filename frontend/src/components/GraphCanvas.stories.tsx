@@ -996,6 +996,38 @@ export const CommentModeReportsWhatAClickLandedOn: Story = {
   },
 };
 
+/** A pin with a scaling rule shrinks with the diagram and is not drawn below its hiding zoom; a pin without one keeps its size and stays. */
+export const AScalingPinShrinksAndIsHiddenWhenZoomedOut: Story = {
+  render: () => (
+    <GraphCanvas
+      nodes={NODES} edges={EDGES} ariaLabel="Scaling pins" showViewToggle={false}
+      pins={[
+        { id: "fixed", x: 0, y: 0, anchor: { kind: "node", id: "gateway" } },
+        { id: "scaled", x: 0, y: 0, anchor: { kind: "node", id: "gateway" }, scaling: { hideBelowZoom: 0.5, minScale: 0.6 } },
+      ]}
+      renderPin={(pin) => <button type="button" aria-label={`Pin ${pin.id}`}>{pin.id}</button>}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const scaleOf = (name: string) => (canvas.getByRole("button", { name }).closest(".graph-pin") as HTMLElement).style.getPropertyValue("--graph-pin-scale");
+    await canvas.findByRole("button", { name: "Pin scaled" });
+    await expect(scaleOf("Pin fixed")).toBe("");
+    // Zoom out until the scaling pin is withdrawn; it shrinks on the way and the fixed pin is untouched.
+    let smallest = 1;
+    for (let step = 0; step < 12 && canvas.queryByRole("button", { name: "Pin scaled" }); step += 1) {
+      smallest = Math.min(smallest, Number(scaleOf("Pin scaled") || 1));
+      await userEvent.click(canvas.getByRole("button", { name: /zoom out/i }));
+      await new Promise((resolve) => setTimeout(resolve, 80));
+    }
+    await waitFor(() => expect(canvas.queryByRole("button", { name: "Pin scaled" })).not.toBeInTheDocument());
+    await expect(smallest).toBeLessThan(1);
+    await expect(smallest).toBeGreaterThanOrEqual(0.6);
+    await expect(canvas.getByRole("button", { name: "Pin fixed" })).toBeInTheDocument();
+    await expect(scaleOf("Pin fixed")).toBe("");
+  },
+};
+
 /** A pin is drawn by the consumer's render function at its place, anchored pins follow their node, and a pin whose node is not drawn is detached. */
 export const PinsAreDrawnAtOneSizeAndFollowTheirNode: Story = {
   render: () => (
@@ -2211,5 +2243,197 @@ export const AResizedBoxIsMeasuredAgain: Story = {
     const before = lineEnds(canvasElement, "e1")[0];
     await userEvent.click(canvas.getByRole("button", { name: "Widen Sensor" }));
     await waitFor(() => expect(lineEnds(canvasElement, "e1")[0]).toBeCloseTo(before + 60, 0));
+  },
+};
+
+/** A swimlane: a container titled down its left side, with a lane inside that does not move on its own. */
+const SWIMLANE: GraphCanvasNode[] = [
+  { id: "pool", label: "Supplier", x: 0, y: 0, width: 520, height: 220, container: true, titleSide: "left", titleRule: true, resizable: true },
+  { id: "lane", label: "Dispatch", x: 30, y: 0, width: 490, height: 220, container: true, titleSide: "left", movable: false, resizable: true, connectable: false, parentId: "pool" },
+  { id: "a", label: "Pick the order", x: 80, y: 80, width: 140, height: 60 },
+  { id: "b", label: "Send the order", x: 340, y: 80, width: 140, height: 60 },
+];
+
+/** Where a line's drawn path starts and ends, in the canvas's own coordinates. */
+function exactEnds(root: HTMLElement, id: string): { x: number; y: number }[] {
+  const path = root.querySelector<SVGPathElement>(`.react-flow__edge[data-id="${id}"] .react-flow__edge-path`);
+  if (!path) return [];
+  return [0, path.getTotalLength()].map((at) => {
+    const point = path.getPointAtLength(at);
+    return { x: Math.round(point.x), y: Math.round(point.y) };
+  });
+}
+
+export const SwimlanesAndLineStyles: Story = {
+  render: () => (
+    <GraphCanvas
+      nodes={SWIMLANE}
+      edges={[{
+        id: "m", source: "a", target: "b", label: "Order", dashPattern: "6 4", startDecoration: "circle",
+        endDecoration: "open-arrow", sourceAt: { x: 220, y: 100 }, targetAt: { x: 340, y: 100 },
+      }]}
+      ariaLabel="Dispatch lanes" showViewToggle={false} onNodesResize={fn()}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const pool = await canvas.findByLabelText("Supplier, node");
+    await expect(pool.closest(".react-flow__node")?.querySelector(".graph-node-title-left.graph-node-title-rule")).not.toBeNull();
+    const lane = (await canvas.findByLabelText("Dispatch, node")).closest(".react-flow__node")!;
+    await expect(lane.classList.contains("draggable")).toBe(false);
+    // A line given exact ends starts and finishes there, with its own marks and dashes.
+    await waitFor(() => expect(exactEnds(canvasElement, "m")).toEqual([{ x: 220, y: 100 }, { x: 340, y: 100 }]));
+    const path = canvasElement.querySelector<SVGPathElement>('.react-flow__edge[data-id="m"] .react-flow__edge-path')!;
+    await expect(path.style.strokeDasharray).toBe("6, 4");
+    await expect(path.getAttribute("marker-start")).toContain("circle");
+    await expect(path.getAttribute("marker-end")).toContain("open");
+  },
+};
+
+/** A child is confined to its parent unless it says it may leave; a shape that cannot be dragged never pans the canvas. */
+export const ChildrenStayInTheirParentUnlessTheyMayLeave: Story = {
+  args: { onNodesMove: fn() },
+  render: (args) => (
+    <GraphCanvas
+      nodes={[
+        { id: "pool", label: "Supplier", x: 0, y: 0, width: 400, height: 200, container: true, movable: false, connectable: false },
+        { id: "confined", label: "Confined", x: 40, y: 40, width: 100, height: 60, parentId: "pool" },
+        { id: "free", label: "Free", x: 40, y: 120, width: 100, height: 60, parentId: "pool", leavesParent: true },
+        { id: "fixed", label: "Fixed", x: 200, y: 40, width: 60, height: 60, marker: true, movable: false, parentId: "pool" },
+      ]}
+      edges={[]} ariaLabel="Confinement" showViewToggle={false} onNodesMove={args.onNodesMove}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText("Confined, node");
+    const nodeOf = (name: string) => canvas.getByLabelText(`${name}, node`).closest(".react-flow__node") as HTMLElement;
+    await expect(nodeOf("Fixed")).toHaveClass("nopan");
+    await expect(nodeOf("Confined")).toHaveClass("nopan");
+    await expect(nodeOf("Supplier")).not.toHaveClass("nopan");
+    const pool = nodeOf("Supplier").getBoundingClientRect();
+    const drag = async (name: string) => {
+      const box = nodeOf(name).getBoundingClientRect();
+      const x = box.left + box.width / 2;
+      const y = box.top + box.height / 2;
+      await userEvent.pointer([
+        { keys: "[MouseLeft>]", target: nodeOf(name), coords: { clientX: x, clientY: y } },
+        { target: nodeOf(name), coords: { clientX: x + 600, clientY: y } },
+        { target: nodeOf(name), coords: { clientX: x + 1200, clientY: y } },
+        { keys: "[/MouseLeft]", target: nodeOf(name), coords: { clientX: x + 1200, clientY: y } },
+      ]);
+    };
+    await drag("Confined");
+    await waitFor(() => expect(nodeOf("Confined").getBoundingClientRect().right).toBeLessThanOrEqual(pool.right + 1));
+    await drag("Free");
+    await waitFor(() => expect(nodeOf("Free").getBoundingClientRect().right).toBeGreaterThan(pool.right + 1));
+  },
+};
+
+/** One node of a canvas that is not otherwise resizable can be resized, from the keyboard as well. */
+export const ResizesOnlyTheNodeThatAllowsIt: Story = {
+  args: { onNodesResize: fn() },
+  render: (args) => (
+    <GraphCanvas
+      nodes={[{ ...SWIMLANE[0], height: 160 }, { id: "plain", label: "Plain", x: 0, y: 240 }]}
+      edges={[]} ariaLabel="One resizable" showViewToggle={false} onNodesResize={args.onNodesResize}
+      selected={{ kind: "node", id: "pool" }} onSelect={fn()}
+    />
+  ),
+  play: async ({ canvasElement, args }) => {
+    const pool = await within(canvasElement).findByLabelText("Supplier, node");
+    pool.focus();
+    await userEvent.keyboard("{Alt>}{ArrowRight}{/Alt}");
+    await waitFor(() => expect(args.onNodesResize).toHaveBeenCalledWith([expect.objectContaining({ id: "pool", width: 530 })]));
+  },
+};
+
+/** A container's long name stays on one line inside its title band. */
+export const LongContainerNames: Story = {
+  render: () => (
+    <GraphCanvas
+      nodes={SWIMLANE.map((n) => (n.container ? { ...n, label: "Anextremelylongunbrokencontainernamethatgoesonandon".repeat(3) } : n))}
+      edges={[]} ariaLabel="Long lane names" showViewToggle={false}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByLabelText("Pick the order, node");
+    for (const title of canvasElement.querySelectorAll<HTMLElement>(".graph-node-title")) {
+      const node = title.closest(".react-flow__node")!.getBoundingClientRect();
+      const box = title.getBoundingClientRect();
+      await expect(box.right).toBeLessThanOrEqual(node.right + 1);
+      await expect(box.bottom).toBeLessThanOrEqual(node.bottom + 1);
+    }
+  },
+};
+
+/** The corner of a selected container resizes it, with a lane inside reaching the same corner. */
+export const TheResizeCornerIsNotCovered: Story = {
+  render: () => (
+    <GraphCanvas
+      nodes={SWIMLANE.slice(0, 2)} edges={[]} ariaLabel="Corner" showViewToggle={false} onNodesResize={fn()}
+      selected={{ kind: "node", id: "pool" }} onSelect={fn()}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByLabelText("Supplier, node");
+    await expect(canvasElement.querySelectorAll('.react-flow__node[data-id="lane"] .react-flow__handle')).toHaveLength(0);
+    await waitFor(async () => {
+      const corner = canvasElement.querySelector(".react-flow__resize-control.handle.bottom.right")!.getBoundingClientRect();
+      const at = { x: corner.x + corner.width / 2, y: corner.y + corner.height / 2 };
+      await expect(document.elementFromPoint(at.x, at.y)?.className).toContain("react-flow__resize-control");
+    });
+  },
+};
+
+/** The viewport's translation and zoom, read from the transform React Flow writes on it. */
+function viewOf(root: HTMLElement): { x: number; y: number; k: number } {
+  const transform = (root.querySelector(".react-flow__viewport") as HTMLElement).style.transform;
+  const match = /translate\((-?[\d.]+)px,\s*(-?[\d.]+)px\) scale\((-?[\d.]+)\)/.exec(transform);
+  return { x: Number(match?.[1]), y: Number(match?.[2]), k: Number(match?.[3]) };
+}
+
+/** Sends a wheel event to the node under the canvas; returns whether the page's own scroll was left alone (not cancelled). */
+function wheel(root: HTMLElement, init: WheelEventInit): boolean {
+  const target = root.querySelector(".react-flow__pane") as HTMLElement;
+  return target.dispatchEvent(new WheelEvent("wheel", { bubbles: true, cancelable: true, ...init }));
+}
+
+/** A mostly sideways swipe pans the canvas by the swipe's distance, keeps the zoom, and does not scroll the page. */
+export const ASidewaysSwipePansTheCanvas: Story = {
+  render: () => <Host height={360} />,
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByLabelText("Sensor, node");
+    await settled(canvasElement);
+    const before = viewOf(canvasElement);
+    const left = wheel(canvasElement, { deltaX: 120, deltaY: 6 });
+    await waitFor(() => expect(viewOf(canvasElement).x).toBeCloseTo(before.x - 120, 0));
+    await expect(viewOf(canvasElement).y).toBeCloseTo(before.y, 0);
+    await expect(viewOf(canvasElement).k).toBeCloseTo(before.k, 5);
+    await expect(left).toBe(false);
+    wheel(canvasElement, { deltaX: -50, deltaY: 0 });
+    await waitFor(() => expect(viewOf(canvasElement).x).toBeCloseTo(before.x - 70, 0));
+  },
+};
+
+/** A vertical swipe and a pinch (a wheel event with the Control key) zoom as before and are never read as a pan. */
+export const AVerticalSwipeAndAPinchStillZoom: Story = {
+  render: () => <Host height={360} />,
+  play: async ({ canvasElement }) => {
+    await within(canvasElement).findByLabelText("Sensor, node");
+    await settled(canvasElement);
+    const before = viewOf(canvasElement);
+    const first = wheel(canvasElement, { deltaX: 3, deltaY: -80, clientX: 300, clientY: 150 });
+    await waitFor(() => expect(viewOf(canvasElement).k).toBeGreaterThan(before.k));
+    await expect(first).toBe(false);
+    const mid = viewOf(canvasElement);
+    const pinch = wheel(canvasElement, { deltaX: 0, deltaY: 4, ctrlKey: true, clientX: 300, clientY: 150 });
+    await waitFor(() => expect(viewOf(canvasElement).k).toBeLessThan(mid.k));
+    await expect(pinch).toBe(false);
+    // A sideways event with the Control key is a pinch, not a pan.
+    const zoomed = viewOf(canvasElement);
+    wheel(canvasElement, { deltaX: 90, deltaY: 0, ctrlKey: true });
+    await new Promise((resolve) => setTimeout(resolve, 150));
+    await expect(viewOf(canvasElement).k).toBeCloseTo(zoomed.k, 5);
   },
 };

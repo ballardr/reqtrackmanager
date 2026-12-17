@@ -50,6 +50,8 @@ export interface LinkGraphEdge {
   dedicated: boolean;
   /** Why the link exists when it was not authored directly (a carried-over link: "Copied from REQ-001"). */
   note?: string | null;
+  /** What the module that keeps a dedicated link says about it (the lanes a record is the actor of). */
+  detail?: string | null;
 }
 
 export interface LinkGraph {

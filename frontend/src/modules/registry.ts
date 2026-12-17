@@ -1,3 +1,4 @@
+import { registerActivityActionLabels } from "../api/types";
 import type { ReportViewDef, TierAModuleDefinition } from "./types";
 
 /**
@@ -32,6 +33,8 @@ const moduleFiles = import.meta.glob<{ moduleDefinition: TierAModuleDefinition }
 export const installedModules: TierAModuleDefinition[] = Object.values(moduleFiles)
   .map((mod) => mod.moduleDefinition)
   .sort((a, b) => a.key.localeCompare(b.key));
+
+for (const module of installedModules) registerActivityActionLabels(module.activityActionLabels ?? {});
 
 /** Looks up a Tier A module's route registration by its `module_key`, or
  * `undefined` if no installed module registers that key (e.g. a currently-

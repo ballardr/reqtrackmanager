@@ -4,6 +4,10 @@ sidebar_position: 2
 
 # Quick start (local / evaluation)
 
+:::caution Beta: not yet stable
+ReqTrackManager is in beta development; behaviour, configuration and database schemas can change between releases. Back up before every upgrade, and see [Backup and disaster recovery](./backup-and-disaster-recovery.md).
+:::
+
 This is the fastest way to see ReqTrackManager running, whether you're evaluating the product or setting up to hack on this repo. It uses the dedicated dev/eval stack, **not** the production `deployments/full/docker-compose.yml` — see [Overview](./overview.md) for why the two are kept separate.
 
 ```bash

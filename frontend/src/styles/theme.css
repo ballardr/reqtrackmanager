@@ -13,6 +13,9 @@
 :root {
   /* One step of indentation per level in every tree (`TreeView`, `FolderTreeList`, the link trace). */
   --tree-indent: 1rem;
+  /* The side of a tree's chevron control and of the gap a leaf keeps in its place. */
+  --tree-toggle-size: 1.75rem;
+  --tree-toggle-glyph: 1rem;
   --color-header-bg: #14161c;
   --color-header-text: #ffffff;
   --color-header-text-muted: #a7adb8;
@@ -52,9 +55,9 @@
   --color-primary: #475569;
   --color-primary-hover: #334155;
   --color-primary-contrast: #ffffff;
-  --color-accent: #2f855a;
+  --color-accent: #276749;
   --color-danger: #c53030;
-  --color-warning: #b7791f;
+  --color-warning: #8a5a10;
   /* "awaiting decision" status tone (reviewed/submitted/in_review/pending),
      distinct from --color-warning so routine in-progress states do not compete
      with things that need attention. See docs/decisions.md. */
@@ -674,7 +677,7 @@ select.input[size] {
 .grid-editor__cell--selected {
   outline: 2px solid var(--color-accent);
   outline-offset: -2px;
-  box-shadow: inset 0 0 0 9999px rgba(47, 133, 90, 0.14);
+  box-shadow: inset 0 0 0 9999px rgba(39, 103, 73, 0.14);
 }
 
 .grid-editor__cell--active {
@@ -1486,10 +1489,12 @@ a.figure-projects-link:hover {
     /* grid-text-ok: the folded aside's column holds only its toggle */
     grid-template-columns: minmax(0, 1fr) auto;
   }
+  /* Sticky below the app header and the announcement banner, and no taller than the window below them, so the
+     panel's own scroll starts at its first row and its last row is reachable. */
   .detail-layout__aside {
     position: sticky;
-    top: 1rem;
-    max-height: calc(100vh - 2rem);
+    top: calc(var(--header-height) + var(--announcement-height) + var(--space-3));
+    max-height: calc(100vh - var(--header-height) - var(--announcement-height) - 2 * var(--space-3));
     overflow-y: auto;
   }
 }
@@ -1551,6 +1556,16 @@ a.figure-projects-link:hover {
 
 .comment-marker-detached {
   border-style: dashed;
+}
+
+/* Several threads close together (components/CommentClusterMarker): the round marker with a ring behind it, holding a count. */
+.comment-marker-cluster {
+  font-size: 0.8rem;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-primary) 30%, transparent), 0 1px 4px rgb(0 0 0 / 35%);
+}
+
+.comment-marker-cluster.comment-marker-resolved {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-text-muted) 30%, transparent), 0 1px 4px rgb(0 0 0 / 35%);
 }
 
 .comment-marker-count {
@@ -1643,6 +1658,12 @@ a.figure-projects-link:hover {
 .artefact-links__meta {
   font-size: 0.78rem;
   color: var(--color-text-muted);
+}
+
+/* Words a module takes from what people typed, so they break wherever the row requires. */
+.artefact-links__detail {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .artefact-links__list {
@@ -2258,6 +2279,17 @@ a.figure-projects-link:hover {
   background: var(--color-surface-alt);
 }
 
+/* The pill form of the trigger (`EntitySwitcher` `pill`): the shared pill shape made a button. */
+.entity-switcher-pill {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.entity-switcher-pill:hover,
+.entity-switcher-pill:focus-visible {
+  border-color: var(--color-primary);
+}
+
 .nav-rail-icons .nav-link {
   justify-content: center;
 }
@@ -2572,6 +2604,96 @@ a.figure-projects-link:hover {
     justify-content: flex-start;
     padding-top: 0;
   }
+
+  /* A headed extra column keeps its caption beside the control once the heading row is hidden. */
+  .definition-list--extra .definition-grid__row > .definition-grid__column {
+    order: 3;
+    flex: 0 1 auto;
+    padding-right: var(--space-3);
+  }
+
+  .definition-grid__column[data-label]::before {
+    content: attr(data-label);
+    margin-right: var(--space-2);
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+  }
+}
+
+/* A list with headed extra columns (`definition-list--columns`) needs about 43rem for its columns and buttons, so it
+   gives way at 44rem, the same flowing rows as above. */
+@container (max-width: 44rem) {
+  .definition-list--columns .definition-grid {
+    display: flex;
+    flex-direction: column;
+    /* The grid's own `start` would size a row to its widest control, so a long select option widened the whole row. */
+    align-items: stretch;
+  }
+
+  .definition-list--columns .definition-grid__head {
+    display: none;
+  }
+
+  .definition-list--columns .definition-grid__row {
+    display: flex;
+    min-width: 0;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: var(--space-2);
+  }
+
+  .definition-list--columns .definition-grid__cell {
+    flex: 1 1 8rem;
+    padding-right: 0;
+  }
+
+  /* A second text field (a definition) keeps a readable width and sends the row's controls to the next line instead. */
+  .definition-list--columns .definition-grid__cell:nth-child(2):not(.definition-grid__column) {
+    flex-basis: 14rem;
+  }
+
+  .definition-list--columns .definition-grid__row > .definition-grid__actions {
+    order: 2;
+    margin-left: auto;
+    padding-top: 0;
+  }
+
+  .definition-list--columns .definition-grid__row > .definition-grid__extra {
+    order: 3;
+    flex: 1 0 100%;
+    justify-content: flex-start;
+    padding-top: 0;
+  }
+
+  /* A headed extra column keeps its caption beside the control once the heading row is hidden. */
+  .definition-list--columns .definition-grid__row > .definition-grid__column {
+    order: 3;
+    flex: 0 1 auto;
+    padding-right: var(--space-3);
+  }
+
+  .definition-list--columns .definition-grid__column[data-label]::before {
+    content: attr(data-label);
+    margin-right: var(--space-2);
+    font-size: 0.75rem;
+    color: var(--color-text-muted);
+  }
+}
+
+/* A headed extra column (`DefinitionList extraColumns`) holds fixed-size controls or a short mark, started at the left. */
+.definition-grid__column {
+  justify-content: flex-start;
+  flex-wrap: nowrap;
+}
+
+/* The heading row of a category in a table (`DirectoryTable groupHeading`): the name of the rows that follow. */
+.directory-table-group > th {
+  text-align: left;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: var(--color-text-muted);
+  padding-block: var(--space-3) var(--space-1);
+  border-bottom: 1px solid var(--color-border);
 }
 
 /* A card with a height cap (`DetailCard maxHeight`): the heading stays, the content scrolls inside and does not carry
@@ -2826,8 +2948,8 @@ th:has(> .th-with-action > .th-sort) {
 .tree-toggle,
 .tree-toggle-gap {
   flex-shrink: 0;
-  height: 1.75rem;
-  width: 1.75rem;
+  height: var(--tree-toggle-size);
+  width: var(--tree-toggle-size);
 }
 .tree-toggle {
   align-items: center;
@@ -2842,8 +2964,8 @@ th:has(> .th-with-action > .th-sort) {
   padding: 0;
 }
 .tree-toggle > svg {
-  height: 1rem;
-  width: 1rem;
+  height: var(--tree-toggle-glyph);
+  width: var(--tree-toggle-glyph);
 }
 .tree-toggle:hover {
   background: var(--color-surface-alt);
@@ -2855,6 +2977,164 @@ th:has(> .th-with-action > .th-sort) {
 }
 .tree-toggle-gap {
   display: inline-block;
+}
+
+/* `TreeRow` (components/TreeRow.tsx): one row of a tree in a table cell. The host (the table cell) is the box the guide
+   lines run the whole height of, so a line stays whole when a neighbouring cell makes the row tall. A line's horizontal place is its static position in a flex box (centred in the chevron's column),
+   so nothing is measured; the elbow is level with the chevron's centre. `--tree-pad-y` is the cell's own top padding. */
+td:has(.tree-row) {
+  position: relative;
+  --tree-pad-y: var(--space-3);
+  --tree-host-edge: 1px;
+}
+/* `.tree-host`: a box that holds one tree row inside a cell that holds several, so its lines run the height of that row. */
+.tree-host {
+  --tree-host-edge: 0px;
+  --tree-pad-y: 0px;
+  position: relative;
+}
+.tree-row {
+  --tree-elbow-y: calc(var(--tree-pad-y, 0px) + var(--tree-toggle-size) / 2);
+  --tree-line: color-mix(in srgb, var(--color-text-muted) 60%, transparent);
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: flex-start;
+  min-width: 0;
+}
+.tree-row--field {
+  --tree-elbow-y: 50%;
+  align-items: center;
+}
+.tree-row__level {
+  box-sizing: border-box;
+  display: flex;
+  flex: none;
+  padding-inline-start: calc(var(--tree-toggle-size) / 2);
+  width: var(--tree-indent);
+}
+.tree-row__lead {
+  display: flex;
+  flex: none;
+  justify-content: center;
+  width: var(--tree-toggle-size);
+}
+.tree-row__body {
+  box-sizing: border-box;
+  flex: 1 1 0;
+  min-height: var(--tree-toggle-size);
+  min-width: 0;
+  padding-block-start: max(0px, calc((var(--tree-toggle-size) - 1lh) / 2));
+}
+.tree-row--field > .tree-row__body {
+  align-items: center;
+  display: flex;
+  padding-block-start: 0;
+}
+.tree-row__body--details {
+  min-height: 0;
+  padding-block: 0 var(--space-2);
+}
+.tree-row--details {
+  --tree-elbow-y: 0px;
+}
+.tree-row__line,
+.tree-row__stem {
+  background: var(--tree-line);
+  bottom: calc(-1 * var(--tree-host-edge, 0px));
+  pointer-events: none;
+  position: absolute;
+  top: 0;
+  width: 1px;
+}
+/* The stem starts just under the chevron's glyph: the glyph is a quarter of its box tall, centred on the elbow. */
+.tree-row__stem {
+  top: calc(var(--tree-elbow-y) + var(--tree-toggle-glyph) / 8 + 0.2rem);
+}
+.tree-row__stem--through {
+  top: 0;
+}
+.tree-row__line--end {
+  bottom: auto;
+  height: var(--tree-elbow-y);
+}
+/* The branch to the row's own chevron; a leaf has no glyph, so its branch runs on to where the chevron's column ends. */
+.tree-row__line--own::after {
+  background: inherit;
+  content: "";
+  height: 1px;
+  inset-inline-start: 0;
+  position: absolute;
+  top: var(--tree-elbow-y);
+  width: 0.5rem;
+}
+.tree-row__line--leaf::after {
+  width: var(--tree-indent);
+}
+/* The last child's line is only as tall as the elbow, so the branch sits on its lower edge: a `top` measured against the
+   line would resolve a percentage elbow (a row of fields) to a share of the line, not of the row. */
+.tree-row__line--end.tree-row__line--own::after {
+  bottom: 0;
+  top: auto;
+}
+/* Rows stack as cards below 720px, where a cell has no column to guide. */
+@media (max-width: 720px) {
+  td .tree-row__line,
+  td .tree-row__stem {
+    display: none;
+  }
+}
+
+/* `RowReorder` (components/RowReorder.tsx): the grip that moves a row, the line that shows where it will land and the chip
+   that follows the pointer. The wrapper is the box the line is placed in. */
+.row-reorder {
+  position: relative;
+}
+.row-reorder__grip {
+  cursor: grab;
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+.row-reorder__grip[aria-disabled="true"] {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+[data-reordering="true"] .row-reorder__grip,
+[data-reordering="true"] {
+  cursor: grabbing;
+}
+.row-reorder__moving {
+  opacity: 0.45;
+}
+.row-reorder__line {
+  background: var(--color-accent);
+  border-radius: 1px;
+  height: 2px;
+  margin-top: -1px;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  z-index: 5;
+}
+.row-reorder__line::before {
+  background: var(--color-accent);
+  border-radius: 50%;
+  content: "";
+  height: 8px;
+  left: -4px;
+  position: absolute;
+  top: -3px;
+  width: 8px;
+}
+.row-reorder__chip {
+  background: var(--color-surface);
+  border: 1px solid var(--color-accent);
+  border-radius: var(--radius-sm, 4px);
+  box-shadow: var(--shadow-sm);
+  display: block;
+  max-width: 24rem;
+  padding: var(--space-1) var(--space-2);
+  width: max-content;
 }
 
 /* `TreeSelect` row: the label takes the row and its checkbox sits in one column at the right edge, so the
@@ -2960,6 +3240,14 @@ td:has(> .disclosure-toggle) {
 td .principal-badge .cell-text {
   max-width: 14rem;
 }
+/* `DirectoryTable` `rowDetails`: the panel under a record's row belongs to it, so the rule between them is dropped and the
+   panel's cell starts at the row's lower edge (a guide line of a tree then runs on through it). */
+tr:has(+ .directory-table-details) > td {
+  border-bottom: none;
+}
+.directory-table-details > td {
+  padding-block-start: 0;
+}
 .directory-table--top td {
   vertical-align: top;
 }
@@ -3018,6 +3306,14 @@ th.directory-table-floor {
 /* The identifying columns ahead of the two lines stand level with the middle of their record. */
 .directory-table--lines .directory-table-outer {
   vertical-align: middle;
+}
+.directory-table--lines .directory-table-outer--top {
+  vertical-align: top;
+}
+/* A tree row of fields in a top-aligned outer cell of a two-line table: the cell is as tall as the record, so the elbow is
+   the middle of the one control the row holds, not of the cell. */
+.directory-table--lines .directory-table-outer--top .tree-row--field {
+  --tree-elbow-y: calc(var(--tree-pad-y, 0px) + 2.25rem / 2);
 }
 /* A faint broken rule between the two headings of one column, so they do not read as one heading. */
 .directory-table--lines thead tr:first-child > th:not([rowspan]):not(:only-child) {
@@ -3333,6 +3629,14 @@ th.directory-table-floor {
     border-bottom: 1px solid var(--color-border);
     padding: var(--space-3) 0;
   }
+  /* A row and the panel opened under it are one card. */
+  tr:has(+ .directory-table-details) {
+    border-bottom: none;
+    padding-bottom: 0;
+  }
+  .directory-table-details {
+    padding-top: 0;
+  }
   /* A two-line record is one card: the rule and the spacing belong to its `<tbody>`. */
   .directory-table--lines tbody {
     border-bottom: 1px solid var(--color-border);
@@ -3474,6 +3778,17 @@ th.directory-table-floor {
   gap: var(--space-2);
   padding: var(--space-4) var(--space-5);
   border-bottom: 1px solid var(--color-border);
+}
+
+/* A movable dialog's header is its drag handle; a press on a control in it still acts as that control. */
+.dialog-header--movable {
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.dialog-card.is-moving .dialog-header--movable {
+  cursor: grabbing;
 }
 
 .dialog-header-row {
@@ -3760,6 +4075,23 @@ th.directory-table-floor {
 
 .menu-item-hint {
   font-size: 0.8rem;
+}
+
+/* A row of an option list (`OptionListbox`): an optional picture of a fixed width, then the choice's name over a second line
+   saying what it means. The text may be long, so it wraps inside the row and never widens it. */
+.menu-option-icon {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 2.5rem;
+}
+
+.menu-option-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .menu-footer {
@@ -4305,12 +4637,6 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
   max-width: 100%;
 }
 
-/* A closed collapsible bar that holds non-default content: an accent edge beside the "N changed" pill (text plus edge, never colour alone). */
-.collapsible-bar--marked {
-  border-left: 3px solid var(--color-accent);
-  padding-left: var(--space-2);
-}
-
 /* Tile view (`TileGrid`, `TileCard`): the one grid and card of every list's tiles. The title is the link; badges follow
    it on the row and an actions control sits at the right, so a long title is cut with an ellipsis, not the actions. */
 .tile-grid {
@@ -4532,12 +4858,19 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
   padding-bottom: var(--space-1);
 }
 
-/* The draft status, its Save draft and Discard changes buttons and the Autosave switch, in one line before Save new version. */
-.designer-bar__draft {
+/* An editor's save status, the buttons that apply and the Auto-save switch, in one line (`AutoSaveStatus`). */
+.autosave-status {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   gap: var(--space-3);
+  min-width: 0;
+}
+
+/* A refusal from the server may be long, so the status wraps rather than widening its row. */
+.autosave-status__text {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .designer-panel {
@@ -5011,7 +5344,7 @@ th:has(> .th-with-action > .th-sort) > .th-with-action {
 .overview-resize svg { width: 14px; height: 14px; }
 .overview-edit-bar {
   position: sticky;
-  top: 0;
+  top: calc(var(--header-height) + var(--announcement-height));
   z-index: 20;
   padding: var(--space-2) 0;
   background: var(--color-bg);

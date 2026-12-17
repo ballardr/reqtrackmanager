@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { buildDiagram, buildElement, buildFolder, buildStateMachine, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
 import { ProjectDiagramsPage } from "./ProjectDiagramsPage";
+import { clickThatCloses } from "../../testing/clickThatCloses";
 
 const DIAGRAMS = [
   buildDiagram(),
@@ -50,7 +51,7 @@ export const NewDiagramPostsTheForm: Story = {
     const dialog = within(within(document.body).getByRole("dialog"));
     await userEvent.type(await dialog.findByLabelText(/^Name/), "Context");
     await userEvent.click(dialog.getByRole("checkbox", { name: "Place the scope's elements" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    clickThatCloses(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
       `/api/v1/projects/${PROJECT_ID}/modules/architecture/diagrams`,
       expect.objectContaining({ name: "Context", scope_element_id: null, populate: true, activate: false, connection_detail: false }),
@@ -178,7 +179,7 @@ export const NewStateMachineDiagramPostsItsOwnForm: Story = {
     await userEvent.type(dialog.getByLabelText(/^Name/), "Modes");
     await expect(dialog.getByRole("button", { name: "Save" })).toBeDisabled();
     await userEvent.selectOptions(dialog.getByLabelText(/^Element/), "el-1");
-    await userEvent.click(dialog.getByRole("button", { name: "Save" }));
+    clickThatCloses(dialog.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
       `/api/v1/projects/${PROJECT_ID}/modules/architecture/state-machine-diagrams`,
       expect.objectContaining({ name: "Modes", element_id: "el-1", activate: false }),

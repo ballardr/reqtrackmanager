@@ -1,0 +1,2128 @@
+{
+  "resolve": [
+    {
+      "name": "an unset lane and stage continue from the previous sibling",
+      "lanes": [
+        {
+          "id": "poolA",
+          "kind": "pool",
+          "pool_id": null,
+          "area_id": null
+        },
+        {
+          "id": "poolB",
+          "kind": "pool",
+          "pool_id": null,
+          "area_id": null
+        },
+        {
+          "id": "laneA1",
+          "kind": "lane",
+          "pool_id": "poolA",
+          "area_id": null
+        },
+        {
+          "id": "laneA2",
+          "kind": "lane",
+          "pool_id": "poolA",
+          "area_id": null
+        },
+        {
+          "id": "laneB1",
+          "kind": "lane",
+          "pool_id": "poolB",
+          "area_id": null
+        },
+        {
+          "id": "front",
+          "kind": "lane",
+          "pool_id": null,
+          "area_id": "areaFront"
+        }
+      ],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": "laneA1",
+          "stage_id": "s1",
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "c",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": "laneA2",
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "d",
+          "parent_id": null,
+          "position": 3,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": "s2",
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {
+        "a": [
+          "poolA",
+          "laneA1",
+          null,
+          "s1"
+        ],
+        "b": [
+          "poolA",
+          "laneA1",
+          null,
+          "s1"
+        ],
+        "c": [
+          "poolA",
+          "laneA2",
+          null,
+          "s1"
+        ],
+        "d": [
+          "poolA",
+          "laneA2",
+          null,
+          "s2"
+        ]
+      },
+      "implied": [
+        [
+          "a",
+          "b",
+          "sequence"
+        ],
+        [
+          "b",
+          "c",
+          "sequence"
+        ],
+        [
+          "c",
+          "d",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "b",
+        "c",
+        "d"
+      ],
+      "numbers": {
+        "a": "1",
+        "b": "2",
+        "c": "3",
+        "d": "4"
+      },
+      "event_looks": {}
+    },
+    {
+      "name": "a child starts from its parent and its lane never leaks out of its group",
+      "lanes": [
+        {
+          "id": "poolA",
+          "kind": "pool",
+          "pool_id": null,
+          "area_id": null
+        },
+        {
+          "id": "poolB",
+          "kind": "pool",
+          "pool_id": null,
+          "area_id": null
+        },
+        {
+          "id": "laneA1",
+          "kind": "lane",
+          "pool_id": "poolA",
+          "area_id": null
+        },
+        {
+          "id": "laneA2",
+          "kind": "lane",
+          "pool_id": "poolA",
+          "area_id": null
+        },
+        {
+          "id": "laneB1",
+          "kind": "lane",
+          "pool_id": "poolB",
+          "area_id": null
+        },
+        {
+          "id": "front",
+          "kind": "lane",
+          "pool_id": null,
+          "area_id": "areaFront"
+        }
+      ],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": "laneA1",
+          "stage_id": "s1",
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "p",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "task",
+          "place_id": "laneA2",
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "c1",
+          "parent_id": "p",
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "c2",
+          "parent_id": "p",
+          "position": 1,
+          "step_type": "task",
+          "place_id": "laneA1",
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "after",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {
+        "a": [
+          "poolA",
+          "laneA1",
+          null,
+          "s1"
+        ],
+        "p": [
+          "poolA",
+          "laneA2",
+          null,
+          "s1"
+        ],
+        "c1": [
+          "poolA",
+          "laneA2",
+          null,
+          "s1"
+        ],
+        "c2": [
+          "poolA",
+          "laneA1",
+          null,
+          "s1"
+        ],
+        "after": [
+          "poolA",
+          "laneA2",
+          null,
+          "s1"
+        ]
+      },
+      "implied": [
+        [
+          "c1",
+          "c2",
+          "sequence"
+        ],
+        [
+          "a",
+          "p",
+          "sequence"
+        ],
+        [
+          "p",
+          "after",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "p",
+        "c1",
+        "c2",
+        "after"
+      ],
+      "numbers": {
+        "a": "1",
+        "p": "2",
+        "c1": "2.1",
+        "c2": "2.2",
+        "after": "3"
+      },
+      "event_looks": {}
+    },
+    {
+      "name": "a pool alone leaves no lane and a lane in an area carries the area",
+      "lanes": [
+        {
+          "id": "poolA",
+          "kind": "pool",
+          "pool_id": null,
+          "area_id": null
+        },
+        {
+          "id": "poolB",
+          "kind": "pool",
+          "pool_id": null,
+          "area_id": null
+        },
+        {
+          "id": "laneA1",
+          "kind": "lane",
+          "pool_id": "poolA",
+          "area_id": null
+        },
+        {
+          "id": "laneA2",
+          "kind": "lane",
+          "pool_id": "poolA",
+          "area_id": null
+        },
+        {
+          "id": "laneB1",
+          "kind": "lane",
+          "pool_id": "poolB",
+          "area_id": null
+        },
+        {
+          "id": "front",
+          "kind": "lane",
+          "pool_id": null,
+          "area_id": "areaFront"
+        }
+      ],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": "poolA",
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "task",
+          "place_id": "front",
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {
+        "a": [
+          "poolA",
+          null,
+          null,
+          null
+        ],
+        "b": [
+          null,
+          "front",
+          "areaFront",
+          null
+        ]
+      },
+      "implied": [
+        [
+          "a",
+          "b",
+          "message"
+        ]
+      ],
+      "order": [
+        "a",
+        "b"
+      ],
+      "numbers": {
+        "a": "1",
+        "b": "2"
+      },
+      "event_looks": {}
+    },
+    {
+      "name": "an implied connection is a message across pools",
+      "lanes": [
+        {
+          "id": "poolA",
+          "kind": "pool",
+          "pool_id": null,
+          "area_id": null
+        },
+        {
+          "id": "poolB",
+          "kind": "pool",
+          "pool_id": null,
+          "area_id": null
+        },
+        {
+          "id": "laneA1",
+          "kind": "lane",
+          "pool_id": "poolA",
+          "area_id": null
+        },
+        {
+          "id": "laneA2",
+          "kind": "lane",
+          "pool_id": "poolA",
+          "area_id": null
+        },
+        {
+          "id": "laneB1",
+          "kind": "lane",
+          "pool_id": "poolB",
+          "area_id": null
+        },
+        {
+          "id": "front",
+          "kind": "lane",
+          "pool_id": null,
+          "area_id": "areaFront"
+        }
+      ],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": "laneA1",
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "task",
+          "place_id": "laneB1",
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "c",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {
+        "a": [
+          "poolA",
+          "laneA1",
+          null,
+          null
+        ],
+        "b": [
+          "poolB",
+          "laneB1",
+          null,
+          null
+        ],
+        "c": [
+          "poolB",
+          "laneB1",
+          null,
+          null
+        ]
+      },
+      "implied": [
+        [
+          "a",
+          "b",
+          "message"
+        ],
+        [
+          "b",
+          "c",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "b",
+        "c"
+      ],
+      "numbers": {
+        "a": "1",
+        "b": "2",
+        "c": "3"
+      },
+      "event_looks": {}
+    },
+    {
+      "name": "no connection is implied after an event that ends the flow or around an explicit one",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "s",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "event",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "e",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "event",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "end"
+        },
+        {
+          "id": "x",
+          "parent_id": null,
+          "position": 3,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "y",
+          "parent_id": null,
+          "position": 4,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "z",
+          "parent_id": null,
+          "position": 5,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [
+        {
+          "source_id": "x",
+          "target_id": "z",
+          "kind": "sequence"
+        }
+      ],
+      "effective": {},
+      "implied": [
+        [
+          "s",
+          "a",
+          "sequence"
+        ],
+        [
+          "a",
+          "e",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "s",
+        "a",
+        "e",
+        "x",
+        "y",
+        "z"
+      ],
+      "numbers": {
+        "s": "1",
+        "a": "2",
+        "e": "3",
+        "x": "4",
+        "y": "5",
+        "z": "6"
+      },
+      "event_looks": {
+        "s": "start",
+        "e": "end"
+      }
+    },
+    {
+      "name": "a failure connection does not replace an implied connection",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "c",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [
+        {
+          "source_id": "a",
+          "target_id": "c",
+          "kind": "failure"
+        }
+      ],
+      "effective": {},
+      "implied": [
+        [
+          "a",
+          "b",
+          "sequence"
+        ],
+        [
+          "b",
+          "c",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "b",
+        "c"
+      ],
+      "numbers": {
+        "a": "1",
+        "b": "2",
+        "c": "3"
+      },
+      "event_looks": {}
+    },
+    {
+      "name": "an annotation takes no part and the steps either side of it are consecutive",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "n",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "annotation",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "d",
+          "parent_id": null,
+          "position": 3,
+          "step_type": "data_object",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {},
+      "implied": [
+        [
+          "a",
+          "b",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "n",
+        "b",
+        "d"
+      ],
+      "numbers": {
+        "a": "1",
+        "n": "2",
+        "b": "3",
+        "d": "4"
+      },
+      "event_looks": {}
+    },
+    {
+      "name": "a step whose parent is missing is read at the top level and a cycle of parents is cut",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": "gone",
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "p",
+          "parent_id": "q",
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "q",
+          "parent_id": "p",
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "self",
+          "parent_id": "self",
+          "position": 3,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {},
+      "implied": [
+        [
+          "a",
+          "p",
+          "sequence"
+        ],
+        [
+          "p",
+          "self",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "p",
+        "q",
+        "self"
+      ],
+      "numbers": {
+        "a": "1",
+        "p": "2",
+        "q": "2.1",
+        "self": "3"
+      },
+      "event_looks": {}
+    },
+    {
+      "name": "steps are numbered by their place in the outline, children after their parent's number",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "b1",
+          "parent_id": "b",
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "b2",
+          "parent_id": "b",
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "b21",
+          "parent_id": "b2",
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "c",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {},
+      "implied": [
+        [
+          "b1",
+          "b2",
+          "sequence"
+        ],
+        [
+          "a",
+          "b",
+          "sequence"
+        ],
+        [
+          "b",
+          "c",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "b",
+        "b1",
+        "b2",
+        "b21",
+        "c"
+      ],
+      "numbers": {
+        "a": "1",
+        "b": "2",
+        "b1": "2.1",
+        "b2": "2.2",
+        "b21": "2.2.1",
+        "c": "3"
+      },
+      "event_looks": {}
+    },
+    {
+      "name": "ten or more siblings are numbered in order, so 10 follows 9",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "s1",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "s2",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "s3",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "s4",
+          "parent_id": null,
+          "position": 3,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "s5",
+          "parent_id": null,
+          "position": 4,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "s6",
+          "parent_id": null,
+          "position": 5,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "s7",
+          "parent_id": null,
+          "position": 6,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "s8",
+          "parent_id": null,
+          "position": 7,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "s9",
+          "parent_id": null,
+          "position": 8,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "s10",
+          "parent_id": null,
+          "position": 9,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "s11",
+          "parent_id": null,
+          "position": 10,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "s12",
+          "parent_id": null,
+          "position": 11,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "t",
+          "parent_id": "s10",
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "u",
+          "parent_id": "s10",
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {},
+      "implied": [
+        [
+          "t",
+          "u",
+          "sequence"
+        ],
+        [
+          "s1",
+          "s2",
+          "sequence"
+        ],
+        [
+          "s2",
+          "s3",
+          "sequence"
+        ],
+        [
+          "s3",
+          "s4",
+          "sequence"
+        ],
+        [
+          "s4",
+          "s5",
+          "sequence"
+        ],
+        [
+          "s5",
+          "s6",
+          "sequence"
+        ],
+        [
+          "s6",
+          "s7",
+          "sequence"
+        ],
+        [
+          "s7",
+          "s8",
+          "sequence"
+        ],
+        [
+          "s8",
+          "s9",
+          "sequence"
+        ],
+        [
+          "s9",
+          "s10",
+          "sequence"
+        ],
+        [
+          "s10",
+          "s11",
+          "sequence"
+        ],
+        [
+          "s11",
+          "s12",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "s1",
+        "s2",
+        "s3",
+        "s4",
+        "s5",
+        "s6",
+        "s7",
+        "s8",
+        "s9",
+        "s10",
+        "t",
+        "u",
+        "s11",
+        "s12"
+      ],
+      "numbers": {
+        "s1": "1",
+        "s2": "2",
+        "s3": "3",
+        "s4": "4",
+        "s5": "5",
+        "s6": "6",
+        "s7": "7",
+        "s8": "8",
+        "s9": "9",
+        "s10": "10",
+        "t": "10.1",
+        "u": "10.2",
+        "s11": "11",
+        "s12": "12"
+      },
+      "event_looks": {}
+    },
+    {
+      "name": "a step moved into another parent takes its place there and the siblings it left close up",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "c",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "a1",
+          "parent_id": "a",
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "b",
+          "parent_id": "a",
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "a2",
+          "parent_id": "a",
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {},
+      "implied": [
+        [
+          "a1",
+          "b",
+          "sequence"
+        ],
+        [
+          "b",
+          "a2",
+          "sequence"
+        ],
+        [
+          "a",
+          "c",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "a1",
+        "b",
+        "a2",
+        "c"
+      ],
+      "numbers": {
+        "a": "1",
+        "a1": "1.1",
+        "b": "1.2",
+        "a2": "1.3",
+        "c": "2"
+      },
+      "event_looks": {}
+    },
+    {
+      "name": "an annotation takes a number like any other step",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "n",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "annotation",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {},
+      "implied": [
+        [
+          "a",
+          "b",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "n",
+        "b"
+      ],
+      "numbers": {
+        "a": "1",
+        "n": "2",
+        "b": "3"
+      },
+      "event_looks": {}
+    },
+    {
+      "name": "an event is a start at the head of its process, an end at the tail and intermediate between",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "event",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "c",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "event",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "d",
+          "parent_id": null,
+          "position": 3,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "e",
+          "parent_id": null,
+          "position": 4,
+          "step_type": "event",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {
+        "a": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "b": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "c": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "d": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "e": [
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      "event_looks": {
+        "a": "start",
+        "c": "intermediate",
+        "e": "end"
+      },
+      "implied": [
+        [
+          "a",
+          "b",
+          "sequence"
+        ],
+        [
+          "b",
+          "c",
+          "sequence"
+        ],
+        [
+          "c",
+          "d",
+          "sequence"
+        ],
+        [
+          "d",
+          "e",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "b",
+        "c",
+        "d",
+        "e"
+      ],
+      "numbers": {
+        "a": "1",
+        "b": "2",
+        "c": "3",
+        "d": "4",
+        "e": "5"
+      }
+    },
+    {
+      "name": "a middle event whose role ends the flow has no implied exit",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "e",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "event",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "end"
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {
+        "a": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "e": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "b": [
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      "event_looks": {
+        "e": "end"
+      },
+      "implied": [
+        [
+          "a",
+          "e",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "e",
+        "b"
+      ],
+      "numbers": {
+        "a": "1",
+        "e": "2",
+        "b": "3"
+      }
+    },
+    {
+      "name": "a middle event whose role starts the flow has no implied entry",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "s",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "event",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "start"
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {
+        "a": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "s": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "b": [
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      "event_looks": {
+        "s": "start"
+      },
+      "implied": [
+        [
+          "s",
+          "b",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "s",
+        "b"
+      ],
+      "numbers": {
+        "a": "1",
+        "s": "2",
+        "b": "3"
+      }
+    },
+    {
+      "name": "a connection into a start role or out of an end role makes the event intermediate",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "s",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "event",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "start"
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "e",
+          "parent_id": null,
+          "position": 3,
+          "step_type": "event",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "end"
+        },
+        {
+          "id": "c",
+          "parent_id": null,
+          "position": 4,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [
+        {
+          "source_id": "a",
+          "target_id": "s",
+          "kind": "sequence"
+        },
+        {
+          "source_id": "e",
+          "target_id": "c",
+          "kind": "sequence"
+        }
+      ],
+      "effective": {
+        "a": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "s": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "b": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "e": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "c": [
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      "event_looks": {
+        "s": "intermediate",
+        "e": "intermediate"
+      },
+      "implied": [
+        [
+          "s",
+          "b",
+          "sequence"
+        ],
+        [
+          "b",
+          "e",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "s",
+        "b",
+        "e",
+        "c"
+      ],
+      "numbers": {
+        "a": "1",
+        "s": "2",
+        "b": "3",
+        "e": "4",
+        "c": "5"
+      }
+    },
+    {
+      "name": "a lone event is a start",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "event",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {
+        "a": [
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      "event_looks": {
+        "a": "start"
+      },
+      "implied": [],
+      "order": [
+        "a"
+      ],
+      "numbers": {
+        "a": "1"
+      }
+    },
+    {
+      "name": "a middle event with no way in or out is intermediate",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "e",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "event",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [
+        {
+          "source_id": "a",
+          "target_id": "b",
+          "kind": "sequence"
+        }
+      ],
+      "effective": {
+        "a": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "e": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "b": [
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      "event_looks": {
+        "e": "intermediate"
+      },
+      "implied": [],
+      "order": [
+        "a",
+        "e",
+        "b"
+      ],
+      "numbers": {
+        "a": "1",
+        "e": "2",
+        "b": "3"
+      }
+    },
+    {
+      "name": "a failure path into an event gives it a way in",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "h",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "event",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "end"
+        }
+      ],
+      "flows": [
+        {
+          "source_id": "a",
+          "target_id": "h",
+          "kind": "failure"
+        }
+      ],
+      "effective": {
+        "a": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "b": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "h": [
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      "event_looks": {
+        "h": "end"
+      },
+      "implied": [
+        [
+          "a",
+          "b",
+          "sequence"
+        ],
+        [
+          "b",
+          "h",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "b",
+        "h"
+      ],
+      "numbers": {
+        "a": "1",
+        "b": "2",
+        "h": "3"
+      }
+    },
+    {
+      "name": "a message into the first event of a pool leaves it a start",
+      "lanes": [
+        {
+          "id": "p1",
+          "kind": "pool",
+          "pool_id": null,
+          "area_id": null
+        },
+        {
+          "id": "p2",
+          "kind": "pool",
+          "pool_id": null,
+          "area_id": null
+        }
+      ],
+      "steps": [
+        {
+          "id": "a",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "p1"
+        },
+        {
+          "id": "s",
+          "parent_id": null,
+          "position": 1,
+          "step_type": "event",
+          "place_id": "p2",
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "b",
+          "parent_id": null,
+          "position": 2,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {
+        "a": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "s": [
+          "p2",
+          null,
+          null,
+          null
+        ],
+        "b": [
+          "p2",
+          null,
+          null,
+          null
+        ]
+      },
+      "event_looks": {
+        "s": "start"
+      },
+      "implied": [
+        [
+          "a",
+          "s",
+          "message"
+        ],
+        [
+          "s",
+          "b",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "a",
+        "s",
+        "b"
+      ],
+      "numbers": {
+        "a": "1",
+        "s": "2",
+        "b": "3"
+      }
+    },
+    {
+      "name": "events in a container are read as their own process",
+      "lanes": [],
+      "steps": [
+        {
+          "id": "p",
+          "parent_id": null,
+          "position": 0,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "s",
+          "parent_id": "p",
+          "position": 0,
+          "step_type": "event",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "x",
+          "parent_id": "p",
+          "position": 1,
+          "step_type": "task",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        },
+        {
+          "id": "e",
+          "parent_id": "p",
+          "position": 2,
+          "step_type": "event",
+          "place_id": null,
+          "stage_id": null,
+          "calls": false,
+          "flow_role": "automatic"
+        }
+      ],
+      "flows": [],
+      "effective": {
+        "p": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "s": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "x": [
+          null,
+          null,
+          null,
+          null
+        ],
+        "e": [
+          null,
+          null,
+          null,
+          null
+        ]
+      },
+      "event_looks": {
+        "s": "start",
+        "e": "end"
+      },
+      "implied": [
+        [
+          "s",
+          "x",
+          "sequence"
+        ],
+        [
+          "x",
+          "e",
+          "sequence"
+        ]
+      ],
+      "order": [
+        "p",
+        "s",
+        "x",
+        "e"
+      ],
+      "numbers": {
+        "p": "1",
+        "s": "1.1",
+        "x": "1.2",
+        "e": "1.3"
+      }
+    }
+  ]
+}

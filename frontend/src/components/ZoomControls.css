@@ -1,0 +1,13 @@
+/* The zoom controls of a drawing: one row, placed by the page beside its other controls or above the box. */
+.zoom-controls {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+.zoom-controls__value {
+  flex: none;
+  min-width: 3.5rem;
+  justify-content: center;
+  font-variant-numeric: tabular-nums;
+}

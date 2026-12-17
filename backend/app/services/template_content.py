@@ -15,14 +15,18 @@ Design decisions:
   state, so there is no per-module clone code and a bundle key cannot be left unclassified.
 - Starter records are fresh drafts (initial status, not archived, no reviews, votes, scores or history, numbered afresh,
   owned by the creator when the original owner cannot be carried); no approval state is copied, so no gate is bypassed.
-- Links are copied; a clone keeps the template's requirement codes, so a link names the same requirement.
+- Links among the copied records, and from them to the organisation's records, are copied
+  (`services.bundle_record_links`); a clone keeps the template's requirement codes, so a module's own bundle entry
+  naming a requirement by code reaches its copy.
 
 Dependencies: the module registry, the report setup bundle helpers and the file storage backend.
 """
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
+from uuid import UUID
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -36,6 +40,7 @@ from app.modules.registry import (
     is_module_enabled,
     resolve_org_subcomponent_state,
 )
+from app.services import bundle_record_links
 from app.services.bundle_common import BundleImportWarnings, UserResolver
 from app.services.files import read_file, resolve_bundle_files
 from app.services.report_folder_bundle import export_project_folders, import_project_folders
@@ -45,6 +50,8 @@ from app.services.report_placement_bundle import export_project_placements, impo
 from app.services.report_snippet_bundle import export_project_snippets, import_project_snippets
 from app.services.scoring_config import export_project_scoring, import_project_scoring
 from app.services.tags import export_vocabulary, import_vocabulary
+
+_REQUIREMENT = "requirement"
 
 
 def _file_refs(value: Any, found: set[str]) -> None:
@@ -131,9 +138,10 @@ def copy_project_setup(
 
 def copy_module_content(
     db: Session, source: Project, new_project: Project, creator: User, warnings: BundleImportWarnings,
-    skip_files: bool = False,
+    copied_requirements: Mapping[UUID, UUID], skip_files: bool = False,
 ) -> None:
-    """Copies every module's configuration and starter records from the template into the new project.
+    """Copies every module's configuration and starter records from the template into the new project, with the links
+    among what was copied.
 
     Each module's bundle export is filtered to its declared template keys, its records are returned to
     fresh drafts, and the result goes through the module's own bundle import (then `import_late`, which
@@ -145,6 +153,7 @@ def copy_module_content(
         new_project: The new project, with its components, categories and tag vocabulary already copied.
         creator: The user creating the project; owns every copied record whose original creator is dropped.
         warnings: Collects anything that could not be matched (a group, a persona, a link end).
+        copied_requirements: `{template requirement id: its copy's id}`.
         skip_files: Copy without the template's files; honoured only while files cannot be stored.
 
     Raises:
@@ -152,27 +161,37 @@ def copy_module_content(
             is not set.
     """
     users = UserResolver(db, creator, warnings, organization_id=new_project.organization_id)
-    prepared = []
-    refs: set[str] = set()
-    assets: dict = {}
-    for _key, hooks in get_all_module_project_bundle_hooks():
-        keep = hooks.template_configuration_keys | hooks.template_record_keys
-        if not keep:
-            continue
-        exported, exported_assets = hooks.export(db, source)
-        data = {k: v for k, v in exported.items() if k in keep}
-        if hooks.template_reset is not None:
-            hooks.template_reset(data)
-        _file_refs(data, refs)
-        assets.update(exported_assets)
-        prepared.append((hooks, data))
-    file_bytes = {f"{a.id}_{a.filename}": read_file(a) for a in assets.values() if f"{a.id}_{a.filename}" in refs}
-    file_bytes = resolve_bundle_files(db, new_project.organization_id, file_bytes, skip_files=skip_files, warn=warnings.add)
-    for hooks, data in prepared:
-        hooks.import_(db, new_project, data, file_bytes, creator, users, warnings)
-    for hooks, data in prepared:
-        if hooks.import_late is not None:
-            hooks.import_late(db, new_project, data, file_bytes, creator, users, warnings)
+    with bundle_record_links.collecting() as collected, bundle_record_links.restoring() as restored:
+        for template_id, copy_id in copied_requirements.items():
+            key = bundle_record_links.link_key(_REQUIREMENT, template_id)
+            bundle_record_links.restored_record(_REQUIREMENT, {bundle_record_links.LINK_KEY: key}, copy_id)
+        prepared = []
+        refs: set[str] = set()
+        assets: dict = {}
+        for _key, hooks in get_all_module_project_bundle_hooks():
+            keep = hooks.template_configuration_keys | hooks.template_record_keys
+            if not keep:
+                continue
+            exported, exported_assets = hooks.export(db, source)
+            data = {k: v for k, v in exported.items() if k in keep}
+            if hooks.template_reset is not None:
+                hooks.template_reset(data)
+            _file_refs(data, refs)
+            assets.update(exported_assets)
+            prepared.append((hooks, data))
+        file_bytes = {f"{a.id}_{a.filename}": read_file(a) for a in assets.values() if f"{a.id}_{a.filename}" in refs}
+        file_bytes = resolve_bundle_files(db, new_project.organization_id, file_bytes, skip_files=skip_files, warn=warnings.add)
+        for hooks, data in prepared:
+            hooks.import_(db, new_project, data, file_bytes, creator, users, warnings)
+        for hooks, data in prepared:
+            if hooks.import_late is not None:
+                hooks.import_late(db, new_project, data, file_bytes, creator, users, warnings)
+        # Links to records the template does not copy are left out without a warning: that is the template's content.
+        bundle_record_links.import_record_links(
+            db, restored, bundle_record_links.export_record_links(db, collected, project=source),
+            organization_id=new_project.organization_id, project=new_project, current_user=creator, users=users,
+            warnings=None,
+        )
     # The template's own scoring configuration (default model, offered models, bands, thresholds, cell ratings), once
     # the custom models and axes it names exist in the new project.
     import_project_scoring(db, new_project, export_project_scoring(db, source), warnings)

@@ -297,6 +297,7 @@ def clone_project(
         select(Requirement).where(Requirement.project_id == source.id, Requirement.is_archived.is_(False))
         .order_by(Requirement.created_at, Requirement.id)
     ).all()
+    copied_requirements: dict[UUID, UUID] = {}
     for requirement in requirements:
         current_version = get_current_version(db, requirement.id)
         new_component_id = component_id_map.get(requirement.component_id)
@@ -312,6 +313,7 @@ def clone_project(
         )
         db.add(new_requirement)
         db.flush()
+        copied_requirements[requirement.id] = new_requirement.id
 
         remapped_custom_fields = {
             field_id_map[k]: v for k, v in current_version.custom_fields.items() if k in field_id_map
@@ -355,7 +357,7 @@ def clone_project(
     warnings = BundleImportWarnings()
     copy_module_enablement(db, source, new_project)
     copy_project_setup(db, source, new_project, creator, warnings, skip_files=skip_files)
-    copy_module_content(db, source, new_project, creator, warnings, skip_files=skip_files)
+    copy_module_content(db, source, new_project, creator, warnings, copied_requirements, skip_files=skip_files)
 
     return new_project
 

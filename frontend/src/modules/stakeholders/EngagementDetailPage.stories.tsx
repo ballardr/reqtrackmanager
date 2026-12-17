@@ -13,6 +13,7 @@ import type {
   EngagementPrompt,
 } from "./types";
 import { chooseRecordAction } from "../../testing/recordActions";
+import { clickThatCloses } from "../../testing/clickThatCloses";
 
 const PROJECT_ID = "project-1";
 const ENGAGEMENT_ID = "engagement-1";
@@ -276,7 +277,7 @@ export const FacilitatorsCanBeAddedAsUsersOrGroups: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Add to Facilitators" }));
     const popover = within(within(document.body).getByRole("dialog", { name: "Add to Facilitators" }));
     await userEvent.type(popover.getByLabelText("Engagement facilitator"), "platform");
-    await userEvent.click(await popover.findByText("Platform Architecture"));
+    clickThatCloses(await popover.findByText("Platform Architecture"));
     await waitFor(() =>
       expect(api.put).toHaveBeenCalledWith(EBASE, {
         facilitators: [{ type: "user", id: "user-2" }, { type: "org_group", id: "group-1" }],

@@ -9,11 +9,13 @@
  * - In comment mode a canvas click opens a composer at that spot (anchored to the box or line clicked, else free),
  *   a dropped pin moves, a marker opens its thread and `focusPin` centres the canvas on it. A click closing an open
  *   pop-over only closes it.
+ * - Pins that would overlap are drawn as one counted marker that lists their threads (`renderCluster`); the open thread
+ *   and the comment being written are never grouped.
  * - Opens only the thread a link names (`?pin=`), once, after the canvas has fitted; closing removes `pin` with a
  *   replace. Comments save at once, never mark the layout unsaved, and are re-read on window focus and after changes.
  *
  * Dependencies: `api/recordComments`, `hooks/useRecordComments`, `GraphCanvas` types, `CommentMarker`,
- * `CommentThreadView`, react-router.
+ * `CommentClusterMarker`, `CommentThreadView`, react-router.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
@@ -22,6 +24,7 @@ import type { PinAnchorKind, PlaceInput, RecordComment, RecordCommentPin, Record
 import { useStrings } from "../context/TerminologyContext";
 import { useRecordComments, type RecordCommentsState } from "../hooks/useRecordComments";
 import { CommentComposer } from "./CommentComposer";
+import { CommentClusterMarker } from "./CommentClusterMarker";
 import { CommentMarker } from "./CommentMarker";
 import { CommentThreadView } from "./CommentThreadView";
 import type { GraphCanvasPin, GraphCanvasProps, GraphPinContext, GraphPointAnchor } from "./GraphCanvas";
@@ -66,7 +69,7 @@ export interface CanvasComments {
   /** The ordinary comment waiting for a click to be placed, or null. */
   pinning: string | null;
   /** The props to spread onto the `GraphCanvas`. */
-  canvasProps: Pick<GraphCanvasProps, "mode" | "onCanvasPoint" | "onBackgroundClick" | "pins" | "renderPin" | "onPinMove" | "centerOn">;
+  canvasProps: Pick<GraphCanvasProps, "mode" | "onCanvasPoint" | "onBackgroundClick" | "pins" | "renderPin" | "renderCluster" | "onPinMove" | "centerOn">;
 }
 
 /**
@@ -139,7 +142,8 @@ export function useCanvasComments(options: CanvasCommentsOptions): CanvasComment
     if (showComments) {
       for (const pin of thread?.pins ?? []) {
         if (pin.resolved && !showResolved && pin.id !== selectedPin) continue;
-        shown.push({ id: pin.id, movable: pin.can_move, anchor: canvasAnchor(pin), ...(overrides[pin.id] ?? { x: pin.x, y: pin.y }) });
+        // The thread that is open stays at its own place, so it never moves into a group while it is read.
+        shown.push({ id: pin.id, movable: pin.can_move, cluster: pin.id !== selectedPin, anchor: canvasAnchor(pin), ...(overrides[pin.id] ?? { x: pin.x, y: pin.y }) });
       }
     }
     if (pending) shown.push({ id: PENDING_PIN_ID, x: pending.x, y: pending.y, anchor: canvasAnchor({ anchor_kind: pending.anchor_kind, anchor_key: pending.anchor_key ?? null }) });
@@ -191,6 +195,19 @@ export function useCanvasComments(options: CanvasCommentsOptions): CanvasComment
       );
     },
     [text, comments, pending, thread, byPin, selectedPin, closeAll, setSelectedPin],
+  );
+
+  const renderCluster = useCallback(
+    (members: GraphCanvasPin[]) => {
+      const threads = members.flatMap((member) => {
+        const record = thread?.pins.find((p) => p.id === member.id);
+        if (!record) return [];
+        const first = byPin.get(member.id)?.[0];
+        return [{ id: record.id, author: first?.author_display_name ?? "", body: first?.body ?? "", resolved: record.resolved }];
+      });
+      return <CommentClusterMarker threads={threads} onOpen={setSelectedPin} />;
+    },
+    [thread, byPin, setSelectedPin],
   );
 
   const onCanvasPoint = useCallback(
@@ -259,6 +276,6 @@ export function useCanvasComments(options: CanvasCommentsOptions): CanvasComment
       setPinning(commentId);
       setCommentMode(true);
     },
-    canvasProps: { mode: commentMode ? "comment" : "select", onCanvasPoint: commentMode ? onCanvasPoint : undefined, onBackgroundClick: closeAll, pins, renderPin, onPinMove, centerOn },
+    canvasProps: { mode: commentMode ? "comment" : "select", onCanvasPoint: commentMode ? onCanvasPoint : undefined, onBackgroundClick: closeAll, pins, renderPin, renderCluster, onPinMove, centerOn },
   };
 }

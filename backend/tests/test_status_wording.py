@@ -73,3 +73,23 @@ def helper():
 def test_markdown_ignores_code_link_targets_and_numbered_plan_phases():
     source = "A phase of the workflow.\n`phase_id` and [Setting up](setting-up-stages-and-phases.md) and " + "Phase " + "7.\n```\nphase\n```\n"
     assert [line for line, _ in checker.markdown_findings(source)] == [1]
+
+
+# Assembled, so this file does not itself name a documentation path that the link checker would look for.
+PAGE = "do" + "cs/website/do" + "cs/c.md"
+
+
+def test_the_tree_scan_finds_the_word_in_any_case_in_each_kind_of_file(tmp_path):
+    """Skipping files that do not mention the word never skips one that does."""
+    files = {
+        "frontend/src/a.tsx": 'const a = "CURRENT PHASE";\n',
+        "backend/app/b.py": 'MESSAGE = "Unknown Phase."\n',
+        PAGE: "The phases of a workflow.\n",
+        "frontend/src/d.ts": 'const d = "Current status";\n',
+    }
+    for name, text in files.items():
+        (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+        (tmp_path / name).write_text(text, encoding="utf-8")
+    assert [item.split(":")[0] for item in checker.violations(tmp_path)] == [
+        "frontend/src/a.tsx", "backend/app/b.py", PAGE,
+    ]

@@ -4,6 +4,8 @@ Module: services.markdown_images
 The pictures inside a record's Markdown text: `![alt](attachment:<file id>)`, an attachment of the same record.
 
 Responsibilities:
+- `replace_picture`: point one picture at another file, or reduce it to its alternative text.
+- `carried_pictures`: make text kept outside a Markdown column (a version's copy) safe to write back or import.
 - `attached_file_ids` / `require_attached`: decide which referenced files are attachments of the record whose
   field holds the reference (the one integrity rule of a picture), through the type's `RecordAttachmentProvider`.
 - `importing_images` / `ImageImport`: carry references through a project bundle import. Bundle text names the
@@ -103,6 +105,31 @@ def require_attached(
         )
 
 
+def carried_pictures(db: Session, images: MarkdownImages, record_id: uuid.UUID, text: str) -> str:
+    """`text` held outside a Markdown column (a copy of an earlier version) made safe to store on the record: each
+    picture of an attachment of the record is kept, one that a bundle import brought as a new file points at that file,
+    and any other becomes its alternative text.
+
+    Args:
+        db: Active session; flushed by the caller, so the record's attachment links can be read.
+        images: The field's declaration (the record's type).
+        record_id: The record the text will belong to.
+        text: The text.
+
+    Returns:
+        The text with no picture the record does not have.
+    """
+    state = active_import()
+    refs = {ref.file_id for ref in image_references(text)}
+    for old in refs:
+        options = [old] if state is None else [*state.created.get(state.sources.get(old, ("", "")), []), old]
+        attached = attached_file_ids(db, images, record_id, options)
+        new = next((candidate for candidate in options if candidate in attached), None)
+        if new != old:
+            text = replace_picture(text, old, new)
+    return text
+
+
 def _content_key(filename: str, data: bytes) -> _ContentKey:
     """What identifies a bundled file across an import: its name and the hash of its bytes."""
     return filename, hashlib.sha256(data).hexdigest()
@@ -151,13 +178,13 @@ class ImageImport:
             attached = attached_file_ids(db, declaration.images, record_id, [n for ids in options.values() for n in ids])
             for old in refs:
                 new = next((candidate for candidate in options[old] if candidate in attached), None)
-                text = _replace_picture(text, old, new)
+                text = replace_picture(text, old, new)
             setattr(instance, name, text)
         self.pending.clear()
         db.flush()
 
 
-def _replace_picture(text: str, old: uuid.UUID, new: uuid.UUID | None) -> str:
+def replace_picture(text: str, old: uuid.UUID, new: uuid.UUID | None) -> str:
     """`text` with the pictures of file `old` pointing at `new`, or (no `new`) replaced by their alternative text."""
     pattern = re.compile(
         r"!\[((?:[^\]\\]|\\.)*)\]\(\s*" + re.escape(ATTACHMENT_SCHEME + str(old)) + r"(?:\s+\"(?:[^\"\\]|\\.)*\")?\s*\)",

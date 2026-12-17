@@ -68,6 +68,7 @@ from app.services.principals import label_of, validate_principal
 from app.services.project_scope import ProjectScope
 from app.services.rbac import get_effective_project_roles, require_project_view
 from app.services.requirement_aliases import active_aliases
+from app.services.requirement_types import REQUIREMENT_TYPES, requirement_subtypes
 from app.services.requirement_types import type_names as requirement_type_names
 from app.services.requirements import (
     CAN_EDIT_ROLES,
@@ -109,19 +110,48 @@ def _require_edit_role(db: Session, user: User, project_id: UUID) -> None:
 REQUIRES_APPROVAL_STATUSES = {RequirementStatus.DRAFT, RequirementStatus.REVIEWED}
 
 
-def require_requirement_approver(db: Session, user: User, project: Project) -> None:
+def _approval_subtypes(
+    db: Session, project: Project, requirement_id: UUID | None, new_type_id: UUID | None,
+) -> list[str | None]:
+    """The requirement types an approval is judged under: the requirement's current type and, when the same request changes
+    it, the new one, so changing the type cannot be used to approve under a less restrictive policy. `[None]` (the whole
+    type) when there is no requirement or it has no type."""
+    names: list[str | None] = []
+    if requirement_id is not None:
+        current = requirement_subtypes(db, project.id, [requirement_id]).get(requirement_id)
+        if current is not None:
+            names.append(current)
+    if new_type_id is not None:
+        offered = REQUIREMENT_TYPES.resolve_effective(db, project.id, project.organization_id)
+        chosen = next((entry.name for entry in offered if entry.id == new_type_id), None)
+        if chosen is not None and chosen not in names:
+            names.append(chosen)
+    return names or [None]
+
+
+def require_requirement_approver(
+    db: Session, user: User, project: Project, requirement_id: UUID | None = None, new_type_id: UUID | None = None,
+) -> None:
     """403 unless `user` may approve requirements of the project: a project manager, a holder of the requirement
-    `approve_baseline` permission, or a holder of a role the project's approval policy names
+    `approve_baseline` permission, or a holder of a role the project's approval policy names for the requirement's type
     (`services.approval_policy`). Shared by every direct approval path of a requirement.
+
+    Args:
+        db: Active session (read only).
+        user: The approving person.
+        project: The project.
+        requirement_id: The requirement being approved, so its type selects the policy row; `None` reads the whole-type row.
+        new_type_id: The type the same request sets, which is checked as well.
 
     Raises:
         HTTPException: 403 when the person may not approve.
     """
-    approval_policy.require_approver(
-        db, user, artefact_type="requirement", organization_id=project.organization_id, project_id=project.id,
-        default=ProjectRole.PROJECT_MANAGER in get_effective_project_roles(db, user.id, project.id),
-        denied="Only a project manager can approve a requirement.",
-    )
+    for subtype in _approval_subtypes(db, project, requirement_id, new_type_id):
+        approval_policy.require_approver(
+            db, user, artefact_type="requirement", organization_id=project.organization_id, project_id=project.id,
+            default=ProjectRole.PROJECT_MANAGER in get_effective_project_roles(db, user.id, project.id),
+            denied="Only a project manager can approve a requirement.", subtype=subtype,
+        )
 
 
 def _has_open_change_request(db: Session, requirement_id: UUID) -> bool:
@@ -417,7 +447,9 @@ def update_requirement(
         # approval of project requirements"), as `decide_change_request` enforces for change requests. Without
         # this check any of the CAN_EDIT_ROLES (including a plain Stakeholder) could set status="approved"
         # here, become the requirement's approval_authority, and self-approve and lock it.
-        require_requirement_approver(db, current_user, project_or_404(db, project_id))
+        require_requirement_approver(
+            db, current_user, project_or_404(db, project_id), requirement_id, payload.type_id if "type_id" in payload.model_fields_set else None,
+        )
     # `COMPLETED` is not a `RequirementStatus` value (C-G-11: completion is the `Requirement.is_completed`
     # overlay marker), so enum validation rejects it before this handler runs.
     requirement = db.get(Requirement, requirement_id)

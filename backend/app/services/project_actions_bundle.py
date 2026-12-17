@@ -52,6 +52,7 @@ from app.services.bundle_common import (
     prime_file_links,
 )
 from app.services.bundle_links import export_artefact_links, import_artefact_links
+from app.services.bundle_record_links import link_key, restored_record
 from app.services.definitions import seed_action_types
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
@@ -152,6 +153,7 @@ def export_project_actions(db: Session, project: Project, assets: dict[uuid.UUID
                 }
                 for c in comments_by_action.get(a.id, [])
             ],
+            "link_key": link_key(ACTION_ARTEFACT_TYPE, a.id),
             "tags": record_tag_names(db, ACTION_ARTEFACT_TYPE, a.id),
             "placements": record_placements(db, ACTION_ARTEFACT_TYPE, a.id),
             "external_references": record_references(db, ACTION_ARTEFACT_TYPE, a.id),
@@ -280,6 +282,7 @@ def import_project_actions(
             db, organization_id=project.organization_id, record_project_id=project.id, actor_id=current_user.id,
             artefact_type=ACTION_ARTEFACT_TYPE, artefact_id=action.id, names=entry.get("tags"),
         )
+        restored_record(ACTION_ARTEFACT_TYPE, entry, action.id)
         restore_record_placements(
             db, project_id=project.id, actor_id=current_user.id,
             artefact_type=ACTION_ARTEFACT_TYPE, artefact_id=action.id, entries=entry.get("placements"),

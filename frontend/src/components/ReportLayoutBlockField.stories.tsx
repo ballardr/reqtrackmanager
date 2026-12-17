@@ -8,6 +8,7 @@ import { requiredCaptions } from "../testing/requiredMarkers";
 import { buildUser, withStatefulAuth } from "../testing/storybook-helpers";
 import type { NameInScope, TreeNode } from "../utils/reportLayoutTree";
 import { ReportLayoutBlockField, type BlockEnv } from "./ReportLayoutBlockField";
+import { pressThatCloses } from "../testing/clickThatCloses";
 
 const env: BlockEnv = { blocks: buildBlockCatalogue(), catalogue: buildFieldCatalogue(), widgets: buildWidgets(), variables: [], pageStyles: [], readOnly: false };
 const blockOf = (type: string) => buildBlockCatalogue().blocks.find((b) => b.type === type)!;
@@ -585,7 +586,8 @@ export const AnImagesColumnKeepsOnlyWhatWasSetAndCanBeRemoved: Story = {
     const group = within(await within(document.body).findByRole("dialog", { name: "Settings for column Images" }));
     await userEvent.clear(group.getByRole("textbox", { name: "File names" }));
     await waitFor(() => expect(nodeOf(canvasElement).columns[0]).toEqual({ images: { max_count: 2 } }));
-    await userEvent.keyboard("{Escape}");
+    pressThatCloses("Escape");
+    await waitFor(() => expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument());
     await userEvent.click(canvas.getByRole("button", { name: "Move column Images down" }));
     await waitFor(() => expect(nodeOf(canvasElement).columns).toEqual([{ field: "title" }, { images: { max_count: 2 } }]));
     await userEvent.click(canvas.getByRole("button", { name: "Remove column Images" }));

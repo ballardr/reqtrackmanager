@@ -22,17 +22,9 @@ export const ClosedByDefaultAndOpensOnClick: Story = {
   },
 };
 
-export const ChangedSettingsAreCountedOnTheClosedBar: Story = {
-  args: { changed: 2 },
+export const TheClosedBarCarriesNoPill: Story = {
   play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("button", { name: "Borders section" })).toHaveAccessibleDescription("2 changed");
-  },
-};
-
-export const AGivenSummaryReplacesTheCount: Story = {
-  args: { changed: 1, summary: "A4 portrait" },
-  play: async ({ canvasElement }) => {
-    await expect(within(canvasElement).getByRole("button", { name: "Borders section" })).toHaveAccessibleDescription("A4 portrait");
+    await expect(within(canvasElement).getByRole("button", { name: "Borders section" })).toHaveTextContent(/^Borders$/);
   },
 };
 
@@ -41,7 +33,7 @@ export const AProblemHoldsTheGroupOpen: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("textbox", { name: "Colour" })).toBeVisible();
-    await expect(canvas.getByRole("button", { name: "Borders section" })).toHaveAccessibleDescription("1 problem");
+    await expect(canvas.getByRole("button", { name: "Borders 1 problem section" })).toHaveAttribute("aria-disabled", "true");
   },
 };
 

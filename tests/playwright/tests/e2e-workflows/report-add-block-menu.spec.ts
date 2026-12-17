@@ -59,10 +59,15 @@ test.describe("Add block menu", () => {
     const last = items.last();
 
     await test.step("the menu fits the window and scrolls inside", async () => {
-      const box = await page.getByRole("dialog", { name: "Add block" }).boundingBox();
-      expect(box).not.toBeNull();
-      expect(box!.y).toBeGreaterThanOrEqual(0);
-      expect(box!.y + box!.height).toBeLessThanOrEqual(600);
+      // Opening a group changes the menu's height; the popover fits itself to the window on the next frame, so the
+      // settled box is read, not the one from the click's own frame.
+      const bottom = async () => {
+        const box = await page.getByRole("dialog", { name: "Add block" }).boundingBox();
+        expect(box).not.toBeNull();
+        expect(box!.y).toBeGreaterThanOrEqual(0);
+        return box!.y + box!.height;
+      };
+      await expect.poll(bottom).toBeLessThanOrEqual(600);
     });
 
     await test.step("the wheel brings the last entry into view", async () => {

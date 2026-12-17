@@ -53,7 +53,7 @@ export function StateMachineOutline({
       <p className="text-muted">
         {stateCount} {stateCount === 1 ? "state" : "states"}, {transitionCount} {transitionCount === 1 ? "transition" : "transitions"}.
       </p>
-      <CollapsibleSection sectionKey="architecture_state_outline_states" title="States" help={ARCHITECTURE_HELP.outlineStates} variant="plain" summary={String(stateCount)}>
+      <CollapsibleSection sectionKey="architecture_state_outline_states" title="States" help={ARCHITECTURE_HELP.outlineStates} variant="plain">
         <TreeView
           nodes={tree}
           nodeLabel={(node) => stateName(node.state)}
@@ -76,7 +76,7 @@ export function StateMachineOutline({
           )}
         />
       </CollapsibleSection>
-      <CollapsibleSection sectionKey="architecture_state_outline_transitions" title="Transitions" help={ARCHITECTURE_HELP.stateTransition} variant="plain" summary={String(transitionCount)}>
+      <CollapsibleSection sectionKey="architecture_state_outline_transitions" title="Transitions" help={ARCHITECTURE_HELP.stateTransition} variant="plain">
         {transitionCount === 0 ? (
           <p className="text-muted">This state machine diagram has no transitions yet.</p>
         ) : (

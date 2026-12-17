@@ -183,11 +183,9 @@ export const TableHeadingColoursAreSetResetAndSampled: Story = {
     await userEvent.click(popover.getByRole("button", { name: /^plate/ }));
     await waitFor(() => expect(tree().table_header_fill).toBe("plate"));
     await expect(within(sample).getByRole("columnheader", { name: "Code" })).toHaveStyle({ backgroundColor: "rgb(16, 32, 48)", color: "rgb(255, 255, 255)" });
-    await expect(canvas.getByRole("button", { name: "Look section" })).toHaveAccessibleDescription("2 changed");
     await userEvent.click(canvas.getByRole("button", { name: "Table heading text: Automatic (black or white)" }));
     await userEvent.click(within(document.body).getByRole("button", { name: /^Black/ }));
     await waitFor(() => expect(tree().table_header_text).toBe("black"));
-    await expect(canvas.getByRole("button", { name: "Look section" })).toHaveAccessibleDescription("3 changed");
     // Back to default removes both keys.
     await userEvent.click(canvas.getByRole("button", { name: /^Table heading fill: / }));
     await userEvent.click(within(document.body).getByRole("button", { name: "Default (the organisation's accent)" }));
@@ -213,38 +211,29 @@ export const ATableLayoutHasNoFonts: Story = {
   },
 };
 
-/** Every group starts closed on a saved layout; a closed group holding a setting says so, and Page and Margins say their value. */
-export const EveryGroupStartsClosedAndClosedGroupsMarkWhatTheyHold: Story = {
+/** Every group starts closed on a saved layout, and a closed bar carries no pill: opening it shows what it holds. */
+export const EveryGroupStartsClosedWithNoPill: Story = {
   args: { initial: { embed_fonts: true, variables: [{ name: "kind", label: "Kind", type: "text" }], page_styles: [{ name: "Wide" }], margins: { top: 2 } } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByRole("combobox", { name: "Page orientation" })).not.toBeInTheDocument();
-    for (const [name, pill] of [
-      ["Page", "A4 portrait"], ["Margins", "top 2, right 1.5, bottom 1.5, left 1.5 cm"], ["Look", "1 changed"],
-      ["Variables and running", "1 changed"], ["Page styles", "1 page style"],
-    ]) {
+    for (const name of ["Page", "Margins", "Look", "Variables and running", "Page styles"]) {
       const bar = canvas.getByRole("button", { name: `${name} section` });
       await expect(bar).toHaveAttribute("aria-expanded", "false");
-      await expect(bar).toHaveAccessibleDescription(pill);
+      await expect(bar).toHaveTextContent(new RegExp(`^${name}$`));
     }
-    await expect(canvas.getByRole("button", { name: "Margins section" })).toHaveClass("collapsible-bar--marked");
-    await expect(canvas.getByRole("button", { name: "Page section" })).not.toHaveClass("collapsible-bar--marked");
-    await expect(canvas.getByRole("button", { name: "Tables section" })).not.toHaveAccessibleDescription(/changed/);
     await expect(canvas.queryByRole("checkbox", { name: "Embed fonts" })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Look section" }));
     await expect(canvas.getByRole("checkbox", { name: "Embed fonts" })).toBeChecked();
   },
 };
 
-/** Header and Footer are two groups: each has its own bar and mark, and opening one leaves the other closed. */
+/** Header and Footer are two groups: each has its own bar, and opening one leaves the other closed. */
 export const HeaderAndFooterAreSeparateGroups: Story = {
   args: { initial: { footer: { left: "Confidential" } } },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const footer = canvas.getByRole("button", { name: "Footer section" });
-    const header = canvas.getByRole("button", { name: "Header section" });
-    await expect(footer).toHaveAccessibleDescription("1 changed");
-    await expect(header).not.toHaveAccessibleDescription(/changed/);
     await userEvent.click(footer);
     await expect(canvas.getByRole("textbox", { name: "Footer, left cell" })).toBeVisible();
     await expect(canvas.getByRole("button", { name: "Header section" })).toHaveAttribute("aria-expanded", "false");
@@ -273,14 +262,13 @@ export const AGroupOpensFromTheKeyboard: Story = {
   },
 };
 
-/** A closed group with a server problem inside opens itself, shows a danger pill and cannot be shut on the problem. */
+/** A closed group with a server problem inside opens itself, shows a danger pill (part of its name) and cannot be shut on the problem. */
 export const AProblemHoldsItsGroupOpen: Story = {
   args: { problems: [{ path: "variables[0].name", message: "Must be lower-case letters." }] },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const bar = canvas.getByRole("button", { name: "Variables and running section" });
+    const bar = canvas.getByRole("button", { name: "Variables and running 1 problem section" });
     await expect(bar).toHaveAttribute("aria-expanded", "true");
-    await expect(bar).toHaveAccessibleDescription("1 problem");
     await userEvent.click(bar);
     await expect(bar).toHaveAttribute("aria-expanded", "true");
     await expect(canvas.getByText("Must be lower-case letters.")).toBeVisible();

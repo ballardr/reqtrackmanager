@@ -16,12 +16,7 @@ export function OrgRequestChannelsPanel({ orgId }: { orgId: string }) {
     <OrgTypeVocabularyPanel
       orgId={orgId} noun="Request channel" api={channelTypes.org}
       inUseMessage="This channel is still used by a project. Disable it instead of deleting it."
-      description={
-        <>
-          How people ask for things — a support ticket, a call, an email. Each requester of a request can be given the
-          channel they used, so you can see where demand comes from. Every project sees this list.
-        </>
-      }
+      help="How people ask for things — a support ticket, a call, an email. Each requester of a request can be given the channel they used, so you can see where demand comes from. Every project sees this list."
     />
   );
 }
@@ -30,13 +25,7 @@ export function ProjectRequestChannelsPanel({ projectId }: { projectId: string }
   return (
     <ProjectTypeVocabularyPanel
       projectId={projectId} noun="Request channel" api={channelTypes.project}
-      description={
-        <>
-          The channels this project's requesters can be recorded as using: the organisation's list plus any added for
-          this project. A sub-project with no changes of its own shows its parent project's list; changing it here makes
-          it its own. Hiding one only affects this project, and choices already made are kept.
-        </>
-      }
+      help="The channels this project's requesters can be recorded as using: the organisation's list plus any added for this project. A sub-project with no changes of its own shows its parent project's list; changing it here makes it its own. Hiding one only affects this project, and choices already made are kept."
     />
   );
 }

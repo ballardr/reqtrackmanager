@@ -2,6 +2,8 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, screen, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError } from "../api/client";
+import { expectStressStable, stressText } from "../testing/stressFixtures";
+import { TextStress } from "../testing/TextStress";
 import {withToast, openAddDialog } from "../testing/storybook-helpers";
 import {
   type EffectiveTypeRow,
@@ -94,7 +96,7 @@ export const OrgTierLabelsComeFromTheNoun: Story = {
     <OrgTypeVocabularyPanel
       orgId="org-1"
       noun="Widget"
-      description="Org-level Widget types."
+      help="Org-level Widget types."
       api={orgApi([{ id: "t1", name: "Alpha", is_active: true }])}
     />
   ),
@@ -108,7 +110,7 @@ export const OrgTierLabelsComeFromTheNoun: Story = {
 
 export const OrgTierAddAndToggle: Story = {
   render: () => (
-    <OrgTypeVocabularyPanel orgId="org-1" noun="Widget" description="d" api={orgApi([{ id: "t1", name: "Alpha", is_active: true }])} />
+    <OrgTypeVocabularyPanel orgId="org-1" noun="Widget" help="d" api={orgApi([{ id: "t1", name: "Alpha", is_active: true }])} />
   ),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -126,7 +128,7 @@ export const OrgTierAddAndToggle: Story = {
 export const OrgTierDeleteInUseShowsPlainError: Story = {
   render: () => (
     <OrgTypeVocabularyPanel
-      orgId="org-1" noun="Widget" description="d" inUseMessage="Still used somewhere."
+      orgId="org-1" noun="Widget" help="d" inUseMessage="Still used somewhere."
       api={orgApi([{ id: "t1", name: "In use", is_active: true }, { id: "t2", name: "Spare", is_active: true }])}
     />
   ),
@@ -143,7 +145,7 @@ export const OrgTierDeleteInUseShowsPlainError: Story = {
 export const OrgTierLoadErrorShowsInlineMessage: Story = {
   render: () => (
     <OrgTypeVocabularyPanel
-      orgId="org-1" noun="Widget" description="d"
+      orgId="org-1" noun="Widget" help="d"
       api={{ ...orgApi([]), list: async () => { throw new ApiError(404, "Module is not enabled."); } }}
     />
   ),
@@ -155,7 +157,7 @@ export const OrgTierLoadErrorShowsInlineMessage: Story = {
 export const ProjectTierShowsSourcesAndOverrides: Story = {
   render: () => (
     <ProjectTypeVocabularyPanel
-      projectId="project-1" noun="Widget" description="d"
+      projectId="project-1" noun="Widget" help="d"
       api={projectApi([
         { id: "a", name: "Alpha", display_order: 0, is_enabled: true, source: "org" },
         { id: "b", name: "Beta", display_order: 1, is_enabled: true, source: "project_override" },
@@ -175,7 +177,7 @@ export const ProjectTierShowsSourcesAndOverrides: Story = {
 export const ProjectTierRenameAndDisable: Story = {
   render: () => (
     <ProjectTypeVocabularyPanel
-      projectId="project-1" noun="Widget" description="d"
+      projectId="project-1" noun="Widget" help="d"
       api={projectApi([{ id: "a", name: "Alpha", display_order: 0, is_enabled: true, source: "org" }])}
     />
   ),
@@ -196,7 +198,7 @@ export const ProjectTierRenameAndDisable: Story = {
 export const ProjectTierHidesAnOrgDefaultAndRestoresIt: Story = {
   render: () => (
     <ProjectTypeVocabularyPanel
-      projectId="project-1" noun="Widget" description="d"
+      projectId="project-1" noun="Widget" help="d"
       api={projectApi([
         { id: "a", name: "Alpha", display_order: 0, is_enabled: true, source: "org" },
         { id: "c", name: "Gamma", display_order: 1, is_enabled: true, source: "project_local" },
@@ -226,7 +228,7 @@ export const ProjectTierHidesAnOrgDefaultAndRestoresIt: Story = {
 export const ProjectTierHidingCanBeCancelledAndTheLastDefaultCanBeHidden: Story = {
   render: () => (
     <ProjectTypeVocabularyPanel
-      projectId="project-1" noun="Widget" description="d"
+      projectId="project-1" noun="Widget" help="d"
       api={projectApi([{ id: "a", name: "Alpha", display_order: 0, is_enabled: true, source: "org" }])}
     />
   ),
@@ -250,7 +252,7 @@ export const ProjectTierHidingCanBeCancelledAndTheLastDefaultCanBeHidden: Story 
 export const ProjectTierRestoresOnlyTheTickedDefaults: Story = {
   render: () => (
     <ProjectTypeVocabularyPanel
-      projectId="project-1" noun="Widget" description="d"
+      projectId="project-1" noun="Widget" help="d"
       api={projectApi([
         { id: "a", name: "Alpha", display_order: 0, is_enabled: true, source: "org" },
         { id: "b", name: "Beta", display_order: 1, is_enabled: true, source: "org" },
@@ -282,7 +284,7 @@ export const ProjectTierRestoresOnlyTheTickedDefaults: Story = {
 export const ProjectTierDeleteInUseShowsPlainError: Story = {
   render: () => (
     <ProjectTypeVocabularyPanel
-      projectId="project-1" noun="Widget" description="d"
+      projectId="project-1" noun="Widget" help="d"
       api={projectApi([
         { id: "c", name: "In use", display_order: 0, is_enabled: true, source: "project_local" },
         { id: "d", name: "Spare", display_order: 1, is_enabled: true, source: "project_local" },
@@ -301,3 +303,89 @@ export const ProjectTierDeleteInUseShowsPlainError: Story = {
 };
 
 export const DarkTheme: Story = { ...ProjectTierShowsSourcesAndOverrides, globals: { theme: "dark" } };
+
+
+/** The project list under its own heading: the title with the explanation as its (?) and the Add control on the right, with
+ * Source and Enabled as headed columns and no paragraph above the table. */
+export const ProjectTierHeadingAndColumns: Story = {
+  render: () => (
+    <ProjectTypeVocabularyPanel
+      projectId="project-1" noun="Widget" help="What the Widget types are made of."
+      api={projectApi([
+        { id: "a", name: "Alpha", display_order: 0, is_enabled: true, source: "org" },
+        { id: "b", name: "Beta", display_order: 1, is_enabled: true, source: "project_local" },
+      ])}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByDisplayValue("Alpha");
+    const region = canvas.getByRole("region", { name: "Widget types" });
+    await expect(within(region).getByRole("button", { name: "Help: Widget types" })).toBeInTheDocument();
+    await expect(region.querySelector(".headed-section__actions")).toContainElement(within(region).getByRole("button", { name: "Add project-only Widget type" }));
+    await expect(canvas.getByText("Source")).toBeInTheDocument();
+    await expect(canvas.getByText("Enabled")).toBeInTheDocument();
+    await expect(canvas.queryByText("What the Widget types are made of.")).not.toBeInTheDocument();
+  },
+};
+
+/** The organisation list has its Active switch under its own heading. */
+export const OrgTierActiveColumn: Story = {
+  render: () => <OrgTypeVocabularyPanel orgId="org-1" noun="Widget" api={orgApi([{ id: "t1", name: "Alpha", is_active: true }])} />,
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByDisplayValue("Alpha");
+    await expect(canvas.getByText("Active")).toBeInTheDocument();
+    await expect(canvas.getByRole("switch", { name: "Active: Alpha" })).toBeInTheDocument();
+  },
+};
+
+/** Long and unbroken names in several rows leave the columns, switches and buttons where they are. */
+export const LongText: Story = {
+  render: () => (
+    <TextStress
+      width={960}
+      render={(long) => (
+        <ProjectTypeVocabularyPanel
+          projectId="project-1" noun="Widget"
+          api={projectApi([
+            { id: "a", name: stressText(long, "Alpha"), display_order: 0, is_enabled: true, source: "org" },
+            { id: "b", name: "Beta", display_order: 1, is_enabled: false, source: "project_override" },
+            { id: "c", name: stressText(long, "Gamma", "word"), display_order: 2, is_enabled: true, source: "project_local" },
+          ])}
+        />
+      )}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    await waitFor(() => expect(canvasElement.querySelectorAll("[data-stress] .definition-grid__row").length).toBe(6));
+    await expectStressStable(canvasElement);
+  },
+};
+
+/** In the room a card beside an administration menu gives (about 660px) the list flows into rows instead of running past its
+ * card: every control stays inside the box. */
+export const ProjectTierInANarrowCard: Story = {
+  render: () => (
+    <div style={{ width: 660 }} data-box>
+      <ProjectTypeVocabularyPanel
+        projectId="project-1" noun="Widget" withDefinition
+        api={projectApi([
+          { id: "a", name: "Alpha", display_order: 0, is_enabled: true, source: "org", definition: "How data moves between systems and stores." },
+          { id: "b", name: "Beta", display_order: 1, is_enabled: true, source: "project_override" },
+        ])}
+      />
+    </div>
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByDisplayValue("Alpha");
+    const box = canvasElement.querySelector("[data-box]")!.getBoundingClientRect();
+    for (const control of canvasElement.querySelectorAll<HTMLElement>("button, input, textarea, [role=switch]")) {
+      const rect = control.getBoundingClientRect();
+      if (rect.width === 0) continue;
+      await expect(rect.right).toBeLessThanOrEqual(box.right + 1);
+    }
+    await expect(canvas.getByRole("switch", { name: "Enabled: Alpha" })).toBeVisible();
+  },
+};

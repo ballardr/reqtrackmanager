@@ -316,7 +316,7 @@ class UserResolver:
 
 def import_bundled_file(
     db: Session, *, organization_id: UUID, uploaded_by: UUID,
-    filename: str, content_type: str, data: bytes, confidential: bool = False,
+    filename: str, content_type: str, data: bytes, confidential: bool = False, is_org_resource: bool = False,
 ) -> FileAsset:
     """Re-uploads a file embedded in a bundle as a new `FileAsset` owned by
     the target organisation — storage keys aren't portable across
@@ -330,7 +330,7 @@ def import_bundled_file(
     """
     asset = upload_file(
         db, organization_id=organization_id, uploaded_by=uploaded_by,
-        filename=filename, content_type=content_type, data=data,
+        filename=filename, content_type=content_type, data=data, is_org_resource=is_org_resource,
     )
     asset.confidential = confidential
     db.flush()
@@ -411,6 +411,7 @@ def prime_file_links(db: Session, file_model: type, fk: str, record_ids: list[UU
 def import_file_links(
     db: Session, *, organization_id: UUID, file_model: type, fk: str, record_id: UUID, entries: list[dict[str, Any]],
     file_bytes_by_ref: dict[str, bytes], current_user: User, users: UserResolver, context: str,
+    is_org_resource: bool = False,
 ) -> None:
     """Recreates a record's attachments from the bundle's embedded bytes; one whose bytes are missing is skipped.
 
@@ -423,6 +424,7 @@ def import_file_links(
         current_user: Uploader when the original cannot be matched.
         users: The import's user resolver.
         context: Prefix for warnings.
+        is_org_resource: True for an organisation-owned record, whose files every member of the organisation reads.
     """
     now = datetime.now(UTC)
     for att in entries:
@@ -433,6 +435,6 @@ def import_file_links(
         asset = import_bundled_file(
             db, organization_id=organization_id, uploaded_by=uploader or current_user.id, filename=att["filename"],
             content_type=att.get("content_type") or "application/octet-stream", data=att_bytes,
-            confidential=bool(att.get("confidential")),
+            confidential=bool(att.get("confidential")), is_org_resource=is_org_resource,
         )
         db.add(file_model(**{fk: record_id}, file_id=asset.id, linked_by=uploader or current_user.id, created_at=now))

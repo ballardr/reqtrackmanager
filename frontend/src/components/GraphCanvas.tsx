@@ -9,7 +9,7 @@
  *   `GraphCanvasPin`) and the events it gets back. A box has eight attach points (`graphAttachPoints`); a line
  *   meets the nearest unless the consumer fixes an end.
  * - Offers loops, multi-line line labels, marker nodes, containers (`parentId`), corner badges, a comment mode and
- *   consumer-rendered pins (`renderPin`) with no per-consumer code. Nothing here knows what a node means; labels
+ *   consumer-rendered pins (`renderPin`, and `renderCluster` for pins that overlap) with no per-consumer code. Nothing here knows what a node means; labels
  *   are text, never markup.
  * - The list view (a real table) is the text alternative, shown while loading, on load failure or when asked.
  *
@@ -21,6 +21,7 @@ import { Component, lazy, Suspense, useState, type ReactNode } from "react";
 import { useStrings } from "../context/TerminologyContext";
 import type { AttachPoint } from "./graphAttachPoints";
 import type { LinePoint, LineShape } from "./graphLinePath";
+import type { GraphPinScaling } from "./graphPinScale";
 import { Spinner } from "./Spinner";
 
 /**
@@ -137,6 +138,8 @@ export interface GraphCanvasNode {
    * it is not resizable and not a container.
    */
   marker?: boolean;
+  /** A short notice drawn above a marker ("Not connected"): text only, in the warning colour, part of the marker's spoken name by the consumer's `label`. */
+  flag?: string;
   /** Text drawn with a marker (a label on a decision symbol); ignored for a node that is not a marker. Plain text, never markup. */
   markerText?: GraphMarkerText;
   /**
@@ -150,6 +153,26 @@ export interface GraphCanvasNode {
    * nodes whose `parentId` names it. Naming a parent does not need this; it only changes the frame's look.
    */
   container?: boolean;
+  /**
+   * Where a container's name goes: `top` (default) in a strip across the top, or `left` down the left side, read from
+   * bottom to top, with square corners (a swimlane). `titleRule` draws a line between a left title and the body.
+   */
+  titleSide?: "top" | "left";
+  titleRule?: boolean;
+  /**
+   * False for a node a person cannot drag. It is then not confined to its parent either, so a resize may pass the
+   * parent's edge (the consumer grows the parent).
+   */
+  movable?: boolean;
+  /**
+   * True for a child that may be dragged past its parent's edge, or into another parent: the consumer grows or changes the
+   * parent from where the drag ends. Without it a child cannot be dragged outside its parent.
+   */
+  leavesParent?: boolean;
+  /** Offers or withholds resize handles on this node, whatever the canvas's `resizable` says. */
+  resizable?: boolean;
+  /** False for a node no line can start or end at: it has no attach points, which would cover what is under them. */
+  connectable?: boolean;
   /**
    * The id of the node this one sits inside. Positions stay absolute canvas units whatever the nesting. The child is
    * drawn above its parent and cannot be dragged outside it; moving the parent moves the children, and
@@ -206,6 +229,17 @@ export interface GraphCanvasPin {
   anchor?: { kind: "node" | "edge"; id: string };
   /** Whether a person may drag it (and `onPinMove` is called). */
   movable?: boolean;
+  /**
+   * How its size follows the zoom (`pinScale`). The canvas sets `--graph-pin-scale` on the pin and draws nothing below the
+   * hiding zoom. Omit to keep one screen size at every zoom, as a comment does.
+   */
+  scaling?: GraphPinScaling;
+  /**
+   * Whether the pin may be drawn with the others near it as one marker (`renderCluster`) when they would overlap at the
+   * current zoom. Omit to always draw its own marker; set it false while the pin is open or being written so it never
+   * moves into a group.
+   */
+  cluster?: boolean;
 }
 
 /** What `renderPin` is told besides the pin: whether its anchor is missing from the canvas (the pin sits at its last place). */
@@ -228,6 +262,19 @@ export interface GraphCanvasEdge {
   label?: string;
   /** Draws the line dashed (a bridged or rolled-up connection). */
   dashed?: boolean;
+  /** An SVG dash pattern in place of the usual one ("2 3" for a dotted line). */
+  dashPattern?: string;
+  /** A hollow circle at the source end. */
+  startDecoration?: "circle";
+  /** A hollow arrow head at the target end in place of the filled one. */
+  endDecoration?: "open-arrow";
+  /**
+   * The exact position in canvas units where the line leaves the source and meets the target, for a consumer that keeps
+   * a whole path (a diagram read from a file). It replaces the attach point of that end and moves with the box while it
+   * is dragged.
+   */
+  sourceAt?: LinePoint;
+  targetAt?: LinePoint;
   /** A CSS colour for the line. */
   color?: string;
   /** Arrow heads: toward the target (default), at both ends, or none. */
@@ -349,6 +396,12 @@ export interface GraphCanvasProps {
   pins?: GraphCanvasPin[];
   /** Draws one pin's marker (and whatever opens from it); the canvas places it. Required to show pins. */
   renderPin?: (pin: GraphCanvasPin, context: GraphPinContext) => ReactNode;
+  /**
+   * Draws the one marker standing for two or more `cluster` pins that would overlap (and whatever opens from it). The
+   * canvas groups by a grid in canvas units, so a pan never regroups pins, and places the marker at the members' mean
+   * place. Without it every pin keeps its own marker.
+   */
+  renderCluster?: (pins: GraphCanvasPin[]) => ReactNode;
   /**
    * Called once when a person drops a movable pin: on empty canvas (`none`) or on a node. The consumer keeps the
    * pin's place and passes it back in `pins`.

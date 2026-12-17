@@ -6,7 +6,8 @@ The module's baseline checks, registered as `BaselineCheckProvider`s: required f
 register their own checks through the same hook; whether a check runs is the project's baseline policy (`baseline_policy`).
 
 Responsibilities:
-- `required_fields`: every record of a type the policy names fields for has each of them filled.
+- `required_fields`: every record of a type the policy names fields for has each of them filled; a field limited to one
+  kind of record (a sub-type) is demanded of records of that kind only.
 - `required_approvals`: a stage baseline can approve every requirement it holds that is still a draft, and a manual
   baseline holds only requirements that are already approved.
 - `traceability_rules`: every record meets every Required traceability rule that applies to it.
@@ -15,6 +16,8 @@ Design decisions:
 - A field is one of the type's list columns (`RecordColumn`), read through the type's own record table with the person who
   triggers the baseline, so every type a baseline can hold is covered with no per-type code. A record the person cannot
   list is not part of what the baseline captures and is not judged. A failure names the field's label, never its value.
+- A record that moves forward on its state path (`move`) is read by its code, as an approval is, and no person is needed: the
+  person moving it has already opened it. A type with no way to read a record by its code is not judged at a move.
 - An approval reads only the record being approved, by its code, so its cost does not grow with the project.
 - A stage baseline is itself the approval act for a draft, so "required approvals" cannot demand approval before the baseline
   that grants it (the stage baseline of a requirement checks the approver instead): the person taking the baseline must be
@@ -57,6 +60,7 @@ from app.modules.traceability.rule_evaluation import LeafResult
 from app.modules.traceability.status import RULES_CHECK_KEY, RuleStatus, record_statuses
 from app.services import approval_policy, approval_separation, record_summaries
 from app.services.rbac import get_effective_project_roles
+from app.services.requirement_types import requirement_subtypes
 
 REQUIRED_FIELDS_KEY = "required_fields"
 REQUIRED_APPROVALS_KEY = "required_approvals"
@@ -81,23 +85,27 @@ def check_required_fields(
     wanted = baseline_policy.required_fields(db, context.project_id, context.kind, automated=context.automated)
     project = db.get(Project, context.project_id)
     actor = None if context.actor_id is None else db.get(User, context.actor_id)
-    if not wanted or project is None or actor is None:
+    if not wanted or project is None or (actor is None and context.kind != "move"):
         return []
     providers = registry.get_record_table_providers()
     failures: list[BaselineCheckFailure] = []
-    for artefact_type, keys in sorted(wanted.items()):
+    for artefact_type, by_subtype in sorted(wanted.items()):
         provider = providers.get(artefact_type)
         ids = set(record_ids.get(artefact_type, ()))
         if provider is None or not ids:
             continue
         columns = {c.key: c for c in provider.columns(db, project)}
-        chosen = [columns[k] for k in keys if k in columns]
-        if not chosen:
-            continue
         records = _records_to_judge(db, context, provider, project, actor, artefact_type, ids)
+        if not records:
+            continue
+        subtypes = (
+            registry.resolve_record_subtypes(db, project.id, artefact_type, [provider.id_of(r) for r in records])
+            if any(sub is not None for sub in by_subtype) else {}
+        )
         prepared = provider.prepare(db, project, records) if provider.prepare is not None else None
         for record in sorted(records, key=provider.code_of):
-            for column in chosen:
+            keys = {*by_subtype.get(None, ()), *by_subtype.get(subtypes.get(provider.id_of(record)), ())}
+            for column in (columns[k] for k in sorted(keys) if k in columns):
                 if not column.get(prepared, record).strip():
                     failures.append(BaselineCheckFailure(
                         artefact_type=artefact_type, artefact_id=provider.id_of(record), check_key=REQUIRED_FIELDS_KEY,
@@ -107,21 +115,23 @@ def check_required_fields(
 
 
 def _records_to_judge(
-    db: Session, context: BaselineCheckContext, provider: registry.RecordTableProvider, project: Project, actor: User,
+    db: Session, context: BaselineCheckContext, provider: registry.RecordTableProvider, project: Project, actor: User | None,
     artefact_type: str, ids: set[uuid.UUID],
 ) -> list[Any]:
     """The records of `ids` as the type's table rows.
 
-    A baseline judges what the person can list. An approval judges the record the person is approving, which they can
-    open, so it is read by its code (`find_many`) instead of reading the whole project's list for one record; a type
-    with no codes to read it by is listed.
+    A baseline judges what the person can list. An approval or a move judges the record the person is changing, which they
+    can open, so it is read by its code (`find_many`) instead of reading the whole project's list for one record; a type
+    with no codes to read it by is listed for the person, and is not judged at a move, which has no person.
     """
-    if context.kind == "approval" and provider.find_many is not None:
+    if context.kind in ("approval", "move") and provider.find_many is not None:
         summaries = record_summaries.read_summaries(db, project.id, artefact_type, sorted(ids))
         codes = [code for code in (leading_code(s.label) for s in summaries.values()) if code is not None]
         if len(codes) == len(ids):
             found = {provider.id_of(r): r for r in provider.find_many(db, project, codes).values()}
             return [r for record_id, r in found.items() if record_id in ids]
+    if actor is None:
+        return []
     return [r for r in provider.list_records(db, actor, project.id, RecordFilters()) if provider.id_of(r) in ids]
 
 
@@ -166,12 +176,23 @@ def check_required_approvals(
     if not pending:
         return []
     actor = None if context.actor_id is None else db.get(User, context.actor_id)
-    may = actor is not None and approval_policy.may_approve(
-        db, actor, artefact_type="requirement", organization_id=project.organization_id, project_id=project.id,
-        default=ProjectRole.PROJECT_MANAGER in get_effective_project_roles(db, actor.id, project.id),
-    )
-    if not may:
-        return [failure(i, code, "The person taking the baseline may not approve requirements.") for i, code, _ in pending]
+    subtypes = requirement_subtypes(db, project.id, [i for i, _, _ in pending])
+    held: dict[str | None, bool] = {}
+
+    def may_approve(requirement_id: uuid.UUID) -> bool:
+        """Whether the person may approve a requirement of its type (the approval policy may differ by type)."""
+        subtype = subtypes.get(requirement_id)
+        if subtype not in held:
+            held[subtype] = actor is not None and approval_policy.may_approve(
+                db, actor, artefact_type="requirement", organization_id=project.organization_id, project_id=project.id,
+                default=ProjectRole.PROJECT_MANAGER in get_effective_project_roles(db, actor.id, project.id),
+                subtype=subtype,
+            )
+        return held[subtype]
+
+    refused = [(i, code) for i, code, _ in pending if not may_approve(i)]
+    if refused:
+        return [failure(i, code, "The person taking the baseline may not approve requirements.") for i, code in refused]
     separation = approval_separation.resolve_separation(
         db, artefact_type="requirement", organization_id=project.organization_id, project_id=project.id,
     )

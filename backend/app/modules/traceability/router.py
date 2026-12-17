@@ -113,6 +113,7 @@ from app.modules.traceability.schemas import (
     ProfileReviewOut,
     ProfileReviewTypeOut,
     ProfileStageWorkflowOut,
+    ProfileSubtypePolicyOut,
     ProfileTargetIn,
     ProfileTargetOut,
     ProfileTargetsSet,
@@ -714,10 +715,15 @@ def _approval_out(db: Session, profile: GovernanceProfile) -> ProfileApprovalOut
     return ProfileApprovalOut(
         types=[
             ProfileApprovalTypeOut(
-                artefact_type=gate.artefact_type, label=gate.label, module_key=gate.module_key,
-                policy=None if spec is None else approval_policy_out(spec, labels, groups),
+                artefact_type=entry.gate.artefact_type, label=entry.gate.label, module_key=entry.gate.module_key,
+                policy=None if entry.policy is None else approval_policy_out(entry.policy, labels, groups),
+                subtypes=[
+                    ProfileSubtypePolicyOut(subtype=name, policy=approval_policy_out(spec, labels, groups))
+                    for name, spec in entry.subtypes
+                ],
+                subtype_options=list(entry.subtype_options),
             )
-            for gate, spec in approval_policy.profile_policy(db, profile)
+            for entry in approval_policy.profile_policy(db, profile)
         ],
         role_options=options,
         group_options=groups,
@@ -738,9 +744,9 @@ def set_profile_approval(
     current_user: User = Depends(_manage), by_token: bool = Depends(used_personal_access_token),
     db: Session = Depends(get_db),
 ) -> ProfileApprovalOut:
-    """Sets the approvers a profile gives one record type: beside the type's usual approvers, or only these. Naming nobody
-    without a restriction removes the profile's policy for the type. A personal access token cannot loosen a
-    restriction."""
+    """Sets the approvers a profile gives one record type, or one kind of record of it (`subtype`): beside the usual
+    approvers, or only these. Naming nobody without a restriction removes the profile's policy for it. A personal access
+    token cannot loosen a restriction."""
     profile = _profile_or_404(db, organization_id, profile_id)
     require_may_write(db, profile, APPROVAL_DEFINITION_KIND)
     with approval_policy.loosening_guard(db, organization_id, by_token=by_token):
@@ -749,7 +755,7 @@ def set_profile_approval(
             spec=policy_spec(
                 payload.roles, payload.groups, only=payload.only_these_may_approve, covers=payload.covers_change_requests,
             ),
-            actor_id=current_user.id,
+            actor_id=current_user.id, subtype=payload.subtype,
         )
     announce(db, profile, current_user, "has a changed approval policy")
     db.commit()
@@ -808,8 +814,11 @@ def baseline_settings_out(settings: baseline_policy.BaselineSettings) -> Baselin
     """Baseline settings as the API shape."""
     return BaselineSettingsOut(
         applies_to_stage=settings.applies_to_stage, applies_to_manual=settings.applies_to_manual,
-        approval_checks=settings.approval_checks, notify_managers=settings.notify_managers, checks=list(settings.checks),
-        required_fields=[RequiredFieldIn(artefact_type=f.artefact_type, field_key=f.field_key) for f in settings.required_fields],
+        approval_checks=settings.approval_checks, applies_to_moves=settings.applies_to_moves,
+        notify_managers=settings.notify_managers, checks=list(settings.checks),
+        required_fields=[
+            RequiredFieldIn(artefact_type=f.artefact_type, field_key=f.field_key, subtype=f.subtype) for f in settings.required_fields
+        ],
     )
 
 
@@ -836,7 +845,8 @@ def _baseline_out(db: Session, profile: GovernanceProfile) -> ProfileBaselineOut
     return ProfileBaselineOut(
         settings=baseline_settings_out(baseline_policy.profile_policy(db, profile)),
         check_options=baseline_check_options_out(baseline_policy.check_options(db, profile.organization_id)),
-        types=baseline_types_out(baseline_policy.baseline_types(db, profile.organization_id)),
+        types=baseline_types_out(baseline_policy.required_field_types(db, profile.organization_id)),
+        subtype_options=baseline_policy.subtype_options_by_type(db, profile.organization_id),
     )
 
 
@@ -860,8 +870,8 @@ def set_profile_baseline(
         db, profile=profile, actor_id=current_user.id,
         settings=baseline_policy.BaselineSettings(
             payload.applies_to_stage, payload.applies_to_manual, tuple(payload.checks),
-            tuple(baseline_policy.RequiredField(f.artefact_type, f.field_key) for f in payload.required_fields),
-            payload.notify_managers, payload.approval_checks,
+            tuple(baseline_policy.RequiredField(f.artefact_type, f.field_key, f.subtype) for f in payload.required_fields),
+            payload.notify_managers, payload.approval_checks, payload.applies_to_moves,
         ),
     )
     announce(db, profile, current_user, "has a changed baseline policy")

@@ -53,8 +53,9 @@ export const CollidingSectionsAreDropped: Story = {
   beforeEach: () => {
     spyOn(console, "error").mockImplementation(() => undefined);
   },
-  args: {
-    value: keys(collectOrgResourceSections(
+  // Collected while rendering, so each reported collision reaches the spy.
+  render: () => (
+    <Result value={keys(collectOrgResourceSections(
       [
         module("a", [section("one"), section("grp-a", { group: { key: "grp", label: "Group" } })]),
         module("b", [
@@ -67,10 +68,11 @@ export const CollidingSectionsAreDropped: Story = {
         ]),
       ],
       new Set(["a", "b"]), {}, ["reserved"],
-    )),
-  },
+    ))} />
+  ),
   play: async ({ canvasElement }) => {
     await expect(read(canvasElement)).toEqual(["one", "grp-a", "grp-b", "kept"]);
+    await expect(console.error).toHaveBeenCalledWith(expect.stringContaining('section "any" of module "b" collides'));
   },
 };
 

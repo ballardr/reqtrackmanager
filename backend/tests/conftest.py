@@ -12,12 +12,15 @@ Design decisions:
   tables (see `_schema` and `_clean_tables`).
 - Under `pytest-xdist` each worker gets its own database (`reqtrack_pytest_test_gw0`, ...; see
   `tests/_pytest_database.py` `_worker_db_suffix()`), created on first use by `_ensure_test_database()`.
+- A run outside the Compose network sends its test mail to the stack's mail catcher on `localhost`, because the service
+  name `mailhog` resolves only inside that network and a few tests send an invitation within the request.
 """
 
 import asyncio
 import atexit
 import os
 import shutil
+import socket
 import sys
 import tempfile
 
@@ -29,6 +32,11 @@ from tests._pytest_database import PYTEST_DB_NAME, dedicated_pytest_database_url
 # below is what keeps the suite on its own database.
 os.environ.setdefault("DATABASE_URL", "postgresql://reqtrack:reqtrack@localhost:5432/reqtrack_test")
 os.environ["DATABASE_URL"] = dedicated_pytest_database_url(os.environ["DATABASE_URL"])
+if "SMTP_HOST" not in os.environ:
+    try:
+        socket.getaddrinfo("mailhog", None)
+    except socket.gaierror:
+        os.environ["SMTP_HOST"] = "localhost"
 os.environ.setdefault("SERVER_ADMIN_EMAIL", "admin@example.com")
 os.environ.setdefault("SERVER_ADMIN_PASSWORD", "ChangeMe123!")
 os.environ.setdefault("SERVER_ADMIN_CREATE_ORG", "true")

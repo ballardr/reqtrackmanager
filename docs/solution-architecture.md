@@ -528,6 +528,100 @@ flowchart TB
 
 Elements are visible to the owner's project members and, through a collection granted to a project or group, to others; a hidden element behaves as a missing one on every read path (list, search, link finder, graph, reports, exports, bundles, interchange, baselines, MCP), and a test enumerates the route table against two tenants. Block diagrams place elements and boundary boxes, resolve roll-up lines and view switches in the browser from a model endpoint (`diagram_model.py`; the same rule is ported in `diagramResolver.ts` and pinned by one shared golden file), and carry notes with leaders, comments (generic `record_comments` tables, one core migration) and line routing rules shared between the canvas and the server SVG by cases files. State machine diagrams (states, transitions, notes, validation findings) describe one element. Both editors place boxes automatically in the browser (`@dagrejs/dagre`, MIT, through one engine in `diagramArrange.ts`; nothing is computed or stored by the server until the person saves). Allocation is calculated from the element's project component and stored only as a link once accepted or dismissed. A baseline is the core's polymorphic `BaselineItem` carrying a scrubbed JSON snapshot per record, read and compared through the module's own routes. The module's file downloads are audited as exports, and a record type a project has switched off is left out of every output through `ModuleSubComponentDefinition.artefact_types`.
 
+**Workflow Capture (Module 16 — records).** A first-party module, `workflow_capture` (`backend/app/modules/workflow_capture/`), records how work is done. A workflow (`WFL-nnn`) is owned by a project or by the organisation and holds one set of steps (`STP-nnn`) with its pools and lanes, areas, stages and the connections between steps; the outline order of the steps implies how they connect (`workflow_capture/outline.py`). A step is a record of its own, so it can be linked, tagged, placed, commented on and searched. Both scopes are served by one set of routes parameterised by the owner. A project reads its organisation's workflows and never changes them.
+
+A step takes its lane, area and stage from the step before it, or from its parent, unless it sets its own, and a step with child steps is a sub-process. Each write goes through the same endpoint an API client uses, which holds the permission check, the row version and the lock on an approved workflow.
+
+```mermaid
+flowchart LR
+    Owner["Project or organisation"] --> WF["Workflow\nWFL-nnn"]
+    WF --> Files["Attachments"]
+    WF --> Lane["Pool, lane, area, stage"]
+    WF --> Step["Step\nSTP-nnn"]
+    WF --> Flow["Connection"]
+    Step --> Step
+    Step -. "generic links" .-> Other["Pain points, requirements, personas"]
+    Lane -. "actor, kept as a link" .-> Actor["Persona, stakeholder,\nstakeholder group, element"]
+```
+
+A lane's actor is a record of another module, reached through the registry. Naming it keeps a link from the workflow (`workflow_capture/actors.py`), so both records show it in their Links panels. Each reader is told only of actors they may view, and a downloaded drawing writes a person's name only where the personal-data policy allows it.
+
+Read left to right: the owner holds workflows, and a workflow holds its files, its steps and what the steps refer to. The dotted edge is the core link system. The only core extensions the module needed are generic: `ModuleOrgBundleHooks.import_records` (organisation records that carry files) and attachment kits without module comment tables.
+
+The workflow page has one tab per view (Outline, BPMN, Service blueprint) beside Details and Configuration, and a workflow can hide the views it does not use (at least one stays). Every view edits the same local copy of the workflow's content, so one Save, one Undo history and one Auto-save cover all of them. Save sends the difference to the step, lane, area, stage and connection endpoints, each with its row version.
+
+```mermaid
+flowchart LR
+    Outline["Outline"] --> Local["Local content\nwith Undo history"]
+    BPMN["BPMN view"] --> Local
+    Blueprint["Service blueprint"] --> Local
+    Settings["Workflow settings"] --> Local
+    Local -- "Save: differences only" --> API["Step, lane, area, stage,\nconnection endpoints"]
+    API --> Rows["Steps and connections"]
+    Rows -- "reload" --> Local
+```
+
+Read left to right: each view changes the local content through the same pure functions, which re-resolve inherited lanes, stages and pools, so the views never disagree. Only a save writes to the server.
+
+The BPMN and Blueprint views are drawn in the browser by the shared `GraphCanvas` and a grid, from an automatic layout (`layoutBpmn.ts`, `blueprintLayout.ts`) with saved position overrides on steps. The server draws the same views as SVG for downloads and report pictures (`layout_bpmn.py`, `blueprint_layout.py`), and the shared cases (`bpmnLayoutCases.json`, `blueprintDrawingCases.json`, `outlineCases.json`) hold the two implementations together. The server writes the BPMN view as a BPMN 2.0 file and reads one only as untrusted input (`lxml`, no DTD or entities, size and element limits), previews what would be dropped and makes a new draft workflow through the same restore path as a version or bundle. The browser never reads or writes BPMN XML.
+
+```mermaid
+flowchart LR
+    File["BPMN 2.0 file"] -- "preview, then import" --> API["Drawing endpoints"]
+    API --> Rows["Steps and connections"]
+    Rows -- "download" --> BPMN["BPMN file"]
+    Rows -- "server drawing" --> SVG["SVG file"]
+    SVG -- "rasterised in the browser" --> PNG["PNG file"]
+```
+
+Read left to right: both ways in end at the same validation as a save. The server draws the SVG itself, with shapes, routes and label wrapping held to the browser's by `bpmnDrawingCases.json`. Content the module does not support is reported by the preview.
+
+One flow check (`validation.py`) reads a workflow's content. It answers the page's check, refuses a submission or approval that has errors, and sets the state an imported workflow arrives in.
+
+```mermaid
+flowchart LR
+    Content["Workflow content"] --> Check["Flow check"]
+    Check --> Page["Check workflow"]
+    Check --> Gate["Submit and approve gate"]
+    Check --> Import["Bundle import"]
+```
+
+Read left to right: the three callers share one set of rules, so a page never shows a different answer from the gate. Editing is never refused.
+
+A service blueprint is a grid of lanes (each in one of five areas) by named stages, with the lines of interaction, visibility and internal interaction between the areas. A step takes its lane and stage from the step before it, so a step with no place of its own continues the previous one; moving a step on the grid changes its lane and stage. A step with no lane or stage in effect is drawn in an implicit "No lane" row and "No stage" column, the first row and column, shown only while a step is in them and never stored. A step is marked with the codes of the linked Pain Points the viewer may see (`GET /workflows/{id}/markers`, which applies the viewer's access) and with its tags, on screen and in the download.
+
+The page saves automatically by default, after a pause in editing; each person can turn Auto-save off. Unsaved changes are also kept as a draft in the browser (`utils/editorDrafts`), per person and workflow, with the row version they were made against: a draft behind the stored version is shown but never saved over it, and signing out removes every draft.
+
+A workflow becomes Approved through an approver, by way of the optional In review step. Each move keeps an immutable copy of the whole workflow. An Approved workflow is read-only: one server check (`transitions.require_unlocked`) refuses a change on every write path with a message naming Start revision, which returns the workflow to Draft while the approved version stays served (`approved_version_id`). Restore and Publish into an Approved workflow start a revision themselves. A workflow in review can be edited and stays in review; each edit advances its row version, so an approval of an out-of-date page is refused. An optional review guard (project, inherited by nested projects, with an organisation default and lock) marks such a workflow **Changed since submission** and, where approval separation applies, stops whoever edited it from approving it. A step may call only a workflow that has been approved.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Draft
+    Draft --> InReview: submit
+    Draft --> Approved: approve (In review turned off)
+    InReview --> Approved: approve
+    InReview --> InReview: edit
+    InReview --> Draft: return or withdraw
+    Approved --> Draft: Start revision (approved version stays served)
+    Draft --> Archived: archive
+    InReview --> Archived: archive
+    Approved --> Archived: archive
+    Archived --> Draft: reinstate
+    InReview: In review
+```
+
+**Reuse and publishing.** A task without child steps calls another workflow. The call is content of the step. A project's workflow calls workflows of its own project tree or of its organisation; an organisation's calls only the organisation's. A call may not form a loop, a called workflow cannot be removed, and a reader who cannot open the called workflow is told nothing about it. Publishing copies a project's workflow into an organisation workflow, which arrives as Draft.
+
+```mermaid
+flowchart LR
+    P["Project workflow\napproved or draft content"] -- "preview: counts, pictures, calls" --> Q["Publish"]
+    Q -- "first time, or as a new copy" --> N["New organisation workflow, Draft"]
+    Q -- "again" --> U["Existing copy: version kept,\ncontent replaced, Draft"]
+    Q -. "not copied" .-> X["Links, tags, comments,\nother attachments"]
+```
+
+Read left to right: the preview is confirmed, then a new copy is made or the existing one is replaced. Steps, lanes and stages are matched between publishes by a `publish_key`, so matched steps keep their codes and organisation-side links. Links between records travel in bundles through the core `services/bundle_record_links.py`.
+
 **Product Feedback (Module 14 — Phase 1).** A new first-party module, `product_feedback` (`backend/app/modules/product_feedback/`), records enhancement requests: proposed *solutions*, kept apart from scoping-stage requirements and from Pain Points (the *problems*). A request is an identity row (`EnhancementRequest`) plus temporal `EnhancementRequestVersion` snapshots, and, like Strategy, lives at two tiers on one table: a `scope` discriminator with exactly one of `organization_id` / `project_id` set (a CHECK constraint), so a request sits in a project or in the organisation's inbox, each numbered from its own owner's `ENH-nnn` counter. The inbox is gated by its own sub-component, `organization_requests`, so an organisation administrator can switch it off without touching the projects' lists (`enhancement_request`); an inbox request has no project, so it is never offered as a link target. Status lives on the version (`new` → `under_review` → `accepted` → `delivered`, or `declined`, which needs a reason); `duplicate` is reserved for merging and cannot be set by a transition. Any member submits and the `feedback_triager` (project) or `org_feedback_triager` (organisation) role, or an FGAC `(enhancement_request, manage)` grant, edits and moves; a project administrator can restrict submission to triagers (`ProjectFeedbackSettings.submission_policy`, the module's only settings row). Comments and evidence reuse `services.module_attachments`; the owner is a principal (user or group). The module registers record tables (export and import for both tiers), search (the inbox through `organization_subcomponent`), bundle hooks at both levels, a scaling probe, a perf generator and write-enabled MCP tools. An inbox request is triaged into a project by `move-to-project`, which re-owns the same row (new project `ENH` code, tags re-resolved in the project vocabulary, files made project files, one audit event holding the old code) rather than copying it. **Phase 2 (demand and merging).** A request is "Requested by" a Stakeholder, a Persona or an Engagement through the generic link system (a module `LinkTypeSeed`, no endpoint of its own). Demand is derived, never stored: `demand.compute_demand` reads the links and expands each target through the new registry hook `demand_party_providers` (Module 2 implements it; this module never imports the people), de-duplicates the parties, and sums their weights (a Stakeholder's Influence level, a Persona's effective weight; unweighted counts 1). An Engagement counts its participants and covered personas. Merging a duplicate (`EnhancementRequestMerge`, migration 0131) marks it `duplicate`, keeps its previous status and ends with an unmerge that restores it; the canonical request's demand is its own requesters plus those of every request actively merged into it, so unmerging removes exactly that contribution and nothing was copied or deleted. Merges join requests of one owner only and stay one level deep. Scoring and the remaining links follow (see `docs/plans/completed/module-14-product-feedback-plan.md`). **Phase 4 (relationships and closing the loop).** A request is linked to the Pain Point it addresses ("Addresses", which merges with Decision Management's link type of that name) and the Requirement that realises it ("Realised by") through the generic link system; a request with no Pain Point is flagged, never blocked, and a merged duplicate's links count for the canonical request. When a request is delivered or declined, a triager records which requesters were told (`EnhancementRequestInformed`, migration 0136, keyed by the requester record and matched to the current requesters on read, so ending a merge hides a row and restoring it brings it back); nothing is sent to anyone. `suggest_delivered` is a prompt derived from the realising Requirements' completion overlay and never moves the status. **Phase 5c (external references and channel per ask).** A request lists any number of references to items in outside tools (`enhancement_request_external_refs`: a system, a key and/or an http(s) link, a role of *came from* or *delivered in*), changed on their own with their own audit events rather than as versions, and each requester can be given the channel they asked through (`enhancement_request_requester_channel`, keyed by the requester record like the informed record). Systems and channels are two short lists the organisation sets and a project extends and hides entries of, built on the shared `TypeVocabulary` (migration 0137); both lists, the references and the channels travel in the organisation and project bundles.
 
 ### Principals: users and groups on parity

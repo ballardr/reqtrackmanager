@@ -488,7 +488,10 @@ def import_late_project_data(
     db: Session, project: Project, data: dict[str, Any], file_bytes: dict[str, bytes], current_user: User,
     users: UserResolver, warnings: BundleImportWarnings,
 ) -> None:
-    """`ModuleProjectBundleHooks.import_late`: the exceptions, which name records every module has now created."""
+    """`ModuleProjectBundleHooks.import_late`: the approval policies and the required fields limited to one kind of record,
+    which name kinds every module has now imported, and the exceptions, which name records every module has now created."""
+    approval_policy.import_project_rows(db, project, data.get(APPROVAL_POLICIES_KEY) or [], warnings.add, limited=True)
+    baseline_policy.import_project_limited_fields(db, project, data.get(BASELINE_POLICY_KEY), warnings.add)
     exception_bundle.import_exceptions(
         db, project, data.get(EXCEPTIONS_KEY) or [], file_bytes, current_user, users, warnings,
     )

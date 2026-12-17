@@ -1,18 +1,17 @@
 /**
  * Module: modules/architecture/SymbolPicker
  *
- * A form field that chooses a symbol from a library (shared by the type form and the element form). One button shows the
- * chosen symbol's drawing and name; an empty choice means "use the default" (a type's shape, an element's type symbol).
+ * A form field that chooses a symbol from a library (shared by the type form and the element form), drawn with the shared
+ * `PickerField`. One button shows the chosen symbol's drawing and name; an empty choice means "use the default" (a type's
+ * shape, an element's type symbol).
  * The caller supplies the symbols and each one's path, so it serves a project's and an organisation's library alike.
  * The button opens `SymbolPickerPanel`: List (names), Gallery (drawings) and, for a person who may change the library
  * (the server still enforces the role), Upload. List or Gallery is remembered per person in browser storage; Upload never.
  * An uploaded file is chosen in the form's draft and remembered locally so it can be chosen before the caller reloads its list.
  */
-import { ChevronDown } from "lucide-react";
-import { useId, useRef, useState } from "react";
+import { useState } from "react";
 
-import { FieldShell } from "../../components/FieldHelp";
-import { Popover } from "../../components/Popover";
+import { PickerField } from "../../components/PickerField";
 import type { TypesScope } from "./ArchitectureTypesPanel";
 import { SymbolImage } from "./SymbolImage";
 import { SymbolPickerPanel, type SymbolPickerView } from "./SymbolPickerPanel";
@@ -66,17 +65,15 @@ export function SymbolPicker({
   const [view, setView] = useState<SymbolPickerView>(readView);
   const [open, setOpen] = useState(false);
   const [added, setAdded] = useState<ArchitectureSymbol[]>([]);
-  const trigger = useRef<HTMLButtonElement>(null);
-  const triggerId = useId();
   const canUpload = useCanUploadSymbols(scope);
 
   const all = [...symbols, ...added.filter((a) => !symbols.some((s) => s.id === a.id))];
   const chosen = all.find((s) => s.id === value);
 
-  function openPanel() {
+  function changeOpen(next: boolean) {
     // Upload is a task, not a way of viewing, so each opening starts at the remembered List or Gallery.
-    if (!open && view === "upload") setView(readView());
-    setOpen((current) => !current);
+    if (next && !open && view === "upload") setView(readView());
+    setOpen(next);
   }
 
   function chooseView(next: SymbolPickerView) {
@@ -92,27 +89,16 @@ export function SymbolPicker({
   }
 
   return (
-    <>
-      <FieldShell label={label} controlId={triggerId} help={help}>
-        <button
-          id={triggerId} ref={trigger} type="button" className="input" aria-haspopup="dialog" aria-expanded={open}
-          aria-label={`${label}: ${chosen ? chosen.name : emptyLabel}`} onClick={openPanel}
-          style={{ display: "flex", alignItems: "center", gap: "var(--space-2)", textAlign: "left", cursor: "pointer" }}
-        >
-          {chosen && <SymbolImage src={urlFor(chosen.id)} alt={`Preview of ${chosen.name}`} size={24} />}
-          <span style={{ flex: 1, minWidth: 0 }}>{chosen ? chosen.name : emptyLabel}</span>
-          <ChevronDown size={14} aria-hidden="true" />
-        </button>
-      </FieldShell>
-      {open && (
-        <Popover anchorRef={trigger} onClose={() => setOpen(false)} title={`Choose ${label.toLowerCase()}`} matchAnchor>
-          <SymbolPickerPanel
-            symbols={all} value={value} urlFor={urlFor} emptyLabel={emptyLabel} view={view} onView={chooseView}
-            scope={canUpload ? scope : null} onUploaded={uploaded}
-            onChoose={(next) => { onChange(next); setOpen(false); }}
-          />
-        </Popover>
-      )}
-    </>
+    <PickerField
+      label={label} help={help} choice={chosen ? chosen.name : emptyLabel} open={open} onOpenChange={changeOpen}
+      panelTitle={`Choose ${label.toLowerCase()}`}
+      picture={chosen && <SymbolImage src={urlFor(chosen.id)} alt={`Preview of ${chosen.name}`} size={24} />}
+    >
+      <SymbolPickerPanel
+        symbols={all} value={value} urlFor={urlFor} emptyLabel={emptyLabel} view={view} onView={chooseView}
+        scope={canUpload ? scope : null} onUploaded={uploaded}
+        onChoose={(next) => { onChange(next); setOpen(false); }}
+      />
+    </PickerField>
   );
 }

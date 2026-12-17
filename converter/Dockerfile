@@ -5,9 +5,10 @@
 FROM python:3.15-slim
 
 # fonts-urw-base35: the standard PostScript fonts (Helvetica, Times) an EPS often names without embedding them.
-# zlib1g, libzstd1 and the OpenSSL packages are named so the patched releases replace the ones the base image ships.
+# zlib1g, libzstd1, the OpenSSL packages, libc-bin (which brings the matching C library) and the shadow packages are named
+# so the patched releases replace the ones the base image ships.
 RUN apt-get update && apt-get install -y --no-install-recommends ghostscript poppler-utils fonts-urw-base35 zlib1g libzstd1 \
-    libssl3t64 openssl openssl-provider-legacy \
+    libssl3t64 openssl openssl-provider-legacy libc-bin passwd login.defs \
     && rm -rf /var/lib/apt/lists/* \
     && useradd --system --no-create-home --uid 10001 converter
 

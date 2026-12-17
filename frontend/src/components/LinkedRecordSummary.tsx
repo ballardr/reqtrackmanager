@@ -67,6 +67,7 @@ export function LinkedRecordSummary({
         {statusLabel && <span className="artefact-links__meta">{statusLabel}</span>}
         {node.is_archived && <span className="artefact-links__meta">{strings.artefactLinks.archivedBadge}</span>}
         {edge.note && <span className="artefact-links__meta">{edge.note}</span>}
+        {edge.detail && <span className="artefact-links__meta artefact-links__detail">{edge.detail}</span>}
         {elsewhere && (
           <Link className="artefact-links__meta" to={`/projects/${node.project_id}`}>
             {strings.artefactLinks.otherProjectBadge(node.project_name ?? "")}
@@ -91,6 +92,7 @@ export function LinkedRecordSummary({
           {strings.artefactLinks.otherProjectBadge(node.project_name ?? "")}
         </Link>
       )}
+      {edge.detail && <span className="artefact-links__meta artefact-links__detail">{edge.detail}</span>}
       {via.length > 0 && <span className="text-muted link-trace__via">{strings.artefactLinks.traceVia(via.join(", "))}</span>}
       {!edge.nesting_permitted && (
         <Badge tone="warning" title={strings.artefactLinks.notPermittedExplanation}>

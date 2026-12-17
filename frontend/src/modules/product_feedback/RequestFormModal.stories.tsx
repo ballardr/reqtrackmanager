@@ -136,7 +136,6 @@ export const EditListsCurrentRequestersInACollapsedSection: Story = {
     const d = dialog();
     const toggle = await d.findByRole("button", { name: /Requesters/ });
     await expect(toggle).toHaveAttribute("aria-expanded", "false");
-    await expect(d.getByText("5 so far")).toBeInTheDocument();
     await userEvent.click(toggle);
     const list = await d.findByRole("list", { name: "Current requesters" });
     await expect(within(list).getByText("Sam Rivera")).toBeInTheDocument();

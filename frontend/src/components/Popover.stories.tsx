@@ -108,7 +108,8 @@ export const EscapeClosesOnlyTheInnermostDialog: Story = {
       const [outerOpen, setOuterOpen] = useState(true);
       const [innerOpen, setInnerOpen] = useState(false);
       const [, setRenders] = useState(0);
-      useEffect(() => { setRenders((n) => n + 1); }, [innerOpen]);
+      // A further render once the inner dialog has registered its own listener.
+      useEffect(() => { queueMicrotask(() => setRenders((n) => n + 1)); }, [innerOpen]);
       return (
         <div style={{ padding: "4rem" }}>
           {outerOpen && (

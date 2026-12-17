@@ -15,6 +15,7 @@ import { buildUser, withAuth, withToast } from "../testing/storybook-helpers";
 import { TextStress } from "../testing/TextStress";
 import { expectStressStable, stressText } from "../testing/stressFixtures";
 import { GroupManagersSection } from "./GroupManagersSection";
+import { clickThatCloses } from "../testing/clickThatCloses";
 
 const ME = buildUser({ id: "user-me", display_name: "Robin Shaw" });
 const ORG_SCOPE: GroupScope = { kind: "org_group", organizationId: "org-1", groupId: "group-1" };
@@ -174,7 +175,7 @@ export const ProjectGroupAddsAGroupManager: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Add manager" }));
     await userEvent.type(await screen.findByRole("combobox", { name: "Manager to add" }), "Secur");
-    await userEvent.click(await screen.findByText("Security team"));
+    clickThatCloses(await screen.findByText("Security team"));
     await waitFor(() =>
       expect(args.api!.add).toHaveBeenCalledWith(PROJECT_SCOPE, { type: "org_group", id: "group-security" }, false),
     );

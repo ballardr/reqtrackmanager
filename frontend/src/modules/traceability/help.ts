@@ -94,6 +94,11 @@ export const GOVERNANCE_HELP = {
     "May also approve: they approve beside whoever may approve this record type already.",
     "Only these may approve: nobody else may, project managers included, unless they are chosen. The creator of a record may still be barred by approval separation.",
   ].join("\n"),
+  approvalSubtype: [
+    "The type of record the approvers are limited to, such as one workflow type.",
+    "A policy for one type decides for records of that type; records of every other type follow the policy for all of them.",
+    "Another source never has its restriction relaxed by a policy for one type.",
+  ].join("\n"),
   approvalRoles: "Roles whose holders may approve this record type, for example Quality Lead.",
   approvalGroups: "Groups whose members may approve this record type, nested groups included. A project manager who manages a project group's members thereby controls who approves; an organisation group avoids that. Individual people are not named.",
   approvalChangeRequests: "A change request can change an approved requirement. On: approving one also needs one of these approvers. Off: whoever may decide change requests can do so.",
@@ -114,6 +119,16 @@ export const GOVERNANCE_HELP = {
     "Automated approvals only: when a stage is approved automatically at its review deadline.",
     "Manual and automated approvals: both.",
     "A stage approved at its review deadline is also checked whenever Stage baseline is selected.",
+  ].join("\n"),
+  baselineMoves: [
+    "Whether the Required fields check also runs before a record moves forward along its status path, such as submitting or approving it.",
+    "On: a forward move is refused while a required field is empty, and the refusal names the field.",
+    "Saving a draft, a move backward and a move to a status off the path are never refused.",
+  ].join("\n"),
+  baselineFieldSubtype: [
+    "Limits the field to one type of record, such as one workflow type.",
+    "With no limit, the field is required of every record of the type.",
+    "Fields required by another source still apply, so a limit never relaxes them.",
   ].join("\n"),
   baselineNotify: "Tells the project managers when a failing check stops the automatic approval of a stage at its review deadline.",
   baselineChecks: "The checks that must pass before a baseline. A failing check refuses the whole baseline and lists every record and check at fault.",

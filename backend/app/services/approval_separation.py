@@ -314,6 +314,11 @@ def _clear_mark(db: Session, artefact_type: str, record_id: uuid.UUID) -> None:
     ))
 
 
+def forget_approval_mark(db: Session, artefact_type: str, record_id: uuid.UUID) -> None:
+    """Removes a record's self-approval mark, for a type that can enter its approved state again without an approval."""
+    _clear_mark(db, artefact_type, record_id)
+
+
 def enforce_approval(
     db: Session, *, user: User, artefact_type: str, record_id: uuid.UUID, creator_id: uuid.UUID,
     organization_id: uuid.UUID, project_id: uuid.UUID | None, comment: str | None, check_record: bool = True,

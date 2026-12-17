@@ -6,7 +6,7 @@
  * document landscape A3 mirror margins top=2` and one `@pagestyle` line per style).
  *
  * It arranges the settings in the shared groups (`LayoutSettingGroup`: Page, Margins, Header, Footer, Look (the
- * table heading colours), Tables and Page styles, each collapsible and marked when non-default), reads the setup
+ * table heading colours), Tables and Page styles, each collapsible), reads the setup
  * from the text (`readPageSetup`), draws it with the shared page-setup fields and rewrites exactly those lines on a
  * change (`writePageSetup`). The server's parser stays the judge of the text. A table layout has no pages, so it
  * renders nothing. Changes apply as they are made, so the dialog's close button is its only action.
@@ -16,7 +16,7 @@ import { useState } from "react";
 
 import type { ReportImageLibrary } from "../api/reportLayouts";
 import { useStrings } from "../context/TerminologyContext";
-import { anySettingChanged, marginsGroupSummary, pageGroupSummary, pageSetupChanges } from "../utils/reportLayoutSettingGroups";
+import { anySettingChanged, pageSetupChanges } from "../utils/reportLayoutSettingGroups";
 import { DEFAULT_MARGIN_CM, PAGE_ORIENTATIONS, PAGE_SIZES, readPageSetup, readPalette, writePageSetup, type PageSetup } from "../utils/reportPageSetup";
 import { CheckboxField } from "./FormFields";
 import { LabeledSelect } from "./LabeledSelect";
@@ -70,12 +70,7 @@ export function ReportLayoutPageSetup({
       {open && (
         <Modal title={labels.title} size="lg" onClose={() => setOpen(false)}>
           <div className="stack">
-            <LayoutSettingGroup
-              group="page" changed={changes.page} newLayout={newLayout}
-              summary={pageGroupSummary(setup.size, setup.orientation, setup.mirror, {
-                orientation: (o) => labels.orientationLabels[o].toLowerCase(), mirrored: labels.pageSummaryMirrored,
-              })}
-            >
+            <LayoutSettingGroup group="page" newLayout={newLayout}>
               <div className="row" style={{ alignItems: "flex-end", gap: "var(--space-3)" }}>
                 <PageOutline size={setup.size} orientation={setup.orientation} margins={setup.margins} mirror={setup.mirror} />
                 <LabeledSelect
@@ -94,14 +89,11 @@ export function ReportLayoutPageSetup({
                 />
               </div>
             </LayoutSettingGroup>
-            <LayoutSettingGroup
-              group="margins" changed={changes.margins} newLayout={newLayout}
-              summary={marginsGroupSummary(setup.margins, { all: labels.marginsSummaryAll, sides: labels.marginsSummarySides })}
-            >
+            <LayoutSettingGroup group="margins" newLayout={newLayout}>
               <PageMarginsFields value={setup.margins} mirror={setup.mirror} onChange={(margins) => set({ margins })} />
             </LayoutSettingGroup>
             {(["header", "footer"] as const).map((kind) => (
-              <LayoutSettingGroup key={kind} group={kind} changed={changes[kind]}>
+              <LayoutSettingGroup key={kind} group={kind}>
                 {kind === "header" && <p style={{ margin: 0, color: "var(--color-text-muted)" }}>{labels.band.intro}</p>}
                 <RunningBandEditor
                   kind={kind} value={setup[kind]} inheritFrom="template" images={images} placeholders={placeholders} look={bandLook}
@@ -110,13 +102,13 @@ export function ReportLayoutPageSetup({
                 />
               </LayoutSettingGroup>
             ))}
-            <LayoutSettingGroup group="look" changed={changes.look}>
+            <LayoutSettingGroup group="look">
               <TableHeadingColours
                 value={setup.tableHeadings ?? {}} colours={look?.colours} palette={bandLook.palette}
                 onChange={(tableHeadings) => set({ tableHeadings })}
               />
             </LayoutSettingGroup>
-            <LayoutSettingGroup group="tables" changed={changes.tables}>
+            <LayoutSettingGroup group="tables">
               <CheckboxField
                 label={labels.repeatHeaderLabel} help={strings.help.layoutRepeatTableHeader} checked={setup.repeatHeader !== false}
                 onChange={(on) => set({ repeatHeader: on ? undefined : false })}
@@ -126,7 +118,7 @@ export function ReportLayoutPageSetup({
                 onChange={(on) => set({ alignTables: on ? undefined : false })}
               />
             </LayoutSettingGroup>
-            <LayoutSettingGroup group="styles" changed={changes.styles}>
+            <LayoutSettingGroup group="styles">
               <PageStylesEditor
                 images={images} placeholders={placeholders} look={bandLook}
                 value={setup.styles} onChange={(styles) => set({ styles })}

@@ -18,7 +18,8 @@ baseline would hold (`check_baseline`), read as ids only (`BaselineSnapshotProvi
 baseline is stored, and then only for the records the checks covered. One failing check refuses the whole baseline with every failure listed
 (`BaselineRefused`); nothing is approved, locked or stored. The checks are the `BaselineCheckProvider`s modules register,
 chosen by the `GovernanceSeam.BASELINE` policy; with none enabled no check runs. The same checks can run when a person
-approves one record (`check_record_approval`) and, beside the stage checks, when the review deadline approves a stage.
+approves one record (`check_record_approval`), when a record moves forward on its state path (`check_record_move`) and,
+beside the stage checks, when the review deadline approves a stage.
 """
 
 from __future__ import annotations
@@ -46,12 +47,13 @@ from app.modules.registry import (
 from app.modules.seams import BaselineCheckContext, BaselineCheckProvider, BaselinePolicy, GovernanceSeam
 from app.services import approval_separation, governance_seams
 from app.services.component_stages import tracked_component_ids
+from app.services.lifecycles import moves_checked
 from app.services.rbac import can_manage_project_settings, get_effective_permissions, permission_satisfied
 from app.services.requirements import apply_new_version, check_status_move, get_current_version_for_update
 
 REQUIREMENT_ITEM_TYPE = "requirement"
 
-BaselineKindName = Literal["stage", "manual", "approval"]
+BaselineKindName = Literal["stage", "manual", "approval", "move"]
 
 
 @dataclass(frozen=True)
@@ -83,7 +85,10 @@ class BaselineRefused(Exception):
     """
 
     def __init__(self, failures: Sequence[BaselineFailure], *, kind: BaselineKindName = "stage") -> None:
-        super().__init__(approval_refusal_message(failures) if kind == "approval" else refusal_message(failures))
+        super().__init__(
+            approval_refusal_message(failures, subject="status change" if kind == "move" else "approval")
+            if kind in ("approval", "move") else refusal_message(failures)
+        )
         self.failures = list(failures)
 
 
@@ -101,12 +106,12 @@ def refusal_message(failures: Sequence[BaselineFailure]) -> str:
 _NAMED_IN_APPROVAL_REFUSAL = 3
 
 
-def approval_refusal_message(failures: Sequence[BaselineFailure]) -> str:
-    """The refusal of one record's approval: the first failures spelled out, since an approval dialog shows only this."""
+def approval_refusal_message(failures: Sequence[BaselineFailure], *, subject: str = "approval") -> str:
+    """The refusal of one record's approval or status change: the first failures spelled out, since a dialog shows only this."""
     named = " ".join(f.message for f in failures[:_NAMED_IN_APPROVAL_REFUSAL])
     rest = len(failures) - _NAMED_IN_APPROVAL_REFUSAL
     more = f" {rest} further failure{'s' if rest != 1 else ''} not shown." if rest > 0 else ""
-    return f"The approval was refused. {named}{more}"
+    return f"The {subject} was refused. {named}{more}"
 
 
 def refusal_detail(refused: BaselineRefused) -> dict[str, object]:
@@ -126,23 +131,30 @@ def refusal_detail(refused: BaselineRefused) -> dict[str, object]:
 def active_checks(
     db: Session, project: Project, kind: BaselineKindName, *, automated: bool = False,
 ) -> list[tuple[str, BaselineCheckProvider]]:
-    """The checks that run before a baseline of `kind` in the project, or before an approval (`approval`).
+    """The checks that run before a baseline of `kind` in the project, before an approval (`approval`) or when a record
+    moves forward on its state path (`move`).
 
     Args:
         db: An active database session.
         project: The project being baselined.
-        kind: `stage`, `manual` or `approval`.
+        kind: `stage`, `manual`, `approval` or `move`.
         automated: A stage baseline taken by the review deadline.
 
     Returns:
         `(namespaced key, provider)` for each check the project's baseline policy enables for `kind` whose provider is in
-        effect, in registry order; empty when no policy applies, so no check runs by default.
+        effect (and, for `move`, supports a single record: `BaselineCheckProvider.at_moves`), in registry order; empty when
+        no policy applies, so no check runs by default.
     """
+    if kind == "move" and not governance_seams.policy_may_apply(db, project.id, GovernanceSeam.BASELINE, "move"):
+        return []
     policy = governance_seams.resolve_project_policy(db, project.id, GovernanceSeam.BASELINE)
     if not isinstance(policy, BaselinePolicy):
         return []
     wanted = set(policy.checks_for(kind, automated=automated))
-    return [(key, provider) for key, provider in governance_seams.baseline_checks_for_project(db, project.id) if key in wanted]
+    return [
+        (key, provider) for key, provider in governance_seams.baseline_checks_for_project(db, project.id)
+        if key in wanted and (kind != "move" or provider.at_moves)
+    ]
 
 
 def check_baseline(
@@ -205,6 +217,31 @@ def check_record_approval(db: Session, project: Project, actor: User, artefact_t
         failures = check_baseline(db, project, "approval", actor.id, {artefact_type: [record_id]}, checks=checks)
     if failures:
         raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(BaselineRefused(failures, kind="approval")))
+
+
+def check_record_move(db: Session, project: Project, artefact_type: str, record_id: UUID) -> None:
+    """Runs the checks the project's baseline policy enables for a record's move forward over the one record.
+
+    `services.lifecycles.check_move` calls it for every type, so a new type needs no call of its own. No person is read:
+    the person moving the record has opened it already, and the checks that support a move read it by its code.
+
+    Args:
+        db: An active database session; flushed, so the checks read a pending change.
+        project: The record's project.
+        artefact_type: The record's registered type.
+        record_id: The record.
+
+    Raises:
+        HTTPException: 409 with `{message, failures[]}` (`refusal_detail`) when a check fails.
+    """
+    with memoize_module_state():
+        checks = active_checks(db, project, "move")
+        if not checks:
+            return
+        db.flush()
+        failures = check_baseline(db, project, "move", None, {artefact_type: [record_id]}, checks=checks)
+    if failures:
+        raise HTTPException(status.HTTP_409_CONFLICT, refusal_detail(BaselineRefused(failures, kind="move")))
 
 
 def _stage_scope(db: Session, project: Project, stage: ProjectStage, component_id: UUID | None) -> tuple[str, list[Requirement]]:
@@ -392,6 +429,7 @@ def create_baseline_for_stage(
         )
         if failures:
             raise BaselineRefused(failures)
+    _check_approved_moves(db, project, [r.id for r in requirements])
     baseline = Baseline(
         project_id=project.id, kind=BaselineKind.STAGE, stage_id=stage.id, component_id=component_id, label=label,
         created_by=actor.id,
@@ -399,6 +437,43 @@ def create_baseline_for_stage(
     db.add(baseline)
     db.flush()
 
+    with moves_checked(db):
+        _approve_and_capture(db, project, stage, actor, baseline, label, requirements)
+    add_module_items(db, baseline, project, context, providers, checked)
+    return baseline
+
+
+def _check_approved_moves(db: Session, project: Project, requirement_ids: Sequence[UUID]) -> None:
+    """Judges every requirement a stage baseline is about to approve by the checks that run when a record moves forward,
+    before the first is approved, so the refusal lists every failure at once.
+
+    Raises:
+        BaselineRefused: When a check fails; nothing has been approved.
+    """
+    checks = active_checks(db, project, "move")
+    if not checks or not requirement_ids:
+        return
+    pending = list(db.scalars(
+        select(RequirementVersion.requirement_id)
+        .where(
+            RequirementVersion.requirement_id.in_(requirement_ids), RequirementVersion.valid_to.is_(None),
+            RequirementVersion.status.in_((RequirementStatus.DRAFT, RequirementStatus.REVIEWED)),
+        )
+        .order_by(RequirementVersion.requirement_id)
+    ))
+    if not pending:
+        return
+    failures = check_baseline(db, project, "move", None, {REQUIREMENT_ITEM_TYPE: pending}, checks=checks)
+    if failures:
+        raise BaselineRefused(failures)
+
+
+def _approve_and_capture(
+    db: Session, project: Project, stage: ProjectStage, actor: User, baseline: Baseline, label: str,
+    requirements: Sequence[Requirement],
+) -> None:
+    """Approves each requirement of the stage that is still a draft or reviewed and adds every requirement to the
+    baseline (the body of `create_baseline_for_stage`)."""
     for requirement in requirements:
         current_version = db.scalar(
             select(RequirementVersion).where(
@@ -433,8 +508,6 @@ def create_baseline_for_stage(
                 requirement_version_id=current_version.id,
             )
         )
-    add_module_items(db, baseline, project, context, providers, checked)
-    return baseline
 
 
 def enabled_snapshot_providers(db: Session, project: Project) -> dict[str, BaselineSnapshotProvider]:

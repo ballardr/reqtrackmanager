@@ -110,7 +110,7 @@ export function ProjectBaselinePanel({ projectId }: { projectId: string }) {
               dirty={!sameBaseline(draft, own) && baselineProblem(draft) === null} onSave={save} successMessage="Baseline policy saved."
             >
               <BaselineSettingsFields
-                settings={draft} onChange={setDraft} checkOptions={data.check_options} types={data.types} fieldOptions={data.field_options} nested
+                settings={draft} onChange={setDraft} checkOptions={data.check_options} types={data.types} fieldOptions={data.field_options} subtypeOptions={data.subtype_options} nested
               />
             </SettingsForm>
           ) : (
@@ -166,16 +166,18 @@ function ChecksInForce({ checks }: { checks: EffectiveBaselineCheck[] }) {
  */
 function FieldsInForce({ fields, types }: { fields: EffectiveBaselineField[]; types: BaselineType[] }) {
   const typeName = (type: string) => types.find((t) => t.artefact_type === type)?.label ?? type;
+  const fieldType = (row: EffectiveBaselineField) =>
+    `${typeName(row.artefact_type)}${row.subtype ? ` (${row.subtype}${row.subtype_available ? "" : ", no longer offered"})` : ""}`;
   const keys = ["field_type", "field", "field_runs", "field_source"] as const;
   const [sort, setSort] = useUrlSort(keys);
   const values: Record<string, (row: EffectiveBaselineField) => SortValue> = {
-    field_type: (row) => typeName(row.artefact_type),
+    field_type: (row) => fieldType(row),
     field: (row) => row.field_label ?? row.field_key,
     field_runs: (row) => runsBeforeLabel(row),
     field_source: (row) => sourcesLabel(row.sources),
   };
   const columns: DirectoryColumn<EffectiveBaselineField>[] = [
-    { key: "field_type", label: "Record type", sortable: true, minWidth: "8rem", render: (row) => <CellText lines={2}>{typeName(row.artefact_type)}</CellText> },
+    { key: "field_type", label: "Record type", sortable: true, minWidth: "8rem", render: (row) => <CellText lines={2}>{fieldType(row)}</CellText> },
     {
       key: "field", label: "Field", sortable: true,
       render: (row) => row.field_label !== null
@@ -188,7 +190,7 @@ function FieldsInForce({ fields, types }: { fields: EffectiveBaselineField[]; ty
   return (
     <DirectoryTable
       ariaLabel="Required fields in force" columns={columns} rows={sortRows(fields, sort, values)}
-      rowKey={(row) => `${row.artefact_type}/${row.field_key}`}
+      rowKey={(row) => `${row.artefact_type}/${row.subtype ?? ""}/${row.field_key}`}
       sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof keys)[number]))}
       emptyState={<p className="text-muted">No field is required for this project.</p>}
     />

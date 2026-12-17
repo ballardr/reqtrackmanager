@@ -35,6 +35,8 @@ from app.models.user import User
 from app.modules.registry import RecordCommentProvider, get_record_comment_providers
 from app.services.audit import log_event
 from app.services.link_graph import ArtefactResolver
+from app.services.permissions import encode_permission
+from app.services.rbac import get_effective_permissions, permission_satisfied
 
 #: Most comments one record may hold, a guard against a runaway client rather than a working limit.
 MAX_COMMENTS_PER_RECORD = 5000
@@ -94,10 +96,28 @@ def provider_or_404(artefact_type: str) -> RecordCommentProvider:
     return provider
 
 
-def can_manage(resolver: ArtefactResolver, artefact_type: str) -> bool:
-    """Whether the user holds `manage` on the type in the request project (deleting another person's comment or
-    moving their pin)."""
-    return resolver.holds(artefact_type, "manage")
+def can_manage(
+    db: Session, resolver: ArtefactResolver, artefact_type: str, *, user_id: uuid.UUID, organization_id: uuid.UUID,
+    owner_project_id: uuid.UUID | None,
+) -> bool:
+    """Whether the user may moderate the record's threads (delete another person's comment or move their pin).
+
+    A project's record needs `manage` on the type in that project. An organisation-owned record's threads are shared by
+    every project that opens it, so they need `manage` held at organisation scope (an organisation administrator holds
+    it); rights held in the project the record is opened from do not count.
+
+    Args:
+        db: Active session (read only).
+        resolver: The viewer's resolver for the request project.
+        artefact_type: The commented type.
+        user_id: The viewer.
+        organization_id: The request project's organisation, which owns an organisation record visible there.
+        owner_project_id: The record's project, or `None` for an organisation-owned record.
+    """
+    if owner_project_id is not None:
+        return resolver.holds(artefact_type, "manage")
+    held = get_effective_permissions(db, user_id, organization_id=organization_id)
+    return permission_satisfied(held, encode_permission(artefact_type, "manage"))
 
 
 def _owner(project: Project, owner_project_id: uuid.UUID | None) -> dict[str, uuid.UUID | None]:

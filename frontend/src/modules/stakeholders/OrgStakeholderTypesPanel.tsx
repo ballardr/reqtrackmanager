@@ -16,13 +16,7 @@ export function OrgStakeholderTypesPanel({ orgId }: { orgId: string }) {
       noun="Stakeholder"
       api={orgStakeholderTypeApi}
       inUseMessage="This type is still used by at least one project or stakeholder. Disable it instead of deleting it."
-      description={
-        <>
-          The shared Stakeholder type vocabulary every project in this organisation sees by default (Customer, End
-          user, Regulator and the rest are seeded for a new organisation). A project may locally rename, disable, or
-          add its own types without affecting this list or any other project.
-        </>
-      }
+      help="The shared Stakeholder type vocabulary every project in this organisation sees by default (Customer, End user, Regulator and the rest are seeded for a new organisation). A project may locally rename, disable, or add its own types without affecting this list or any other project."
     />
   );
 }

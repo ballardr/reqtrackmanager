@@ -17,7 +17,8 @@
  * one width on every row. A column with a `tier` makes the rows two lines high (`directoryLines`): outer cells span both
  * lines, tiered ones sit in pairs, a column drawn `under` another shares that column's cell and has no heading, the header
  * mirrors the rest, and each record is one `<tbody>`; such a table also stacks as cards when its own room is under 49rem (36rem with `compactLines`). `stackedSort` offers Sort by and Order fields above the table while its rows are
- * stacked and the header is hidden. Excluded: a search box (`FilterPanel`'s own), `.side-grid` wrapping, an add slot and
+ * stacked and the header is hidden. `rowDetails` opens a panel in a row of its own directly under a record's row, starting
+ * under a named column and spanning the rest (the settings of a row that has some; a table with lines does not take it). Excluded: a search box (`FilterPanel`'s own), `.side-grid` wrapping, an add slot and
  * any fetch or mutate logic.
  */
 import { Fragment, useEffect, useId, useRef } from "react";
@@ -82,6 +83,9 @@ export interface DirectoryColumn<Row> {
   /** Places the column on one line of a two-line row. Columns with the same `slot` share a table column, one `upper` and
    * one `lower`; slots are ordered by number. A column without a `tier` spans both lines. */
   tier?: { slot: number; line: "upper" | "lower" };
+  /** For a column without a `tier` in a two-line table: its cell starts level with the upper line instead of the middle of
+   * the record, so a field, a tree row or a grip stands in line with the controls beside it. */
+  alignTop?: boolean;
   /** The key of an outer column in whose cell this column's values are drawn, on the lower line, with no heading and so
    * no header sort or help of its own. For a few short marks that belong beside a name and explain themselves (a badge with
    * a tooltip). A `render` of `null` draws nothing. */
@@ -101,7 +105,7 @@ export interface DirectoryColumn<Row> {
  * in a two-line table, whether the column stands outside the two lines). */
 function cellProps<Row>(column: DirectoryColumn<Row>, outer = false): { className?: string; style?: CSSProperties } {
   const classes = [
-    outer ? "directory-table-outer" : "",
+    outer ? "directory-table-outer" : "", outer && column.alignTop ? "directory-table-outer--top" : "",
     column.minWidth ? "directory-table-floor" : "", column.hideBelow && !column.tier ? "directory-table-wide" : "",
     column.fixedWidth ? "directory-table-fixed" : "",
   ].filter(Boolean).join(" ");
@@ -114,11 +118,12 @@ function cellProps<Row>(column: DirectoryColumn<Row>, outer = false): { classNam
 /** The row ids on the page grouped by record type, for the Components column's read (one type unless the list mixes several). */
 function placementIdsByType<Row>(
   rows: Row[],
-  placements: { artefactType: string | ((row: Row) => string); rowId: (row: Row) => string } | undefined,
+  placements: { artefactType: string | ((row: Row) => string); rowId: (row: Row) => string; stored?: (row: Row) => boolean } | undefined,
 ): Record<string, string[]> {
   const found: Record<string, string[]> = {};
   if (!placements) return found;
   for (const row of rows) {
+    if (placements.stored && !placements.stored(row)) continue;
     const type = typeof placements.artefactType === "string" ? placements.artefactType : placements.artefactType(row);
     (found[type] ??= []).push(placements.rowId(row));
   }
@@ -148,6 +153,9 @@ export function DirectoryTable<Row>({
   alignTop = false,
   compactLines = false,
   stackedSort,
+  rowExtras,
+  rowDetails,
+  groupHeading,
 }: {
   /** Accessible name for the `<table>` itself. */
   ariaLabel: string;
@@ -189,6 +197,8 @@ export function DirectoryTable<Row>({
     /** The record type of the rows, or (a list of several types) a function giving each row's type. */
     artefactType: string | ((row: Row) => string);
     rowId: (row: Row) => string;
+    /** Whether the row's record exists on the server; a row that is not stored yet (made in the browser) is not read for. */
+    stored?: (row: Row) => boolean;
     api?: RecordPlacementsApi;
     referencesApi?: RecordReferencesApi;
     /** The sort keys of the Components and External references headers, when the list's server orders by them; the
@@ -201,6 +211,17 @@ export function DirectoryTable<Row>({
   rowAccent?: string;
   /** Starts every cell at the top of its row (default: centred), where cells of a row differ in height by design. */
   alignTop?: boolean;
+  /** A class and a `data-row-id` for a row, for a list that marks rows (a connection's two ends) and finds the row under
+   * the pointer or the focus by `closest("[data-row-id]")`. */
+  rowExtras?: (row: Row) => { className?: string; rowId?: string };
+  /** A panel drawn in a row of its own under a record's row, for a record whose settings open in place. `render` returns the
+   * panel, or `null` for a record whose panel is closed; the panel spans from the column `from` (a column key) to the last
+   * column, so it starts level with that column's cells. Not used with `tier` columns. */
+  rowDetails?: { from: string; render: (row: Row) => ReactNode };
+  /** For a table whose rows fall into named groups (step types by category): the group a row belongs to. A heading row naming
+   * the group is drawn before the first row of each run of one group, so the rows must already be in group order. Not used
+   * with `tier` columns. */
+  groupHeading?: (row: Row) => string;
   /** For a two-line table whose fields are short (a role picker, a status, a date): its lines stack as cards under 36rem of
    * its own room instead of 49rem, so a table in a panel beside a navigation menu keeps its columns. */
   compactLines?: boolean;
@@ -250,6 +271,8 @@ export function DirectoryTable<Row>({
     const shared = cellProps(column, isOuter(column));
     const help = column.help && typeof column.label === "string" ? <FieldHelp label={column.label} help={column.help} /> : null;
     const action = help ? <>{column.headerAction}{help}</> : column.headerAction;
+    // A heading with no text (a column of row controls) is still named for a screen reader.
+    const heading = column.label === "" ? <span className="sr-only">{strings.common.actionsColumn}</span> : column.label;
     if (column.sortable && onSort) {
       return (
         <SortableHeader
@@ -264,7 +287,7 @@ export function DirectoryTable<Row>({
         key={column.key} id={headerId(column)} rowSpan={rowSpan} aria-labelledby={nameId} {...shared}
         style={{ ...shared.style, ...(column.width ? { width: column.width } : {}) }}
       >
-        {action ? <span className="th-with-action"><span id={nameId}>{column.label}</span>{action}</span> : column.label}
+        {action ? <span className="th-with-action"><span id={nameId}>{column.label}</span>{action}</span> : heading}
       </th>
     );
   };
@@ -284,14 +307,31 @@ export function DirectoryTable<Row>({
     );
   };
 
-  const rowProps = {
-    className: rowAccent ? "entity-accent-row" : undefined,
-    style: rowAccent ? ({ ["--entity-accent-color" as string]: rowAccent } as CSSProperties) : undefined,
+  const rowPropsOf = (row: Row) => {
+    const extras = rowExtras?.(row);
+    return {
+      className: [rowAccent ? "entity-accent-row" : undefined, extras?.className].filter(Boolean).join(" ") || undefined,
+      style: rowAccent ? ({ ["--entity-accent-color" as string]: rowAccent } as CSSProperties) : undefined,
+      "data-row-id": extras?.rowId,
+    };
+  };
+
+  const leadingColumns = (selection ? 1 : 0) + Math.max(0, upper.findIndex((cell) => cell.column.key === rowDetails?.from));
+  const columnCount = (selection ? 1 : 0) + upper.length + (showPlacements ? 1 : 0) + (showReferences ? 1 : 0);
+  const detailsRow = (row: Row) => {
+    const panel = rowDetails && !tiered ? rowDetails.render(row) : null;
+    if (panel === null || panel === undefined) return null;
+    return (
+      <tr className="directory-table-details">
+        {leadingColumns > 0 && <td colSpan={leadingColumns} aria-hidden="true" />}
+        <td colSpan={columnCount - leadingColumns}>{panel}</td>
+      </tr>
+    );
   };
 
   const bodyRows = (row: Row) => (
     <>
-      <tr {...rowProps}>
+      <tr {...rowPropsOf(row)}>
         {selection && (
           <td rowSpan={span}>
             {(selection.selectable?.(row) ?? true) && (
@@ -315,7 +355,8 @@ export function DirectoryTable<Row>({
           <td rowSpan={span}><ReferencesCell references={referenced[placements.rowId(row)]} /></td>
         )}
       </tr>
-      {lower.length > 0 && <tr {...rowProps}>{lower.map((cell) => bodyCell(row, cell))}</tr>}
+      {lower.length > 0 && <tr {...rowPropsOf(row)}>{lower.map((cell) => bodyCell(row, cell))}</tr>}
+      {detailsRow(row)}
     </>
   );
 
@@ -357,7 +398,18 @@ export function DirectoryTable<Row>({
           {tiered ? (
             rows.map((row) => <tbody key={rowKey(row)}>{bodyRows(row)}</tbody>)
           ) : (
-            <tbody>{rows.map((row) => <Fragment key={rowKey(row)}>{bodyRows(row)}</Fragment>)}</tbody>
+            <tbody>
+              {rows.map((row, index) => {
+                const group = groupHeading?.(row);
+                const heading = group !== undefined && (index === 0 || groupHeading?.(rows[index - 1]) !== group) ? group : null;
+                return (
+                  <Fragment key={rowKey(row)}>
+                    {heading !== null && <tr className="directory-table-group"><th scope="colgroup" colSpan={columnCount}>{heading}</th></tr>}
+                    {bodyRows(row)}
+                  </Fragment>
+                );
+              })}
+            </tbody>
           )}
         </table>
       </div>

@@ -110,7 +110,6 @@ export function RequestFormModal({
             <FormGridFull>
               <CollapsibleSection
                 sectionKey="product_feedback_edit_requesters" variant="plain" defaultCollapsed title="Requesters"
-                summary={currentRequesters ? `${currentRequesters.total} so far` : undefined}
               >
                 <div className="stack" style={{ gap: "var(--space-2)" }}>
                   {currentRequesters && currentRequesters.total > 0 ? (

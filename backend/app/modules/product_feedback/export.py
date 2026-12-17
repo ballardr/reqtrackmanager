@@ -59,6 +59,7 @@ from app.modules.product_feedback.vocabularies import REQUEST_CHANNELS
 from app.modules.registry import ScoringSchemeDefinition, get_artefact_summaries_in_project
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_bundled_file, prime_file_links
 from app.services.bundle_links import export_artefact_links, import_artefact_links
+from app.services.bundle_record_links import link_key, restored_record
 from app.services.codes import label_title
 from app.services.external_references import EXTERNAL_SYSTEMS, import_record_references
 from app.services.link_types import ensure_org_link_type
@@ -136,6 +137,7 @@ def _export_requests(
             "created_by_email": emails.get(request.creator_id), "created_at": _j(request.created_at),
             "is_archived": request.is_archived, "archived_at": _j(request.archived_at),
             "archived_by_email": emails.get(request.archived_by) if request.archived_by else None,
+            "link_key": link_key(REQUEST_ARTEFACT_TYPE, request.id),
             "tags": record_tag_names(db, REQUEST_ARTEFACT_TYPE, request.id),
             "placements": record_placements(db, REQUEST_ARTEFACT_TYPE, request.id),
         }
@@ -232,6 +234,7 @@ def _import_request(
         db, organization_id=holder.organization_id, record_project_id=holder.project_id, actor_id=creator_id,
         artefact_type=REQUEST_ARTEFACT_TYPE, artefact_id=request.id, names=entry.get("tags"),
     )
+    restored_record(REQUEST_ARTEFACT_TYPE, entry, request.id)
     restore_record_placements(
         db, project_id=holder.project_id, actor_id=creator_id,
         artefact_type=REQUEST_ARTEFACT_TYPE, artefact_id=request.id, entries=entry.get("placements"),
@@ -248,7 +251,7 @@ def _import_request(
         asset = import_bundled_file(
             db, organization_id=holder.organization_id, uploaded_by=uploader_id, filename=attachment["filename"],
             content_type=attachment.get("content_type") or "application/octet-stream", data=data,
-            confidential=bool(attachment.get("confidential")),
+            confidential=bool(attachment.get("confidential")), is_org_resource=not holder.is_project,
         )
         db.add(EnhancementRequestFile(request_id=request.id, file_id=asset.id, linked_by=uploader_id, created_at=now))
     return request
@@ -258,7 +261,17 @@ def _import_request(
 
 
 def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
-    """`ModuleOrgBundleHooks.export`: the organisation's inbox requests (archived included: a bundle is a backup)."""
+    """`ModuleOrgBundleHooks.export`: the organisation's two request lists. Its inbox requests carry files, so
+    `export_org_files` writes them."""
+    return {
+        "scoring_definitions": export_definitions(db, org.id, REQUEST_SCORING_SCHEME, None),
+        "request_channels": export_org_list(db, org, REQUEST_CHANNELS),
+    }
+
+
+def export_org_files(db: Session, org: Organization, assets: dict[UUID, FileAsset]) -> dict[str, Any]:
+    """`ModuleOrgBundleHooks.export_files`: the organisation's inbox requests with their attachments (archived included:
+    a bundle is a backup)."""
     pairs = db.execute(
         select(EnhancementRequest, EnhancementRequestVersion)
         .join(EnhancementRequestVersion, EnhancementRequestVersion.request_id == EnhancementRequest.id)
@@ -268,22 +281,25 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
             EnhancementRequestVersion.valid_to.is_(None),
         ).order_by(EnhancementRequest.unique_code)
     ).all()
-    entries = _export_requests(db, org.id, [tuple(p) for p in pairs], None)
+    entries = _export_requests(db, org.id, [tuple(p) for p in pairs], assets)
     _add_merges(db, [r for r, _ in pairs], entries)
-    return {
-        "enhancement_requests": entries,
-        "scoring_definitions": export_definitions(db, org.id, REQUEST_SCORING_SCHEME, None),
-        "request_channels": export_org_list(db, org, REQUEST_CHANNELS),
-    }
+    return {"enhancement_requests": entries}
 
 
 def import_org_data(
     db: Session, org: Organization, data: dict[str, Any], users: UserResolver, warnings: BundleImportWarnings,
     resolutions: dict[str, str] | None,
 ) -> None:
-    """`ModuleOrgBundleHooks.import_`: recreates the organisation's two lists and the inbox requests, skipping one
-    the organisation already holds."""
+    """`ModuleOrgBundleHooks.import_`: recreates the organisation's request channels."""
     import_org_list(db, org, REQUEST_CHANNELS, data.get("request_channels", []))
+
+
+def import_org_records(
+    db: Session, org: Organization, data: dict[str, Any], file_bytes_by_ref: dict[str, bytes], current_user: User,
+    users: UserResolver, warnings: BundleImportWarnings, resolutions: dict[str, str] | None,
+) -> None:
+    """`ModuleOrgBundleHooks.import_records`: recreates the scoring definitions and the inbox requests with their
+    attachments, skipping a request the organisation already holds."""
     existing = {
         (v.title, v.description)
         for v in db.scalars(
@@ -306,7 +322,8 @@ def import_org_data(
             continue
         existing.add(key)
         request = _import_request(
-            db, RecordOwner(org.id), entry, users, warnings, None, None, level_ids, scheme, axis_map, systems,
+            db, RecordOwner(org.id), entry, users, warnings, current_user, file_bytes_by_ref, level_ids, scheme, axis_map,
+            systems,
         )
         if entry.get("unique_code"):
             imported[entry["unique_code"]] = request.id

@@ -10,7 +10,7 @@ Writes follow the usual MCP write mode: the server must have writes enabled, and
 
 Generating a matrix without saving it stores nothing, but it sends the definition, so it needs write mode too. So does **previewing a policy import** or **a setup import**, which sends the file; it writes nothing, and importing a file is not a tool.
 
-The approval policy tools can name roles and groups and can set **Only these may approve**. Loosening that restriction is refused for a tool, as for every personal access token, so a person does it in the application.
+The approval policy tools can name roles and groups, can set **Only these may approve** and, with `subtype`, can limit a policy to one requirement, decision or workflow type. Loosening that restriction is refused for a tool, as for every personal access token, so a person does it in the application.
 
 **No tool approves a record or an exception, or finalises a baseline.** Deleting a profile, adding or removing an exemption, and changing or deleting a rule or matrix also have no tool, because each can lift a control and stays a person's act in the application.
 

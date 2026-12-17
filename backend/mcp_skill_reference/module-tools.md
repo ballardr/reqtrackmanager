@@ -2793,7 +2793,7 @@ Write workflow (needs write mode and the caller's own governance right):
 - Organisation: `traceability_create_governance_profile`, `traceability_update_governance_profile`, `traceability_set_governance_profile_targets`, `traceability_set_profile_lifecycle_required`, `traceability_set_profile_lifecycle_skip`, `traceability_set_profile_stage_workflow_policy`, `traceability_set_profile_approval_policy`, `traceability_set_profile_review_policy`, `traceability_set_profile_baseline_policy` and `traceability_set_governance_health_defaults`.
 
 Rules and gotchas:
-- An approval policy tool sends the whole policy of a type: read it first. Never set `only_these_may_approve` without confirming with the user, because people who approve today lose the right and a restriction naming an empty group lets nobody approve (`no_approver`). Loosening one (turning it off, naming more approvers) is refused with 403: a person does it in the application.
+- An approval policy tool sends the whole policy of a type, or of one kind of record of it when `subtype` is given (a requirement, decision or workflow type from the read's `subtype_options`): read it first. A type a policy names cannot be renamed, deleted or hidden until its policy is removed (`roles` null on a project's policy). Never set `only_these_may_approve` without confirming with the user, because people who approve today lose the right and a restriction naming an empty group lets nobody approve (`no_approver`). Loosening one (turning it off, naming more approvers) is refused with 403: a person does it in the application.
 - `traceability_list_profile_required_groups` shows the groups a profile requires. No tool changes them, and a profile change (targets, mode, a project's choice) that would grant or withdraw access through them is refused with 403: a person makes it in the application.
 - Where the organisation checks the right to grant a required group's roles, a profile mode, target or project choice change that would widen one is refused with 403 naming the roles and projects. Report the message; no tool changes that setting.
 - A project's own profile is changed with the same profile tools as an organisation's, given the project's organisation id and the profile id; the caller needs the owning project's governance right, not the organisation's, and a refusal with 409 names what the organisation decided. Its changes tell the managers of the projects it reaches.
@@ -2803,6 +2803,7 @@ Rules and gotchas:
 - There is no tool to delete a profile or to add or remove an exemption: those lift a control an organisation enforces and stay a person's act in the application. There is no tool to approve, reject or finalise a baseline.
 - A required stage workflow changes which workflow new stages start in and, in `restrict` mode, which workflows a project may use; existing stages are never moved. Removing the requirement is a person's act in the application.
 - A baseline policy's `approval_checks` extends its checks to approvals: `manual` (a person approving one record), `automated` (a stage approved at its review deadline) or `manual_and_automated`. The check `traceability:traceability_rules` makes the project's Required traceability rules refuse; without it a Required rule is not enforced.
+- A baseline policy's `applies_to_moves` makes the `traceability:required_fields` check refuse a record's move forward on its state path (submitting it for review, approving it or any later step) while a required field is blank; the 409 names each blank field. Give a required field a `subtype` (a name from `subtype_options`) to require it of one kind of record only, such as one workflow type. A move off the path (reject, withdraw, retire, revert) is never refused, and a draft can always be saved.
 - A policy tool names a record type by its registered type string and the read lists the valid ones; do not invent role keys or check keys, read the `role_options` and `check_options`.
 - A `roles: null`, `settings: null` or `mode: null` follows the default or the nearest ancestor project; an empty list or settings with nothing set is a choice of none and stops the ancestor applying.
 - `set_governance_health_settings` replaces every field: send the ones you want to keep. A check runner must be an active user holding a role in the project.
@@ -2937,7 +2938,7 @@ Parameters: `project_id*` (uuid, in path)
 
 Sets who may approve one record type in the project: roles and groups beside the usual approvers, or only these. Sends the whole policy, so read it first and repeat what must stay. Never performs an approval. Replaces the stored values: an argument you leave out returns to its default.
 
-Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `roles` (array, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
+Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `roles` (array, in body), `subtype` (string, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
 
 #### `traceability_get_project_review_policies` (read)
 
@@ -3051,7 +3052,7 @@ Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 
 Sets who may approve one record type in every project the profile applies to: beside the usual approvers, or only these. Sends the whole policy. Never performs an approval. Replaces the stored values: an argument you leave out returns to its default.
 
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `artefact_type*` (string, in path), `roles*` (array, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `artefact_type*` (string, in path), `roles*` (array, in body), `subtype` (string, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
 
 #### `traceability_get_profile_review_policy` (read)
 
@@ -3075,7 +3076,7 @@ Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 
 Sets the baseline policy a profile gives its projects. Replaces the stored values: an argument you leave out returns to its default.
 
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `applies_to_stage` (boolean, in body), `applies_to_manual` (boolean, in body), `approval_checks` (string, in body), `notify_managers` (boolean, in body), `checks` (array, in body), `required_fields` (array, in body)
+Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `applies_to_stage` (boolean, in body), `applies_to_manual` (boolean, in body), `applies_to_moves` (boolean, in body), `approval_checks` (string, in body), `notify_managers` (boolean, in body), `checks` (array, in body), `required_fields` (array, in body)
 
 #### `traceability_list_profile_required_groups` (read)
 
@@ -3178,3 +3179,329 @@ Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 Creates a matrix a profile gives every project it applies to.
 
 Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `name*` (string, in body), `definition*` (object, in body), `description` (string, in body)
+
+## Workflow Capture (`workflow_capture`)
+
+Document how stakeholders use a system as one set of steps, shown as an outline, a BPMN 2.0 diagram or a service blueprint, then link each step to pain points, requirements and personas.
+
+### How to use these tools
+
+Capture how work is done: a workflow with its steps, lanes and flows, linked to the pain points and requirements it affects.
+
+Two things to do with these tools: read workflows and the reports, and, when the person asks, write them (create a workflow, build its outline, move it between states). Writes need `MCP_WRITES_ENABLED` and the Workflow Author role; the server refuses what the person could not do on the screen.
+
+Model: a **workflow** (`WFL-001`) has a purpose, a description and a state (draft, in review, approved, archived). An **approved** workflow is read-only: every writing tool is refused (409, naming `start_revision`) until `start_revision` makes a draft revision, which is approved again by an approver; the approved version keeps being served meanwhile. `has_pending_revision` means an approved version is still served while a revision (a draft, or in review, as `status` says) is worked on; `get_workflow` fills `shown_version` only when it shows a kept version rather than the live content. A call that would change nothing (clearing a lane actor that is already empty) is accepted; any change is refused. It holds one set of **steps** (`STP-001`; tasks, events, gateways), nested under each other as an outline. The same steps are shown as an outline, a BPMN diagram and a service blueprint, so there is nothing to keep in step. A step's **lane** (who or what does the work, optionally in a **pool**), **area** (a band of the blueprint) and **stage** are set on the step or continue from the step before it. Consecutive steps are connected in order; **flows** state the rest (branches, loops, failure paths). A step is a record of its own, so it can be linked: requirements implement it, pain points occur at it.
+
+Reports (read-only, one tool each; the generated reference lists the parameters):
+- **Workflow comparison**: `workflows` names two to four workflows (a code or title), and `WFL-001@2` reads version 2 of one. Details, lanes, steps and failure paths of each, then a matrix of the pain points linked to any of them with, for each workflow, where it records an Addresses link (a step code, "Whole workflow" or "No addressing link recorded"). It states what was recorded and does not say a pain point is solved.
+- **Steps with no requirement**, **Pain points by step**, **Workflows with unlinked steps**, **Workflows relying on the default failure mode**: coverage figures. "No requirement linked" is a statement about links, not a defect; some steps are deliberately free.
+
+Read and write tools (names start `workflow_capture_`):
+- **Read.** `list_workflows`, `get_workflow` (steps in outline order, lanes, areas, stages, flows, and the moves you may make), `list_steps`, `get_step`, `list_versions`, `get_linked_records` (the records linked to a workflow or its steps that you may open) and `check_workflow`.
+- **Build an outline.** `create_workflow`, then `add_lane`, `add_step` (use `parent_step_id` to nest) and `add_flow` for what the order does not say. To insert a step into the flow, `add_step` with `after_step_id` (the order connects it to its neighbours), and give `connections` for a branch, a failure path or a message so the step and its connections are stored together; a step placed after an event whose `flow_role` is `end` is refused unless a connection reaches it. An event is one `step_type` (`event`): it is drawn as a start, intermediate or end event from its connections (read `event_look`), and `flow_role` (`automatic`, `start`, `end`) covers what the order cannot say, such as an event that ends the flow in the middle of the outline. An event that waits (for a message or input, a timer or a condition) takes a `trigger` and `trigger_detail` (`3 days`, `Lab result received`); the trigger is a marker and never changes how the event is drawn. Steps with no flow between them are read in outline order. The order makes no connection into a step that an explicit sequence connection already enters (the target of a loop or branch) or out of a step that has an explicit outgoing one, so inserting a step before such a step needs a connection to it; `check_workflow` reports it as an unreachable or dead-end step. A step's `number` (`2.1`) is its place in the outline, read-only and renumbered when steps move; name a step to the person by its code and number. Edit with `update_workflow`, `update_step` and the matching `update_*`, and reorder or nest with `move_step`; each update quotes the `row_version` you last read (409 means someone changed it first: read it again).
+- **Service blueprint.** `add_standard_areas` adds the five standard areas; put each lane in one with `area_id`, and name the phases with `add_stage`. The BPMN drawing is laid out by the server and arranged on screen; an AI does not write its XML to build a workflow.
+- **Views and BPMN files.** `set_views` hides a view (`outline`, `bpmn`, `blueprint`); the steps are the same in all three. To bring in a BPMN 2.0 file from another tool, `preview_bpmn_import` with its XML text (read what it drops and implies, and tell the person), then `import_bpmn`, which makes a new draft; drawing positions are not kept.
+- **Check before submitting.** `check_workflow` lists errors (a step with no way out, an unreachable step, an activity with no failure path while the workflow has no default failure mode) and warnings. Submitting and approving refuse errors. A failure path is a flow of kind `failure` from an activity; `default_failure_description` covers every activity without one.
+- **Workflow type.** A workflow may have a **type** (Data flow, User interaction, People and systems, or a project's own): `list_workflow_types` gives each type's `id`, name and what it means; pass the `id` as `workflow_type_id` on `create_workflow` or `update_workflow` (null clears it), and filter `list_workflows` by the type's name. A project may require a type when a workflow is created, or before it is submitted or approved (`check_workflow` then reports "The workflow has no type" and the move is refused); an approved workflow's type changes only in a revision. The type is what a Traceability rule or an approval right for one type selects by, so do not retype a workflow to avoid a rule.
+- **Move it.** `transition_workflow` quotes the `row_version`; `get_workflow` lists the moves allowed. A project may turn off the review step, so a draft can be approved directly; only an approver approves. A workflow in review stays editable: a change is accepted, flagged `changed_since_submission` and recorded against the person who made it, so do not edit a colleague's submission to test a tool. To change an approved workflow, `start_revision` first. Approving through MCP needs the project's and organisation's AI approval switches; if the server refuses, tell the person.
+- **Lane actors.** `get_actor_options` lists the Personas, Stakeholders, Stakeholder Groups and architecture elements a lane may name; `set_lane_actor` names one. Naming an actor links the workflow to it.
+- **Links are core tools.** Link a pain point to the step where it occurs, or a requirement to the step it implements, with `create_artefact_link` (read the types with `list_artefact_link_types`); this module has no tool for those.
+- **Copy and replace.** `copy_workflow` makes a new draft from another workflow's content (fresh step codes; links, comments and tags are not copied); with `replaces` the copy also replaces the source, and `supersede_workflow` records the same for two existing workflows of one project. Approving the replacing workflow archives the replaced one unless something calls it or the approver may not archive it; the response's `archive_outcomes` says which and why, so tell the person. `get_related_records` lists the records linked to the replaced workflow (or `source_workflow_id`) and its steps, each marked with where this workflow already addresses it; `link_addresses` records that this workflow, or one of its steps, addresses a Pain Point or Risk. Link only what it really addresses.
+- **Publish.** `preview_publish`, then `publish_workflow` copies a project workflow to the organisation as a draft; the preview lists the choices (calls to project workflows, project actors, an earlier copy).
+- **Prefer archive to delete.** `transition_workflow` to `archived` is reversible. `delete_*` is permanent; a record with links or comments is refused unless `delete_links` is set, and a deleted step's code is never reused.
+
+Rules and gotchas:
+- Codes (`WFL-001`, `STP-001`) name records in conversation; read them from a tool, never invent one.
+- A person's name reaches a downloaded drawing or a report only where the organisation's personal-data policy allows it; do not try to infer a name from a code.
+- A revision of an approved workflow is a draft: callers and reports keep the approved version until the revision is approved. An approved workflow can be called by another workflow; a draft that was never approved cannot.
+- A step belongs to one workflow. Deleting a lane leaves its steps in the lane before it.
+
+### Tool list
+
+#### `workflow_capture_list_workflows` (read)
+
+Lists the project's workflows (code, title, status, owner, counts). Archived ones only on request.
+
+Parameters: `project_id*` (uuid, in path), `include_archived` (boolean, in query), `search` (string, in query), `status` (string, in query), `type` (string, in query)
+
+#### `workflow_capture_list_workflow_types` (read)
+
+Lists the project's workflow types (Data flow, User interaction, ...) with what each means. Use an `id` as `workflow_type_id` when creating or editing a workflow. A disabled type is listed but cannot be chosen.
+
+Parameters: `project_id*` (uuid, in path)
+
+#### `workflow_capture_get_workflow` (read)
+
+One workflow with its lanes, areas, stages, steps (in outline order, each with where it sits) and flows, its state and the moves you may make.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `view` (string, in query)
+
+#### `workflow_capture_list_steps` (read)
+
+Lists the project's steps (code, name, type, lane, workflow); `workflow_id` lists one workflow's steps.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id` (uuid, in query), `step_type` (string, in query), `include_archived` (boolean, in query), `search` (string, in query)
+
+#### `workflow_capture_get_step` (read)
+
+One step with where it sits and what it calls.
+
+Parameters: `project_id*` (uuid, in path), `step_id*` (uuid, in path)
+
+#### `workflow_capture_check_workflow` (read)
+
+The flow check of a workflow: the errors that would stop it being submitted or approved (a step with no way out, an activity with no failure path and no default failure mode, an unreachable step) and the warnings. Changes nothing.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `view` (string, in query)
+
+#### `workflow_capture_list_versions` (read)
+
+Lists the kept versions of a workflow, newest first. `is_served` marks the approved version that is still served while a revision is pending; with no revision pending nothing is marked, and the workflow itself is what readers see.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path)
+
+#### `workflow_capture_get_linked_records` (read)
+
+The records linked to a workflow or its steps that you may open (Pain Points, Requirements, Personas, Risks and others), with the step each is linked to and a count for each type.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `record_type` (string, in query)
+
+#### `workflow_capture_get_related_records` (read)
+
+The records linked to a source workflow and its steps, each marked with where this workflow already has an Addresses link to it. The source is `source_workflow_id`, else the first workflow this one replaces. Nothing is linked on your behalf.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `source_workflow_id` (uuid, in query), `record_type` (string, in query)
+
+#### `workflow_capture_get_actor_options` (read)
+
+The records a lane may name as its actor: Personas, Stakeholders, Stakeholder Groups and architecture elements.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path)
+
+#### `workflow_capture_list_call_targets` (read)
+
+The workflows any step of this workflow may call (its `called_workflow_id`; the list is the same for every step): code, title, the state callers see (an approved workflow with a revision pending reads approved) and where each lives. Use before setting `called_workflow_id` on `workflow_capture_add_step` or `workflow_capture_update_step`.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path)
+
+#### `workflow_capture_preview_publish` (read)
+
+What publishing a project workflow to the organisation would copy and need a choice for (calls to project workflows, project actors, an earlier copy). Writes nothing.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `source` (string, in query)
+
+#### `workflow_capture_create_workflow` (write)
+
+Creates a workflow in Draft with no owner unless `owner` is given. Add its lanes next, then its steps and flows.
+
+Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `purpose` (string, in body), `description` (string, in body), `lane_label` (string, in body), `line_names` (string, in body), `connection_routing` (string, in body), `boundary_symbol` (string, in body), `boundary_position` (string, in body), `default_failure_description` (string, in body), `owner` (object, in body), `workflow_type_id` (uuid, in body)
+
+#### `workflow_capture_update_workflow` (write)
+
+Edits a workflow's text, lane labels, default failure mode or owner. An approved workflow is refused: call `workflow_capture_start_revision` first, and the revision is served only after it is approved.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `row_version*` (integer, in body), `title` (string, in body), `purpose` (string, in body), `description` (string, in body), `lane_label` (string, in body), `line_names` (string, in body), `connection_routing` (string, in body), `boundary_symbol` (string, in body), `boundary_position` (string, in body), `default_failure_description` (string, in body), `owner` (object, in body), `workflow_type_id` (uuid, in body), `default_failure_step_id` (uuid, in body)
+
+#### `workflow_capture_delete_workflow` (write)
+
+Deletes a draft workflow with its steps. Archive an approved one with `workflow_capture_transition_workflow`.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `delete_links` (boolean, in query)
+
+#### `workflow_capture_add_lane` (write)
+
+Adds a lane (a role, team or system that does the work) or a pool to the workflow. A lane may sit in a pool and in an area (a band of a service blueprint).
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `name*` (string, in body), `kind` (string, in body), `pool_id` (uuid, in body), `area_id` (uuid, in body)
+
+#### `workflow_capture_update_lane` (write)
+
+Renames, moves or reorders a lane.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `lane_id*` (uuid, in path), `name` (string, in body), `pool_id` (uuid, in body), `area_id` (uuid, in body), `position` (integer, in body)
+
+#### `workflow_capture_set_lane_actor` (write)
+
+Names the Persona, Stakeholder, Stakeholder Group or architecture element a lane stands for, or clears it. The workflow is linked to each record its lanes name. Find candidates with `workflow_capture_get_actor_options`.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `lane_id*` (uuid, in path), `actor*` (object, in body)
+
+#### `workflow_capture_delete_lane` (write)
+
+Deletes a lane, or a pool (a lane of kind `pool`) with the lanes in it; its steps stay and continue the lane before it.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `lane_id*` (uuid, in path)
+
+#### `workflow_capture_add_area` (write)
+
+Adds an area (a horizontal band of a service blueprint, such as Customer actions) that lanes can sit in.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `name*` (string, in body), `line_above` (boolean, in body), `line_label` (string, in body)
+
+#### `workflow_capture_add_standard_areas` (write)
+
+Adds the five standard service blueprint areas the workflow does not have.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path)
+
+#### `workflow_capture_update_area` (write)
+
+Renames, reorders or changes the line above an area.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `area_id*` (uuid, in path), `name` (string, in body), `line_above` (boolean, in body), `line_label` (string, in body), `position` (integer, in body)
+
+#### `workflow_capture_delete_area` (write)
+
+Deletes an area; its lanes stay and lose the area.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `area_id*` (uuid, in path)
+
+#### `workflow_capture_add_stage` (write)
+
+Adds a stage (a named section of the workflow, shown as a column of a service blueprint) to the workflow.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `name*` (string, in body)
+
+#### `workflow_capture_update_stage` (write)
+
+Renames or moves a stage.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `stage_id*` (uuid, in path), `name` (string, in body), `position` (integer, in body)
+
+#### `workflow_capture_delete_stage` (write)
+
+Deletes a stage; its steps stay and continue the stage before it.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `stage_id*` (uuid, in path)
+
+#### `workflow_capture_add_step` (write)
+
+Adds a step to the workflow: last at the top level, or under `parent_step_id`, or at `position`. A step that sets no lane or stage continues the previous step's. Consecutive steps are connected in order, except that the order makes no connection into a step that an explicit sequence connection already enters (a loop or branch target) or out of a step that has an explicit outgoing one: connect those with `connections` or `workflow_capture_add_flow`, and read `workflow_capture_check_workflow` after inserting before such a step. A process is entered at its first step and left at its last, or at an event whose `flow_role` is `start` or `end`; an activity needs a failure path or the workflow a default failure mode. To add a step to the flow, put it right after the step it follows (`after_step_id`): the order then connects it to that step and to the one after it. Name a connection in `connections` where the order cannot make it (a branch from a gateway, a failure path, a message); the step and its connections are stored together or not at all. An `after_step_id` naming an event whose `flow_role` is `end` is refused unless a connection reaches the step; a step added by `position` or at the end is placed where asked and the flow check reports it if nothing reaches it.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `name*` (string, in body), `parent_step_id` (uuid, in body), `position` (integer, in body), `after_step_id` (uuid, in body), `connections` (array, in body), `description` (string, in body), `step_type` (string, in body), `flow_role` (string, in body), `trigger` (string, in body), `trigger_detail` (string, in body), `lane_id` (uuid, in body), `stage_id` (uuid, in body), `called_workflow_id` (uuid, in body)
+
+#### `workflow_capture_update_step` (write)
+
+Edits a step's text, type, flow role, lane, stage or call. Move it with `workflow_capture_move_step`.
+
+Parameters: `project_id*` (uuid, in path), `step_id*` (uuid, in path), `row_version*` (integer, in body), `name` (string, in body), `description` (string, in body), `step_type` (string, in body), `flow_role` (string, in body), `trigger` (string, in body), `trigger_detail` (string, in body), `lane_id` (uuid, in body), `stage_id` (uuid, in body), `called_workflow_id` (uuid, in body)
+
+#### `workflow_capture_move_step` (write)
+
+Moves a step in the outline, with its children. Its links, comments and tags stay with it; a lane or stage it does not set itself is now the one it continues from its new place.
+
+Parameters: `project_id*` (uuid, in path), `step_id*` (uuid, in path), `parent_step_id` (uuid, in body), `position` (integer, in body), `after_step_id` (uuid, in body)
+
+#### `workflow_capture_delete_step` (write)
+
+Deletes a step. Its code is never reused. Its children move up one level unless `children` is `delete`.
+
+Parameters: `project_id*` (uuid, in path), `step_id*` (uuid, in path), `delete_links` (boolean, in query), `children` (string, in query)
+
+#### `workflow_capture_add_flow` (write)
+
+Connects two steps explicitly, for what the outline order does not say (a branch, a loop, a failure path). A `sequence` flow is the order of work, `message` crosses pools, `association` ties a note or data object, and `failure` leaves an activity for what happens when it fails.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `source_step_id*` (uuid, in body), `target_step_id*` (uuid, in body), `flow_kind` (string, in body), `label` (string, in body)
+
+#### `workflow_capture_update_flow` (write)
+
+Changes a flow's ends, kind or label.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `flow_id*` (uuid, in path), `source_step_id` (uuid, in body), `target_step_id` (uuid, in body), `flow_kind` (string, in body), `label` (string, in body)
+
+#### `workflow_capture_delete_flow` (write)
+
+Removes a flow.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `flow_id*` (uuid, in path)
+
+#### `workflow_capture_set_views` (write)
+
+Chooses which of the three views (`outline`, `bpmn`, `blueprint`) the workflow hides; at least one stays visible and the steps are the same whichever are shown. Hidden views are left out of downloads and report pictures. Replaces the stored values: an argument you leave out returns to its default.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `hidden_views` (array, in body)
+
+#### `workflow_capture_preview_bpmn_import` (write)
+
+Reads a BPMN 2.0 file (the text of the XML) and says what importing it would make: the pools, lanes, steps and connections, what it drops (event definitions, vendor extensions, calls to other processes) and what the order implies. Writes nothing.
+
+Parameters: `project_id*` (uuid, in path), `xml*` (string, in body), `title` (string, in body)
+
+#### `workflow_capture_import_bpmn` (write)
+
+Makes a new draft workflow from a BPMN 2.0 file, owned by the caller. Read `workflow_capture_preview_bpmn_import` first; positions on the drawing are not kept, the workflow is laid out again.
+
+Parameters: `project_id*` (uuid, in path), `xml*` (string, in body), `title` (string, in body)
+
+#### `workflow_capture_transition_workflow` (write)
+
+Moves a workflow to `draft`, `in_review`, `approved` or `archived`; `get_workflow` lists the moves you may make. Submitting and approving run the flow check and refuse errors. Only an approver may approve; a project may skip the review step, so a draft can be approved directly. Through MCP, approving also needs the project's and organisation's AI approval switches (otherwise ask a person to approve on screen). Approving also archives the workflows it replaces; `archive_outcomes` in the response says what happened to each. To change an approved workflow use `workflow_capture_start_revision`.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `to*` (string, in body), `row_version*` (integer, in body), `comment` (string, in body)
+
+#### `workflow_capture_start_revision` (write)
+
+Starts a draft revision of an approved workflow, which is read-only until then. The approved version keeps being served until the revision is approved. Refused (409) for a workflow that is not approved.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `row_version*` (integer, in body)
+
+#### `workflow_capture_save_version` (write)
+
+Keeps a version of the workflow as it stands.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `comment` (string, in body)
+
+#### `workflow_capture_copy_workflow` (write)
+
+Makes a draft workflow that starts as a copy of another workflow's lanes, areas, stages and steps (fresh step codes; links, comments and tags are not copied). With `replaces`, the copy also replaces the source: approving the copy archives the source. Then link what it addresses with `workflow_capture_link_addresses`.
+
+Parameters: `project_id*` (uuid, in path), `source_workflow_id*` (uuid, in body), `title` (string, in body), `source` (string, in body), `replaces` (boolean, in body)
+
+#### `workflow_capture_supersede_workflow` (write)
+
+Records that this workflow replaces another workflow of the project. Approving this workflow then archives the replaced one; when this one is already approved the replaced one is archived at once. The response's `archive_outcomes` says whether it was archived and, if not, why (for example another workflow calls it).
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `replaced_workflow_id*` (uuid, in body)
+
+#### `workflow_capture_link_addresses` (write)
+
+Records that a workflow, or one of its steps, addresses a Pain Point or a Risk. Only link what the workflow really addresses; the comparison report states what was recorded and no more.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `record_type*` (string, in body), `record_id*` (uuid, in body), `step_id` (uuid, in body)
+
+#### `workflow_capture_publish_workflow` (write)
+
+Publishes a project workflow to the organisation as a draft copy, or as a new version of an earlier copy. Read `workflow_capture_preview_publish` first and quote its `row_version`, `source` and any choices. The copy belongs to the project's organisation; read it with `workflow_capture_get_workflow` through any project of that organisation.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `source*` (string, in body), `mode*` (string, in body), `row_version*` (integer, in body), `target_row_version` (integer, in body), `calls` (object, in body), `removed_steps` (string, in body)
+
+#### `workflow_capture_get_workflow_comparison_report` (read)
+
+Workflow comparison: Two to four workflows, or versions of workflows, side by side: details, lanes, steps, failure paths, and a matrix of the pain points linked to any of them with where each workflow records addressing them.
+
+Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `workflows` (string, in query), `lane_labels` (string, in query), `drawings` (boolean, in query)
+
+#### `workflow_capture_get_steps_without_requirement_report` (read)
+
+Steps with no requirement: Each activity with the Requirements linked to it, and the steps that have none.
+
+Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `workflow` (string, in query), `include_archived` (boolean, in query)
+
+#### `workflow_capture_get_pain_points_by_step_report` (read)
+
+Pain points by step: The Pain Points linked to workflows and their steps, with where each is linked.
+
+Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `workflow` (string, in query), `include_archived` (boolean, in query)
+
+#### `workflow_capture_get_workflows_with_unlinked_steps_report` (read)
+
+Workflows with unlinked steps: The workflows with the activities that have no link to any record.
+
+Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `workflow` (string, in query), `include_archived` (boolean, in query)
+
+#### `workflow_capture_get_workflows_relying_on_default_failure_report` (read)
+
+Workflows relying on the default failure mode: The workflows that state a default failure mode and the activities that rely on it for want of a failure path.
+
+Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `workflow` (string, in query), `include_archived` (boolean, in query)

@@ -53,6 +53,7 @@ from app.services.rbac import (
 )
 from app.services.relationships import create_link as create_artefact_link
 from app.services.relationships import get_link_between as get_artefact_link_between
+from app.services.requirement_types import requirement_subtypes
 from app.services.requirements import (
     apply_new_version,
     create_requirement,
@@ -265,7 +266,11 @@ def decide_change_request(
         raise HTTPException(status.HTTP_409_CONFLICT, "Only submitted change requests can be decided.")
     _check_move(db, cr, ChangeRequestStatus.APPROVED if payload.approve else ChangeRequestStatus.REJECTED)
     if payload.approve:
-        approval_policy.require_change_request_approver(db, current_user, project_or_404(db, project_id))
+        target_subtype = (
+            None if cr.requirement_id is None
+            else requirement_subtypes(db, project_id, [cr.requirement_id]).get(cr.requirement_id)
+        )
+        approval_policy.require_change_request_approver(db, current_user, project_or_404(db, project_id), target_subtype)
         approval_separation.enforce_approval(
             db, user=current_user, artefact_type="change_request", record_id=cr.id, creator_id=cr.creator_id,
             organization_id=project_or_404(db, project_id).organization_id, project_id=project_id, comment=payload.note,

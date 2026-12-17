@@ -117,6 +117,7 @@ from app.services import definition_suppression, report_images
 from app.services.bundle_comments import export_comments, import_comments, strip_comments
 from app.services.bundle_common import BundleImportWarnings, UserResolver, import_bundled_file
 from app.services.bundle_links import export_artefact_links, import_artefact_links
+from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
 from app.services.principals import principal_columns_from_bundle, principal_to_bundle
@@ -775,6 +776,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             ],
             "created_by_email": _email(emails, e.creator_id), "created_at": _stamp(e.created_at),
             "is_archived": e.is_archived, "archived_at": _stamp(e.archived_at), "archived_by_email": _email(emails, e.archived_by),
+            "link_key": link_key(ELEMENT_ARTEFACT_TYPE, e.id),
             "tags": record_tag_names(db, ELEMENT_ARTEFACT_TYPE, e.id),
             "placements": record_placements(db, ELEMENT_ARTEFACT_TYPE, e.id),
             "external_references": record_references(db, ELEMENT_ARTEFACT_TYPE, e.id),
@@ -802,6 +804,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             "realises": realises.get(c.id, []),
             "created_by_email": _email(emails, c.creator_id), "created_at": _stamp(c.created_at),
             "is_archived": c.is_archived, "archived_at": _stamp(c.archived_at), "archived_by_email": _email(emails, c.archived_by),
+            "link_key": link_key(CONNECTION_ARTEFACT_TYPE, c.id),
             "tags": record_tag_names(db, CONNECTION_ARTEFACT_TYPE, c.id),
             "placements": record_placements(db, CONNECTION_ARTEFACT_TYPE, c.id),
             "external_references": record_references(db, CONNECTION_ARTEFACT_TYPE, c.id),
@@ -989,6 +992,7 @@ def _diagrams_json(
             "toggles": [toggle_json(t) for t in by_diagram_toggles.get(d.id, ())],
             "created_by_email": _email(emails, d.creator_id), "created_at": _stamp(d.created_at),
             "is_archived": d.is_archived, "archived_at": _stamp(d.archived_at), "archived_by_email": _email(emails, d.archived_by),
+            "link_key": link_key(DIAGRAM_ARTEFACT_TYPE, d.id),
             "tags": record_tag_names(db, DIAGRAM_ARTEFACT_TYPE, d.id),
             "placements": record_placements(db, DIAGRAM_ARTEFACT_TYPE, d.id),
             "external_references": record_references(db, DIAGRAM_ARTEFACT_TYPE, d.id),
@@ -1307,6 +1311,7 @@ def _import_diagrams(
             db, organization_id=project.organization_id, record_project_id=project.id, actor_id=creator,
             artefact_type=DIAGRAM_ARTEFACT_TYPE, artefact_id=diagram.id, names=entry.get("tags"),
         )
+        restored_record(DIAGRAM_ARTEFACT_TYPE, entry, diagram.id)
         restore_record_placements(
             db, project_id=project.id, actor_id=creator, artefact_type=DIAGRAM_ARTEFACT_TYPE, artefact_id=diagram.id,
             entries=entry.get("placements"),
@@ -1432,6 +1437,7 @@ def import_project_data(
             db, organization_id=project.organization_id, record_project_id=project.id, actor_id=creator,
             artefact_type=ELEMENT_ARTEFACT_TYPE, artefact_id=element.id, names=entry.get("tags"),
         )
+        restored_record(ELEMENT_ARTEFACT_TYPE, entry, element.id)
         restore_record_placements(
             db, project_id=project.id, actor_id=creator, artefact_type=ELEMENT_ARTEFACT_TYPE, artefact_id=element.id,
             entries=entry.get("placements"),
@@ -1486,6 +1492,7 @@ def import_project_data(
             db, organization_id=project.organization_id, record_project_id=project.id, actor_id=creator,
             artefact_type=CONNECTION_ARTEFACT_TYPE, artefact_id=connection.id, names=entry.get("tags"),
         )
+        restored_record(CONNECTION_ARTEFACT_TYPE, entry, connection.id)
         restore_record_placements(
             db, project_id=project.id, actor_id=creator, artefact_type=CONNECTION_ARTEFACT_TYPE,
             artefact_id=connection.id, entries=entry.get("placements"),

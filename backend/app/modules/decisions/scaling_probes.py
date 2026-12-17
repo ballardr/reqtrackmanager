@@ -33,7 +33,7 @@ SCALING_PROBES = {
     "decision": ScalingProbe(
         list_path=_BASE, create=_create,
         writes=WriteCeilings(create=31, tags=43, steps=(
-            WriteStep("propose", 36), WriteStep("submit-for-review", 36), WriteStep("approve", 65, {"comment": "Write guard"}),
+            WriteStep("propose", 37), WriteStep("submit-for-review", 37), WriteStep("approve", 66, {"comment": "Write guard"}),
         )),
     ),
 }

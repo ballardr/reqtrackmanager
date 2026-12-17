@@ -88,4 +88,28 @@ export const ShowsAFailedSave: Story = {
   },
 };
 
+/** A new policy limited to one type asks which type and passes it to `onSave` with the policy. */
+export const AsksWhichTypeToLimitTo: Story = {
+  args: { artefactType: "requirement", typeLabel: "Requirement", subtypeChoices: ["Business Requirement", "Project Requirement"] },
+  play: async ({ args }) => {
+    const body = within(document.body);
+    const modal = within(await body.findByRole("dialog", { name: "Approvers: Requirement" }));
+    await userEvent.selectOptions(modal.getByRole("combobox", { name: /Limited to/ }), "Project Requirement");
+    await userEvent.click(modal.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(expect.anything(), "Project Requirement"));
+  },
+};
+
+/** Editing the policy of one type names the type in the title and offers the fallback to the policy for every type. */
+export const NamesTheTypeItIsLimitedTo: Story = {
+  args: {
+    artefactType: "requirement", typeLabel: "Requirement", subtype: "Business Requirement", allowFollowParent: true, own: true,
+    fallbackLabel: "Follows the policy for every Requirement type",
+  },
+  play: async () => {
+    const modal = within(await within(document.body).findByRole("dialog", { name: "Approvers: Requirement (Business Requirement)" }));
+    await expect(modal.getByRole("button", { name: "Use inherited value" })).toBeInTheDocument();
+  },
+};
+
 export const DarkTheme: Story = { ...SavesTheChosenRoles, globals: { theme: "dark" } };

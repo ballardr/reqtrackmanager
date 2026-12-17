@@ -1,0 +1,97 @@
+/* The child step peek (`ChildStepPeek`) and the drawing in it (`ChildFlowDiagram`). */
+
+/* The trigger takes the place of the markup it replaces and is as tall as a node badge of the graph canvas. */
+.child-peek {
+  display: flex;
+}
+
+/* The host sets --graph-pin-scale (1 at full size). The trigger scales about its centre, which sits on the step's corner, and
+   keeps its count at 9px or more; the invisible hit area is never below 24px across. */
+.child-peek__trigger {
+  position: relative;
+  scale: var(--graph-pin-scale, 1);
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 3px;
+  font: inherit;
+  font-size: max(0.6875rem, calc(9px / var(--graph-pin-scale, 1)));
+  line-height: 1;
+  color: var(--color-text);
+  background: var(--color-surface-alt);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.child-peek__trigger::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: max(100%, calc(24px / var(--graph-pin-scale, 1)));
+  height: max(100%, calc(24px / var(--graph-pin-scale, 1)));
+  transform: translate(-50%, -50%);
+}
+
+.child-peek__trigger:hover,
+.child-peek__trigger[aria-expanded="true"] {
+  background: var(--color-surface);
+  border-color: var(--color-primary);
+}
+
+.child-peek__trigger:focus-visible {
+  outline: 2px solid var(--color-primary);
+  outline-offset: 1px;
+}
+
+.child-peek__trigger svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* On the blueprint grid the trigger is centred on the top right corner of the step's card; the grid gives its left and top. */
+.child-peek--on-grid {
+  position: absolute;
+  z-index: 1;
+  transform: translate(-50%, -50%);
+}
+
+.child-peek__body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: min(30rem, 88vw);
+}
+
+.child-peek__heading {
+  margin: 0;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+
+.child-flow {
+  box-sizing: border-box;
+  min-width: 0;
+  overflow: auto;
+  padding: var(--space-1);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+/* A preview holds no tab stop, so it never scrolls; what does not fit is cut off and the pop-over shows all of it. */
+.child-flow--static {
+  overflow: hidden;
+}
+
+.child-flow svg {
+  display: block;
+}
+
+.child-flow__text {
+  fill: var(--color-text);
+}

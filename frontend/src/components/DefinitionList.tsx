@@ -15,6 +15,7 @@ import { AutoGrowTextarea } from "./AutoGrowTextarea";
 import { CellText } from "./CellText";
 import { DefinitionAddModal } from "./DefinitionAddModal";
 import { InlineTextInput } from "./FormFields";
+import { InHeading } from "./headingActions";
 
 const strings = t();
 
@@ -42,6 +43,20 @@ export interface DefinitionListField<T> {
   track?: string;
   /** What the field is and affects (from `strings.help`), shown as its `(?)` in the Add dialog; omit for a self-explanatory field. */
   help?: string;
+}
+
+/**
+ * A per-row column of fixed-size controls or marks (a source pill, an Enabled switch) with its own heading
+ * (`layout="grid"` only). Where the list is narrower than 34rem the columns give way and each cell names itself.
+ */
+export interface DefinitionListExtraColumn<T> {
+  key: string;
+  /** The column heading. */
+  label: string;
+  /** The cell: fixed-size controls or a short mark, never record text (its width would follow the longest row). */
+  render: (item: T) => ReactNode;
+  /** The column's CSS grid track (default: as wide as its widest cell). */
+  track?: string;
 }
 
 /** What the in-use delete dialog shows for one item, when a vocabulary needs
@@ -127,6 +142,11 @@ interface DefinitionListBaseProps<T extends { id: string }> {
    * narrow container. Record text never goes in a `"controls"` column: its width would follow the longest row.
    */
   extraContent?: "text" | "controls";
+  /** `layout="grid"` only: further headed columns after the fields and `renderExtra`, one per entry (see `DefinitionListExtraColumn`). */
+  extraColumns?: DefinitionListExtraColumn<T>[];
+  /** `layout="grid"` only: the Add button and the actions menu are drawn in the heading row of the card the list is in
+   * (`CollapsibleSection headingActions`), in place when no card offers one. */
+  addInHeading?: boolean;
   /** Optional per-row slot rendered on its own line under the row — for a
    * group of controls too wide for the row itself (link types'
    * "can link from/to" restrictions). */
@@ -169,6 +189,8 @@ export function DefinitionList<T extends { id: string }>({
   menuItems,
   renderExtra,
   extraContent = "text",
+  extraColumns,
+  addInHeading = false,
   renderDetails,
   isReadOnly,
   minItems = 1,
@@ -309,15 +331,17 @@ export function DefinitionList<T extends { id: string }>({
   }
 
   if (layout === "grid") {
-    const columns = `${fields.map((f) => f.track ?? "minmax(0, 1fr)").join(" ")}${renderExtra ? (extraContent === "text" ? " minmax(14rem, 1.5fr)" : " minmax(0, max-content)") : ""} max-content`; // grid-text-ok: the extra column is bounded for text, and the last column holds only the row's fixed-size buttons
+    const extras = extraColumns ?? [];
+    const columns = `${fields.map((f) => f.track ?? "minmax(0, 1fr)").join(" ")}${renderExtra ? (extraContent === "text" ? " minmax(14rem, 1.5fr)" : " minmax(0, max-content)") : ""}${extras.map((c) => ` ${c.track ?? "max-content"}`).join("")} max-content`; // grid-text-ok: the extra column is bounded for text, an extra column holds only fixed-size controls and the last column holds only the row's fixed-size buttons
     const floorHint = minItems > 1 ? strings.admin.deleteMinItemsHint(minItems) : strings.admin.deleteLastOneHint;
     return (
-      <div className={renderExtra ? "stack definition-list--extra" : "stack"}>
+      <div className={["stack", renderExtra || extras.length > 0 ? "definition-list--extra" : "", extras.length > 0 ? "definition-list--columns" : ""].filter(Boolean).join(" ")}>
         {error && <div style={{ color: "var(--color-danger)" }}>{error}</div>}
-        {addControl}
+        {addInHeading ? <InHeading>{addControl}</InHeading> : addControl}
         <div className="definition-grid" style={{ gridTemplateColumns: columns }}>
           {fields.map((f) => <span key={f.key} className="definition-grid__head">{f.label ?? f.placeholder ?? f.key}</span>)}
           {renderExtra && <span aria-hidden="true" className="definition-grid__head" />}
+          {extras.map((c) => <span key={c.key} className="definition-grid__head">{c.label}</span>)}
           <span aria-hidden="true" className="definition-grid__head" />
           {items.map((item, idx) => {
             const draft = draftFor(item);
@@ -334,6 +358,9 @@ export function DefinitionList<T extends { id: string }>({
                 {renderExtra && (
                   <div className={`definition-grid__actions definition-grid__extra definition-grid__extra--${extraContent}`}>{renderExtra(item)}</div>
                 )}
+                {extras.map((c) => (
+                  <div key={c.key} className="definition-grid__cell definition-grid__column" data-label={c.label}>{c.render(item)}</div>
+                ))}
                 <div className="definition-grid__actions">
                   {/* Always laid out so the columns do not shift when a row becomes dirty; hidden (and out of
                       the accessibility tree) until there is something to save. */}

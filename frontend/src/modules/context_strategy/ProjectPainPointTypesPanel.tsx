@@ -28,14 +28,7 @@ export function ProjectPainPointTypesPanel({ projectId }: { projectId: string })
       noun="Pain Point"
       api={api}
       withDefinition
-      description={
-        <>
-          This project's effective Pain Point type list — every active organisation type (with this project's own
-          override, if any) plus any type added directly for this project only. Disabling or hiding a type here only affects
-          this project; the organisation's own list (Org Management) is unaffected. A definition written here replaces the
-          organisation's for this project; clear it to show the organisation's again.
-        </>
-      }
+      help="This project's effective Pain Point type list — every active organisation type (with this project's own override, if any) plus any type added directly for this project only. Disabling or hiding a type here only affects this project; the organisation's own list (Org Management) is unaffected. A definition written here replaces the organisation's for this project; clear it to show the organisation's again."
     />
   );
 }

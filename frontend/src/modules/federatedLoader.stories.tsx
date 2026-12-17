@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, waitFor, within } from "storybook/test";
+import { expect, spyOn, waitFor, within } from "storybook/test";
 
 import type { ModuleFrontendManifest } from "../api/types";
 import { useFederatedModules } from "../hooks/useFederatedModules";
@@ -106,6 +106,10 @@ export const notTheRightShape = true;
 const brokenFixtureUrl = URL.createObjectURL(new Blob([brokenFixtureSource], { type: "text/javascript" }));
 
 export const Failed: Story = {
+  // The loader also reports the failure to the console, which this story provokes.
+  beforeEach: () => {
+    spyOn(console, "error").mockImplementation(() => undefined);
+  },
   args: {
     moduleKey: "federated_broken_fixture_module",
     manifest: {
@@ -117,6 +121,7 @@ export const Failed: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByTestId("loader-status")).toHaveTextContent("failed"));
     await expect(canvas.getByTestId("loader-error")).toHaveTextContent("does not export the required init()/get()");
+    await expect(console.error).toHaveBeenCalled();
   },
 };
 

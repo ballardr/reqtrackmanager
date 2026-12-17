@@ -240,11 +240,15 @@ def test_the_statement_count_stays_flat_as_events_grow_with_a_group_filter(clien
 
 @pytest.mark.skipif(not TYPES_TS.exists(), reason="frontend sources are not available (backend-only image)")
 def test_every_classified_action_has_a_label_in_the_frontend_label_map():
-    """No raw action key reaches the Event column: each action the kinds map knows is worded in `ACTIVITY_ACTION_LABEL`."""
+    """No raw action key reaches the Event column: each action the kinds map knows is worded in
+    `ACTIVITY_ACTION_LABEL` or in a module's `activityActionLabels`."""
     from app.modules.registry import get_activity_action_kinds
 
     source = TYPES_TS.read_text()
     block = source[source.index("const ACTIVITY_ACTION_LABEL"):source.index("/** The kinds of activity event")]
     labelled = set(re.findall(r"^\s+([a-z_]+):", block, re.M))
+    for module_file in (TYPES_TS.parents[1] / "modules").glob("*/module.ts"):
+        for registered in re.findall(r"^  activityActionLabels: \{(.*?)^  \},", module_file.read_text(), re.M | re.S):
+            labelled |= set(re.findall(r"^\s+([a-z_]+):", registered, re.M))
     missing = (set(CORE_ACTION_KINDS) | set(get_activity_action_kinds())) - labelled
-    assert not missing, f"add these to ACTIVITY_ACTION_LABEL (frontend/src/api/types.ts): {sorted(missing)}"
+    assert not missing, f"word these in ACTIVITY_ACTION_LABEL or the module's activityActionLabels: {sorted(missing)}"

@@ -226,8 +226,8 @@ export function GovernanceHealthTab({ projectId }: { projectId: string }) {
         )}
       </div>
       {(health.approval_warnings ?? []).map((warning) => (
-        <InlineMessage key={warning.artefact_type} tone="warning">
-          {`Nobody can approve ${warning.label}: only ${warning.approvers.join(", ") || "named approvers"} may, and none of them is in this project.`}
+        <InlineMessage key={`${warning.artefact_type}/${warning.subtype ?? ""}`} tone="warning">
+          {`Nobody can approve ${warning.subtype ? `${warning.label} (${warning.subtype})` : warning.label}: only ${warning.approvers.join(", ") || "named approvers"} may, and none of them is in this project.`}
         </InlineMessage>
       ))}
       <CollapsibleSection sectionKey="governance-health-categories" title="Categories" collapsible={false}>

@@ -29,9 +29,10 @@ export interface ChooserColumn {
  * @param onReset Called to return to the list's default columns.
  * @param isDefault True when the shown columns are the defaults (the reset is then disabled).
  * @param alwaysOn The label (or labels) of the columns that cannot be hidden (usually Name), each shown ticked and locked.
+ * @param size `sm` for a chooser beside small buttons (a settings group's actions); the default is the toolbar size.
  */
 export function ColumnChooser({
-  columns, visible, onToggle, onReset, isDefault, alwaysOn,
+  columns, visible, onToggle, onReset, isDefault, alwaysOn, size,
 }: {
   columns: ChooserColumn[];
   visible: readonly string[];
@@ -39,6 +40,7 @@ export function ColumnChooser({
   onReset: () => void;
   isDefault: boolean;
   alwaysOn: string | readonly string[];
+  size?: "sm";
 }) {
   const text = useStrings().columnChooser;
   const [open, setOpen] = useState(false);
@@ -47,7 +49,7 @@ export function ColumnChooser({
     <>
       <Tooltip label={text.label}>
         <button
-          ref={triggerRef} type="button" className={`btn btn-icon${isDefault ? "" : " btn-marked"}`}
+          ref={triggerRef} type="button" className={`btn btn-icon${size === "sm" ? " btn-sm" : ""}${isDefault ? "" : " btn-marked"}`}
           aria-label={text.label} aria-haspopup="dialog" aria-expanded={open} onClick={() => setOpen((o) => !o)}
         >
           <Columns3 size={16} aria-hidden="true" />

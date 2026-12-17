@@ -16,7 +16,8 @@ Design decisions:
   group, or access through another project the person can open, is not applied here; that is only ever less
   than the person's own view. An organisation-owned element carries no project and its organisation, and no
   `list_for_organization` is offered: core resolves an organisation-qualified code for any member of the
-  organisation, which would show an element nobody shared with them.
+  organisation, which would show an element nobody shared with them. A caller that has the person asks
+  `organization_records_for_user`, which applies that person's organisation-level visibility.
 - A connection with no name is labelled by its code and its ends. A diagram is the project's own record
   (`DGM-001 name`) and is never shared, so its provider reads the project's rows only.
 
@@ -26,7 +27,7 @@ Dependencies: this module's models and labels; `modules.registry` for the summar
 
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Collection, Sequence
 from typing import Any
 from uuid import UUID
 
@@ -34,6 +35,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session, aliased
 
 from app.models.project import Project
+from app.models.user import User
 from app.modules.architecture.labels import INACTIVE_STATUSES, RECORD_STATUS_LABEL
 from app.modules.architecture.models import (
     ArchitectureConnection,
@@ -98,9 +100,23 @@ def _get_many_elements(db: Session, project_id: UUID, ids: Sequence[UUID]) -> li
     return _element_summaries(db.scalars(_element_query(ArchitectureElement.id.in_(visible))).all())
 
 
+def _organization_elements_for_user(
+    db: Session, organization_id: UUID, user: User, ids: Collection[UUID] | None,
+) -> list[ArtefactSummary]:
+    """The organisation-owned elements `user` may read at organisation level, ordered by label; archived elements
+    are included, for the caller to leave out."""
+    conditions: list[Any] = [ArchitectureElement.organization_id == organization_id]
+    if ids is not None:
+        conditions.append(ArchitectureElement.id.in_(list(ids)))
+    # query-order-ok: the result is sorted by label below
+    rows = db.scalars(_element_query(*conditions)).all()
+    visible = visible_element_ids(db, Viewer.of_organization(user, organization_id), [row.id for row in rows])
+    return sorted(_element_summaries([row for row in rows if row.id in visible]), key=lambda s: (s.label, str(s.id)))
+
+
 ELEMENT_SUMMARY_PROVIDER = ArtefactSummaryProvider(
     get=_get_element, list_for_project=_list_elements, get_many_in_project=_get_many_elements,
-    browse_levels=BROWSE_LEVELS,
+    browse_levels=BROWSE_LEVELS, organization_records_for_user=_organization_elements_for_user,
 )
 
 

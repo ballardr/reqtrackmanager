@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { page } from "vitest/browser";
-import { expect, fn, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, fn, mocked, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api, ApiError } from "../../api/client";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
@@ -158,7 +158,7 @@ export const ASecondSaveDuringTheReadBackQuotesTheNewVersion: Story = {
     let version = 5;
     const quoted: number[] = [];
     mockArchitectureReads({ elements: [buildElement()] });
-    const reads = api.get;
+    const reads = mocked(api.get).getMockImplementation()!;
     spyOn(api, "get").mockImplementation(async (path: string) => {
       const result = await reads(path);
       if (path.includes("/state-machine-diagrams/smd-1/model")) {
@@ -812,7 +812,7 @@ export const ValidationIsCountedListedAndSelectsItsState: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const button = await canvas.findByRole("button", { name: "Validation: 1 error and 1 warning" });
-    await expect(button.textContent).toBe("Validation1"); // the visible word leads the accessible name
+    await expect(button.textContent).toBe("Validation 1"); // the visible word leads the accessible name
     await userEvent.click(button);
     const list = within(await within(document.body).findByRole("group", { name: "Validation issues" }));
     await expect(list.getByText("1 error")).toBeInTheDocument();
@@ -915,6 +915,26 @@ export const CommentsAreAnchoredToAStateAndNameIt: Story = {
     await expect(await canvas.findByText("Why idle first?")).toBeInTheDocument();
     await expect(canvas.getByText("On STE-001 Idle")).toBeInTheDocument();
     await expect(canvas.getByText("On STE-001 → STE-002")).toBeInTheDocument();
+  },
+};
+
+/** Threads pinned to one state overlap, so they are drawn as one counted marker that lists them. */
+export const CrowdedCommentsAreOneCluster: Story = {
+  beforeEach: () => {
+    mockArchitectureReads({
+      comments: {
+        pins: [1, 2, 3].map((n) => buildPin({ id: `p-${n}`, anchor_kind: "node", anchor_key: "ste-1" })),
+        comments: [1, 2, 3].map((n) => buildComment({ id: `c-${n}`, pin_id: `p-${n}`, body: `Question ${n} about this state.` })),
+      },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "3 comment threads close together, 3 open" }));
+    const list = within(await within(document.body).findByRole("dialog", { name: "Comment threads" }));
+    await expect(list.getAllByRole("menuitem")).toHaveLength(3);
+    await userEvent.click(list.getByRole("menuitem", { name: /Question 3 about this state\./ }));
+    await expect(await within(document.body).findByRole("dialog", { name: "Comment thread" })).toBeInTheDocument();
   },
 };
 

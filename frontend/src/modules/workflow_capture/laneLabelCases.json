@@ -1,0 +1,8 @@
+[
+  { "mode": "name", "name": "Buyer", "actor": "Shopper", "expected": "Buyer" },
+  { "mode": "name", "name": "Buyer", "actor": null, "expected": "Buyer" },
+  { "mode": "name_and_actor", "name": "Buyer", "actor": "Shopper", "expected": "Buyer (Shopper)" },
+  { "mode": "name_and_actor", "name": "Buyer", "actor": null, "expected": "Buyer" },
+  { "mode": "actor", "name": "Buyer", "actor": "Shopper", "expected": "Shopper" },
+  { "mode": "actor", "name": "Buyer", "actor": null, "expected": "Buyer" }
+]

@@ -29,6 +29,7 @@ from tests.link_world import ACTION, REQ, World
 
 DEC = "decision"
 PAIN = "pain_point"
+ADDRESSING = {"decision", "enhancement_request", "workflow", "workflow_step"}
 
 
 @pytest.fixture
@@ -97,9 +98,9 @@ def test_seed_registry_merges_shared_names_and_flags_supersedes():
     # A core default stays unrestricted and keeps its flow.
     assert seeds["Implements"].allowed_source_types is None
     assert seeds["Implements"].flow.value == "forward_is_upstream"
-    # The Decision seeds carry their restrictions; Risk Management adds itself as a target and Product Feedback
-    # adds the enhancement request as a source.
-    assert set(seeds["Addresses"].allowed_source_types) == {DEC, "enhancement_request"}
+    # The Decision seeds carry their restrictions; Risk Management adds itself as a target, and Product Feedback and
+    # Workflow Capture add their records as sources.
+    assert set(seeds["Addresses"].allowed_source_types) == ADDRESSING
     assert set(seeds["Addresses"].allowed_target_types) == {PAIN, "risk"}
 
 
@@ -108,7 +109,7 @@ def test_ensure_org_link_type_creates_from_seed_and_never_overwrites_an_edit(wor
     try:
         created = ensure_org_link_type(db, uuid.UUID(world.org["id"]), "Addresses")
         assert created.reverse_name == "Is addressed by"
-        assert set(created.allowed_source_types) == {DEC, "enhancement_request"}
+        assert set(created.allowed_source_types) == ADDRESSING
         assert set(created.allowed_target_types) == {PAIN, "risk"}
         created.reverse_name = "Edited reverse"
         created.allowed_target_types = None

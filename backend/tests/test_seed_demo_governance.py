@@ -95,3 +95,11 @@ def test_health_shows_a_passing_and_a_failing_check_without_a_refresh(seeded):
         for check in health["checks"]["checks"]
     }
     assert failing == {"traceability:required_fields": 1, "traceability:required_approvals": 0}
+
+
+def test_a_group_may_also_approve_requirements_of_one_type(seeded):
+    approval = _get(seeded, f"/api/v1/projects/{seeded['project']['id']}/modules/traceability/approval-policies")
+
+    requirement = next(t for t in approval["types"] if t["artefact_type"] == "requirement")
+    assert [s["subtype"] for s in requirement["subtypes"]] == ["Business Requirement"]
+    assert requirement["subtypes"][0]["effective"][0]["group"]["name"] == "Safety Assurance"

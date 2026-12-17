@@ -4,6 +4,10 @@ sidebar_position: 3
 
 # Production deployment
 
+:::caution Beta: not yet stable
+ReqTrackManager is in beta development; behaviour, configuration and database schemas can change between releases. Back up before every upgrade, and see [Backup and disaster recovery](./backup-and-disaster-recovery.md).
+:::
+
 Production deployment uses the `deployments/full/docker-compose.yml` (run every `docker compose` command from `deployments/full/`) and the same container images used for local development — the difference is entirely in configuration, and the compose file itself enforces the important parts of it: `docker compose up` fails immediately with a clear error naming the missing variable if any required secret isn't set, rather than silently starting with an insecure default.
 
 ## Minimum `.env`

@@ -8,8 +8,10 @@
  *   stored per user, default open); below it the aside stacks under the content with no toggle.
  * - The aside is one card titled by its tab strip (Links, Activity, plus `extraTabs`) or a single "Links" heading;
  *   a panel inside draws no card of its own (`detailAsideContext`). The selected tab is the per-viewer
- *   `detail_aside_tab`; a stored tab the page does not offer falls back to Links. Tabs stay mounted while hidden
- *   except Activity, which loads fresh when opened. Wide tables stay in the body.
+ *   `detail_aside_tab`; with no choice made, or a stored tab the page does not offer, the tab marked `defaultOpen` is
+ *   selected, else Links. The strip runs in `order` (Links 0, Activity 10, an extra tab 20 unless it sets its own; equal
+ *   orders keep the order given). Tabs stay mounted while hidden except Activity, which loads fresh when opened. Wide
+ *   tables stay in the body.
  * - Content is drawn in the default card order (`detailCardOrder`); pass cards directly, not in a wrapper. A page
  *   with attachments passes `pictures` so its Markdown fields offer a Picture button.
  * - It renders its own `.container` unless `contained` is false.
@@ -33,14 +35,24 @@ import { Tabs, tabPanelProps } from "./Tabs";
 
 type AsideTab = string;
 
-/** A tab a detail page adds to the aside card after Links and Activity. */
+/** A tab a detail page adds to the aside card; by default it follows Links and Activity. */
 export interface DetailAsideTab {
   /** Stable key, stored as the viewer's chosen tab (`detail_aside_tab`). */
   key: string;
   /** The tab's visible text; it may carry a count. */
   label: string;
   content: ReactNode;
+  /** Place in the strip: Links is 0 and Activity 10, so a negative value puts the tab before Links and a value between 0
+   * and 10 between the two. Default 20 (after both); tabs with the same order keep the order they were given. */
+  order?: number;
+  /** Selected while the viewer has not chosen a tab (or chose one this page does not offer). A viewer's own choice wins. */
+  defaultOpen?: boolean;
 }
+
+/** Where the built-in tabs sit, and where an extra tab sits unless it names its own place. */
+const LINKS_ORDER = 0;
+const ACTIVITY_ORDER = 10;
+const EXTRA_ORDER = 20;
 
 const ASIDE_TAB_ID_PREFIX = "detail-aside";
 
@@ -53,7 +65,7 @@ export const DETAIL_ASIDE_BREAKPOINT_PX = 1279;
  * @param children The page content (rendered in a `.stack` column).
  * @param aside The aside content; omitted or `null` renders the content alone.
  * @param activity The record's activity timeline; when given with `aside`, the aside shows Links and Activity tabs.
- * @param extraTabs Further tabs after Links and Activity; any of them gives the aside a tab strip.
+ * @param extraTabs Further tabs (after Links and Activity unless a tab sets its `order`; one may be `defaultOpen`); any of them gives the aside a tab strip.
  * @param asideLabel Accessible name for the aside and its toggle (default "Links").
  * @param orderCards Draw the cards in the default order (default). False for a page whose person arranges the sections (the request page), which keeps the order it is given; the page states why.
  * @param contained Wrap in `.container` (default); false for a page already inside a wrapper.
@@ -86,9 +98,16 @@ export function DetailLayout({
   const narrow = useNarrowViewport(DETAIL_ASIDE_BREAKPOINT_PX);
   const [collapsed, setCollapsed] = useUiPreference<boolean>("detail_aside_collapsed", false);
   const label = asideLabel ?? strings.artefactLinks.title;
-  const [storedTab, setStoredTab] = useUiPreference<string>("detail_aside_tab", "links");
-  const offered = [...(activity ? ["activity"] : []), ...extraTabs.map((extra) => extra.key)];
-  const tab: AsideTab = offered.includes(storedTab) ? storedTab : "links";
+  // Empty means the viewer has not chosen yet, so a tab's `defaultOpen` applies.
+  const [storedTab, setStoredTab] = useUiPreference<string>("detail_aside_tab", "");
+  const strip = [
+    { key: "links", label, order: LINKS_ORDER },
+    ...(activity ? [{ key: "activity", label: strings.recordActivity.title, order: ACTIVITY_ORDER }] : []),
+    ...extraTabs.map(({ key, label: extraLabel, order }) => ({ key, label: extraLabel, order: order ?? EXTRA_ORDER })),
+  ].sort((a, b) => a.order - b.order);
+  const tab: AsideTab = strip.some((entry) => entry.key === storedTab)
+    ? storedTab
+    : (extraTabs.find((extra) => extra.defaultOpen)?.key ?? "links");
   const tabbed = activity || extraTabs.length > 0;
   const { modules } = useProjectEnabledModules(record?.projectId ?? null);
   const enabled = new Set(modules.map((module) => module.module_key));
@@ -131,11 +150,7 @@ export function DetailLayout({
               <>
                 <Tabs<AsideTab>
                   idPrefix={ASIDE_TAB_ID_PREFIX}
-                  tabs={[
-                    { key: "links", label },
-                    ...(activity ? [{ key: "activity", label: strings.recordActivity.title }] : []),
-                    ...extraTabs.map(({ key, label: extraLabel }) => ({ key, label: extraLabel })),
-                  ]}
+                  tabs={strip.map(({ key, label: entryLabel }) => ({ key, label: entryLabel }))}
                   active={tab}
                   onChange={setStoredTab}
                 />

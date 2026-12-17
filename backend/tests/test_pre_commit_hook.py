@@ -32,10 +32,11 @@ STUBS = {
     "scripts/check_licences.py": "licences",
     "scripts/check_cla.py": "cla",
     "scripts/check_health_probes.py": "health-probes",
+    "backend/scripts/check_governed_records.py": "governed",
 }
 
 
-def _run_hook(tmp_path: Path, staged: list[str]) -> list[str]:
+def _run_hook(tmp_path: Path, staged: list[str], content: str = "x\n") -> list[str]:
     """Stages `staged` in a new repository holding the hook and stub checks; returns the checks the hook ran."""
     repo = tmp_path / "repo"
     (repo / ".githooks").mkdir(parents=True)
@@ -50,7 +51,7 @@ def _run_hook(tmp_path: Path, staged: list[str]) -> list[str]:
     for path in staged:
         file = repo / path
         file.parent.mkdir(parents=True, exist_ok=True)
-        file.write_text("x\n")
+        file.write_text(content)
         subprocess.run([*git, "add", path], check=True)
     subprocess.run(["bash", str(repo / ".githooks" / "pre-commit")], cwd=repo, check=True, capture_output=True)
     return sorted(line.strip() for line in log.read_text().splitlines()) if log.exists() else []
@@ -83,3 +84,17 @@ DOCS = "do" + "cs/"
 def test_each_check_runs_for_the_files_it_guards_and_no_others(tmp_path, staged, expected):
     """The set of checks the hook runs for a commit is exactly the set whose guarded files it stages."""
     assert _run_hook(tmp_path, staged) == sorted(expected)
+
+
+# Larger than a pipe buffer, so a reader that stops at the first match would end the writer early.
+FILLER = "x = 1\n" * 50_000
+
+
+@pytest.mark.parametrize(
+    ("content", "runs"),
+    [("lifecycles = ()\n" + FILLER, True), (FILLER + "no_lifecycle = {}\n", True), (FILLER, False)],
+    ids=["term-first", "term-last", "no-term"],
+)
+def test_the_governed_records_check_runs_for_a_registration_change_of_any_size(tmp_path, content, runs):
+    """A module change runs the check when a changed line names a registration term, wherever it sits in a large diff."""
+    assert ("governed --staged" in _run_hook(tmp_path, ["backend/app/modules/demo/module.py"], content)) is runs

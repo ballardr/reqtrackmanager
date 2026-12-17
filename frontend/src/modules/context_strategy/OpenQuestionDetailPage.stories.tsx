@@ -9,6 +9,7 @@ import { OpenQuestionDetailPage } from "./OpenQuestionDetailPage";
 import type { OpenQuestion } from "./types";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
+import { clickThatCloses } from "../../testing/clickThatCloses";
 
 const PROJECT_ID = "project-1";
 const OPEN_QUESTION_ID = "open-question-1";
@@ -203,7 +204,7 @@ export const OwnerCanBeAssigned: Story = {
     const picker = within(within(document.body).getByRole("dialog", { name: "Assign: Open Question owner" }));
     await userEvent.type(picker.getByLabelText("Open Question owner"), "Jamie");
     await waitFor(() => picker.getByText(/Jamie Lee/));
-    await userEvent.click(picker.getByText(/Jamie Lee/));
+    clickThatCloses(picker.getByText(/Jamie Lee/));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       `/api/v1/projects/${PROJECT_ID}/modules/context_strategy/open-questions/${OPEN_QUESTION_ID}`,
       expect.objectContaining({ owner: { type: "user", id: "user-2" } })
@@ -223,7 +224,7 @@ export const OwnerCanBeAnOrgGroup: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Assign: Open Question owner" }));
     const picker = within(within(document.body).getByRole("dialog", { name: "Assign: Open Question owner" }));
     await userEvent.type(picker.getByLabelText("Open Question owner"), "platform");
-    await userEvent.click(await picker.findByText("Platform Architecture"));
+    clickThatCloses(await picker.findByText("Platform Architecture"));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       `/api/v1/projects/${PROJECT_ID}/modules/context_strategy/open-questions/${OPEN_QUESTION_ID}`,
       expect.objectContaining({ owner: { type: "org_group", id: "group-1" } })
@@ -244,7 +245,7 @@ export const OwnerCanBeAProjectGroup: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Assign: Open Question owner" }));
     const picker = within(within(document.body).getByRole("dialog", { name: "Assign: Open Question owner" }));
     await userEvent.type(picker.getByLabelText("Open Question owner"), "release");
-    await userEvent.click(await picker.findByText("Release board"));
+    clickThatCloses(await picker.findByText("Release board"));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(
       `/api/v1/projects/${PROJECT_ID}/modules/context_strategy/open-questions/${OPEN_QUESTION_ID}`,
       expect.objectContaining({ owner: { type: "project_group", id: "pgroup-1" } })

@@ -6,6 +6,7 @@ import type { OrgUser } from "../../api/types";
 import { withToast } from "../../testing/storybook-helpers";
 import { ProjectHealthSettingsPanel } from "./ProjectHealthSettingsPanel";
 import type { HealthSettings } from "./types";
+import { clickThatCloses } from "../../testing/clickThatCloses";
 
 const PROJECT_ID = "project-1";
 const URL = `/api/v1/projects/${PROJECT_ID}/modules/traceability/health/settings`;
@@ -75,7 +76,7 @@ export const SavesTheProjectsOwnChoices: Story = {
     await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Mode" }), "snapshot_interval");
     await userEvent.selectOptions(canvas.getByRole("combobox", { name: "Snapshot interval" }), "168");
     await userEvent.type(canvas.getByRole("combobox", { name: "Baseline check runner" }), "Sam");
-    await userEvent.click(await within(document.body).findByRole("option", { name: /Sam Rivera/ }));
+    clickThatCloses(await within(document.body).findByRole("option", { name: /Sam Rivera/ }));
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(URL, { mode: "snapshot_interval", interval_hours: 168, checks_runner_id: "user-2" }));
     await expect(await within(document.body).findByText("The governance health settings are saved.")).toBeInTheDocument();

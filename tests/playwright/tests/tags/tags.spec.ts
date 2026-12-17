@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 
-import { chooseRecordAddition, installCleanupHook, RECORD_ADD_NAME } from "../e2e-workflows/helpers";
+import { chooseRecordAddition, holdCleanupsForGroup, installCleanupAfterAll, installCleanupHook, RECORD_ADD_NAME } from "../e2e-workflows/helpers";
 import { API_BASE_URL, openNew, openPeople, setUpOrg } from "../modules/stakeholders/helpers";
 
 /**
@@ -42,127 +42,147 @@ installCleanupHook();
  * Disposable org, created through the API and removed afterwards, so the spec depends on no seeded
  * state and can be repeated against the same database.
  */
-test("tag a record, filter by the tag, rename it, reclassify and delete it", async ({ page }) => {
-  const { suffix, project, adminHeaders } = await setUpOrg(page, "Tags");
-  const create = async (name: string) =>
-    (await (await page.request.post(`${API_BASE_URL}/api/v1/projects/${project.id}/modules/stakeholders/personas`, {
-      headers: adminHeaders, data: { name },
-    })).json()) as { id: string };
-  const tagged = await create(`Tagged persona ${suffix}`);
-  await create(`Plain persona ${suffix}`);
-  const tagName = `Safety ${suffix}`;
-  const renamed = `Safety case ${suffix}`;
-  const replacement = `Regulatory ${suffix}`;
+test.describe.serial("tag a record, filter by the tag, rename it, reclassify and delete it", () => {
+  // The scenario is one disposable organisation shared by its tests, each of which has its own time limit.
+  installCleanupAfterAll();
 
-  await test.step("a tag is added from the record's header and survives a reload", async () => {
-    await page.goto(`/projects/${project.id}/modules/stakeholders/personas/${tagged.id}`);
-    const plus = page.getByRole("button", { name: RECORD_ADD_NAME });
-    await chooseRecordAddition(page, "Add tag");
-    const box = page.getByRole("combobox", { name: "Tags" });
-    await box.fill(tagName);
-    // The chip shows at once and is saved in the background: wait for the save before reloading.
-    const saved = page.waitForResponse((r) => r.url().includes("/tags") && r.request().method() === "PUT" && r.ok());
-    await page.getByRole("option", { name: `Add tag "${tagName}"` }).click();
-    await expect(page.getByRole("button", { name: `Remove tag ${tagName}` })).toBeVisible();
-    await saved;
-    // The (+) is level with the tag chip beside it (their vertical centres match).
-    const chipBox = (await page.locator(".tag-chip").first().boundingBox())!;
-    const plusBox = (await plus.boundingBox())!;
-    expect(Math.abs((chipBox.y + chipBox.height / 2) - (plusBox.y + plusBox.height / 2))).toBeLessThan(1.5);
-    await page.reload();
-    await expect(page.getByRole("button", { name: `Remove tag ${tagName}` })).toBeVisible();
+  let page: Page;
+  let suffix: number;
+  let project: { id: string };
+  let adminHeaders: { Authorization: string };
+  let tagged: { id: string };
+  let tagName: string;
+  let renamed: string;
+  let replacement: string;
+
+  test.beforeAll(async ({ browser }) => {
+    page = await (await browser.newContext()).newPage();
+    ({ suffix, project, adminHeaders } = await setUpOrg(page, "Tags"));
+    holdCleanupsForGroup();
+    const create = async (name: string) =>
+      (await (await page.request.post(`${API_BASE_URL}/api/v1/projects/${project.id}/modules/stakeholders/personas`, {
+        headers: adminHeaders, data: { name },
+      })).json()) as { id: string };
+    tagged = await create(`Tagged persona ${suffix}`);
+    await create(`Plain persona ${suffix}`);
+    tagName = `Safety ${suffix}`;
+    renamed = `Safety case ${suffix}`;
+    replacement = `Regulatory ${suffix}`;
   });
 
-  await test.step("the tag shows in the record's Activity tab", async () => {
-    await page.getByRole("tab", { name: "Activity" }).click();
-    await expect(page.getByText(`added the tag "${tagName}"`)).toBeVisible();
+  test.afterAll(async () => {
+    await page.context().close();
   });
 
-  await test.step("the People list is narrowed by the tag", async () => {
-    await page.goto(`/projects/${project.id}/modules/stakeholders/people?kind=persona`);
-    await expect(page.getByText(`Plain persona ${suffix}`)).toBeVisible();
-    await page.getByRole("button", { name: "Tags", exact: true }).click();
-    await page.getByRole("checkbox", { name: tagName }).check();
-    await page.keyboard.press("Escape");
-    await expect(page.getByText(`Tagged persona ${suffix}`)).toBeVisible();
-    await expect(page.getByText(`Plain persona ${suffix}`)).toBeHidden();
+  test("a tag is added from the record's header and survives a reload", async () => {
+  await page.goto(`/projects/${project.id}/modules/stakeholders/personas/${tagged.id}`);
+  const plus = page.getByRole("button", { name: RECORD_ADD_NAME });
+  await chooseRecordAddition(page, "Add tag");
+  const box = page.getByRole("combobox", { name: "Tags" });
+  await box.fill(tagName);
+  // The chip shows at once and is saved in the background: wait for the save before reloading.
+  const saved = page.waitForResponse((r) => r.url().includes("/tags") && r.request().method() === "PUT" && r.ok());
+  await page.getByRole("option", { name: `Add tag "${tagName}"` }).click();
+  await expect(page.getByRole("button", { name: `Remove tag ${tagName}` })).toBeVisible();
+  await saved;
+  // The (+) is level with the tag chip beside it (their vertical centres match).
+  const chipBox = (await page.locator(".tag-chip").first().boundingBox())!;
+  const plusBox = (await plus.boundingBox())!;
+  expect(Math.abs((chipBox.y + chipBox.height / 2) - (plusBox.y + plusBox.height / 2))).toBeLessThan(1.5);
+  await page.reload();
+  await expect(page.getByRole("button", { name: `Remove tag ${tagName}` })).toBeVisible();
   });
 
-  await test.step("Project Admin renames the tag and every record shows the new name", async () => {
-    await page.goto(`/projects/${project.id}/admin/tags`);
-    await page.getByRole("button", { name: tagName, exact: true }).click();
-    await page.getByRole("menuitem", { name: `Rename ${tagName}` }).click();
-    const dialog = page.getByRole("dialog", { name: `Rename ${tagName}` });
-    await dialog.getByRole("textbox").fill(renamed);
-    await dialog.getByRole("button", { name: "Save name" }).click();
-    await expect(page.getByText("Tag renamed.")).toBeVisible();
-    await expect(page.getByRole("table", { name: "Tags", exact: true }).getByText(renamed)).toBeVisible();
-    await page.goto(`/projects/${project.id}/modules/stakeholders/personas/${tagged.id}`);
-    await expect(page.getByRole("button", { name: `Remove tag ${renamed}` })).toBeVisible();
+  test("the tag shows in the record's Activity tab", async () => {
+  await page.getByRole("tab", { name: "Activity" }).click();
+  await expect(page.getByText(`added the tag "${tagName}"`)).toBeVisible();
   });
 
-  await test.step("the record count opens where the tag is used, in a dialog and not a page section", async () => {
-    await page.goto(`/projects/${project.id}/admin/tags`);
-    await expect(page.getByRole("heading", { name: "Where tags are used" })).toHaveCount(0);
-    await page.getByRole("button", { name: `Show where ${renamed} is used`, exact: true }).click();
-    const dialog = page.getByRole("dialog", { name: `Where "${renamed}" is used` });
-    const row = dialog.getByRole("row", { name: /Persona/ });
-    await expect(row).toContainText("1 record");
-    await row.getByRole("button", { name: /Reclassify/ }).click();
-    const reclassify = page.getByRole("dialog", { name: `Reclassify records tagged "${renamed}"` });
-    await expect(reclassify.getByRole("combobox", { name: "Only these record types" })).toBeVisible();
-    await expect(dialog).toHaveCount(0);
-    await page.keyboard.press("Escape");
-    await expect(reclassify).toHaveCount(0);
+  test("the People list is narrowed by the tag", async () => {
+  await page.goto(`/projects/${project.id}/modules/stakeholders/people?kind=persona`);
+  await expect(page.getByText(`Plain persona ${suffix}`)).toBeVisible();
+  await page.getByRole("button", { name: "Tags", exact: true }).click();
+  await page.getByRole("checkbox", { name: tagName }).check();
+  await page.keyboard.press("Escape");
+  await expect(page.getByText(`Tagged persona ${suffix}`)).toBeVisible();
+  await expect(page.getByText(`Plain persona ${suffix}`)).toBeHidden();
   });
 
-  await test.step("a custom colour is typed as a hex code and shown on the tag; a bad code is refused", async () => {
-    await page.goto(`/projects/${project.id}/admin/tags`);
-    await page.getByRole("button", { name: renamed, exact: true }).click();
-    await page.getByRole("menuitem", { name: `Change colour of ${renamed}` }).click();
-    const dialog = page.getByRole("dialog", { name: `Change colour of ${renamed}` });
-    const hex = dialog.getByRole("textbox", { name: `Colour of ${renamed} (hex code)` });
-    await hex.fill("12f");
-    await expect(dialog.getByRole("alert")).toHaveCount(0);
-    await hex.fill("12f;x");
-    await expect(dialog.getByRole("alert")).toBeVisible();
-    await hex.fill("12f");
-    await dialog.getByRole("button", { name: "Save colour" }).click();
-    await expect(page.getByText("Colour saved.")).toBeVisible();
-    await expect(page.getByRole("table", { name: "Tags", exact: true }).getByText("#1122ff")).toBeVisible();
+  test("Project Admin renames the tag and every record shows the new name", async () => {
+  await page.goto(`/projects/${project.id}/admin/tags`);
+  await page.getByRole("button", { name: tagName, exact: true }).click();
+  await page.getByRole("menuitem", { name: `Rename ${tagName}` }).click();
+  const dialog = page.getByRole("dialog", { name: `Rename ${tagName}` });
+  await dialog.getByRole("textbox").fill(renamed);
+  await dialog.getByRole("button", { name: "Save name" }).click();
+  await expect(page.getByText("Tag renamed.")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Tags", exact: true }).getByText(renamed)).toBeVisible();
+  await page.goto(`/projects/${project.id}/modules/stakeholders/personas/${tagged.id}`);
+  await expect(page.getByRole("button", { name: `Remove tag ${renamed}` })).toBeVisible();
   });
 
-  await test.step("a previewed reclassify moves the record to another tag", async () => {
-    await page.goto(`/projects/${project.id}/admin/tags`);
-    await addAdminTag(page, replacement);
-    await page.getByRole("button", { name: renamed, exact: true }).click();
-    await page.getByRole("menuitem", { name: `Reclassify records tagged ${renamed}` }).click();
-    const dialog = page.getByRole("dialog", { name: `Reclassify records tagged "${renamed}"` });
-    await dialog.getByRole("button", { name: "Add these tags" }).click();
-    await page.getByRole("checkbox", { name: replacement }).check();
-    await page.keyboard.press("Escape");
-    await expect(dialog.getByRole("button", { name: "Apply" })).toBeDisabled();
-    await dialog.getByRole("button", { name: "Preview" }).click();
-    await expect(dialog.getByText("1 record matched: 1 tag addition and 1 removal.")).toBeVisible();
-    await dialog.getByRole("button", { name: "Apply" }).click();
-    await expect(page.getByText("Reclassified 1 record.")).toBeVisible();
-    await page.goto(`/projects/${project.id}/modules/stakeholders/personas/${tagged.id}`);
-    await expect(page.getByRole("button", { name: `Remove tag ${replacement}` })).toBeVisible();
-    await expect(page.getByRole("button", { name: `Remove tag ${renamed}` })).toBeHidden();
+  test("the record count opens where the tag is used, in a dialog and not a page section", async () => {
+  await page.goto(`/projects/${project.id}/admin/tags`);
+  await expect(page.getByRole("heading", { name: "Where tags are used" })).toHaveCount(0);
+  await page.getByRole("button", { name: `Show where ${renamed} is used`, exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: `Where "${renamed}" is used` });
+  const row = dialog.getByRole("row", { name: /Persona/ });
+  await expect(row).toContainText("1 record");
+  await row.getByRole("button", { name: /Reclassify/ }).click();
+  const reclassify = page.getByRole("dialog", { name: `Reclassify records tagged "${renamed}"` });
+  await expect(reclassify.getByRole("combobox", { name: "Only these record types" })).toBeVisible();
+  await expect(dialog).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(reclassify).toHaveCount(0);
   });
 
-  await test.step("deleting a tag needs its name typed and removes it from the record", async () => {
-    await page.goto(`/projects/${project.id}/admin/tags`);
-    await page.getByRole("button", { name: replacement, exact: true }).click();
-    await page.getByRole("menuitem", { name: `Delete ${replacement}` }).click();
-    const dialog = page.getByRole("dialog", { name: `Delete tag "${replacement}"?` });
-    await expect(dialog.getByText(/removed from 1 record/)).toBeVisible();
-    await expect(dialog.getByRole("button", { name: "Delete tag" })).toBeDisabled();
-    await dialog.getByRole("textbox").fill(replacement);
-    await dialog.getByRole("button", { name: "Delete tag" }).click();
-    await expect(page.getByText("Tag deleted. It was removed from 1 record.")).toBeVisible();
-    await page.goto(`/projects/${project.id}/modules/stakeholders/personas/${tagged.id}`);
-    await expect(page.getByRole("button", { name: `Remove tag ${replacement}` })).toBeHidden();
+  test("a custom colour is typed as a hex code and shown on the tag; a bad code is refused", async () => {
+  await page.goto(`/projects/${project.id}/admin/tags`);
+  await page.getByRole("button", { name: renamed, exact: true }).click();
+  await page.getByRole("menuitem", { name: `Change colour of ${renamed}` }).click();
+  const dialog = page.getByRole("dialog", { name: `Change colour of ${renamed}` });
+  const hex = dialog.getByRole("textbox", { name: `Colour of ${renamed} (hex code)` });
+  await hex.fill("12f");
+  await expect(dialog.getByRole("alert")).toHaveCount(0);
+  await hex.fill("12f;x");
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await hex.fill("12f");
+  await dialog.getByRole("button", { name: "Save colour" }).click();
+  await expect(page.getByText("Colour saved.")).toBeVisible();
+  await expect(page.getByRole("table", { name: "Tags", exact: true }).getByText("#1122ff")).toBeVisible();
+  });
+
+  test("a previewed reclassify moves the record to another tag", async () => {
+  await page.goto(`/projects/${project.id}/admin/tags`);
+  await addAdminTag(page, replacement);
+  await page.getByRole("button", { name: renamed, exact: true }).click();
+  await page.getByRole("menuitem", { name: `Reclassify records tagged ${renamed}` }).click();
+  const dialog = page.getByRole("dialog", { name: `Reclassify records tagged "${renamed}"` });
+  await dialog.getByRole("button", { name: "Add these tags" }).click();
+  await page.getByRole("checkbox", { name: replacement }).check();
+  await page.keyboard.press("Escape");
+  await expect(dialog.getByRole("button", { name: "Apply" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Preview" }).click();
+  await expect(dialog.getByText("1 record matched: 1 tag addition and 1 removal.")).toBeVisible();
+  await dialog.getByRole("button", { name: "Apply" }).click();
+  await expect(page.getByText("Reclassified 1 record.")).toBeVisible();
+  await page.goto(`/projects/${project.id}/modules/stakeholders/personas/${tagged.id}`);
+  await expect(page.getByRole("button", { name: `Remove tag ${replacement}` })).toBeVisible();
+  await expect(page.getByRole("button", { name: `Remove tag ${renamed}` })).toBeHidden();
+  });
+
+  test("deleting a tag needs its name typed and removes it from the record", async () => {
+  await page.goto(`/projects/${project.id}/admin/tags`);
+  await page.getByRole("button", { name: replacement, exact: true }).click();
+  await page.getByRole("menuitem", { name: `Delete ${replacement}` }).click();
+  const dialog = page.getByRole("dialog", { name: `Delete tag "${replacement}"?` });
+  await expect(dialog.getByText(/removed from 1 record/)).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Delete tag" })).toBeDisabled();
+  await dialog.getByRole("textbox").fill(replacement);
+  await dialog.getByRole("button", { name: "Delete tag" }).click();
+  await expect(page.getByText("Tag deleted. It was removed from 1 record.")).toBeVisible();
+  await page.goto(`/projects/${project.id}/modules/stakeholders/personas/${tagged.id}`);
+  await expect(page.getByRole("button", { name: `Remove tag ${replacement}` })).toBeHidden();
   });
 });
 

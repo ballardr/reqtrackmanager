@@ -31,6 +31,12 @@ EXEMPT = {"components/DirectoryTable.tsx"}
 # Tables whose rows have no natural order, each with the reason (also in docs/decisions.md).
 NO_NATURAL_ORDER = {
     "components/OrgUsageTable.tsx": "a fixed key-value table of six usage figures, read top to bottom in a set order",
+    "modules/workflow_capture/WorkflowStructure.tsx": (
+        "the pools, lanes, areas and stages of a workflow are in the person's own order, changed with the row grip"
+    ),
+    "modules/workflow_capture/WorkflowStepTypePanel.tsx": (
+        "the step types are in the categories and order the type chooser offers them in, under a heading row per category"
+    ),
     "modules/traceability/MatrixResult.tsx": "a generated matrix: each row is a path through the columns, in the first column's record order",
 }
 TABLE = re.compile(r"<DirectoryTable(?![\w-])")

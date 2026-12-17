@@ -79,6 +79,7 @@ from app.modules.compliance.models import (
 from app.modules.compliance.service import materialize_assessment_rows
 from app.services import relationships
 from app.services.bundle_common import BundleImportWarnings, UserResolver, import_bundled_file
+from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.link_type_scope import resolve_link_type_scope
 from app.services.lookups import get_or_404
@@ -227,7 +228,7 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
             requirements_json = []
             for r in requirements:
                 requirements_json.append({
-                    "ref": requirement_ref_by_id[r.id],
+                    "ref": requirement_ref_by_id[r.id], "link_key": link_key(ARTEFACT_TYPE_COMPLIANCE_REQUIREMENT, r.id),
                     "parent_ref": requirement_ref_by_id.get(r.parent_requirement_id) if r.parent_requirement_id else None,
                     "cloned_from_ref": (
                         requirement_ref_by_id.get(r.cloned_from_requirement_id) if r.cloned_from_requirement_id else None
@@ -486,6 +487,7 @@ def _import_compliance_standards(
                 db.add(requirement)
                 db.flush()
                 requirement_id_by_ref[r["ref"]] = requirement.id
+                restored_record(ARTEFACT_TYPE_COMPLIANCE_REQUIREMENT, r, requirement.id)
                 if r.get("parent_ref"):
                     pending_parent_links.append((requirement.id, r["parent_ref"]))
                 if r.get("cloned_from_ref"):
@@ -1090,6 +1092,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
                     continue
                 actions_json.append({
                     "required_action_key": _required_action_key(action),
+                    "link_key": link_key(ARTEFACT_TYPE_REQUIRED_ACTION_ASSESSMENT, assessment.id),
                     "assignee": principal_to_bundle(db, assessment.assignee_type, assessment.assignee_id),
                     "due_date": _j(assessment.due_date), "is_completed": assessment.is_completed,
                     "completed_at": _j(assessment.completed_at), "_completed_by": assessment.completed_by,
@@ -1097,6 +1100,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
                 })
             requirements_json.append({
                 "requirement_key": _requirement_key(requirement),
+                "link_key": link_key(ARTEFACT_TYPE_PROJECT_COMPLIANCE_REQUIREMENT, pcr.id),
                 "explicit_applicability": pcr.explicit_applicability.value if pcr.explicit_applicability else None,
                 "justification": pcr.justification, "notes": pcr.notes, "compliance_status": pcr.compliance_status.value,
                 "assessed_at": _j(pcr.assessed_at), "_assessed_by": pcr.assessed_by,
@@ -1177,6 +1181,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             "expiry_date": _j(e.expiry_date), "_provided_by": e.provided_by, "provided_at": _j(e.provided_at),
             "notes": e.notes, "is_archived": e.is_archived, "archived_at": _j(e.archived_at),
             "_archived_by": e.archived_by, "attachments": attachments,
+            "link_key": link_key(ARTEFACT_TYPE_EVIDENCE, e.id),
             "tags": record_tag_names(db, ARTEFACT_TYPE_EVIDENCE, e.id),
             "placements": record_placements(db, ARTEFACT_TYPE_EVIDENCE, e.id),
             "external_references": record_references(db, ARTEFACT_TYPE_EVIDENCE, e.id),
@@ -1425,6 +1430,7 @@ def import_project_data(
             db, organization_id=project.organization_id, record_project_id=project.id, actor_id=current_user.id,
             artefact_type=ARTEFACT_TYPE_EVIDENCE, artefact_id=evidence.id, names=e.get("tags"),
         )
+        restored_record(ARTEFACT_TYPE_EVIDENCE, e, evidence.id)
         restore_record_placements(
             db, project_id=project.id, actor_id=current_user.id,
             artefact_type=ARTEFACT_TYPE_EVIDENCE, artefact_id=evidence.id, entries=e.get("placements"),
@@ -1522,6 +1528,7 @@ def import_project_data(
                 )
                 continue
 
+            restored_record(ARTEFACT_TYPE_PROJECT_COMPLIANCE_REQUIREMENT, r_data, pcr.id)
             pcr.explicit_applicability = (
                 ComplianceApplicability(r_data["explicit_applicability"]) if r_data.get("explicit_applicability") else None
             )
@@ -1580,6 +1587,7 @@ def import_project_data(
                         f"{r_data['requirement_key']!r} was not found — its recorded assessment was skipped."
                     )
                     continue
+                restored_record(ARTEFACT_TYPE_REQUIRED_ACTION_ASSESSMENT, a_data, assessment.id)
                 for column, value in principal_columns_from_bundle(
                     db, a_data, "assignee", organization_id=project.organization_id, project_id=project.id,
                     users=users, warnings=warnings, context=f"Required action {a_data['required_action_key']} assignee",

@@ -23,7 +23,8 @@ Design decisions:
 - A choice records `opted_in` explicitly. Only an opt-out of a Default profile and an opt-in to an Opt-in profile have
   an effect; a row left from before the profile's mode changed is ignored when policy is resolved and is kept so
   that changing the mode back restores it.
-- An approval policy is one row per `(owner, record type)` with child rows for its roles. The owner is a profile or a
+- An approval policy is one row per `(owner, record type, sub-type)` (a null sub-type is the whole type) with child rows
+  for its roles. The owner is a profile or a
   project (a check constraint admits exactly one), so the organisation tier and a project's own choice share a table and
   a type's resolution reads one shape. A project's row with no roles is a choice: it stops the nearest ancestor's roles
   applying. A role that is a custom role also carries a foreign key, so deleting the custom role removes it from every
@@ -235,6 +236,8 @@ class GovernanceApprovalPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base)
         profile_id: The owning profile, or `None` for a project's own policy.
         project_id: The owning project, or `None` for a profile's policy.
         artefact_type: The registered record type (one with an approval gate).
+        subtype: The sub-type name (a requirement type, a decision type, a workflow type) the policy is limited to, or
+            `None` for every record of the type. Named, not referenced, as a rule names one.
         only_approvers: Only the named roles and groups may approve; otherwise they approve beside the type's own
             approvers.
         covers_change_requests: With `only_approvers`, approving a change request that changes records of the type also
@@ -244,8 +247,22 @@ class GovernanceApprovalPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base)
     __tablename__ = "governance_approval_policies"
     __table_args__ = (
         CheckConstraint("(profile_id IS NULL) <> (project_id IS NULL)", name="ck_governance_approval_policies_one_owner"),
-        UniqueConstraint("profile_id", "artefact_type", name="uq_governance_approval_policies_profile"),
-        UniqueConstraint("project_id", "artefact_type", name="uq_governance_approval_policies_project"),
+        Index(
+            "uq_governance_approval_policies_profile", "profile_id", "artefact_type", unique=True,
+            postgresql_where=text("profile_id IS NOT NULL AND subtype IS NULL"),
+        ),
+        Index(
+            "uq_governance_approval_policies_profile_subtype", "profile_id", "artefact_type", "subtype", unique=True,
+            postgresql_where=text("profile_id IS NOT NULL AND subtype IS NOT NULL"),
+        ),
+        Index(
+            "uq_governance_approval_policies_project", "project_id", "artefact_type", unique=True,
+            postgresql_where=text("project_id IS NOT NULL AND subtype IS NULL"),
+        ),
+        Index(
+            "uq_governance_approval_policies_project_subtype", "project_id", "artefact_type", "subtype", unique=True,
+            postgresql_where=text("project_id IS NOT NULL AND subtype IS NOT NULL"),
+        ),
     )
 
     profile_id: Mapped[uuid.UUID | None] = mapped_column(
@@ -255,6 +272,7 @@ class GovernanceApprovalPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base)
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=True
     )
     artefact_type: Mapped[str] = mapped_column(String(64))
+    subtype: Mapped[str | None] = mapped_column(String(200), nullable=True)
     only_approvers: Mapped[bool] = mapped_column(Boolean, default=False)
     covers_change_requests: Mapped[bool] = mapped_column(Boolean, default=True)
 
@@ -389,6 +407,7 @@ class GovernanceBaselinePolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base)
         applies_to_stage: Whether the checks run before a stage baseline (a stage entering a locked phase).
         applies_to_manual: Whether the checks run before a manual baseline.
         approval_checks: An `ApprovalCheckMode` value: which approvals the checks also run before.
+        applies_to_moves: Whether the checks that support it run when a record moves forward on its state path.
         notify_managers: Whether the project's managers are told when the automatic approval of a stage is refused by a check.
     """
 
@@ -396,7 +415,8 @@ class GovernanceBaselinePolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base)
     __table_args__ = (
         CheckConstraint("(profile_id IS NULL) <> (project_id IS NULL)", name="ck_governance_baseline_policies_one_owner"),
         CheckConstraint(
-            "applies_to_stage OR applies_to_manual OR approval_checks <> 'off'", name="ck_governance_baseline_policies_applies",
+            "applies_to_stage OR applies_to_manual OR applies_to_moves OR approval_checks <> 'off'",
+            name="ck_governance_baseline_policies_applies",
         ),
         UniqueConstraint("profile_id", name="uq_governance_baseline_policies_profile"),
         UniqueConstraint("project_id", name="uq_governance_baseline_policies_project"),
@@ -411,6 +431,7 @@ class GovernanceBaselinePolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base)
     applies_to_stage: Mapped[bool] = mapped_column(Boolean, default=True)
     applies_to_manual: Mapped[bool] = mapped_column(Boolean, default=False)
     approval_checks: Mapped[str] = mapped_column(String(24), default="off")
+    applies_to_moves: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
     notify_managers: Mapped[bool] = mapped_column(Boolean, default=True)
 
 
@@ -438,19 +459,28 @@ class GovernanceBaselineRequiredField(UUIDPKMixin, TimestampMixin, RequestCached
     Attributes:
         policy_id: The policy.
         artefact_type: The registered record type.
+        subtype: A sub-type of that type (`record_subtypes`) the field is required for, or `None` for every record of it.
         field_key: The key of one of the type's list columns (`RecordColumn.key`), including a project's custom fields
             (`cf_<name>`); a key the project's type has no column for is skipped when the check runs.
     """
 
     __tablename__ = "governance_baseline_required_fields"
     __table_args__ = (
-        UniqueConstraint("policy_id", "artefact_type", "field_key", name="uq_governance_baseline_required_fields"),
+        Index(
+            "uq_governance_baseline_required_fields", "policy_id", "artefact_type", "field_key", unique=True,
+            postgresql_where=text("subtype IS NULL"),
+        ),
+        Index(
+            "uq_governance_baseline_required_fields_subtype", "policy_id", "artefact_type", "subtype", "field_key",
+            unique=True, postgresql_where=text("subtype IS NOT NULL"),
+        ),
     )
 
     policy_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("governance_baseline_policies.id", ondelete="CASCADE"), index=True
     )
     artefact_type: Mapped[str] = mapped_column(String(64))
+    subtype: Mapped[str | None] = mapped_column(String(200), nullable=True)
     field_key: Mapped[str] = mapped_column(String(100))
 
 

@@ -5,8 +5,8 @@ Contributes Personas to the org/project bundle export and import
 (`ModuleOrgBundleHooks`/`ModuleProjectBundleHooks`): the Persona type
 vocabulary and org personas (org); project personas with attachments, type
 overrides and weight overrides (project). Only current content travels;
-cross-references use portable keys. Org-level files cannot travel (the hook
-receives no bytes); a merge skips a same-named persona or type so re-import is idempotent.
+cross-references use portable keys. Org personas travel with their attachments
+(`export_org_files`, `import_org_records`); a merge skips a same-named persona or type so re-import is idempotent.
 """
 
 from __future__ import annotations
@@ -39,7 +39,15 @@ from app.modules.stakeholders.service import (
     create_persona,
     get_current_persona_version,
 )
-from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_bundled_file, prime_file_links
+from app.services.bundle_common import (
+    BundleImportWarnings,
+    UserResolver,
+    export_file_links,
+    import_bundled_file,
+    import_file_links,
+    prime_file_links,
+)
+from app.services.bundle_record_links import link_key, restored_record
 from app.services.current_versions import prime_current_versions
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.lookups import get_or_404
@@ -79,6 +87,7 @@ def _persona_json(db: Session, persona: Persona, ref: str, emails: dict[UUID, st
         "type_name": type_name, "type_is_project_local": type_is_local, "status": v.status.value,
         **principals_to_bundle(db, v, PERSONA_PRINCIPAL_FIELDS), "created_by_email": emails.get(persona.creator_id),
         "is_archived": persona.is_archived, "archived_at": _j(persona.archived_at), "created_at": _j(persona.created_at),
+        "link_key": link_key(PERSONA_ARTEFACT_TYPE, persona.id),
         "tags": record_tag_names(db, PERSONA_ARTEFACT_TYPE, persona.id),
         "placements": record_placements(db, PERSONA_ARTEFACT_TYPE, persona.id),
         "external_references": record_references(db, PERSONA_ARTEFACT_TYPE, persona.id),
@@ -94,21 +103,28 @@ def _persona_emails(db: Session, personas: list[Persona]) -> dict[UUID, str]:
 
 
 def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
-    """`ModuleOrgBundleHooks.export`: the org's Persona types and org-scoped
-    personas (archived included — a bundle is a backup, readers filter)."""
+    """The org's Persona types. Org personas carry files, so `export_org_files` writes them."""
     types = db.scalars(
         select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == org.id)
         .order_by(PersonaTypeDefinition.sort_order)
     ).all()
+    return {"persona_types": [{"name": t.name, "sort_order": t.sort_order, "is_active": t.is_active} for t in types]}
+
+
+def export_org_files(db: Session, org: Organization, assets: dict[UUID, FileAsset]) -> dict[str, Any]:
+    """The org-scoped personas with their attachments (archived included — a bundle is a backup, readers filter)."""
     personas = list(db.scalars(
         select(Persona).where(Persona.organization_id == org.id, Persona.scope == PersonaScope.ORGANIZATION)
         .order_by(Persona.created_at)
     ).all())
     emails = _persona_emails(db, personas)
-    return {
-        "persona_types": [{"name": t.name, "sort_order": t.sort_order, "is_active": t.is_active} for t in types],
-        "personas": [_persona_json(db, p, f"PERSONA-{i + 1}", emails) for i, p in enumerate(personas)],
-    }
+    prime_file_links(db, PersonaFile, "persona_id", [p.id for p in personas])
+    entries = []
+    for number, persona in enumerate(personas, start=1):
+        entry = _persona_json(db, persona, f"PERSONA-{number}", emails)
+        entry["attachments"] = export_file_links(db, PersonaFile, "persona_id", persona.id, assets)
+        entries.append(entry)
+    return {"personas": entries}
 
 
 def _create_persona_from_json(
@@ -137,6 +153,7 @@ def _create_persona_from_json(
         db, organization_id=organization_id, record_project_id=project_id, actor_id=creator_id,
         artefact_type=PERSONA_ARTEFACT_TYPE, artefact_id=persona.id, names=data.get("tags"),
     )
+    restored_record(PERSONA_ARTEFACT_TYPE, data, persona.id)
     restore_record_placements(
         db, project_id=project_id, actor_id=creator_id,
         artefact_type=PERSONA_ARTEFACT_TYPE, artefact_id=persona.id, entries=data.get("placements"),
@@ -152,8 +169,7 @@ def import_org_data(
     db: Session, org: Organization, data: dict[str, Any], users: UserResolver, warnings: BundleImportWarnings,
     resolutions: dict[str, str] | None,
 ) -> None:
-    """`ModuleOrgBundleHooks.import_`: recreates Persona types (skipping names
-    the org already has) and org personas (skipping same-named ones)."""
+    """Recreates Persona types, skipping names the org already has."""
     existing_types = {t.name: t for t in db.scalars(select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == org.id))}
     for t in data.get("persona_types", []):
         if t["name"] in existing_types:
@@ -166,6 +182,13 @@ def import_org_data(
         existing_types[t["name"]] = row
     db.flush()
 
+
+def import_org_records(
+    db: Session, org: Organization, data: dict[str, Any], file_bytes_by_ref: dict[str, bytes], current_user: User,
+    users: UserResolver, warnings: BundleImportWarnings,
+) -> None:
+    """Recreates org personas with their attachments, skipping same-named ones. Runs after the types exist."""
+    existing_types = {t.name: t for t in db.scalars(select(PersonaTypeDefinition).where(PersonaTypeDefinition.organization_id == org.id))}
     existing_names = {
         get_current_persona_version(db, p.id).name
         for p in db.scalars(select(Persona).where(Persona.organization_id == org.id, Persona.scope == PersonaScope.ORGANIZATION))
@@ -177,9 +200,14 @@ def import_org_data(
         type_row = existing_types.get(p.get("type_name") or "")
         if p.get("type_name") and type_row is None:
             warnings.add(f"Persona {p['name']!r}: type {p['type_name']!r} not found — left untyped.")
-        _create_persona_from_json(
+        persona = _create_persona_from_json(
             db, p, scope=PersonaScope.ORGANIZATION, organization_id=org.id, project_id=None,
             org_type_id=type_row.id if type_row else None, project_type_id=None, users=users, warnings=warnings,
+        )
+        import_file_links(
+            db, organization_id=org.id, file_model=PersonaFile, fk="persona_id", record_id=persona.id,
+            entries=p.get("attachments", []), file_bytes_by_ref=file_bytes_by_ref, current_user=current_user,
+            users=users, context=f"Persona {p['name']!r}", is_org_resource=True,
         )
     db.flush()
 

@@ -1,4 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
+import { page } from "vitest/browser";
 import { expect, spyOn, userEvent, within } from "storybook/test";
 
 import { api } from "../api/client";
@@ -37,6 +38,25 @@ export const ShowsTheAsideBesideTheContent: Story = {
   },
 };
 
+/** The wide layout's aside sticks below the application header and the announcement banner, never under them. */
+export const AsideSticksBelowTheHeaderAndBanner: Story = {
+  play: async ({ canvasElement }) => {
+    await page.viewport(1400, 900);
+    const root = document.documentElement;
+    root.style.setProperty("--announcement-height", "40px");
+    try {
+      const aside = within(canvasElement).getByRole("complementary", { name: "Links" });
+      const style = getComputedStyle(aside);
+      await expect(style.position).toBe("sticky");
+      const header = parseFloat(getComputedStyle(root).getPropertyValue("--header-height"));
+      await expect(parseFloat(style.top)).toBeGreaterThanOrEqual(header + 40);
+      await expect(parseFloat(style.maxHeight)).toBeLessThanOrEqual(window.innerHeight - header - 40);
+    } finally {
+      root.style.removeProperty("--announcement-height");
+    }
+  },
+};
+
 export const CollapsesAndRestoresTheAside: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -67,6 +87,43 @@ export const ShowsAnExtraTabAfterLinks: Story = {
     await userEvent.click(canvas.getByRole("tab", { name: "Watching (2)" }));
     await expect(canvas.getByText("Watching content")).toBeVisible();
     await expect(canvas.getByText("Aside content")).not.toBeVisible();
+  },
+};
+
+/** A tab's `order` places it in the strip: Links is 0 and Activity 10, so a negative one comes first. */
+export const PlacesATabByItsOrder: Story = {
+  args: {
+    activity: <div>Activity content</div>,
+    extraTabs: [
+      { key: "last", label: "Last", content: <div>Last</div> },
+      { key: "first", label: "First", order: -1, content: <div>First</div> },
+      { key: "middle", label: "Middle", order: 5, content: <div>Middle</div> },
+    ],
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getAllByRole("tab").map((tab) => tab.textContent)).toEqual(["First", "Links", "Middle", "Activity", "Last"]);
+  },
+};
+
+/** A tab marked `defaultOpen` is selected until the viewer chooses one. */
+export const OpensTheDefaultTabUntilTheViewerChooses: Story = {
+  args: { extraTabs: [{ key: "proposals", label: "Proposals", defaultOpen: true, content: <div>Proposals content</div> }] },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("tab", { name: "Proposals" })).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getByText("Proposals content")).toBeVisible();
+    await userEvent.click(canvas.getByRole("tab", { name: "Links" }));
+    await expect(canvas.getByRole("tab", { name: "Links" })).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getByText("Aside content")).toBeVisible();
+  },
+};
+
+/** A viewer's stored choice of Links is kept over a page's default tab. */
+export const AStoredChoiceBeatsTheDefaultTab: Story = {
+  decorators: [withStatefulAuth(buildUser({ ui_preferences: { detail_aside_tab: "links" } }))],
+  args: { extraTabs: [{ key: "proposals", label: "Proposals", defaultOpen: true, content: <div>Proposals content</div> }] },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("tab", { name: "Links" })).toHaveAttribute("aria-selected", "true");
   },
 };
 

@@ -7,7 +7,7 @@
  * caption-less form for an inline row). Lay them out in a `FormGrid`; use `LabeledSelect` for lists and
  * `PrincipalFormField` for people. Every field takes `help` (`FieldHelp`) or, if self-explanatory, `helpNotNeeded`.
  */
-import { useId, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { InputHTMLAttributes, ReactNode, TextareaHTMLAttributes } from "react";
 
 import { t } from "../i18n/strings";
@@ -63,9 +63,10 @@ export function TextField({
  * @param maxWidth Optional width cap in pixels.
  * @param commitOnBlur Keeps what is typed in the field and reports it once, when the field loses focus or Enter is pressed,
  *   so one edit is one change (an edit that is an undo step) rather than one per keystroke.
+ * @param selectOnMount Focuses the field and selects its text when it first appears, so a row just added is named by typing.
  */
 export function InlineTextInput({
-  ariaLabel, value, onChange, type = "text", maxWidth, placeholder, disabled, commitOnBlur,
+  ariaLabel, value, onChange, type = "text", maxWidth, placeholder, disabled, commitOnBlur, selectOnMount,
 }: {
   ariaLabel: string;
   value: string;
@@ -75,8 +76,15 @@ export function InlineTextInput({
   placeholder?: string;
   disabled?: boolean;
   commitOnBlur?: boolean;
+  selectOnMount?: boolean;
 }) {
   const [draft, setDraft] = useState<string | null>(null);
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (!selectOnMount) return;
+    field.current?.focus();
+    field.current?.select();
+  }, [selectOnMount]);
   const commit = () => {
     if (draft === null) return;
     setDraft(null);
@@ -84,7 +92,7 @@ export function InlineTextInput({
   };
   return (
     <input
-      className="input" type={type} style={maxWidth ? { maxWidth } : undefined} value={commitOnBlur ? draft ?? value : value} aria-label={ariaLabel}
+      ref={field} className="input" type={type} style={maxWidth ? { maxWidth } : undefined} value={commitOnBlur ? draft ?? value : value} aria-label={ariaLabel}
       placeholder={placeholder} disabled={disabled}
       onChange={(e) => (commitOnBlur ? setDraft(e.target.value) : onChange(e.target.value))}
       onBlur={commitOnBlur ? commit : undefined}

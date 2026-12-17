@@ -602,6 +602,12 @@ class ModuleOrgBundleHooks:
             warnings) -> None`, called just before `import_` with the embedded
             bytes (keyed by `file_ref`). It treats every file it stores as
             untrusted input.
+        import_records: Optional `(db, org, data, file_bytes_by_ref, acting_user,
+            users, warnings, resolutions) -> None`, called just after `import_`,
+            for organisation records that carry files: it creates them with their
+            attachments (organisation shared resources), whose `export` entries
+            come from `export_files`. Pictures in their Markdown text are
+            rewritten once every module has run (`services.markdown_images`).
         export_with_projects: Optional `(db, org, project_ref_by_id) -> dict` for
             content that names the organisation's projects (a profile's targets
             and exemptions): `project_ref_by_id` maps each project id to the
@@ -624,6 +630,16 @@ class ModuleOrgBundleHooks:
     summarize_merge: Callable[[dict[str, Any], list[dict[str, Any]], dict[str, str]], dict[str, int]] | None = None
     export_files: Callable[[Session, Organization, dict[uuid.UUID, FileAsset]], dict[str, Any]] | None = None
     import_files: Callable[[Session, Organization, dict[str, Any], dict[str, bytes], User, BundleImportWarnings], None] | None = None
+    import_records: (
+        Callable[
+            [
+                Session, Organization, dict[str, Any], dict[str, bytes], User, UserResolver, BundleImportWarnings,
+                dict[str, str] | None,
+            ],
+            None,
+        ]
+        | None
+    ) = None
     export_with_projects: Callable[[Session, Organization, Mapping[uuid.UUID, str]], dict[str, Any]] | None = None
     import_with_projects: (
         Callable[
@@ -1445,6 +1461,10 @@ Every registered type declares at least one; a backend
             return only records `list_for_project` would offer, at most `limit` + 2
             (one more shows the result was cut, one allows for the page's own record
             being dropped). When omitted, the finder narrows by the summaries' `facets`.
+        organization_records_for_user: Optional `(db, organization_id, user, ids | None) -> list[ArtefactSummary]`
+            of the organisation-owned records `user` may view at organisation level, for a type whose
+            organisation records are not open to every member; `ids` narrows the answer. A type open to
+            every member leaves it unset and `list_for_organization` answers.
     """
 
     get: Callable[[Session, uuid.UUID], ArtefactSummary | None]
@@ -1453,6 +1473,20 @@ Every registered type declares at least one; a backend
     browse_levels: tuple[BrowseLevel, ...] = ()
     filter: Callable[[Session, uuid.UUID, Mapping[str, str], str, int], list[ArtefactSummary]] | None = None
     list_for_organization: Callable[[Session, uuid.UUID], list[ArtefactSummary]] | None = None
+    organization_records_for_user: (
+        Callable[[Session, uuid.UUID, User, Collection[uuid.UUID] | None], list[ArtefactSummary]] | None
+    ) = None
+
+
+#: `(db, [(link id, source record id, target type, target id)]) -> {link id: text}` for links a module maintains.
+LinkDetailProvider = Callable[
+    ["Session", Sequence[tuple[uuid.UUID, uuid.UUID, str, uuid.UUID]]], Mapping[uuid.UUID, str]
+]
+
+
+#: `(db, project, record ids) -> {record id: short rating text}` for a type whose records carry a rating or score (`"High
+#: (12)"`); a record with none is absent. The records are ones the caller may already view, in `project`.
+RecordRatingProvider = Callable[["Session", "Project", Collection[uuid.UUID]], Mapping[uuid.UUID, str]]
 
 
 @dataclass(frozen=True)
@@ -2747,6 +2781,11 @@ class ModuleDefinition:
             before an organisation group is deleted; same return contract.
         validate_project_group_deletion: Optional `(db, project_group_id)` hook run before a project group is deleted;
             returns a block message (the endpoint answers 409) or `None`.
+        validate_subtype_removal: Optional `(db, artefact_type, organization_id, project_id, name)` hook run before a
+            record sub-type name (a requirement, decision or workflow type) is renamed or taken out of a list, so a module
+            whose settings name a sub-type can refuse while it does. `project_id` is `None` for a change to the
+            organisation's list and the project for a change to its own. Returns a block message (the endpoint answers
+            409) or `None` (`run_subtype_removal_hooks`).
         artefact_ids_in_organization: Optional `(db, organization_id)` returning
             the ids of this module's artefacts in the organisation, so
             `services.org_deletion` removes their polymorphic links, comments
@@ -2837,6 +2876,12 @@ class ModuleDefinition:
         reports: `ReportDefinition`s; the module mounts the routers from
             `report_framework.build_report_routers` and may expose `report_mcp_tools`.
             Definitions failing `validate_report_definitions` are excluded and logged.
+        record_ratings: `{artefact type: RecordRatingProvider}`: a short rating or score text for the type's records, so
+            a report in another module can show it beside a linked record without importing the type's module
+            (`services.record_ratings.rating_texts`).
+        link_detail_providers: `{source artefact type: LinkDetailProvider}`: the text
+            the Links panel shows beside a link of a dedicated type that the module keeps
+            in step with its own data (the lanes naming a workflow's actor).
         link_type_seeds: `LinkTypeSeed`s created lazily when absent (seeds sharing
             a `forward_name` merge, `get_all_link_type_seeds`). Any two types are
             linkable by default; seeds only ship vocabulary.
@@ -2849,6 +2894,10 @@ class ModuleDefinition:
             changing request's transaction (never commit) when any artefact changes
             (`services.artefact_changes.notify_artefact_changed`), so a module can
             react to another module's change without importing it. Keep it cheap.
+        on_record_deleted: Optional `(db, artefact_type, artefact_id, actor_id)` hook
+            called inside the transaction that deletes a record for good
+            (`services.artefact_changes.notify_record_deleted`), so a module drops a
+            reference of its own that no foreign key covers. It never commits.
         principal_references: `PrincipalReference`s for columns holding a principal,
             so core can block deleting a group that owns records and reassign
             them. Actor fields (`created_by`) are not principals.
@@ -2865,6 +2914,10 @@ class ModuleDefinition:
         record_subtypes: Maps an artefact type (any registered type, including a core one the module gives a sub-type)
             to a `RecordSubtypeResolver` returning each record's sub-type key, so a rule or policy can say "a
             Verification action" without core knowing the module (`resolve_record_subtypes`).
+        record_subtype_options: Maps an artefact type to `(db, organization_id, project_id or None) -> sub-type names`, the
+            names a rule may name for the type as the project (or, with no project, the organisation) offers them. A
+            type whose projects can add to its vocabulary registers it, so a rule offers the project's own sub-types
+            (`get_record_subtype_options`); without it a rule is offered `subtype_providers`' organisation-wide names.
         review_adapters: Maps an artefact type to the `ReviewAdapter` the review engine reads its schedule through.
         lifecycles / no_lifecycle: `LifecycleDefinition`s for the record types that move through states, or `{type: reason}`
             for a registered type that does not (it has no status path, or the path is a part of another record). A backend
@@ -2935,6 +2988,7 @@ class ModuleDefinition:
     validate_org_group_member_removal: Callable[[Session, uuid.UUID, uuid.UUID], str | None] | None = None
     validate_org_group_deletion: Callable[[Session, uuid.UUID], str | None] | None = None
     validate_project_group_deletion: Callable[[Session, uuid.UUID], str | None] | None = None
+    validate_subtype_removal: Callable[[Session, str, uuid.UUID, uuid.UUID | None, str], str | None] | None = None
     artefact_types: tuple[str, ...] = field(default=())
     artefact_ids_in_organization: Callable[[Session, uuid.UUID], set[uuid.UUID]] | None = None
     subtype_providers: dict[str, Callable[[Session, uuid.UUID], list[str]]] = field(default_factory=dict)
@@ -2951,10 +3005,13 @@ class ModuleDefinition:
     artefact_type_labels: dict[str, str] = field(default_factory=dict)
     reports: tuple[ReportDefinition, ...] = field(default=())
     link_type_seeds: tuple[LinkTypeSeed, ...] = field(default=())
+    record_ratings: Mapping[str, RecordRatingProvider] = field(default_factory=dict)
+    link_detail_providers: Mapping[str, LinkDetailProvider] = field(default_factory=dict)
     notification_types: tuple[NotificationTypeDefinition, ...] = field(default=())
     notification_targets: dict[str, tuple[str, ...]] = field(default_factory=dict)
     notification_target_kinds: tuple[str, ...] = field(default=())
     on_artefact_changed: Callable[[Session, ArtefactChange], None] | None = None
+    on_record_deleted: Callable[[Session, str, uuid.UUID, uuid.UUID], None] | None = None
     principal_references: tuple[PrincipalReference, ...] = field(default=())
     default_code_prefixes: dict[str, str] = field(default_factory=dict)
     no_code_prefix: dict[str, str] = field(default_factory=dict)
@@ -2990,6 +3047,9 @@ class ModuleDefinition:
     org_overview_widgets: dict[str, OverviewWidgetType] = field(default_factory=dict)
     administrative_permissions: tuple[ModuleAdministrativePermission, ...] = field(default=())
     record_subtypes: dict[str, RecordSubtypeResolver] = field(default_factory=dict)
+    record_subtype_options: dict[str, Callable[[Session, uuid.UUID, uuid.UUID | None], Sequence[str]]] = field(
+        default_factory=dict
+    )
     review_adapters: dict[str, ReviewAdapter] = field(default_factory=dict)
     approval_gates: dict[str, ApprovalGateDefinition] = field(default_factory=dict)
     no_lifecycle: dict[str, str] = field(default_factory=dict)
@@ -4240,6 +4300,31 @@ def run_project_group_deletion_hooks(db: Session, project_group_id: uuid.UUID) -
     return None
 
 
+def run_subtype_removal_hooks(
+    db: Session, artefact_type: str, organization_id: uuid.UUID, project_id: uuid.UUID | None, name: str,
+) -> str | None:
+    """Calls every registered module's `validate_subtype_removal` hook, stopping at the first block message, so a
+    vocabulary can refuse to rename or remove a sub-type some module's settings name without importing that module.
+
+    Args:
+        db: An active database session (read-only use).
+        artefact_type: The record type the sub-type belongs to.
+        organization_id: The organisation.
+        project_id: The project whose own list changes, `None` for the organisation's list.
+        name: The sub-type name that is renamed or removed.
+
+    Returns:
+        The first module's block message, or `None` if every module allows it.
+    """
+    for definition in get_module_registry().values():
+        if definition.validate_subtype_removal is None:
+            continue
+        message = definition.validate_subtype_removal(db, artefact_type, organization_id, project_id, name)
+        if message is not None:
+            return message
+    return None
+
+
 def get_module_principal_references() -> list[PrincipalReference]:
     """Every registered module's `principal_references`, in registry order.
 
@@ -4602,6 +4687,72 @@ def list_organization_artefact_summaries(
     if serving is not None and not is_org_module_subcomponent_enabled(db, organization_id, definition.key, serving.key):
         return []
     return list_for_organization(db, organization_id)
+
+
+def read_artefact_summary(db: Session, artefact_type: str, artefact_id: uuid.UUID) -> ArtefactSummary | None:
+    """One record's summary whether or not its module is switched on, for integrity checks that decide what exists.
+    It applies no visibility rule, so its answer is never shown to a person."""
+    found = _summary_provider_for(artefact_type)
+    return None if found is None else found[1].get(db, artefact_id)
+
+
+def restricts_organization_records(artefact_type: str) -> bool:
+    """Whether the type's organisation records are viewable only by some members
+    (`ArtefactSummaryProvider.organization_records_for_user`)."""
+    found = _summary_provider_for(artefact_type)
+    return found is not None and found[1].organization_records_for_user is not None
+
+
+def organization_summaries_for_user(
+    db: Session, organization_id: uuid.UUID, artefact_type: str, user: User,
+    ids: Collection[uuid.UUID] | None = None,
+) -> list[ArtefactSummary]:
+    """The organisation-owned records of `artefact_type` that `user`, a member, may view at organisation level.
+
+    Args:
+        db: An active database session.
+        organization_id: The organisation.
+        artefact_type: A registered artefact type.
+        user: The person asking.
+        ids: Narrows the answer to these records; `None` lists them all.
+
+    Returns:
+        The summaries; `[]` for a type with no organisation records or whose module or sub-component is off.
+    """
+    found = _summary_provider_for(artefact_type)
+    if found is None:
+        return []
+    definition, provider = found
+    if not is_module_enabled(db, organization_id, definition.key):
+        return []
+    serving = subcomponent_serving(definition, artefact_type)
+    if serving is not None and not is_org_module_subcomponent_enabled(db, organization_id, definition.key, serving.key):
+        return []
+    if provider.organization_records_for_user is not None:
+        return provider.organization_records_for_user(db, organization_id, user, ids)
+    if provider.list_for_organization is None:
+        return []
+    summaries = provider.list_for_organization(db, organization_id)
+    if ids is None:
+        return summaries
+    wanted = set(ids)
+    return [summary for summary in summaries if summary.id in wanted]
+
+
+def get_record_rating_providers() -> dict[str, RecordRatingProvider]:
+    """`{artefact type: provider}` from every module's `record_ratings`."""
+    providers: dict[str, RecordRatingProvider] = {}
+    for definition in get_module_registry().values():
+        providers.update(definition.record_ratings)
+    return providers
+
+
+def get_link_detail_providers() -> dict[str, LinkDetailProvider]:
+    """`{source artefact type: provider}` from every module's `link_detail_providers`."""
+    providers: dict[str, LinkDetailProvider] = {}
+    for definition in get_module_registry().values():
+        providers.update(definition.link_detail_providers)
+    return providers
 
 
 def get_search_providers() -> dict[str, ArtefactSearchProvider]:
@@ -5188,6 +5339,35 @@ def _read_in_project(db: Session, provider: Any, project_id: uuid.UUID, ids: Seq
     return [s for s in (provider.get(db, i) for i in ids) if s is not None and s.project_id == project_id]
 
 
+def read_artefact_summaries_for_bundle(
+    db: Session, project: Project, artefact_type: str, ids: Sequence[uuid.UUID],
+) -> list[ArtefactSummary]:
+    """The summaries of the `ids` of `artefact_type` that `project` or its organisation holds, whether or not the owning
+    module is switched on: a bundle is a backup, so a switched-off module's records and links travel too.
+
+    Args:
+        db: An active database session.
+        project: The project being exported or imported into.
+        artefact_type: A registered artefact type.
+        ids: Record ids to look up.
+
+    Returns:
+        The summaries of the project's own records and of its organisation's, never another's; `[]` for a type no module
+        provides.
+    """
+    found = _summary_provider_for(artefact_type)
+    if found is None or not ids:
+        return []
+    _, provider = found
+    if provider.get_many_in_project is not None:
+        return provider.get_many_in_project(db, project.id, list(ids))
+    return [
+        summary for summary in (provider.get(db, i) for i in ids)
+        if summary is not None
+        and (summary.project_id == project.id or summary.organization_id == project.organization_id)
+    ]
+
+
 def get_subtype_providers() -> dict[str, Callable[[Session, uuid.UUID], list[str]]]:
     """Merges every registered module's own `ModuleDefinition.subtype_
     providers` into one `{artefact_type: provider}` mapping — the sub-type-vocabulary analogue of `get_all_registered_
@@ -5288,6 +5468,22 @@ def resolve_record_subtypes(
     if module_key is not None and not is_module_enabled_for_project(db, project_id, module_key):
         return {}
     return resolver(db, project_id, record_ids)
+
+
+def get_record_subtype_options(
+    db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None, artefact_type: str,
+) -> list[str] | None:
+    """The sub-type names a rule may name for `artefact_type`, as the owning module offers them to the project (or, with
+    no project, to the organisation); `None` when no module registered `record_subtype_options` for the type or, for a
+    project, the module is not enabled in it."""
+    for key, definition in get_module_registry().items():
+        provider = definition.record_subtype_options.get(artefact_type)
+        if provider is None:
+            continue
+        if project_id is not None and not is_module_enabled_for_project(db, project_id, key):
+            return None
+        return list(provider(db, organization_id, project_id))
+    return None
 
 
 def get_review_adapters() -> dict[str, tuple[str, ReviewAdapter]]:

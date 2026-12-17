@@ -767,6 +767,10 @@ def test_decision_in_the_parent_cannot_address_a_pain_point_below_it_but_the_rev
 # file that queries `ArtefactLink` directly, or asks `services.relationships` for cross-level
 # links, is reviewed against the "another project's artefact" rule and added here.
 _REVIEWED_LINK_READERS = {
+    "modules/workflow_capture/actors.py": (
+        "reads the actor links a workflow itself keeps (its source), only to make them agree with its lanes; it names "
+        "no far-end data"
+    ),
     "services/bundle_links.py": "same-project links only (source_project_id is null); a cross-level link is not exported",
     "services/link_graph.py": "authorises every end in its own project",
     "services/link_nesting.py": "counts links a type's scope would flag",
@@ -834,6 +838,14 @@ _REVIEWED_LINK_READERS = {
     "modules/traceability/matrix_view.py": (
         "follows cross-level links only while cross-project traceability is on; a screen or file names a far record only "
         "through ArtefactResolver, and a count follows cross_project.view_for"
+    ),
+    "modules/workflow_capture/records.py": (
+        "removes a deleted record's links, cross-level included, and asks whether a step has any; names no far record"
+    ),
+    "modules/workflow_capture/restore.py": "removes the links of a step a restore deletes, cross-level included; names none",
+    "services/bundle_record_links.py": (
+        "carries a bundle's links: same-level only, and a far end is written only if the export holds it or the "
+        "organisation owns it"
     ),
     "services/link_type_usage.py": "counts and moves links of a type; authority covers both ends",
     "services/org_deletion.py": "removes every link of a deleted organisation",

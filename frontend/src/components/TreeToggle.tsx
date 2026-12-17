@@ -36,12 +36,13 @@ export function TreeChevron({ expanded }: { expanded: boolean }) {
  * @param onToggle Called when the button is pressed.
  * @param tabIndex Pass `-1` where the row handles keyboard navigation itself.
  * @param tooltip Whether hovering or focusing the chevron shows its name (default true); a picker passes false.
+ * @param label The whole accessible name, where "Collapse <name>" does not say enough (a count of what is folded away).
  * @returns The button.
  */
 export function TreeToggle({
-  expanded, name, onToggle, tabIndex, tooltip = true,
-}: { expanded: boolean; name: string; onToggle: () => void; tabIndex?: number; tooltip?: boolean }) {
-  const label = expanded ? `Collapse ${name}` : `Expand ${name}`;
+  expanded, name, onToggle, tabIndex, tooltip = true, label: given,
+}: { expanded: boolean; name: string; onToggle: () => void; tabIndex?: number; tooltip?: boolean; label?: string }) {
+  const label = given ?? (expanded ? `Collapse ${name}` : `Expand ${name}`);
   const button = (
     <button
       type="button" className="tree-toggle" aria-expanded={expanded} aria-label={label}

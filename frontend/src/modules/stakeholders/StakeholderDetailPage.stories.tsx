@@ -10,6 +10,7 @@ import { StakeholderDetailPage } from "./StakeholderDetailPage";
 import type { CadenceHint, HeldNeed, RepresentedLink, Stakeholder, StakeholderEngagement } from "./types";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
+import { clickThatCloses } from "../../testing/clickThatCloses";
 
 const PROJECT_ID = "project-1";
 const STAKEHOLDER_ID = "stakeholder-1";
@@ -161,7 +162,7 @@ export const DeleteIsTierTwoAndNeedsTheExactName: Story = {
     await expect(confirm).toBeDisabled();
     await userEvent.type(dialog.getByPlaceholderText("Pat Regulator"), "Pat Regulator");
     await expect(confirm).toBeEnabled();
-    await userEvent.click(confirm);
+    clickThatCloses(confirm);
     await waitFor(() => expect(api.delete).toHaveBeenCalledWith(`${PROJECT_BASE}/stakeholders/${STAKEHOLDER_ID}`));
   },
 };
@@ -207,7 +208,7 @@ export const OrgStakeholderCanBeHiddenFromTheProject: Story = {
     await waitFor(() => expect(canvas.getByTestId("project-visibility")).toHaveTextContent("Visible"));
     await userEvent.click(canvas.getByRole("button", { name: "Hide from this project" }));
     const dialog = within(within(document.body).getByRole("dialog", { name: "Hide Pat Regulator from this project?" }));
-    await userEvent.click(dialog.getByRole("button", { name: "Hide" }));
+    clickThatCloses(dialog.getByRole("button", { name: "Hide" }));
     await waitFor(() =>
       expect(api.put).toHaveBeenCalledWith(`${PROJECT_BASE}/stakeholders/${STAKEHOLDER_ID}/visibility`, { hidden: true }),
     );
@@ -266,7 +267,7 @@ export const OwnerCanBeAssigned: Story = {
     const picker = within(within(document.body).getByRole("dialog", { name: "Assign: Stakeholder owner" }));
     await userEvent.type(picker.getByLabelText("Stakeholder owner"), "Jamie");
     await waitFor(() => picker.getByText(/Jamie Lee/));
-    await userEvent.click(picker.getByText(/Jamie Lee/));
+    clickThatCloses(picker.getByText(/Jamie Lee/));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${PROJECT_BASE}/stakeholders/${STAKEHOLDER_ID}`, { owner: { type: "user", id: "user-2" } }));
   },
 };
@@ -283,7 +284,7 @@ export const OwnerCanBeAProjectGroup: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Assign: Stakeholder owner" }));
     const picker = within(within(document.body).getByRole("dialog", { name: "Assign: Stakeholder owner" }));
     await userEvent.type(picker.getByLabelText("Stakeholder owner"), "release");
-    await userEvent.click(await picker.findByText("Release board"));
+    clickThatCloses(await picker.findByText("Release board"));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${PROJECT_BASE}/stakeholders/${STAKEHOLDER_ID}`, { owner: { type: "project_group", id: "pgroup-1" } }));
   },
 };

@@ -10,6 +10,7 @@ import { NeedDetailPage } from "./NeedDetailPage";
 import type { Need, NeedHolder, NeedRequirement } from "./types";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
+import { clickThatCloses } from "../../testing/clickThatCloses";
 
 const PROJECT_ID = "project-1";
 const NEED_ID = "need-1";
@@ -208,7 +209,7 @@ export const OwnerCanBeAssigned: Story = {
     const picker = within(within(document.body).getByRole("dialog", { name: "Assign: Need owner" }));
     await userEvent.type(picker.getByLabelText("Need owner"), "Jamie");
     await waitFor(() => picker.getByText(/Jamie Lee/));
-    await userEvent.click(picker.getByText(/Jamie Lee/));
+    clickThatCloses(picker.getByText(/Jamie Lee/));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${BASE}/needs/${NEED_ID}`, { owner: { type: "user", id: "user-2" } }));
   },
 };
@@ -225,7 +226,7 @@ export const OwnerCanBeAnOrgGroup: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "Assign: Need owner" }));
     const picker = within(within(document.body).getByRole("dialog", { name: "Assign: Need owner" }));
     await userEvent.type(picker.getByLabelText("Need owner"), "platform");
-    await userEvent.click(await picker.findByText("Platform Architecture"));
+    clickThatCloses(await picker.findByText("Platform Architecture"));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${BASE}/needs/${NEED_ID}`, { owner: { type: "org_group", id: "group-1" } }));
     await waitFor(() => expect(canvas.getByText("Organisation group, 3 members")).toBeInTheDocument());
   },

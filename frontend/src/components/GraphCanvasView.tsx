@@ -10,9 +10,13 @@
  *   between the points `graphAttachPoints` chooses and follow a box while dragged or resized.
  * - Leaders, loops (`graphSelfLoop`), line hops (`graphLineHops`), multi-line labels, marker nodes and containers
  *   (React Flow places a child relative to its parent, so this file converts to and from absolute coordinates).
- *   In comment mode a click is reported instead of selecting; pins draw in a layer above the canvas (`renderPin`).
+ *   In comment mode a click is reported instead of selecting; pins draw in a layer above the canvas (`renderPin`);
+ *   pins that opt in and would overlap at the current zoom draw as one marker (`renderCluster`, `graphPinCluster`).
  * - Keyboard: nodes and connections take focus, Enter/Space selects, arrows move, Alt+arrow resizes, Delete or
  *   Backspace asks the consumer to delete (`deleteKeyScope="page"`: anywhere), each with a spoken name.
+ *
+ * - Gestures: a trackpad pinch zooms (the Control-wheel event browsers send) and a mostly sideways two-finger swipe
+ *   pans (`graphWheel`); a vertical wheel keeps zooming.
  *
  * Design: labels are text, never markup; a symbol is an `<img>` of a sanitised data URI (`utils/safeSvgImage`).
  * Lines are straight between attach points, so the canvas and the server's drawing agree. Selection is single and
@@ -55,7 +59,7 @@ import { isTextEntryTarget, overlayIsOpen } from "../utils/keyboardTargets";
 import { safeSvgImage } from "../utils/safeSvgImage";
 import "./GraphCanvasView.css";
 import {
-  GRAPH_DROP_MIME, type GraphCanvasNode, type GraphCanvasPin, type GraphCanvasProps, type GraphCanvasSelection, type GraphLeaderTarget, type GraphLineEnd, type GraphMarkerText, type GraphNodeBadge,
+  GRAPH_DROP_MIME, type GraphCanvasEdge, type GraphCanvasNode, type GraphCanvasPin, type GraphCanvasProps, type GraphCanvasSelection, type GraphLeaderTarget, type GraphLineEnd, type GraphMarkerText, type GraphNodeBadge,
   type GraphNodeOutline, type GraphNodeTone, type GraphPinContext, type GraphPointAnchor, type GraphTextAlign,
 } from "./GraphCanvas";
 import {
@@ -66,8 +70,11 @@ import { lineHops, type HopLine } from "./graphLineHops";
 import { insertWaypoint, lineMiddle, linePath, moveWaypoint, removeWaypoint, segmentMiddles, type LineDirections, type LinePoint, type LineShape } from "./graphLinePath";
 import { GraphNodeBadges } from "./GraphNodeBadges";
 import { DEFAULT_BOX_HEIGHT, DEFAULT_BOX_WIDTH, assignLineAnchors, canvasLines, type LineAnchor } from "./graphLineAnchors";
+import { clusterPins } from "./graphPinCluster";
+import { pinScale } from "./graphPinScale";
 import { selfLoop, selfLoopPath, type LoopPoint } from "./graphSelfLoop";
 import { invertKeyHeld, snapApplies, snapCoordinate, snapResize } from "./graphSnap";
+import { sidewaysPan } from "./graphWheel";
 import { useMeasuredSizes } from "./useMeasuredSizes";
 
 /** A node with no badges (one shared array, so an unchanged node keeps its data identity). */
@@ -116,9 +123,13 @@ type NodeData = {
   tone?: GraphNodeTone;
   placeholder?: boolean;
   resizable: boolean;
+  connectable?: boolean;
   marker: boolean;
+  flag?: string;
   markerText?: GraphMarkerText;
   container: boolean;
+  titleSide?: "top" | "left";
+  titleRule?: boolean;
 };
 type FlowNode = Node<NodeData, "graph"> | Node<{ free: boolean }, "leaderEnd">;
 type GraphFlowNode = Node<NodeData, "graph">;
@@ -212,6 +223,7 @@ function GraphNodeBox({ data, selected }: NodeProps<GraphFlowNode>) {
             {data.markerText.lines.join("\n")}
           </span>
         )}
+        {data.flag && <span className="graph-node-flag">{data.flag}</span>}
         {SIDE_POINTS.map((point) => (
           <Handle key={point} id={point} type="source" position={HANDLE_POSITION[point]} />
         ))}
@@ -222,6 +234,8 @@ function GraphNodeBox({ data, selected }: NodeProps<GraphFlowNode>) {
   const classes = [
     "graph-node", data.dashed ? "graph-node-dashed" : "", shaped ? "graph-node-shaped" : "",
     data.container ? "graph-node-container" : "",
+    data.container && data.titleSide === "left" ? "graph-node-title-left" : "",
+    data.container && data.titleRule ? "graph-node-title-rule" : "",
     data.textAlign ? `graph-node-align-${data.textAlign}` : "",
     data.tone ? `graph-node-tone graph-node-tone-${data.tone}` : "",
     data.placeholder ? "graph-node-placeholder" : "",
@@ -248,7 +262,7 @@ function GraphNodeBox({ data, selected }: NodeProps<GraphFlowNode>) {
         {data.caption && <span className="graph-node-caption">{data.caption}</span>}
         {data.body && <NodeBody text={data.body} />}
       </span>
-      {ATTACH_POINTS.map((point) => (
+      {data.connectable !== false && ATTACH_POINTS.map((point) => (
         <Handle key={point} id={point} type="source" position={HANDLE_POSITION[point]} style={HANDLE_STYLE[point]} />
       ))}
     </div>
@@ -310,6 +324,9 @@ interface RoutedEdgeData extends Record<string, unknown> {
   shift?: LinePoint;
   /** The directions a Curved line leaves its boxes in (`graphAttachPoints`' `outwardDirection`); none for a free end. */
   directions?: LineDirections;
+  /** Exact ends the consumer gave, used in place of the attach points. */
+  from?: LinePoint;
+  to?: LinePoint;
 }
 
 /** How far the pointer must travel, in screen pixels, before a press on a segment's middle adds a vertex. */
@@ -329,8 +346,8 @@ function GraphRoutedEdge({ sourceX, sourceY, targetX, targetY, markerStart, mark
   const stored = data?.points ?? [];
   const points = drag ?? stored;
   const shift = data?.shift ?? NO_SHIFT;
-  const start = { x: sourceX + shift.x, y: sourceY + shift.y };
-  const end = { x: targetX + shift.x, y: targetY + shift.y };
+  const start = data?.from ?? { x: sourceX + shift.x, y: sourceY + shift.y };
+  const end = data?.to ?? { x: targetX + shift.x, y: targetY + shift.y };
   const shape = data?.shape ?? "straight";
   const directions = data?.directions;
   const middle = lineMiddle(start, points, end, shape, directions);
@@ -434,16 +451,26 @@ const NO_SHIFT: LinePoint = { x: 0, y: 0 };
 
 const EDGE_TYPES = { multiline: GraphLineEdge, loop: GraphLoopEdge, routed: GraphRoutedEdge };
 
-type Box = BoxGeometry & { marker?: boolean };
+type Box = BoxGeometry & { marker?: boolean; /** How far a drag or resize in progress has moved the box. */ offset?: LinePoint };
 
 /** The sides a loop on this box may use: a marker's offered points (its drawing is only there), none for a box. */
 const loopSides = (box: Box) => (box.marker ? box.points ?? SIDE_POINTS : undefined);
 
-/** Where a line's two ends are and its lane's shift: its attach points joined (`graphLineAnchors`), moved sideways by its lane. */
-function lineRun(from: Box, to: Box, anchor: LineAnchor): { start: LoopPoint; end: LoopPoint } {
+/** A consumer's exact line end, carried along with its box while that is dragged. */
+const endAt = (at: LinePoint | undefined, box: Box): LinePoint | undefined =>
+  at && { x: at.x + (box.offset?.x ?? 0), y: at.y + (box.offset?.y ?? 0) };
+
+/**
+ * Where a line's two ends are: the consumer's exact ends where given, else its attach points joined (`graphLineAnchors`),
+ * moved sideways by its lane.
+ */
+function lineRun(from: Box, to: Box, anchor: LineAnchor, edge?: GraphCanvasEdge): { start: LoopPoint; end: LoopPoint } {
   const a = pointXY(from, anchor.source);
   const b = pointXY(to, anchor.target);
-  return { start: { x: a.x + anchor.shift.x, y: a.y + anchor.shift.y }, end: { x: b.x + anchor.shift.x, y: b.y + anchor.shift.y } };
+  return {
+    start: endAt(edge?.sourceAt, from) ?? { x: a.x + anchor.shift.x, y: a.y + anchor.shift.y },
+    end: endAt(edge?.targetAt, to) ?? { x: b.x + anchor.shift.x, y: b.y + anchor.shift.y },
+  };
 }
 
 /** The directions a Curved line leaves the boxes of `from` and `to` in, or none for another shape (they only shape a Curved line). */
@@ -465,7 +492,7 @@ function edgeMiddles(boxes: Map<string, Box>, edges: GraphCanvasProps["edges"], 
       middles.set(e.id, selfLoop(from, anchor.loopSlot, loopSides(from)).label);
       continue;
     }
-    const run = lineRun(from, to, anchor);
+    const run = lineRun(from, to, anchor, e);
     const shape = e.lineShape ?? "straight";
     middles.set(e.id, lineMiddle(run.start, e.points ?? [], run.end, shape, edgeDirections(from, to, anchor, e.points ?? [], shape)));
   }
@@ -492,6 +519,7 @@ function PinItem({
   const justDragged = useRef(false);
   const draggable = place.pin.movable === true && onMove !== undefined;
   const at = drag ?? place;
+  const scale = pinScale(zoom, place.pin.scaling);
   const down = (event: ReactPointerEvent<HTMLDivElement>) => {
     // A portalled pop-over's events bubble through React to here; only a press on the marker itself starts a drag.
     if (!draggable || event.button !== 0 || !event.currentTarget.contains(event.target as globalThis.Node)) return;
@@ -515,10 +543,12 @@ function PinItem({
     setDrag(null);
     onMove?.(place.pin.id, screenToFlowPosition({ x: event.clientX, y: event.clientY }));
   };
+  // Below the pin's hiding zoom nothing is drawn, so no marker covers a step it is too large for.
+  if (scale === null) return null;
   return (
     <div
       className={draggable ? "graph-pin graph-pin-movable" : "graph-pin"}
-      style={{ left: at.x * zoom + vx, top: at.y * zoom + vy }}
+      style={{ left: at.x * zoom + vx, top: at.y * zoom + vy, ...(place.pin.scaling ? { "--graph-pin-scale": scale } as CSSProperties : {}) }}
       onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={() => { press.current = null; setDrag(null); }}
       onClickCapture={(event) => {
         if (!justDragged.current) return;
@@ -532,17 +562,35 @@ function PinItem({
   );
 }
 
-/** The layer of pins above the canvas; it takes no pointer events itself, only its pins do. */
+/** One group of crowded pins as a single marker at their mean place; it is not draggable. */
+function ClusterItem({ pins, x, y, renderCluster }: { pins: GraphCanvasPin[]; x: number; y: number; renderCluster: (pins: GraphCanvasPin[]) => ReactNode }) {
+  const { x: vx, y: vy, zoom } = useViewport();
+  return (
+    <div className="graph-pin" style={{ left: x * zoom + vx, top: y * zoom + vy }}>
+      {renderCluster(pins)}
+    </div>
+  );
+}
+
+/**
+ * The layer of pins above the canvas; it takes no pointer events itself, only its pins do. Pins that opt in and would
+ * overlap at the current zoom are drawn as one marker (`renderCluster`), under the pins that stand alone so an open
+ * pin is on top.
+ */
 function PinLayer({
-  places, renderPin, onMove,
+  places, renderPin, renderCluster, onMove,
 }: {
   places: PinPlace[];
   renderPin: (pin: GraphCanvasPin, context: GraphPinContext) => ReactNode;
+  renderCluster?: (pins: GraphCanvasPin[]) => ReactNode;
   onMove?: (pinId: string, at: { x: number; y: number }) => void;
 }) {
+  const { zoom } = useViewport();
+  const grouped = useMemo(() => (renderCluster ? clusterPins(places, zoom) : { singles: places, clusters: [] }), [places, zoom, renderCluster]);
   return (
     <div className="graph-pin-layer">
-      {places.map((place) => <PinItem key={place.pin.id} place={place} renderPin={renderPin} onMove={onMove} />)}
+      {renderCluster && grouped.clusters.map((c) => <ClusterItem key={`cluster:${c.key}`} pins={c.pins} x={c.x} y={c.y} renderCluster={renderCluster} />)}
+      {grouped.singles.map((place) => <PinItem key={place.pin.id} place={place} renderPin={renderPin} onMove={onMove} />)}
     </div>
   );
 }
@@ -556,10 +604,12 @@ function leaderMarker(end: GraphLineEnd, ids: LeaderMarkerIds): Edge["markerEnd"
   return end === "dot" ? ids.dot : undefined;
 }
 
-/** The ids of the arrow and dot markers leaders end in. */
+/** The ids of the markers lines end in: a leader's arrow and dot, and a connection's hollow circle and arrow. */
 interface LeaderMarkerIds {
   arrow: string;
   dot: string;
+  circle: string;
+  open: string;
 }
 
 /** The arrow and dot markers leaders may end in: a closed arrow and a small filled circle, both in the colour of the line they end. */
@@ -576,6 +626,12 @@ function LeaderMarkerDefs({ ids }: { ids: LeaderMarkerIds }) {
         </marker>
         <marker id={id} viewBox="0 0 10 10" refX="5" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
           <circle cx="5" cy="5" r="4.5" fill="var(--color-text-muted)" style={{ fill: "context-stroke" }} />
+        </marker>
+        <marker id={ids.circle} viewBox="0 0 10 10" refX="1" refY="5" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto">
+          <circle cx="5" cy="5" r="4" fill="var(--color-surface)" stroke="var(--color-text-muted)" strokeWidth="1.2" style={{ stroke: "context-stroke" }} />
+        </marker>
+        <marker id={ids.open} viewBox="-11 -6 12 12" refX="0" refY="0" markerWidth="12" markerHeight="12" markerUnits="userSpaceOnUse" orient="auto">
+          <polygon points="-9,-4.5 0,0 -9,4.5" fill="var(--color-surface)" stroke="var(--color-text-muted)" strokeWidth="1.2" style={{ stroke: "context-stroke" }} />
         </marker>
       </defs>
     </svg>
@@ -619,6 +675,7 @@ export function GraphCanvasView({
   onCanvasPoint,
   pins = [],
   renderPin,
+  renderCluster,
   onPinMove,
   centerOn,
   lineHops: hopsOn = false,
@@ -631,7 +688,9 @@ export function GraphCanvasView({
   const text = useStrings().graphCanvas;
   const helpId = useId();
   const markerKey = useId().replace(/:/g, "");
-  const markerIds = useMemo<LeaderMarkerIds>(() => ({ arrow: `graph-arrow-${markerKey}`, dot: `graph-dot-${markerKey}` }), [markerKey]);
+  const markerIds = useMemo<LeaderMarkerIds>(() => ({
+    arrow: `graph-arrow-${markerKey}`, dot: `graph-dot-${markerKey}`, circle: `graph-circle-${markerKey}`, open: `graph-open-${markerKey}`,
+  }), [markerKey]);
   const commenting = mode === "comment" && onCanvasPoint !== undefined;
   const [moved, setMoved] = useState<Moved>({});
   const [sized, setSized] = useState<Sized>({});
@@ -727,6 +786,7 @@ export function GraphCanvasView({
       map.set(n.id, {
         ...position, width: keep ? z.width : baseWidth, height: keep ? z.height : baseHeight,
         points: n.attachPoints ?? (n.marker ? SIDE_POINTS : undefined), marker: n.marker === true,
+        offset: { x: position.x - n.x, y: position.y - n.y },
       });
     }
     return map;
@@ -746,6 +806,24 @@ export function GraphCanvasView({
   }, [nodes, boxes]);
   const labelRectsRef = useLatest(labelRects);
   const wrapperRef = useRef<HTMLDivElement>(null);
+
+  // A two-finger swipe that is mostly sideways pans the canvas. The listener is native and in the capture phase so it runs
+  // before React Flow's own wheel handler (which would read the swipe as a zoom) and may cancel the page's scroll.
+  useEffect(() => {
+    const root = wrapperRef.current;
+    if (!root) return undefined;
+    const onWheel = (event: WheelEvent) => {
+      const distance = sidewaysPan(event);
+      const instance = flow.current;
+      if (distance === null || !instance) return;
+      event.preventDefault();
+      event.stopPropagation();
+      const view = instance.getViewport();
+      void instance.setViewport({ ...view, x: view.x - distance });
+    };
+    root.addEventListener("wheel", onWheel, { capture: true, passive: false });
+    return () => root.removeEventListener("wheel", onWheel, { capture: true });
+  }, []);
 
   /**
    * Fits the view to every node and every label placed outside its marker, with the usual padding and never past
@@ -867,7 +945,9 @@ export function GraphCanvasView({
         type: "graph",
         // React Flow positions a child relative to its parent; the consumer's coordinates stay absolute.
         position: parentBox ? { x: box.x - parentBox.x, y: box.y - parentBox.y } : { x: box.x, y: box.y },
-        ...(parentBox ? { parentId: parent, extent: "parent" as const } : {}),
+        ...(parentBox ? { parentId: parent, ...(n.movable === false || n.leavesParent === true ? {} : { extent: "parent" as const }) } : {}),
+        // A shape that cannot be dragged is still a shape: a press on it never pans the canvas (a container, a large background, still does).
+        ...(n.movable === false ? { draggable: false, ...(n.marker === true ? { className: "nopan" } : {}) } : {}),
         // A container's tint is drawn behind the lines and labels inside it (a deeper container above a shallower one), never over them.
         ...(n.container ? { zIndex: Math.min(depthOf(n.id), CONTAINER_DEPTH_CAP) - (CONTAINER_DEPTH_CAP + 1) } : {}),
         width: box.width,
@@ -879,7 +959,8 @@ export function GraphCanvasView({
           label: n.label, title: n.title, textAlign: n.textAlign, caption: n.caption, badges: n.marker ? NO_BADGES : n.badges ?? NO_BADGES, body: n.body, symbol: n.symbolSvg ? safeSvgImage(n.symbolSvg) : null, symbolHeight: n.symbolHeight,
           minWidth: n.minWidth ?? MIN_WIDTH, minHeight: n.minHeight ?? MIN_HEIGHT, fitted: n.minHeight !== undefined,
           accent: n.accent, dashed: n.dashed, inset: n.inset, outline: n.outline ?? "rectangle", tone: n.tone, placeholder: n.placeholder,
-          resizable: resizable && !readOnly && !n.marker, marker: n.marker === true, markerText: n.marker ? n.markerText : undefined, container: n.container === true,
+          resizable: (n.resizable ?? resizable) && !readOnly && !n.marker, marker: n.marker === true, flag: n.marker ? n.flag : undefined, markerText: n.marker ? n.markerText : undefined, container: n.container === true,
+          titleSide: n.titleSide, titleRule: n.titleRule, connectable: n.connectable,
         },
       };
     });
@@ -907,7 +988,8 @@ export function GraphCanvasView({
       const multiline = e.label !== undefined && e.label.includes("\n");
       // Every line of an editable canvas is drawn by the routed edge, so its label looks the same selected or not and a drag can add a vertex.
       const editable = !readOnly && !commenting && pointsEditable && e.routable !== false;
-      const routed = !loop && (via.length > 0 || laned || (e.lineShape ?? "straight") !== "straight" || (!readOnly && pointsEditable && e.routable !== false));
+      const exact = e.sourceAt !== undefined || e.targetAt !== undefined;
+      const routed = !loop && (exact || via.length > 0 || laned || (e.lineShape ?? "straight") !== "straight" || (!readOnly && pointsEditable && e.routable !== false));
       const loopShape = loop ? selfLoop(from, anchor.loopSlot, loopSides(from)) : null;
       const shape = loopShape
         ? { type: "loop", data: { path: selfLoopPath(loopShape), label: e.label, at: loopShape.label, align: loopShape.align } }
@@ -915,7 +997,8 @@ export function GraphCanvasView({
           ? {
             type: "routed",
             data: {
-              label: e.label, points: via, shape: e.lineShape ?? "straight", editable, shift: anchor.shift,
+              label: e.label, points: via, shape: e.lineShape ?? "straight", editable, shift: exact ? NO_SHIFT : anchor.shift,
+              from: endAt(e.sourceAt, from), to: endAt(e.targetAt, to),
               directions: edgeDirections(from, to, anchor, via, e.lineShape ?? "straight"),
               onChange: (next: LinePoint[]) => onEdgePointsChange.current?.(e.id, next),
               grid: () => (snapRef.current.on ? snapRef.current.size : 0),
@@ -933,12 +1016,12 @@ export function GraphCanvasView({
         selected: selection?.kind === "edge" && selection.id === e.id,
         reconnectable: !readOnly && onEdgeAnchorChange !== undefined && !loop,
         ariaLabel: text.edgeAria(labels.get(e.source) ?? e.source, labels.get(e.target) ?? e.target, e.label),
-        markerEnd: direction === "none" ? undefined : marker,
-        markerStart: direction === "both" ? marker : undefined,
-        style: { stroke: e.color, strokeDasharray: e.dashed ? "6 4" : undefined },
+        markerEnd: e.endDecoration === "open-arrow" ? markerIds.open : direction === "none" ? undefined : marker,
+        markerStart: e.startDecoration === "circle" ? markerIds.circle : direction === "both" ? marker : undefined,
+        style: { stroke: e.color, strokeDasharray: e.dashPattern ?? (e.dashed ? "6 4" : undefined) },
       }];
     });
-  }, [edges, boxes, anchors, selection, labels, text, readOnly, commenting, onEdgeAnchorChange, pointsEditable, onEdgePointsChange, onEdgeOpenRef, snapRef]);
+  }, [edges, boxes, anchors, selection, labels, text, readOnly, commenting, onEdgeAnchorChange, pointsEditable, onEdgePointsChange, onEdgeOpenRef, snapRef, markerIds]);
 
   /** Tells the consumer a leader's vertices changed, and the grid step a dragged vertex lands on right now (0 for none). */
   const leaderPointsChanged = useCallback((id: string, next: LinePoint[]) => onLeaderPointsChange.current?.(id, next), [onLeaderPointsChange]);
@@ -1279,7 +1362,7 @@ export function GraphCanvasView({
       const to = boxes.get(e.target);
       const anchor = anchors.get(e.id);
       if (!from || !to || !anchor || anchor.loopSlot !== undefined) continue;
-      const run = lineRun(from, to, anchor);
+      const run = lineRun(from, to, anchor, e);
       const shape = e.lineShape ?? "straight";
       runs.push({ id: e.id, start: run.start, points: e.points ?? [], end: run.end, shape, directions: edgeDirections(from, to, anchor, e.points ?? [], shape) });
     }
@@ -1341,7 +1424,7 @@ export function GraphCanvasView({
     void fitContent(instance, 0);
   }, [initialised, hasOutsideLabels, fitContent]);
 
-  const keyResize = resizable && !readOnly && onNodesResize !== undefined;
+  const keyResize = !readOnly && onNodesResize !== undefined && (resizable || nodes.some((n) => n.resizable));
   const keyDelete = !readOnly && onDelete !== undefined;
 
   /**
@@ -1352,7 +1435,8 @@ export function GraphCanvasView({
     const target = event.target as HTMLElement;
     if (!selection || target.closest("input, textarea, select, [contenteditable='true'], .graph-waypoint")) return;
     const step = RESIZE_KEYS[event.key];
-    if (keyResize && event.altKey && step && selection.kind === "node") {
+    const resizeable = keyResize && selection.kind === "node" && (nodes.find((n) => n.id === selection.id)?.resizable ?? resizable);
+    if (resizeable && event.altKey && step) {
       const node = flow.current?.getNode(selection.id);
       if (!node) return;
       event.preventDefault();
@@ -1491,7 +1575,7 @@ export function GraphCanvasView({
         <LeaderMarkerDefs ids={markerIds} />
         {renderPin && pinPlaces.length > 0 && (
           <PinLayer
-            places={pinPlaces} renderPin={renderPin}
+            places={pinPlaces} renderPin={renderPin} renderCluster={renderCluster}
             onMove={onPinMove ? (pinId, at) => onPinMove(pinId, at, anchorAt(at)) : undefined}
           />
         )}

@@ -476,6 +476,16 @@ export const ACTIVITY_KIND_LABEL: Record<ActivityKind, string> = {
   other: "Other",
 };
 
+/**
+ * Adds the wording of a module's own activity actions (`TierAModuleDefinition.activityActionLabels`). A wording already
+ * held is kept, so a module cannot reword another's action.
+ *
+ * @param labels The wording keyed by the action the server records.
+ */
+export function registerActivityActionLabels(labels: Record<string, string>): void {
+  for (const [action, label] of Object.entries(labels)) ACTIVITY_ACTION_LABEL[action] ??= label;
+}
+
 export function activityActionLabel(action: string): string {
   return ACTIVITY_ACTION_LABEL[action] ?? action.replace(/_/g, " ");
 }

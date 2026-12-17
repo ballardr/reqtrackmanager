@@ -28,7 +28,7 @@ import { useTextSelections } from "../hooks/useTextSelections";
 import { DEFAULT_COLOUR_CONTEXT, type ColourContext, type ColourEntry } from "../utils/reportColours";
 import { STANDARD_FONT_CHOICES } from "../utils/reportFonts";
 import {
-  BAND_DEFAULT_VALIGN, BAND_FIRST_PAGE, BAND_SIZE_PT, BAND_SLOTS, BAND_VALIGN, DEFAULT_LOGO_CM, MAX_BAND_SIZE_PT, MAX_LOGO_CM, MIN_BAND_SIZE_PT, MIN_LOGO_CM, bandMoreChanges,
+  BAND_DEFAULT_VALIGN, BAND_FIRST_PAGE, BAND_SIZE_PT, BAND_SLOTS, BAND_VALIGN, DEFAULT_LOGO_CM, MAX_BAND_SIZE_PT, MAX_LOGO_CM, MIN_BAND_SIZE_PT, MIN_LOGO_CM,
   bandNeedsCm, pageSample, type BandSlot, type RunningBand,
 } from "../utils/reportPageSetup";
 import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
@@ -111,7 +111,6 @@ export function RunningBandEditor({
   const side = kind === "header" ? "top" : "bottom";
   const defaultValign = BAND_DEFAULT_VALIGN[kind];
   const logo = band.logo;
-  const moreChanged = bandMoreChanges(value);
   const setMode = (next: string) => {
     if (next === "inherit") onChange(undefined);
     else if (next === "none") onChange({});
@@ -234,7 +233,6 @@ export function RunningBandEditor({
       {mode === "custom" && (
         <CollapsibleSection
           sectionKey={`layoutSettings:band${kind === "header" ? "Header" : "Footer"}More`} title={text.moreTitle(title)} variant="plain" defaultCollapsed
-          summary={moreChanged > 0 ? strings.pageSetup.groupChanged(moreChanged) : undefined} marked={moreChanged > 0}
         >
           <div className="stack" style={{ gap: "var(--space-2)" }}>
             <div className="row" style={{ alignItems: "flex-end", gap: "var(--space-3)", flexWrap: "wrap" }}>

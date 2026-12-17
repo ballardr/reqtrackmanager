@@ -39,13 +39,16 @@ export function useDialogA11y(dialogRef: RefObject<HTMLElement | null>, onClose:
     openDialogs.push(dialogRef);
     const dialog = dialogRef.current;
     if (dialog && !dialog.contains(document.activeElement)) {
-      const first = dialog.querySelector<HTMLElement>(FOCUSABLE_SELECTOR);
+      // A control marked `data-skip-initial-focus` (a dialog's move handle) is never where focus starts.
+      const first = Array.from(dialog.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).find((el) => !el.hasAttribute("data-skip-initial-focus"));
       (first ?? dialog).focus();
     }
     return () => {
       const at = openDialogs.indexOf(dialogRef);
       if (at !== -1) openDialogs.splice(at, 1);
-      previouslyFocused.current?.focus();
+      // No scroll: a press outside a popover closes it before the page receives the click, and scrolling to the trigger
+      // would move the pressed control away from the pointer.
+      previouslyFocused.current?.focus({ preventScroll: true });
     };
   }, [dialogRef]);
 

@@ -44,6 +44,7 @@ from app.modules.registry import (
     ArtefactSummary,
     get_artefact_summaries_in_project,
     get_artefact_type_label,
+    get_link_detail_providers,
     get_linkable_artefact_types,
     module_state_memo,
     prefetch_project_module_state,
@@ -378,6 +379,24 @@ def _can_link_record(db: Session, resolver: ArtefactResolver, artefact_type: str
     return resolver.has_default_link_role(artefact_type) and not is_locked_requirement(db, artefact_type, artefact_id)
 
 
+def _add_link_details(db: Session, walk: _Walk) -> None:
+    """Sets `detail` on every dedicated edge whose source type has a `link_detail_providers` entry."""
+    providers = get_link_detail_providers()
+    asked: dict[str, list[tuple[uuid.UUID, uuid.UUID, str, uuid.UUID]]] = defaultdict(list)
+    for edge in walk.edges.values():
+        if not edge.dedicated:
+            continue
+        stored_source = (edge.from_type, edge.from_id)
+        stored_target = (edge.to_type, edge.to_id)
+        if not edge.outgoing:
+            stored_source, stored_target = stored_target, stored_source
+        if stored_source[0] in providers:
+            asked[stored_source[0]].append((edge.id, stored_source[1], *stored_target))
+    for source_type, links in asked.items():
+        for link_id, detail in providers[source_type](db, links).items():
+            walk.edges[link_id].detail = detail
+
+
 def build_link_graph(
     db: Session,
     *,
@@ -488,6 +507,7 @@ def build_link_graph(
             )
         frontier = next_frontier
 
+    _add_link_details(db, walk)
     return LinkGraphOut(
         root=root, nodes=list(walk.nodes.values()), edges=list(walk.edges.values()),
         truncated=walk.truncated or resolver.related_truncated,

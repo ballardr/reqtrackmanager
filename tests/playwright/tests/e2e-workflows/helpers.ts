@@ -668,6 +668,43 @@ export function installCleanupHook(): void {
   });
 }
 
+/** Cleanups of a `test.describe.serial` group, held until its `afterAll`. */
+const groupCleanups: Cleanup[] = [];
+
+/**
+ * Moves the cleanups registered so far (by `deleteOrgOnCleanup` or `onCleanup`) out of the per-test `afterEach` hook
+ * and into the group's `afterAll`. Call it at the end of a serial group's `beforeAll`, after the shared disposable
+ * setup, so a file that also uses `installCleanupHook` does not delete the group's organisation after its first test.
+ */
+export function holdCleanupsForGroup(): void {
+  groupCleanups.push(...pendingCleanups.splice(0));
+}
+
+/**
+ * Adds the `afterAll` that drains the cleanups of a `test.describe.serial` group whose tests share one disposable
+ * organisation made in `beforeAll` (see `holdCleanupsForGroup`); call once inside the group. A failing cleanup is
+ * logged, not thrown.
+ */
+export function installCleanupAfterAll(): void {
+  test.afterAll(async ({ playwright }) => {
+    const request = await playwright.request.newContext();
+    try {
+      for (const queue of [groupCleanups, pendingCleanups]) {
+        while (queue.length) {
+          const cleanup = queue.pop()!;
+          try {
+            await cleanup(request);
+          } catch (error) {
+            console.warn("e2e cleanup failed:", error);
+          }
+        }
+      }
+    } finally {
+      await request.dispose();
+    }
+  });
+}
+
 /** The bootstrap server admin (`backend/scripts/seed_e2e_dataset.py`). */
 export const SERVER_ADMIN_LOGIN = { email: "admin@example.com", password: "ChangeMe123!" } as const;
 

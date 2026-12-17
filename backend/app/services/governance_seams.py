@@ -50,7 +50,9 @@ def registration_active(db: Session, project_id: uuid.UUID, module_key: str, sub
     return registry.is_module_subcomponent_enabled(db, project_id, module_key, sub_component)
 
 
-def resolve_policy(db: Session, project_id: uuid.UUID, seam: GovernanceSeam, artefact_type: str) -> Any | None:
+def resolve_policy(
+    db: Session, project_id: uuid.UUID, seam: GovernanceSeam, artefact_type: str, subtype: str | None = None,
+) -> Any | None:
     """The policy that applies to `artefact_type` in the project at `seam`.
 
     Args:
@@ -58,6 +60,7 @@ def resolve_policy(db: Session, project_id: uuid.UUID, seam: GovernanceSeam, art
         project_id: The project.
         seam: The engine seam asking.
         artefact_type: The registered artefact type being governed.
+        subtype: The record's sub-type name, `None` for the type as a whole.
 
     Returns:
         The first active resolver's non-`None` answer, in registry order; `None` when no resolver answers, which means
@@ -66,7 +69,7 @@ def resolve_policy(db: Session, project_id: uuid.UUID, seam: GovernanceSeam, art
     for module_key, resolver in registry.get_policy_resolvers(seam):
         if resolver.resolve is None or not registration_active(db, project_id, module_key, resolver.sub_component):
             continue
-        policy = resolver.resolve(db, project_id, artefact_type)
+        policy = resolver.resolve(db, project_id, artefact_type, subtype)
         if policy is not None:
             return policy
     return None
@@ -98,6 +101,26 @@ def _seam_policy(db: Session, project_id: uuid.UUID, seam: GovernanceSeam) -> An
         if policy is not None:
             return policy
     return None
+
+
+def policy_may_apply(db: Session, project_id: uuid.UUID, seam: GovernanceSeam, scope: str) -> bool:
+    """Whether a project-level policy of `seam` could apply on the path `scope` names, for a path every write takes.
+
+    The answer is cheap: each resolver that gives `PolicyResolver.may_apply` is asked (one statement at most), so a project
+    that no module holds a policy for does not pay for resolving it or for checking that the module is on.
+
+    Args:
+        db: An active database session.
+        project_id: The project.
+        seam: The engine seam asking.
+        scope: The path asking (`move` for a record moving forward on its state path).
+
+    Returns:
+        `False` only when every project-level resolver of the seam answers that it holds no policy that could apply;
+        `True` otherwise, including when a resolver gives no test, so the caller resolves the policy.
+    """
+    resolvers = [r for _, r in registry.get_policy_resolvers(seam) if r.resolve_project is not None]
+    return any(r.may_apply is None or r.may_apply(db, project_id, scope) for r in resolvers)
 
 
 def baseline_checks_for_project(db: Session, project_id: uuid.UUID) -> list[tuple[str, BaselineCheckProvider]]:

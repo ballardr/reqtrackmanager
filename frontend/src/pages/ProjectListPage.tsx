@@ -120,6 +120,9 @@ export function ProjectListPage() {
   const [managedProject, setManagedProject] = useState<UnjoinedProjectListItem | null>(null);
   const limitFor = useRestoredRowCount(PAGE_SIZE);
   const [orgs, setOrgs] = useState<Organization[]>([]);
+  // The creation dialogs draw their fields only once the organisations are known: an organisation picker that appears
+  // later takes the focus from a field already being typed in.
+  const [orgsLoaded, setOrgsLoaded] = useState(false);
   const [showNewForm, setShowNewForm] = useState(false);
   const [showImportForm, setShowImportForm] = useState(false);
   const [newName, setNewName] = useState("");
@@ -233,6 +236,7 @@ export function ProjectListPage() {
     // (`rbac._require_org_active`), so it is filtered out of the organisation filter and the new-project picker.
     const activeOrgs = orgList.filter((o) => o.is_active);
     setOrgs(activeOrgs);
+    setOrgsLoaded(true);
     setAllProjects(everyProject);
     setTemplateProjects(templates);
     if (!newOrgId && activeOrgs[0]) setNewOrgId(resolveNewProjectOrgId(activeOrgs, defaultNewOrgId));
@@ -462,7 +466,9 @@ export function ProjectListPage() {
         {/* Style guide "Pattern: modal dialog for entity create/rename": a new entity opens in a Modal, not an inline block. */}
         {showNewForm && (
           <Modal title={strings.projects.newProject} onClose={closeNewForm} size="lg">
-            {createFilesPrompt ? (
+            {!orgsLoaded ? (
+              <Spinner />
+            ) : createFilesPrompt ? (
               <UploadsDisabledPrompt info={createFilesPrompt} onCancel={closeNewForm} onContinue={() => createProject(true)} />
             ) : (
             <div className="stack">
@@ -516,8 +522,6 @@ export function ProjectListPage() {
                       variant="plain"
                       defaultCollapsed
                       title={strings.projects.nesting}
-                      summary={selectedParent?.name}
-                      marked={!!selectedParent}
                     >
                       <ProjectNestingFields
                         parentProjectId={parentProjectId}
@@ -553,11 +557,15 @@ export function ProjectListPage() {
             canImport={!!newName && !!newOrgId}
             people={{ load: loadImportPeople, members: importMembers, dependsOn: newOrgId }}
           >
-            <ProjectIdentityFields
-              orgs={orgs} orgLabelCap={orgLabelCap} orgId={newOrgId} onOrgChange={setNewOrgId}
-              name={newName} onNameChange={setNewName} nameHelp={strings.help.importProjectName}
-              summary={newSummary} onSummaryChange={setNewSummary}
-            />
+            {orgsLoaded ? (
+              <ProjectIdentityFields
+                orgs={orgs} orgLabelCap={orgLabelCap} orgId={newOrgId} onOrgChange={setNewOrgId}
+                name={newName} onNameChange={setNewName} nameHelp={strings.help.importProjectName}
+                summary={newSummary} onSummaryChange={setNewSummary}
+              />
+            ) : (
+              <Spinner />
+            )}
           </BundleImportDialog>
         )}
         {managedProject && <ManageProjectUsersModal project={managedProject} onClose={() => setManagedProject(null)} />}

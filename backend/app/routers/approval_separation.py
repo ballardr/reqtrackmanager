@@ -26,13 +26,16 @@ from __future__ import annotations
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.models.change_request import ChangeRequest
 from app.models.enums import OrgRole
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
+from app.modules import registry
 from app.modules.registry import artefact_type_module
 from app.schemas.lifecycle import (
     ApprovalStatusOut,
@@ -56,6 +59,7 @@ from app.services.rbac import (
     require_permission,
     require_project_view,
 )
+from app.services.requirement_types import requirement_subtypes
 
 org_router = APIRouter(prefix="/api/v1/orgs/{organization_id}/approval-separation", tags=["approval-separation"])
 project_router = APIRouter(prefix="/api/v1/projects/{project_id}/approval-separation", tags=["approval-separation"])
@@ -139,6 +143,20 @@ def get_project_separations(
     return _project_response(db, project_or_404(db, project_id), current_user)
 
 
+def _record_subtype(db: Session, project_id: UUID, artefact_type: str, record_id: UUID) -> str | None:
+    """The record's sub-type name (its requirement, decision or workflow type), which selects the approval policy row;
+    `None` for a type with no sub-types or an untyped record."""
+    return registry.resolve_record_subtypes(db, project_id, artefact_type, [record_id]).get(record_id)
+
+
+def _change_target_subtype(db: Session, project_id: UUID, artefact_type: str, record_id: UUID) -> str | None:
+    """For a change request, the type of the requirement it changes; `None` otherwise."""
+    if artefact_type != "change_request":
+        return None
+    target = db.scalar(select(ChangeRequest.requirement_id).where(ChangeRequest.id == record_id))
+    return None if target is None else requirement_subtypes(db, project_id, [target]).get(target)
+
+
 @project_router.get("/status/{artefact_type}/{record_id}", response_model=ApprovalStatusOut)
 def get_project_record_status(
     project_id: UUID, artefact_type: str, record_id: UUID,
@@ -154,15 +172,19 @@ def get_project_record_status(
         db, user=current_user, artefact_type=artefact_type, record_id=record_id, creator_id=context[0],
         organization_id=project.organization_id, project_id=project_id,
     ))
-    restricted = approval_policy.restriction(db, project_id, artefact_type)
+    subtype = _record_subtype(db, project_id, artefact_type, record_id)
+    restricted = approval_policy.restriction(db, project_id, artefact_type, subtype)
     out.restricted = restricted is not None
     out.policy_approver = approval_policy.policy_allows(
         db, current_user, artefact_type=artefact_type, organization_id=project.organization_id, project_id=project_id,
+        subtype=subtype,
     )
     if restricted is not None and not out.policy_approver:
         out.restriction = approval_policy.restriction_message(db, project.organization_id, restricted)
     else:
-        out.restriction = approval_policy.change_request_refusal(db, current_user, project, artefact_type)
+        out.restriction = approval_policy.change_request_refusal(
+            db, current_user, project, artefact_type, _change_target_subtype(db, project_id, artefact_type, record_id),
+        )
     return out
 
 

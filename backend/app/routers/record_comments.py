@@ -7,7 +7,9 @@ comments on a record and pinned threads on its drawing, for every type a module 
 
 Authorisation: any project member who can open the record may read and comment (a record the caller cannot open is
 a 404, never a 403, as for the Links panel); editing is the author only; deleting another person's comment and
-moving their pin need `manage` on the type. Comments are saved at once and are not under the record's version lock.
+moving their pin need `manage` on the type, held in the record's project or, for an organisation-owned record, at
+organisation scope (`services.record_comments.can_manage`). Comments are saved at once and are not under the record's
+version lock.
 Rules and audit are in `services.record_comments`.
 """
 
@@ -49,22 +51,24 @@ def _spec(pin: PinIn) -> comments.PinSpec:
 
 def _open(
     db: Session, project_id: UUID, user: User, artefact_type: str, record_id: UUID,
-) -> tuple[Project, ArtefactResolver, UUID | None]:
-    """The project, resolver and owning project id of a record with generic comments that the caller can open.
+) -> tuple[Project, UUID | None, bool]:
+    """A record with generic comments that the caller can open: the request project, the record's owning project id
+    (`None` for an organisation-owned record) and whether the caller may moderate its threads.
 
     Raises:
         HTTPException: 404 when the type has no generic comments or the record is not visible here."""
     comments.provider_or_404(artefact_type)
     project = project_or_404(db, project_id)
     resolver = ArtefactResolver(db, project, user.id)
-    return project, resolver, require_visible_record(resolver, project, artefact_type, record_id)
+    owner = require_visible_record(resolver, project, artefact_type, record_id)
+    manager = comments.can_manage(
+        db, resolver, artefact_type, user_id=user.id, organization_id=project.organization_id, owner_project_id=owner,
+    )
+    return project, owner, manager
 
 
-def _thread_out(
-    db: Session, resolver: ArtefactResolver, user: User, artefact_type: str, record_id: UUID,
-) -> RecordThreadOut:
+def _thread_out(db: Session, user: User, artefact_type: str, record_id: UUID, manager: bool) -> RecordThreadOut:
     """The record's comments and pins as the response, with the viewer's rights."""
-    manager = comments.can_manage(resolver, artefact_type)
     thread = comments.read_thread(db, artefact_type, record_id, viewer_id=user.id, manager=manager)
     return RecordThreadOut(
         comments=[_comment_out(r) for r in thread.comments],
@@ -120,8 +124,8 @@ def get_record_comments(
     db: Session = Depends(get_db),
 ) -> RecordThreadOut:
     """The record's ordinary comments, pinned threads and pins, in a fixed number of statements."""
-    _, resolver, _ = _open(db, project_id, current_user, artefact_type, record_id)
-    return _thread_out(db, resolver, current_user, artefact_type, record_id)
+    _, _, manager = _open(db, project_id, current_user, artefact_type, record_id)
+    return _thread_out(db, current_user, artefact_type, record_id, manager)
 
 
 @router.post("/comments", response_model=RecordThreadOut, status_code=status.HTTP_201_CREATED)
@@ -131,14 +135,14 @@ def add_record_comment(
 ) -> RecordThreadOut:
     """Adds a comment (ordinary, a reply, or the first of a new pin) and returns the record's whole thread, so a
     client redraws from one answer."""
-    project, resolver, owner = _open(db, project_id, current_user, artefact_type, record_id)
+    project, owner, manager = _open(db, project_id, current_user, artefact_type, record_id)
     comments.add_comment(
         db, project=project, owner_project_id=owner, user=current_user, artefact_type=artefact_type,
         record_id=record_id, body=payload.body, pin_id=payload.pin_id,
         new_pin=_spec(payload.pin) if payload.pin else None,
     )
     db.commit()
-    return _thread_out(db, resolver, current_user, artefact_type, record_id)
+    return _thread_out(db, current_user, artefact_type, record_id, manager)
 
 
 @router.patch("/comments/{comment_id}", response_model=RecordThreadOut)
@@ -147,13 +151,13 @@ def edit_record_comment(
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ) -> RecordThreadOut:
     """Edits the caller's own comment."""
-    project, resolver, _ = _open(db, project_id, current_user, artefact_type, record_id)
+    project, _, manager = _open(db, project_id, current_user, artefact_type, record_id)
     comments.edit_comment(
         db, project=project, user=current_user, artefact_type=artefact_type, record_id=record_id,
         comment_id=comment_id, body=payload.body,
     )
     db.commit()
-    return _thread_out(db, resolver, current_user, artefact_type, record_id)
+    return _thread_out(db, current_user, artefact_type, record_id, manager)
 
 
 @router.delete("/comments/{comment_id}", response_model=RecordThreadOut)
@@ -162,13 +166,13 @@ def delete_record_comment(
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ) -> RecordThreadOut:
     """Deletes a comment (the author's own, or any with `manage`); the last comment of a thread removes the thread."""
-    project, resolver, _ = _open(db, project_id, current_user, artefact_type, record_id)
+    project, _, manager = _open(db, project_id, current_user, artefact_type, record_id)
     comments.delete_comment(
-        db, project=project, user=current_user, manager=comments.can_manage(resolver, artefact_type),
+        db, project=project, user=current_user, manager=manager,
         artefact_type=artefact_type, record_id=record_id, comment_id=comment_id,
     )
     db.commit()
-    return _thread_out(db, resolver, current_user, artefact_type, record_id)
+    return _thread_out(db, current_user, artefact_type, record_id, manager)
 
 
 @router.post("/comments/{comment_id}/pin", response_model=RecordThreadOut)
@@ -177,14 +181,14 @@ def pin_record_comment(
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ) -> RecordThreadOut:
     """Places an ordinary comment on the record's drawing."""
-    project, resolver, owner = _open(db, project_id, current_user, artefact_type, record_id)
+    project, owner, manager = _open(db, project_id, current_user, artefact_type, record_id)
     comments.pin_comment(
         db, project=project, owner_project_id=owner, user=current_user,
-        manager=comments.can_manage(resolver, artefact_type), artefact_type=artefact_type, record_id=record_id,
+        manager=manager, artefact_type=artefact_type, record_id=record_id,
         comment_id=comment_id, spec=_spec(payload.pin),
     )
     db.commit()
-    return _thread_out(db, resolver, current_user, artefact_type, record_id)
+    return _thread_out(db, current_user, artefact_type, record_id, manager)
 
 
 @router.patch("/comment-pins/{pin_id}", response_model=RecordThreadOut)
@@ -193,14 +197,14 @@ def update_record_comment_pin(
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ) -> RecordThreadOut:
     """Moves or re-anchors a pin, and/or resolves or reopens its thread."""
-    project, resolver, _ = _open(db, project_id, current_user, artefact_type, record_id)
+    project, _, manager = _open(db, project_id, current_user, artefact_type, record_id)
     comments.update_pin(
-        db, project=project, user=current_user, manager=comments.can_manage(resolver, artefact_type),
+        db, project=project, user=current_user, manager=manager,
         artefact_type=artefact_type, record_id=record_id, pin_id=pin_id,
         spec=_spec(payload.pin) if payload.pin else None, resolved=payload.resolved,
     )
     db.commit()
-    return _thread_out(db, resolver, current_user, artefact_type, record_id)
+    return _thread_out(db, current_user, artefact_type, record_id, manager)
 
 
 @router.delete("/comment-pins/{pin_id}", response_model=RecordThreadOut)
@@ -209,10 +213,10 @@ def delete_record_comment_pin(
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ) -> RecordThreadOut:
     """Deletes a whole thread with its pin."""
-    project, resolver, _ = _open(db, project_id, current_user, artefact_type, record_id)
+    project, _, manager = _open(db, project_id, current_user, artefact_type, record_id)
     comments.delete_pin(
-        db, project=project, user=current_user, manager=comments.can_manage(resolver, artefact_type),
+        db, project=project, user=current_user, manager=manager,
         artefact_type=artefact_type, record_id=record_id, pin_id=pin_id,
     )
     db.commit()
-    return _thread_out(db, resolver, current_user, artefact_type, record_id)
+    return _thread_out(db, current_user, artefact_type, record_id, manager)

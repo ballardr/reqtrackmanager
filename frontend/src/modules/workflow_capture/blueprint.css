@@ -1,0 +1,133 @@
+/* The service blueprint grid (`BlueprintGrid`). Sizes come from `blueprintLayout`, so the screen matches a download. */
+
+/* The frame holds the box the grid scrolls in. */
+.blueprint-frame {
+  display: flex;
+  flex-direction: column;
+}
+
+/* The box scrolls the grid inside itself; its height and padding are set by the grid. */
+.blueprint-scroll {
+  overflow: auto;
+  box-sizing: border-box;
+  max-width: 100%;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+/* Takes the grid's scaled size, so the box scrolls the area the zoomed grid covers. */
+.blueprint-sizer {
+  position: relative;
+  flex: none;
+}
+
+.blueprint {
+  position: absolute;
+  top: 0;
+  left: 0;
+  transform-origin: 0 0;
+}
+
+.blueprint__layer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: visible;
+}
+
+.blueprint__layer text {
+  fill: var(--color-text);
+  font-size: 10px;
+}
+
+.blueprint__layer .blueprint__line-name {
+  fill: var(--color-text-muted);
+  font-size: 9px;
+}
+
+/* A stage name, a lane name or a step. Each wraps to the lines the layout gives it. */
+.blueprint__item {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  margin: 0;
+  overflow: hidden;
+  font: inherit;
+  font-size: 11px;
+  line-height: 14px;
+  color: var(--color-text);
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: var(--radius-md);
+  cursor: pointer;
+}
+
+.blueprint__item > span {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: pre;
+}
+
+.blueprint__stage {
+  align-items: center;
+  padding: 5px 4px 0;
+  font-weight: 600;
+}
+
+.blueprint__lane {
+  align-items: flex-start;
+  padding: 9px 7px 0;
+  font-weight: 600;
+}
+
+/* The implicit stage or lane ("No stage", "No lane"): not stored, so muted, not selectable and filling the tooltip's box. */
+.blueprint__item.blueprint__implicit {
+  position: static;
+  width: 100%;
+  height: 100%;
+  font-style: italic;
+  font-weight: 400;
+  color: var(--color-text-muted);
+  cursor: default;
+}
+
+.blueprint__item.blueprint__implicit:hover {
+  background: transparent;
+}
+
+.blueprint__step {
+  align-items: center;
+  padding: 5px 2px 0;
+  background: var(--color-surface);
+  border: 1.5px solid var(--color-text-muted);
+}
+
+.blueprint__step[draggable="true"] {
+  cursor: grab;
+}
+
+.blueprint__marker {
+  font-size: 9px;
+  line-height: 12px;
+  color: var(--color-text-muted);
+}
+
+.blueprint__marker--first {
+  margin-top: 4px;
+}
+
+.blueprint__item:hover {
+  background: var(--color-surface-alt);
+}
+
+.blueprint__item[aria-pressed="true"] {
+  border: 2px solid var(--color-accent);
+}
+
+.blueprint__item:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}

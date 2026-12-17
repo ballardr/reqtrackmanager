@@ -313,6 +313,8 @@ function MapNode({
   const elsewhere = node.project_id !== null && node.project_id !== projectId;
   const kind = clip(statusLabel ? `${node.type_label} · ${statusLabel}` : node.type_label, 26);
   const tooltip = [node.label, node.type_label, statusLabel, elsewhere ? node.project_name : null].filter(Boolean).join(" · ");
+  // The name follows the order of the drawn text (type, status, label), so the visible words are part of it.
+  const linkName = [node.type_label, statusLabel, node.label, elsewhere ? node.project_name : null].filter(Boolean).join(" · ");
   const classes = [
     "link-trace__node",
     `link-trace__node--${placed.branch}`,
@@ -328,9 +330,10 @@ function MapNode({
       {focus && <rect className="link-trace__node-ring" x={x - 4} y={y - 4} width={MAP_NODE_W + 8} height={MAP_NODE_H + 8} rx={9} />}
       <rect className="link-trace__node-box" x={x} y={y} width={MAP_NODE_W} height={MAP_NODE_H} rx={6} />
       {!focus && <path className="link-trace__node-bar" d={`M ${x + 6} ${y} A 6 6 0 0 0 ${x} ${y + 6} L ${x} ${y + MAP_NODE_H - 6} A 6 6 0 0 0 ${x + 6} ${y + MAP_NODE_H} Z`} />}
-      <text className="link-trace__node-kind" x={x + MAP_NODE_PAD_X} y={y + 19}>{kind}</text>
+      {/* Each drawn line ends in a space, so the link's text reads as words rather than joined lines. */}
+      <text className="link-trace__node-kind" x={x + MAP_NODE_PAD_X} y={y + 19}>{`${kind} `}</text>
       {wrapLabel(node.label).map((line, i) => (
-        <text key={i} className="link-trace__node-label" x={x + MAP_NODE_PAD_X} y={y + 37 + i * 14}>{line}</text>
+        <text key={i} className="link-trace__node-label" x={x + MAP_NODE_PAD_X} y={y + 37 + i * 14}>{`${line} `}</text>
       ))}
     </>
   );
@@ -350,7 +353,7 @@ function MapNode({
       onFocus={() => onActive(placed.key)}
       onBlur={() => onActive(null)}
     >
-      {path ? <Link to={path} aria-label={tooltip}>{body}</Link> : <g>{body}</g>}
+      {path ? <Link to={path} aria-label={linkName}>{body}</Link> : <g>{body}</g>}
       {canExpand && (
         <g
           className={`link-trace__expand ${busy ? "link-trace__expand--pending" : ""}`}

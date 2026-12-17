@@ -19,13 +19,7 @@ export function OrgPainPointTypesPanel({ orgId }: { orgId: string }) {
       noun="Pain Point"
       api={orgPainPointTypeApi}
       withDefinition
-      description={
-        <>
-          The shared Pain Point type vocabulary every project in this organisation sees by default (Market, User, and
-          Operator are seeded automatically for a new organisation — §6.2). A project may locally rename, disable, or
-          add its own types without affecting this list or any other project.
-        </>
-      }
+      help="The shared Pain Point type vocabulary every project in this organisation sees by default (Market, User, and Operator are seeded automatically for a new organisation — §6.2). A project may locally rename, disable, or add its own types without affecting this list or any other project."
     />
   );
 }

@@ -121,7 +121,7 @@ export function DiagramOutline({
         {hiddenCount > 0 ? ` ${hiddenCount} hidden by view switches.` : ""}
       </p>
 
-      <CollapsibleSection sectionKey="architecture_outline_elements" title="Elements" variant="plain" summary={String(elements.length)}>
+      <CollapsibleSection sectionKey="architecture_outline_elements" title="Elements" variant="plain">
         <div className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
           <ViewToggle mode={elementView === "list" ? "list" : "tree"} onChange={setElementView} showTilesOption={false} showTreeOption />
           {elementView !== "list" && branchIds.length > 0 && (
@@ -201,7 +201,7 @@ export function DiagramOutline({
       </CollapsibleSection>
 
       {boundaries.length > 0 && (
-        <CollapsibleSection sectionKey="architecture_outline_outer" title="Outer connections" help={ARCHITECTURE_HELP.outerConnections} variant="plain" summary={String(boundaries.length)}>
+        <CollapsibleSection sectionKey="architecture_outline_outer" title="Outer connections" help={ARCHITECTURE_HELP.outerConnections} variant="plain">
           <div style={{ overflowX: "auto" }}>
             <table className="table" aria-label="Outer connections">
               <thead>
@@ -240,7 +240,7 @@ export function DiagramOutline({
         pointsAt={(l) => leaderSummary(l, boxes, edges, leaderIsDrawn(l, visibleBoxIds, edges, drawnEdgeIds))}
       />
 
-      <CollapsibleSection sectionKey="architecture_outline_lines" title="Lines" variant="plain" summary={String(rows.length)}>
+      <CollapsibleSection sectionKey="architecture_outline_lines" title="Lines" variant="plain">
         {rows.length === 0 ? (
           <p className="text-muted">No lines are shown on this diagram.</p>
         ) : (

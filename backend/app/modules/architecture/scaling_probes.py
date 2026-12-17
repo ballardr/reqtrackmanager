@@ -269,19 +269,19 @@ def _proposed_and_active(propose: int, activate: int) -> tuple[WriteStep, ...]:
 SCALING_PROBES = {
     ELEMENT_ARTEFACT_TYPE: ScalingProbe(
         list_path=f"{_BASE}/elements", create=_create_elements,
-        writes=WriteCeilings(create=71, tags=45, steps=_proposed_and_active(66, 66)),
+        writes=WriteCeilings(create=71, tags=45, steps=_proposed_and_active(67, 67)),
     ),
     CONNECTION_ARTEFACT_TYPE: ScalingProbe(
         list_path=f"{_BASE}/connections", create=_create_connections,
-        writes=WriteCeilings(create=67, tags=44, steps=_proposed_and_active(63, 63)),
+        writes=WriteCeilings(create=67, tags=44, steps=_proposed_and_active(64, 64)),
     ),
     DIAGRAM_ARTEFACT_TYPE: ScalingProbe(
         list_path=f"{_BASE}/diagrams", create=_create_diagrams,
-        writes=WriteCeilings(create=55, tags=44, steps=_proposed_and_active(61, 61)),
+        writes=WriteCeilings(create=55, tags=44, steps=_proposed_and_active(62, 62)),
     ),
     STATE_MACHINE_ARTEFACT_TYPE: ScalingProbe(
         list_path=f"{_BASE}/state-machine-diagrams", create=_create_machine_ids,
-        writes=WriteCeilings(create=53, tags=45, steps=_proposed_and_active(61, 63)),
+        writes=WriteCeilings(create=53, tags=45, steps=_proposed_and_active(62, 64)),
     ),
     # A state has no create endpoint of its own, so `create` holds the last request of its probe: drawing a transition.
     STATE_ARTEFACT_TYPE: ScalingProbe(

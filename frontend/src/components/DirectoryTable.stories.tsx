@@ -111,6 +111,61 @@ export const BasicSortableTable: Story = {
   },
 };
 
+/** A list that marks rows names them with `rowExtras`: a class and an id the page finds under the pointer. */
+export const RowExtrasMarkARowWithAClassAndAnId: Story = {
+  render: () => (
+    <DirectoryTable
+      ariaLabel="Marked rows" columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id}
+      rowExtras={(r) => ({ rowId: r.id, className: r.id === "u-priya" ? "marked" : undefined })}
+      emptyState={<p>None</p>}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const rows = canvasElement.querySelectorAll("tbody tr");
+    await expect(rows[0]).toHaveAttribute("data-row-id", "u-alex");
+    await expect(rows[1]).toHaveClass("marked");
+    await expect(rows[0]).not.toHaveClass("marked");
+  },
+};
+
+/** `rowDetails` draws a panel in a row of its own under a record's row, starting level with the named column. */
+export const RowDetailsOpenUnderARowFromANamedColumn: Story = {
+  render: () => (
+    <DirectoryTable
+      ariaLabel="With details" columns={COLUMNS} rows={ROWS} rowKey={(r) => r.id} emptyState={<p>None</p>}
+      rowDetails={{ from: "email", render: (r) => (r.id === "u-priya" ? <p>Settings of {r.name}</p> : null) }}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const panel = canvas.getByText("Settings of Priya Shah").closest("tr")!;
+    await expect(panel).toHaveClass("directory-table-details");
+    await expect(panel.previousElementSibling).toContainElement(canvas.getByText("Priya Shah"));
+    await expect(canvasElement.querySelectorAll(".directory-table-details")).toHaveLength(1);
+    const email = canvas.getByRole("columnheader", { name: "Email" }).getBoundingClientRect();
+    await expect(Math.abs(panel.children[1].getBoundingClientRect().left - email.left)).toBeLessThan(1);
+    await expect(panel.children[1]).toHaveAttribute("colspan", "2");
+  },
+};
+
+/** `groupHeading` draws one heading row before each run of rows in the same group, spanning every column. */
+export const GroupHeadingsNameEachRunOfRows: Story = {
+  render: () => (
+    <DirectoryTable
+      ariaLabel="Grouped" columns={COLUMNS} rows={[...ROWS].sort((a, b) => a.status.localeCompare(b.status))} rowKey={(r) => r.id}
+      emptyState={<p>None</p>} groupHeading={(r) => (r.status === "active" ? "Active people" : "Invited people")}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const headings = Array.from(canvasElement.querySelectorAll(".directory-table-group > th"));
+    await expect(headings.map((h) => h.textContent)).toEqual(["Active people", "Invited people"]);
+    await expect(headings[0]).toHaveAttribute("colspan", "3");
+    await expect(headings[0].closest("tr")?.nextElementSibling).toContainElement(canvas.getByText("Alex Morgan"));
+    await expect(headings[1].closest("tr")?.nextElementSibling).toContainElement(canvas.getByText("Jordan Lee"));
+  },
+};
+
 /** Each cell after the first carries its column's text label, which the stacked phone layout draws above the value. */
 export const CellsAfterTheFirstCarryTheirColumnLabel: Story = {
   render: () => <SortDemo />,
@@ -158,6 +213,21 @@ export const ComponentsColumnShowsWhereRowsArePlaced: Story = {
     await expect(canvas.getByText("Hardware / Cooling, Software")).toBeInTheDocument();
     await expect(args.placements!.api!.page).toHaveBeenCalledTimes(1);
     await expect(args.placements!.api!.page).toHaveBeenCalledWith(PLACEMENTS_PROJECT_ID, "pain_point", ["u-alex", "u-priya", "u-jordan"]);
+  },
+};
+
+/** A row whose record is not stored yet (made in the browser) is left out of the page read. */
+export const ComponentsReadSkipsRowsNotStoredYet: Story = {
+  args: {
+    placements: {
+      projectId: PLACEMENTS_PROJECT_ID, artefactType: "pain_point", rowId: (row: DemoRow) => row.id,
+      stored: (row: DemoRow) => row.id !== "u-priya",
+      api: buildPlacementsApi(undefined, { page: fn(async () => ({ "u-alex": [buildPlace("c-sw")] })) }),
+    },
+  },
+  play: async ({ canvasElement, args }) => {
+    await expect(await within(canvasElement).findByRole("columnheader", { name: "Components" })).toBeInTheDocument();
+    await expect(args.placements!.api!.page).toHaveBeenCalledWith(PLACEMENTS_PROJECT_ID, "pain_point", ["u-alex", "u-jordan"]);
   },
 };
 
@@ -427,6 +497,22 @@ export const TwoLineRows: Story = {
     await expect(cell).toHaveAttribute("headers", joined.id);
     await expect(cell).toHaveAttribute("data-label", "Joined");
     await expect(Math.round(cell.getBoundingClientRect().left)).toBe(Math.round(canvas.getByText("alex@example.com").closest("td")!.getBoundingClientRect().left));
+  },
+};
+
+/** An outer column with `alignTop` starts level with the upper line; the others stand level with the middle of the record. */
+export const AnOuterColumnCanStartLevelWithTheUpperLine: Story = {
+  render: (args) => (
+    <DirectoryTable
+      {...args} onSort={fn()}
+      columns={LINE_COLUMNS.map((c) => (c.key === "name" ? { ...c, alignTop: true, render: () => <input className="input" aria-label="Name field" /> } : c))}
+    />
+  ),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const first = canvas.getAllByRole("textbox", { name: "Name field" })[0].closest("td")!;
+    await expect(getComputedStyle(first).verticalAlign).toBe("top");
+    await expect(Math.abs(first.getBoundingClientRect().top - canvas.getAllByText("alex@example.com")[0].closest("td")!.getBoundingClientRect().top)).toBeLessThan(1);
   },
 };
 

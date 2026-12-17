@@ -258,12 +258,22 @@ export interface ApprovalPolicyOut extends ApprovalPolicyValues {
   groups: ApproverGroupOut[];
 }
 
+/** A profile's policy limited to one type of record (a requirement, decision or workflow type). */
+export interface ProfileSubtypeApproval {
+  subtype: string;
+  policy: ApprovalPolicyOut;
+}
+
 export interface ProfileApprovalType {
   artefact_type: string;
   label: string;
   module_key: string;
-  /** `null` when the profile sets nothing for the type. */
+  /** `null` when the profile sets nothing for the whole record type. */
   policy: ApprovalPolicyOut | null;
+  /** The policies limited to one type of record, by name. */
+  subtypes: ProfileSubtypeApproval[];
+  /** The type names the organisation offers for the record type; empty when it has none. */
+  subtype_options: string[];
 }
 
 export interface ProfileApproval {
@@ -282,11 +292,9 @@ export interface ApproverSource {
   applies: boolean;
 }
 
-export interface ProjectApprovalType {
-  artefact_type: string;
-  label: string;
-  module_key: string;
-  /** The project's own policy; `null` when it has no row (it follows the nearest ancestor project). */
+/** What applies to the records of one type (or, with no `subtype`, of a whole record type) in a project. */
+export interface ProjectApprovalPolicy {
+  /** The project's own policy; `null` when it has no row (it follows the nearest ancestor project or the whole type). */
   own: ApprovalPolicyOut | null;
   inherited_from: string | null;
   effective: ApproverSource[];
@@ -295,6 +303,23 @@ export interface ProjectApprovalType {
   covers_change_requests: boolean;
   /** Nobody in the project may approve the type. */
   no_approver: boolean;
+}
+
+/** A project's policy limited to one type of record. */
+export interface ProjectSubtypeApproval extends ProjectApprovalPolicy {
+  subtype: string;
+  /** `false` when the project's list does not have the name, so the row matches no record. */
+  available: boolean;
+}
+
+export interface ProjectApprovalType extends ProjectApprovalPolicy {
+  artefact_type: string;
+  label: string;
+  module_key: string;
+  /** The policies limited to one type of record that apply in the project. */
+  subtypes: ProjectSubtypeApproval[];
+  /** The type names the project's list offers for the record type; empty when it has none. */
+  subtype_options: string[];
 }
 
 export interface ProjectApproval {
@@ -358,6 +383,8 @@ export interface ProjectReview {
 export interface RequiredField {
   artefact_type: string;
   field_key: string;
+  /** The record sub-type the field is limited to; `null` for every record of the type. */
+  subtype: string | null;
 }
 
 /** Which approvals a baseline policy's checks also run before. */
@@ -374,6 +401,8 @@ export const APPROVAL_CHECK_LABEL: Record<ApprovalCheckMode, string> = {
 export interface BaselineSettings {
   applies_to_stage: boolean;
   applies_to_manual: boolean;
+  /** Whether the checks also run before a record moves forward along its status path. */
+  applies_to_moves: boolean;
   approval_checks: ApprovalCheckMode;
   notify_managers: boolean;
   checks: string[];
@@ -403,6 +432,8 @@ export interface ProfileBaseline {
   settings: BaselineSettings;
   check_options: BaselineCheckOption[];
   types: BaselineType[];
+  /** The record sub-types a required field can be limited to, keyed by record type. */
+  subtype_options: Record<string, string[]>;
 }
 
 export interface BaselineFields {
@@ -417,6 +448,7 @@ export interface EffectiveBaselineCheck {
   manual: boolean;
   manual_approval: boolean;
   automated_approval: boolean;
+  move: boolean;
   sources: string[];
 }
 
@@ -424,10 +456,15 @@ export interface EffectiveBaselineField {
   artefact_type: string;
   field_key: string;
   field_label: string | null;
+  /** The record sub-type the field is limited to; `null` for every record of the type. */
+  subtype: string | null;
+  /** Whether the sub-type is still defined for the project. */
+  subtype_available: boolean;
   stage: boolean;
   manual: boolean;
   manual_approval: boolean;
   automated_approval: boolean;
+  move: boolean;
   sources: string[];
 }
 
@@ -441,6 +478,7 @@ export interface ProjectBaseline {
   check_options: BaselineCheckOption[];
   types: BaselineType[];
   field_options: Record<string, BaselineFieldOption[]>;
+  subtype_options: Record<string, string[]>;
 }
 
 export type BaselineKind = "stage" | "manual";
@@ -596,6 +634,8 @@ export interface Health {
 
 /** A record type only named approvers may approve, and the names the policy gives. */
 export interface HealthApprovalWarning {
+  /** The type of record the restriction is limited to, `null` for the whole record type. */
+  subtype?: string | null;
   artefact_type: string;
   label: string;
   approvers: string[];

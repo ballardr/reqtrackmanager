@@ -1,0 +1,9347 @@
+{
+ "cases": [
+  {
+   "name": "no areas, one lane and stage",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "Stage 1"
+     }
+    ],
+    "steps": [],
+    "flows": []
+   },
+   "markers": {},
+   "layout": {
+    "width": 330,
+    "height": 104,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "Stage 1"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [],
+    "flows": []
+   }
+  },
+  {
+   "name": "the standard areas with their lines",
+   "content": {
+    "areas": [
+     {
+      "id": "a1",
+      "name": "Physical evidence",
+      "line_above": false,
+      "line_label": ""
+     },
+     {
+      "id": "a2",
+      "name": "Customer actions",
+      "line_above": true,
+      "line_label": "Line of interaction"
+     },
+     {
+      "id": "a3",
+      "name": "Frontstage actions",
+      "line_above": true,
+      "line_label": "Line of visibility"
+     },
+     {
+      "id": "a4",
+      "name": "Backstage actions",
+      "line_above": true,
+      "line_label": "Line of internal interaction"
+     },
+     {
+      "id": "a5",
+      "name": "Support processes",
+      "line_above": false,
+      "line_label": ""
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Evidence",
+      "area_id": "a1"
+     },
+     {
+      "id": "l2",
+      "name": "Customer",
+      "area_id": "a2"
+     },
+     {
+      "id": "l3",
+      "name": "Front",
+      "area_id": "a3"
+     },
+     {
+      "id": "l4",
+      "name": "Back",
+      "area_id": "a4"
+     },
+     {
+      "id": "l5",
+      "name": "Support",
+      "area_id": "a5"
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "Awareness"
+     },
+     {
+      "id": "s2",
+      "name": "Purchase"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Sees an advert",
+      "lane_id": "l2",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "Visits the shop",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "Greets",
+      "lane_id": "l3",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "d",
+      "name": "Checks stock",
+      "lane_id": "l4",
+      "stage_id": "s2",
+      "children": 2
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "c",
+      "flow_kind": "message",
+      "label": "asks"
+     },
+     {
+      "id": "3",
+      "source_step_id": "c",
+      "target_step_id": "d",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "4",
+      "source_step_id": "d",
+      "target_step_id": "d",
+      "flow_kind": "sequence",
+      "label": ""
+     }
+    ]
+   },
+   "markers": {
+    "a": [
+     "Pain point"
+    ],
+    "c": [
+     "Pain point",
+     "Risk"
+    ]
+   },
+   "layout": {
+    "width": 541,
+    "height": 441,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "Awareness"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 330,
+      "width": 211,
+      "lines": [
+       "Purchase"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Evidence"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 131,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l3",
+      "y": 222,
+      "height": 64,
+      "lines": [
+       "Front"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l4",
+      "y": 313,
+      "height": 64,
+      "lines": [
+       "Back"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l5",
+      "y": 377,
+      "height": 64,
+      "lines": [
+       "Support"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [
+     {
+      "name": "Line of interaction",
+      "y": 121,
+      "lines": [
+       "Line of interaction"
+      ],
+      "anchor": "start",
+      "x": 6,
+      "box": {
+       "x": 6,
+       "y": 107,
+       "width": 95,
+       "height": 11
+      }
+     },
+     {
+      "name": "Line of visibility",
+      "y": 212,
+      "lines": [
+       "Line of visibility"
+      ],
+      "anchor": "start",
+      "x": 6,
+      "box": {
+       "x": 6,
+       "y": 198,
+       "width": 90,
+       "height": 11
+      }
+     },
+     {
+      "name": "Line of internal interaction",
+      "y": 303,
+      "lines": [
+       "Line of internal interaction"
+      ],
+      "anchor": "start",
+      "x": 6,
+      "box": {
+       "x": 6,
+       "y": 289,
+       "width": 139,
+       "height": 11
+      }
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 42,
+      "lines": [
+       "Sees an advert"
+      ],
+      "marker_lines": [
+       "Pain point"
+      ],
+      "x": 160,
+      "y": 141
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Visits the shop"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 141
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 42,
+      "lines": [
+       "Greets"
+      ],
+      "marker_lines": [
+       "Pain point, Risk"
+      ],
+      "x": 340,
+      "y": 232
+     },
+     {
+      "id": "d",
+      "width": 160,
+      "height": 42,
+      "lines": [
+       "Checks stock"
+      ],
+      "marker_lines": [
+       "2 child steps"
+      ],
+      "x": 340,
+      "y": 323
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        162
+       ],
+       [
+        330,
+        162
+       ],
+       [
+        330,
+        154
+       ],
+       [
+        340,
+        154
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "points": [
+       [
+        500,
+        154
+       ],
+       [
+        505,
+        154
+       ],
+       [
+        505,
+        253
+       ],
+       [
+        500,
+        253
+       ]
+      ],
+      "dash": "6 4",
+      "arrow": true,
+      "label": [
+       "asks"
+      ],
+      "label_full": "asks",
+      "label_box": {
+       "x": 509,
+       "y": 181,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 509,
+      "label_y": 181
+     },
+     {
+      "id": "3",
+      "source": "c",
+      "target": "d",
+      "points": [
+       [
+        420,
+        274
+       ],
+       [
+        420,
+        323
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "4",
+      "source": "d",
+      "target": "d",
+      "points": [
+       [
+        500,
+        344
+       ],
+       [
+        505,
+        344
+       ],
+       [
+        505,
+        319
+       ],
+       [
+        420,
+        319
+       ],
+       [
+        420,
+        323
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "a lane with no area comes after the last area and a line with no lane follows",
+   "content": {
+    "areas": [
+     {
+      "id": "a1",
+      "name": "Front",
+      "line_above": true,
+      "line_label": "Line of visibility"
+     },
+     {
+      "id": "a2",
+      "name": "Back",
+      "line_above": true,
+      "line_label": "Line of internal interaction"
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l0",
+      "name": "Loose",
+      "area_id": null
+     },
+     {
+      "id": "l1",
+      "name": "Front lane",
+      "area_id": "a1"
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Greet",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "Idle",
+      "lane_id": "l0",
+      "stage_id": "s1",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 330,
+    "height": 222,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 67,
+      "height": 64,
+      "lines": [
+       "Front lane"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l0",
+      "y": 131,
+      "height": 64,
+      "lines": [
+       "Loose"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [
+     {
+      "name": "Line of visibility",
+      "y": 57,
+      "lines": [
+       "Line of visibility"
+      ],
+      "anchor": "start",
+      "x": 6,
+      "box": {
+       "x": 6,
+       "y": 43,
+       "width": 90,
+       "height": 11
+      }
+     },
+     {
+      "name": "Line of internal interaction",
+      "y": 212,
+      "lines": [
+       "Line of internal interaction"
+      ],
+      "anchor": "start",
+      "x": 6,
+      "box": {
+       "x": 6,
+       "y": 198,
+       "width": 139,
+       "height": 11
+      }
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Greet"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 77
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Idle"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 141
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        240,
+        103
+       ],
+       [
+        240,
+        141
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "steps with no lane or no stage are drawn in the implicit ones",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Placed",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "No lane",
+      "lane_id": null,
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "No stage",
+      "lane_id": "l1",
+      "stage_id": null,
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 510,
+    "height": 168,
+    "stages": [
+     {
+      "id": "implicit-stage",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "No stage"
+      ],
+      "implicit": true
+     },
+     {
+      "id": "s1",
+      "x": 330,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "implicit-lane",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "No lane"
+      ],
+      "implicit": true
+     },
+     {
+      "id": "l1",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "No lane"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 50
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "No stage"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 114
+     },
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Placed"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 114
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        420,
+        114
+       ],
+       [
+        420,
+        76
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "stacked steps and flows between and inside a stage",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "First",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "Second",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "Third",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "d",
+      "name": "Next stage",
+      "lane_id": "l1",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "a",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "skip"
+     },
+     {
+      "id": "3",
+      "source_step_id": "c",
+      "target_step_id": "d",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "4",
+      "source_step_id": "d",
+      "target_step_id": "a",
+      "flow_kind": "association",
+      "label": ""
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 541,
+    "height": 154,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 211,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 361,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 114,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "First"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Second"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 84
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Third"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 118
+     },
+     {
+      "id": "d",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Next stage"
+      ],
+      "marker_lines": [],
+      "x": 371,
+      "y": 50
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        240,
+        76
+       ],
+       [
+        240,
+        84
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "a",
+      "target": "c",
+      "points": [
+       [
+        320,
+        67
+       ],
+       [
+        325,
+        67
+       ],
+       [
+        325,
+        127
+       ],
+       [
+        320,
+        127
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "skip"
+      ],
+      "label_full": "skip",
+      "label_box": {
+       "x": 335,
+       "y": 111,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "middle",
+      "label_x": 346,
+      "label_y": 111
+     },
+     {
+      "id": "3",
+      "source": "c",
+      "target": "d",
+      "points": [
+       [
+        320,
+        135
+       ],
+       [
+        330,
+        135
+       ],
+       [
+        330,
+        67
+       ],
+       [
+        371,
+        67
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "4",
+      "source": "d",
+      "target": "a",
+      "points": [
+       [
+        371,
+        59
+       ],
+       [
+        320,
+        59
+       ]
+      ],
+      "dash": "2 3",
+      "arrow": false,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "the demo workflow: a failure connection back to an earlier stage, line names header",
+   "content": {
+    "areas": [
+     {
+      "id": "a1",
+      "name": "Physical evidence",
+      "line_above": false,
+      "line_label": ""
+     },
+     {
+      "id": "a2",
+      "name": "Customer actions",
+      "line_above": true,
+      "line_label": "Line of interaction"
+     },
+     {
+      "id": "a3",
+      "name": "Frontstage actions",
+      "line_above": true,
+      "line_label": "Line of visibility"
+     },
+     {
+      "id": "a4",
+      "name": "Backstage actions",
+      "line_above": true,
+      "line_label": "Line of internal interaction"
+     },
+     {
+      "id": "a5",
+      "name": "Support processes",
+      "line_above": false,
+      "line_label": ""
+     }
+    ],
+    "lanes": [
+     {
+      "id": "pilot",
+      "name": "Pilot",
+      "area_id": "a2"
+     },
+     {
+      "id": "analyst",
+      "name": "Analyst",
+      "area_id": "a4"
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "Book"
+     },
+     {
+      "id": "s2",
+      "name": "Inspect"
+     },
+     {
+      "id": "s3",
+      "name": "Report"
+     }
+    ],
+    "steps": [
+     {
+      "id": "1",
+      "name": "Request the inspection",
+      "lane_id": "pilot",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "2",
+      "name": "Plan the flight and check the weather",
+      "lane_id": "pilot",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "3",
+      "name": "Fly the pattern",
+      "lane_id": "pilot",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "4",
+      "name": "Transfer the pictures from the memory card",
+      "lane_id": "pilot",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "5",
+      "name": "Review the pictures",
+      "lane_id": "analyst",
+      "stage_id": "s3",
+      "children": 2
+     },
+     {
+      "id": "6",
+      "name": "Report sent",
+      "lane_id": "analyst",
+      "stage_id": "s3",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "i12",
+      "source_step_id": "1",
+      "target_step_id": "2",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i23",
+      "source_step_id": "2",
+      "target_step_id": "3",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i34",
+      "source_step_id": "3",
+      "target_step_id": "4",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i45",
+      "source_step_id": "4",
+      "target_step_id": "5",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i56",
+      "source_step_id": "5",
+      "target_step_id": "6",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "f",
+      "source_step_id": "5",
+      "target_step_id": "3",
+      "flow_kind": "failure",
+      "label": "Pictures unusable"
+     }
+    ],
+    "line_names": "header"
+   },
+   "markers": {
+    "4": [
+     "PP-001",
+     "Fail point"
+    ],
+    "5": []
+   },
+   "layout": {
+    "width": 743,
+    "height": 327,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "Book"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 330,
+      "width": 233,
+      "lines": [
+       "Inspect"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s3",
+      "x": 563,
+      "width": 180,
+      "lines": [
+       "Report"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "pilot",
+      "y": 67,
+      "height": 110,
+      "lines": [
+       "Pilot"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "analyst",
+      "y": 231,
+      "height": 96,
+      "lines": [
+       "Analyst"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [
+     {
+      "name": "Line of interaction",
+      "y": 57,
+      "lines": [
+       "Line of interaction"
+      ],
+      "anchor": "start",
+      "x": 6,
+      "box": {
+       "x": 6,
+       "y": 43,
+       "width": 95,
+       "height": 11
+      }
+     },
+     {
+      "name": "Line of visibility",
+      "y": 194,
+      "lines": [
+       "Line of visibility"
+      ],
+      "anchor": "start",
+      "x": 6,
+      "box": {
+       "x": 6,
+       "y": 180,
+       "width": 90,
+       "height": 11
+      }
+     },
+     {
+      "name": "Line of internal interaction",
+      "y": 221,
+      "lines": [
+       "Line of internal interaction"
+      ],
+      "anchor": "start",
+      "x": 6,
+      "box": {
+       "x": 6,
+       "y": 207,
+       "width": 139,
+       "height": 11
+      }
+     }
+    ],
+    "steps": [
+     {
+      "id": "1",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Request the inspection"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 77
+     },
+     {
+      "id": "2",
+      "width": 160,
+      "height": 40,
+      "lines": [
+       "Plan the flight and",
+       "check the weather"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 111
+     },
+     {
+      "id": "3",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Fly the pattern"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 77
+     },
+     {
+      "id": "4",
+      "width": 160,
+      "height": 56,
+      "lines": [
+       "Transfer the pictures",
+       "from the memory card"
+      ],
+      "marker_lines": [
+       "PP-001, Fail point"
+      ],
+      "x": 340,
+      "y": 111
+     },
+     {
+      "id": "5",
+      "width": 160,
+      "height": 42,
+      "lines": [
+       "Review the pictures"
+      ],
+      "marker_lines": [
+       "2 child steps"
+      ],
+      "x": 573,
+      "y": 241
+     },
+     {
+      "id": "6",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Report sent"
+      ],
+      "marker_lines": [],
+      "x": 573,
+      "y": 291
+     }
+    ],
+    "flows": [
+     {
+      "id": "i12",
+      "source": "1",
+      "target": "2",
+      "points": [
+       [
+        240,
+        103
+       ],
+       [
+        240,
+        111
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i23",
+      "source": "2",
+      "target": "3",
+      "points": [
+       [
+        320,
+        131
+       ],
+       [
+        330,
+        131
+       ],
+       [
+        330,
+        90
+       ],
+       [
+        340,
+        90
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i34",
+      "source": "3",
+      "target": "4",
+      "points": [
+       [
+        420,
+        103
+       ],
+       [
+        420,
+        111
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i45",
+      "source": "4",
+      "target": "5",
+      "points": [
+       [
+        500,
+        139
+       ],
+       [
+        510,
+        139
+       ],
+       [
+        510,
+        268
+       ],
+       [
+        573,
+        268
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i56",
+      "source": "5",
+      "target": "6",
+      "points": [
+       [
+        653,
+        283
+       ],
+       [
+        653,
+        291
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "f",
+      "source": "5",
+      "target": "3",
+      "points": [
+       [
+        573,
+        256
+       ],
+       [
+        563,
+        256
+       ],
+       [
+        563,
+        90
+       ],
+       [
+        500,
+        90
+       ]
+      ],
+      "dash": "4 2",
+      "arrow": true,
+      "label": [
+       "Pictures",
+       "unusable"
+      ],
+      "label_full": "Pictures unusable",
+      "label_box": {
+       "x": 567,
+       "y": 149,
+       "width": 45,
+       "height": 24
+      },
+      "label_anchor": "start",
+      "label_x": 567,
+      "label_y": 149
+     }
+    ]
+   }
+  },
+  {
+   "name": "the demo workflow: a failure connection back to an earlier stage, line names right",
+   "content": {
+    "areas": [
+     {
+      "id": "a1",
+      "name": "Physical evidence",
+      "line_above": false,
+      "line_label": ""
+     },
+     {
+      "id": "a2",
+      "name": "Customer actions",
+      "line_above": true,
+      "line_label": "Line of interaction"
+     },
+     {
+      "id": "a3",
+      "name": "Frontstage actions",
+      "line_above": true,
+      "line_label": "Line of visibility"
+     },
+     {
+      "id": "a4",
+      "name": "Backstage actions",
+      "line_above": true,
+      "line_label": "Line of internal interaction"
+     },
+     {
+      "id": "a5",
+      "name": "Support processes",
+      "line_above": false,
+      "line_label": ""
+     }
+    ],
+    "lanes": [
+     {
+      "id": "pilot",
+      "name": "Pilot",
+      "area_id": "a2"
+     },
+     {
+      "id": "analyst",
+      "name": "Analyst",
+      "area_id": "a4"
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "Book"
+     },
+     {
+      "id": "s2",
+      "name": "Inspect"
+     },
+     {
+      "id": "s3",
+      "name": "Report"
+     }
+    ],
+    "steps": [
+     {
+      "id": "1",
+      "name": "Request the inspection",
+      "lane_id": "pilot",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "2",
+      "name": "Plan the flight and check the weather",
+      "lane_id": "pilot",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "3",
+      "name": "Fly the pattern",
+      "lane_id": "pilot",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "4",
+      "name": "Transfer the pictures from the memory card",
+      "lane_id": "pilot",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "5",
+      "name": "Review the pictures",
+      "lane_id": "analyst",
+      "stage_id": "s3",
+      "children": 2
+     },
+     {
+      "id": "6",
+      "name": "Report sent",
+      "lane_id": "analyst",
+      "stage_id": "s3",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "i12",
+      "source_step_id": "1",
+      "target_step_id": "2",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i23",
+      "source_step_id": "2",
+      "target_step_id": "3",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i34",
+      "source_step_id": "3",
+      "target_step_id": "4",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i45",
+      "source_step_id": "4",
+      "target_step_id": "5",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i56",
+      "source_step_id": "5",
+      "target_step_id": "6",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "f",
+      "source_step_id": "5",
+      "target_step_id": "3",
+      "flow_kind": "failure",
+      "label": "Pictures unusable"
+     }
+    ],
+    "line_names": "right"
+   },
+   "markers": {
+    "4": [
+     "PP-001",
+     "Fail point"
+    ],
+    "5": []
+   },
+   "layout": {
+    "width": 743,
+    "height": 327,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "Book"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 330,
+      "width": 233,
+      "lines": [
+       "Inspect"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s3",
+      "x": 563,
+      "width": 180,
+      "lines": [
+       "Report"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "pilot",
+      "y": 67,
+      "height": 110,
+      "lines": [
+       "Pilot"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "analyst",
+      "y": 231,
+      "height": 96,
+      "lines": [
+       "Analyst"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [
+     {
+      "name": "Line of interaction",
+      "y": 57,
+      "lines": [
+       "Line of interaction"
+      ],
+      "anchor": "end",
+      "x": 739,
+      "box": {
+       "x": 644,
+       "y": 43,
+       "width": 95,
+       "height": 11
+      }
+     },
+     {
+      "name": "Line of visibility",
+      "y": 194,
+      "lines": [
+       "Line of visibility"
+      ],
+      "anchor": "end",
+      "x": 739,
+      "box": {
+       "x": 649,
+       "y": 180,
+       "width": 90,
+       "height": 11
+      }
+     },
+     {
+      "name": "Line of internal interaction",
+      "y": 221,
+      "lines": [
+       "Line of internal interaction"
+      ],
+      "anchor": "end",
+      "x": 739,
+      "box": {
+       "x": 600,
+       "y": 207,
+       "width": 139,
+       "height": 11
+      }
+     }
+    ],
+    "steps": [
+     {
+      "id": "1",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Request the inspection"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 77
+     },
+     {
+      "id": "2",
+      "width": 160,
+      "height": 40,
+      "lines": [
+       "Plan the flight and",
+       "check the weather"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 111
+     },
+     {
+      "id": "3",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Fly the pattern"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 77
+     },
+     {
+      "id": "4",
+      "width": 160,
+      "height": 56,
+      "lines": [
+       "Transfer the pictures",
+       "from the memory card"
+      ],
+      "marker_lines": [
+       "PP-001, Fail point"
+      ],
+      "x": 340,
+      "y": 111
+     },
+     {
+      "id": "5",
+      "width": 160,
+      "height": 42,
+      "lines": [
+       "Review the pictures"
+      ],
+      "marker_lines": [
+       "2 child steps"
+      ],
+      "x": 573,
+      "y": 241
+     },
+     {
+      "id": "6",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Report sent"
+      ],
+      "marker_lines": [],
+      "x": 573,
+      "y": 291
+     }
+    ],
+    "flows": [
+     {
+      "id": "i12",
+      "source": "1",
+      "target": "2",
+      "points": [
+       [
+        240,
+        103
+       ],
+       [
+        240,
+        111
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i23",
+      "source": "2",
+      "target": "3",
+      "points": [
+       [
+        320,
+        131
+       ],
+       [
+        330,
+        131
+       ],
+       [
+        330,
+        90
+       ],
+       [
+        340,
+        90
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i34",
+      "source": "3",
+      "target": "4",
+      "points": [
+       [
+        420,
+        103
+       ],
+       [
+        420,
+        111
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i45",
+      "source": "4",
+      "target": "5",
+      "points": [
+       [
+        500,
+        139
+       ],
+       [
+        510,
+        139
+       ],
+       [
+        510,
+        268
+       ],
+       [
+        573,
+        268
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i56",
+      "source": "5",
+      "target": "6",
+      "points": [
+       [
+        653,
+        283
+       ],
+       [
+        653,
+        291
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "f",
+      "source": "5",
+      "target": "3",
+      "points": [
+       [
+        573,
+        256
+       ],
+       [
+        563,
+        256
+       ],
+       [
+        563,
+        90
+       ],
+       [
+        500,
+        90
+       ]
+      ],
+      "dash": "4 2",
+      "arrow": true,
+      "label": [
+       "Pictures",
+       "unusable"
+      ],
+      "label_full": "Pictures unusable",
+      "label_box": {
+       "x": 567,
+       "y": 149,
+       "width": 45,
+       "height": 24
+      },
+      "label_anchor": "start",
+      "label_x": 567,
+      "label_y": 149
+     }
+    ]
+   }
+  },
+  {
+   "name": "the demo workflow: a failure connection back to an earlier stage, line names hidden",
+   "content": {
+    "areas": [
+     {
+      "id": "a1",
+      "name": "Physical evidence",
+      "line_above": false,
+      "line_label": ""
+     },
+     {
+      "id": "a2",
+      "name": "Customer actions",
+      "line_above": true,
+      "line_label": "Line of interaction"
+     },
+     {
+      "id": "a3",
+      "name": "Frontstage actions",
+      "line_above": true,
+      "line_label": "Line of visibility"
+     },
+     {
+      "id": "a4",
+      "name": "Backstage actions",
+      "line_above": true,
+      "line_label": "Line of internal interaction"
+     },
+     {
+      "id": "a5",
+      "name": "Support processes",
+      "line_above": false,
+      "line_label": ""
+     }
+    ],
+    "lanes": [
+     {
+      "id": "pilot",
+      "name": "Pilot",
+      "area_id": "a2"
+     },
+     {
+      "id": "analyst",
+      "name": "Analyst",
+      "area_id": "a4"
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "Book"
+     },
+     {
+      "id": "s2",
+      "name": "Inspect"
+     },
+     {
+      "id": "s3",
+      "name": "Report"
+     }
+    ],
+    "steps": [
+     {
+      "id": "1",
+      "name": "Request the inspection",
+      "lane_id": "pilot",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "2",
+      "name": "Plan the flight and check the weather",
+      "lane_id": "pilot",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "3",
+      "name": "Fly the pattern",
+      "lane_id": "pilot",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "4",
+      "name": "Transfer the pictures from the memory card",
+      "lane_id": "pilot",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "5",
+      "name": "Review the pictures",
+      "lane_id": "analyst",
+      "stage_id": "s3",
+      "children": 2
+     },
+     {
+      "id": "6",
+      "name": "Report sent",
+      "lane_id": "analyst",
+      "stage_id": "s3",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "i12",
+      "source_step_id": "1",
+      "target_step_id": "2",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i23",
+      "source_step_id": "2",
+      "target_step_id": "3",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i34",
+      "source_step_id": "3",
+      "target_step_id": "4",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i45",
+      "source_step_id": "4",
+      "target_step_id": "5",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i56",
+      "source_step_id": "5",
+      "target_step_id": "6",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "f",
+      "source_step_id": "5",
+      "target_step_id": "3",
+      "flow_kind": "failure",
+      "label": "Pictures unusable"
+     }
+    ],
+    "line_names": "hidden"
+   },
+   "markers": {
+    "4": [
+     "PP-001",
+     "Fail point"
+    ],
+    "5": []
+   },
+   "layout": {
+    "width": 743,
+    "height": 318,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "Book"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 330,
+      "width": 233,
+      "lines": [
+       "Inspect"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s3",
+      "x": 563,
+      "width": 180,
+      "lines": [
+       "Report"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "pilot",
+      "y": 64,
+      "height": 110,
+      "lines": [
+       "Pilot"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "analyst",
+      "y": 222,
+      "height": 96,
+      "lines": [
+       "Analyst"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [
+     {
+      "name": "Line of interaction",
+      "y": 54,
+      "lines": [],
+      "anchor": "start",
+      "x": 6,
+      "box": null
+     },
+     {
+      "name": "Line of visibility",
+      "y": 188,
+      "lines": [],
+      "anchor": "start",
+      "x": 6,
+      "box": null
+     },
+     {
+      "name": "Line of internal interaction",
+      "y": 212,
+      "lines": [],
+      "anchor": "start",
+      "x": 6,
+      "box": null
+     }
+    ],
+    "steps": [
+     {
+      "id": "1",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Request the inspection"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 74
+     },
+     {
+      "id": "2",
+      "width": 160,
+      "height": 40,
+      "lines": [
+       "Plan the flight and",
+       "check the weather"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 108
+     },
+     {
+      "id": "3",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Fly the pattern"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 74
+     },
+     {
+      "id": "4",
+      "width": 160,
+      "height": 56,
+      "lines": [
+       "Transfer the pictures",
+       "from the memory card"
+      ],
+      "marker_lines": [
+       "PP-001, Fail point"
+      ],
+      "x": 340,
+      "y": 108
+     },
+     {
+      "id": "5",
+      "width": 160,
+      "height": 42,
+      "lines": [
+       "Review the pictures"
+      ],
+      "marker_lines": [
+       "2 child steps"
+      ],
+      "x": 573,
+      "y": 232
+     },
+     {
+      "id": "6",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Report sent"
+      ],
+      "marker_lines": [],
+      "x": 573,
+      "y": 282
+     }
+    ],
+    "flows": [
+     {
+      "id": "i12",
+      "source": "1",
+      "target": "2",
+      "points": [
+       [
+        240,
+        100
+       ],
+       [
+        240,
+        108
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i23",
+      "source": "2",
+      "target": "3",
+      "points": [
+       [
+        320,
+        128
+       ],
+       [
+        330,
+        128
+       ],
+       [
+        330,
+        87
+       ],
+       [
+        340,
+        87
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i34",
+      "source": "3",
+      "target": "4",
+      "points": [
+       [
+        420,
+        100
+       ],
+       [
+        420,
+        108
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i45",
+      "source": "4",
+      "target": "5",
+      "points": [
+       [
+        500,
+        136
+       ],
+       [
+        510,
+        136
+       ],
+       [
+        510,
+        259
+       ],
+       [
+        573,
+        259
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i56",
+      "source": "5",
+      "target": "6",
+      "points": [
+       [
+        653,
+        274
+       ],
+       [
+        653,
+        282
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "f",
+      "source": "5",
+      "target": "3",
+      "points": [
+       [
+        573,
+        247
+       ],
+       [
+        563,
+        247
+       ],
+       [
+        563,
+        87
+       ],
+       [
+        500,
+        87
+       ]
+      ],
+      "dash": "4 2",
+      "arrow": true,
+      "label": [
+       "Pictures",
+       "unusable"
+      ],
+      "label_full": "Pictures unusable",
+      "label_box": {
+       "x": 567,
+       "y": 147,
+       "width": 45,
+       "height": 24
+      },
+      "label_anchor": "start",
+      "label_x": 567,
+      "label_y": 147
+     }
+    ]
+   }
+  },
+  {
+   "name": "crowded: words on every kind of connection, long words and names, line names header",
+   "content": {
+    "areas": [
+     {
+      "id": "a1",
+      "name": "Physical evidence",
+      "line_above": false,
+      "line_label": ""
+     },
+     {
+      "id": "a2",
+      "name": "Customer actions",
+      "line_above": true,
+      "line_label": "Line of interaction"
+     },
+     {
+      "id": "a3",
+      "name": "Frontstage actions",
+      "line_above": true,
+      "line_label": "Line of visibility"
+     },
+     {
+      "id": "a4",
+      "name": "Backstage actions",
+      "line_above": true,
+      "line_label": "A very long custom name for the line of internal interaction between teams"
+     },
+     {
+      "id": "a5",
+      "name": "Support processes",
+      "line_above": false,
+      "line_label": ""
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l2",
+      "name": "Customer",
+      "area_id": "a2"
+     },
+     {
+      "id": "l3",
+      "name": "Front of house staff",
+      "area_id": "a3"
+     },
+     {
+      "id": "l4",
+      "name": "Back",
+      "area_id": "a4"
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "Awareness"
+     },
+     {
+      "id": "s2",
+      "name": "Purchase"
+     },
+     {
+      "id": "s3",
+      "name": "Delivery and installation of the product"
+     },
+     {
+      "id": "s4",
+      "name": "Support"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Sees an advert",
+      "lane_id": "l2",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "Visits the shop and asks about the extended warranty",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "Pays",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "d",
+      "name": "Receives the goods",
+      "lane_id": "l2",
+      "stage_id": "s3",
+      "children": 0
+     },
+     {
+      "id": "e",
+      "name": "Calls support",
+      "lane_id": "l2",
+      "stage_id": "s4",
+      "children": 0
+     },
+     {
+      "id": "f",
+      "name": "Greets",
+      "lane_id": "l3",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "g",
+      "name": "Takes the order",
+      "lane_id": "l3",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "h",
+      "name": "Arranges delivery",
+      "lane_id": "l3",
+      "stage_id": "s3",
+      "children": 0
+     },
+     {
+      "id": "i",
+      "name": "Checks stock",
+      "lane_id": "l4",
+      "stage_id": "s2",
+      "children": 2
+     },
+     {
+      "id": "j",
+      "name": "Packs the order",
+      "lane_id": "l4",
+      "stage_id": "s3",
+      "children": 0
+     },
+     {
+      "id": "k",
+      "name": "Closes the case",
+      "lane_id": "l4",
+      "stage_id": "s4",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": "Yes, within the agreed time"
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "agreed"
+     },
+     {
+      "id": "3",
+      "source_step_id": "c",
+      "target_step_id": "d",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "4",
+      "source_step_id": "d",
+      "target_step_id": "e",
+      "flow_kind": "failure",
+      "label": "Goods damaged"
+     },
+     {
+      "id": "5",
+      "source_step_id": "e",
+      "target_step_id": "b",
+      "flow_kind": "failure",
+      "label": "Needs another visit to the shop"
+     },
+     {
+      "id": "6",
+      "source_step_id": "f",
+      "target_step_id": "g",
+      "flow_kind": "message",
+      "label": "asks"
+     },
+     {
+      "id": "7",
+      "source_step_id": "g",
+      "target_step_id": "i",
+      "flow_kind": "sequence",
+      "label": "order"
+     },
+     {
+      "id": "8",
+      "source_step_id": "i",
+      "target_step_id": "i",
+      "flow_kind": "sequence",
+      "label": "retry"
+     },
+     {
+      "id": "9",
+      "source_step_id": "i",
+      "target_step_id": "j",
+      "flow_kind": "sequence",
+      "label": "packed and checked by a second person"
+     },
+     {
+      "id": "10",
+      "source_step_id": "j",
+      "target_step_id": "h",
+      "flow_kind": "message",
+      "label": "ready"
+     },
+     {
+      "id": "11",
+      "source_step_id": "h",
+      "target_step_id": "k",
+      "flow_kind": "message",
+      "label": "Skips a stage"
+     },
+     {
+      "id": "12",
+      "source_step_id": "b",
+      "target_step_id": "f",
+      "flow_kind": "message",
+      "label": "asks"
+     },
+     {
+      "id": "13",
+      "source_step_id": "f",
+      "target_step_id": "b",
+      "flow_kind": "message",
+      "label": "answers"
+     },
+     {
+      "id": "14",
+      "source_step_id": "c",
+      "target_step_id": "g",
+      "flow_kind": "association",
+      "label": "an association"
+     }
+    ],
+    "line_names": "header"
+   },
+   "markers": {
+    "b": [
+     "PP-001",
+     "Fail point"
+    ],
+    "g": [
+     "Moment of truth"
+    ]
+   },
+   "layout": {
+    "width": 1105,
+    "height": 416,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 249,
+      "lines": [
+       "Awareness"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 399,
+      "width": 266,
+      "lines": [
+       "Purchase"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s3",
+      "x": 665,
+      "width": 260,
+      "lines": [
+       "Delivery and installation",
+       "of the product"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s4",
+      "x": 925,
+      "width": 180,
+      "lines": [
+       "Support"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l2",
+      "y": 67,
+      "height": 124,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l3",
+      "y": 218,
+      "height": 96,
+      "lines": [
+       "Front of house staff"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l4",
+      "y": 352,
+      "height": 64,
+      "lines": [
+       "Back"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [
+     {
+      "name": "Line of interaction",
+      "y": 57,
+      "lines": [
+       "Line of interaction"
+      ],
+      "anchor": "start",
+      "x": 6,
+      "box": {
+       "x": 6,
+       "y": 43,
+       "width": 95,
+       "height": 11
+      }
+     },
+     {
+      "name": "Line of visibility",
+      "y": 208,
+      "lines": [
+       "Line of visibility"
+      ],
+      "anchor": "start",
+      "x": 6,
+      "box": {
+       "x": 6,
+       "y": 194,
+       "width": 90,
+       "height": 11
+      }
+     },
+     {
+      "name": "A very long custom name for the line of internal interaction between teams",
+      "y": 342,
+      "lines": [
+       "A very long custom name for",
+       "the line of internal\u2026"
+      ],
+      "anchor": "start",
+      "x": 6,
+      "box": {
+       "x": 6,
+       "y": 317,
+       "width": 134,
+       "height": 22
+      }
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Sees an advert"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 77
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 70,
+      "lines": [
+       "Visits the shop and",
+       "asks about the extended",
+       "warranty"
+      ],
+      "marker_lines": [
+       "PP-001, Fail point"
+      ],
+      "x": 409,
+      "y": 77
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Pays"
+      ],
+      "marker_lines": [],
+      "x": 409,
+      "y": 155
+     },
+     {
+      "id": "d",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Receives the goods"
+      ],
+      "marker_lines": [],
+      "x": 675,
+      "y": 77
+     },
+     {
+      "id": "e",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Calls support"
+      ],
+      "marker_lines": [],
+      "x": 935,
+      "y": 77
+     },
+     {
+      "id": "f",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Greets"
+      ],
+      "marker_lines": [],
+      "x": 409,
+      "y": 228
+     },
+     {
+      "id": "g",
+      "width": 160,
+      "height": 42,
+      "lines": [
+       "Takes the order"
+      ],
+      "marker_lines": [
+       "Moment of truth"
+      ],
+      "x": 409,
+      "y": 262
+     },
+     {
+      "id": "h",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Arranges delivery"
+      ],
+      "marker_lines": [],
+      "x": 675,
+      "y": 228
+     },
+     {
+      "id": "i",
+      "width": 160,
+      "height": 42,
+      "lines": [
+       "Checks stock"
+      ],
+      "marker_lines": [
+       "2 child steps"
+      ],
+      "x": 409,
+      "y": 362
+     },
+     {
+      "id": "j",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Packs the order"
+      ],
+      "marker_lines": [],
+      "x": 675,
+      "y": 362
+     },
+     {
+      "id": "k",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Closes the case"
+      ],
+      "marker_lines": [],
+      "x": 935,
+      "y": 362
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        90
+       ],
+       [
+        330,
+        90
+       ],
+       [
+        330,
+        112
+       ],
+       [
+        409,
+        112
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "Yes, within",
+       "the agreed",
+       "time"
+      ],
+      "label_full": "Yes, within the agreed time",
+      "label_box": {
+       "x": 334,
+       "y": 75,
+       "width": 61,
+       "height": 36
+      },
+      "label_anchor": "start",
+      "label_x": 334,
+      "label_y": 75
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "points": [
+       [
+        569,
+        118
+       ],
+       [
+        574,
+        118
+       ],
+       [
+        574,
+        172
+       ],
+       [
+        569,
+        172
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "agreed"
+      ],
+      "label_full": "agreed",
+      "label_box": {
+       "x": 590,
+       "y": 122,
+       "width": 34,
+       "height": 12
+      },
+      "label_anchor": "middle",
+      "label_x": 607,
+      "label_y": 122
+     },
+     {
+      "id": "3",
+      "source": "c",
+      "target": "d",
+      "points": [
+       [
+        569,
+        164
+       ],
+       [
+        579,
+        164
+       ],
+       [
+        579,
+        90
+       ],
+       [
+        675,
+        90
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "4",
+      "source": "d",
+      "target": "e",
+      "points": [
+       [
+        835,
+        90
+       ],
+       [
+        883,
+        90
+       ],
+       [
+        887,
+        86
+       ],
+       [
+        935,
+        86
+       ]
+      ],
+      "dash": "4 2",
+      "arrow": true,
+      "label": [
+       "Goods damaged"
+      ],
+      "label_full": "Goods damaged",
+      "label_box": {
+       "x": 851,
+       "y": 70,
+       "width": 72,
+       "height": 12
+      },
+      "label_anchor": "middle",
+      "label_x": 887,
+      "label_y": 70
+     },
+     {
+      "id": "5",
+      "source": "e",
+      "target": "b",
+      "points": [
+       [
+        935,
+        94
+       ],
+       [
+        931,
+        94
+       ],
+       [
+        919,
+        106
+       ],
+       [
+        569,
+        106
+       ]
+      ],
+      "dash": "4 2",
+      "arrow": true,
+      "label": [
+       "Needs another",
+       "visit to the",
+       "shop"
+      ],
+      "label_full": "Needs another visit to the shop",
+      "label_box": {
+       "x": 848,
+       "y": 110,
+       "width": 72,
+       "height": 36
+      },
+      "label_anchor": "middle",
+      "label_x": 884,
+      "label_y": 110
+     },
+     {
+      "id": "6",
+      "source": "f",
+      "target": "g",
+      "points": [
+       [
+        569,
+        245
+       ],
+       [
+        574,
+        245
+       ],
+       [
+        574,
+        277
+       ],
+       [
+        569,
+        277
+       ]
+      ],
+      "dash": "6 4",
+      "arrow": true,
+      "label": [
+       "asks"
+      ],
+      "label_full": "asks",
+      "label_box": {
+       "x": 578,
+       "y": 283,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 578,
+      "label_y": 283
+     },
+     {
+      "id": "7",
+      "source": "g",
+      "target": "i",
+      "points": [
+       [
+        569,
+        289
+       ],
+       [
+        574,
+        289
+       ],
+       [
+        574,
+        377
+       ],
+       [
+        569,
+        377
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "order"
+      ],
+      "label_full": "order",
+      "label_box": {
+       "x": 578,
+       "y": 315,
+       "width": 28,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 578,
+      "label_y": 315
+     },
+     {
+      "id": "8",
+      "source": "i",
+      "target": "i",
+      "points": [
+       [
+        569,
+        383
+       ],
+       [
+        574,
+        383
+       ],
+       [
+        574,
+        358
+       ],
+       [
+        489,
+        358
+       ],
+       [
+        489,
+        362
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "retry"
+      ],
+      "label_full": "retry",
+      "label_box": {
+       "x": 578,
+       "y": 356,
+       "width": 28,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 578,
+      "label_y": 356
+     },
+     {
+      "id": "9",
+      "source": "i",
+      "target": "j",
+      "points": [
+       [
+        569,
+        389
+       ],
+       [
+        572,
+        389
+       ],
+       [
+        586,
+        375
+       ],
+       [
+        675,
+        375
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "packed and",
+       "checked by a",
+       "second person"
+      ],
+      "label_full": "packed and checked by a second person",
+      "label_box": {
+       "x": 590,
+       "y": 379,
+       "width": 72,
+       "height": 36
+      },
+      "label_anchor": "middle",
+      "label_x": 626,
+      "label_y": 379
+     },
+     {
+      "id": "10",
+      "source": "j",
+      "target": "h",
+      "points": [
+       [
+        835,
+        375
+       ],
+       [
+        840,
+        375
+       ],
+       [
+        840,
+        237
+       ],
+       [
+        835,
+        237
+       ]
+      ],
+      "dash": "6 4",
+      "arrow": true,
+      "label": [
+       "ready"
+      ],
+      "label_full": "ready",
+      "label_box": {
+       "x": 844,
+       "y": 220,
+       "width": 28,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 844,
+      "label_y": 220
+     },
+     {
+      "id": "11",
+      "source": "h",
+      "target": "k",
+      "points": [
+       [
+        835,
+        245
+       ],
+       [
+        845,
+        245
+       ],
+       [
+        845,
+        375
+       ],
+       [
+        935,
+        375
+       ]
+      ],
+      "dash": "6 4",
+      "arrow": true,
+      "label": [
+       "Skips a stage"
+      ],
+      "label_full": "Skips a stage",
+      "label_box": {
+       "x": 850,
+       "y": 359,
+       "width": 72,
+       "height": 12
+      },
+      "label_anchor": "middle",
+      "label_x": 886,
+      "label_y": 359
+     },
+     {
+      "id": "12",
+      "source": "b",
+      "target": "f",
+      "points": [
+       [
+        569,
+        118
+       ],
+       [
+        574,
+        118
+       ],
+       [
+        574,
+        237
+       ],
+       [
+        569,
+        237
+       ]
+      ],
+      "dash": "6 4",
+      "arrow": true,
+      "label": [
+       "asks"
+      ],
+      "label_full": "asks",
+      "label_box": {
+       "x": 547,
+       "y": 211,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "end",
+      "label_x": 570,
+      "label_y": 211
+     },
+     {
+      "id": "13",
+      "source": "f",
+      "target": "b",
+      "points": [
+       [
+        569,
+        245
+       ],
+       [
+        580,
+        245
+       ],
+       [
+        580,
+        106
+       ],
+       [
+        569,
+        106
+       ]
+      ],
+      "dash": "6 4",
+      "arrow": true,
+      "label": [
+       "answers"
+      ],
+      "label_full": "answers",
+      "label_box": {
+       "x": 599,
+       "y": 229,
+       "width": 39,
+       "height": 12
+      },
+      "label_anchor": "middle",
+      "label_x": 618,
+      "label_y": 229
+     },
+     {
+      "id": "14",
+      "source": "c",
+      "target": "g",
+      "points": [
+       [
+        569,
+        164
+       ],
+       [
+        586,
+        164
+       ],
+       [
+        586,
+        277
+       ],
+       [
+        569,
+        277
+       ]
+      ],
+      "dash": "2 3",
+      "arrow": false,
+      "label": [
+       "an association"
+      ],
+      "label_full": "an association",
+      "label_box": {
+       "x": 586,
+       "y": 148,
+       "width": 78,
+       "height": 12
+      },
+      "label_anchor": "middle",
+      "label_x": 625,
+      "label_y": 148
+     }
+    ]
+   }
+  },
+  {
+   "name": "crowded: words on every kind of connection, long words and names, line names right",
+   "content": {
+    "areas": [
+     {
+      "id": "a1",
+      "name": "Physical evidence",
+      "line_above": false,
+      "line_label": ""
+     },
+     {
+      "id": "a2",
+      "name": "Customer actions",
+      "line_above": true,
+      "line_label": "Line of interaction"
+     },
+     {
+      "id": "a3",
+      "name": "Frontstage actions",
+      "line_above": true,
+      "line_label": "Line of visibility"
+     },
+     {
+      "id": "a4",
+      "name": "Backstage actions",
+      "line_above": true,
+      "line_label": "A very long custom name for the line of internal interaction between teams"
+     },
+     {
+      "id": "a5",
+      "name": "Support processes",
+      "line_above": false,
+      "line_label": ""
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l2",
+      "name": "Customer",
+      "area_id": "a2"
+     },
+     {
+      "id": "l3",
+      "name": "Front of house staff",
+      "area_id": "a3"
+     },
+     {
+      "id": "l4",
+      "name": "Back",
+      "area_id": "a4"
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "Awareness"
+     },
+     {
+      "id": "s2",
+      "name": "Purchase"
+     },
+     {
+      "id": "s3",
+      "name": "Delivery and installation of the product"
+     },
+     {
+      "id": "s4",
+      "name": "Support"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "Sees an advert",
+      "lane_id": "l2",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "Visits the shop and asks about the extended warranty",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "Pays",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "d",
+      "name": "Receives the goods",
+      "lane_id": "l2",
+      "stage_id": "s3",
+      "children": 0
+     },
+     {
+      "id": "e",
+      "name": "Calls support",
+      "lane_id": "l2",
+      "stage_id": "s4",
+      "children": 0
+     },
+     {
+      "id": "f",
+      "name": "Greets",
+      "lane_id": "l3",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "g",
+      "name": "Takes the order",
+      "lane_id": "l3",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "h",
+      "name": "Arranges delivery",
+      "lane_id": "l3",
+      "stage_id": "s3",
+      "children": 0
+     },
+     {
+      "id": "i",
+      "name": "Checks stock",
+      "lane_id": "l4",
+      "stage_id": "s2",
+      "children": 2
+     },
+     {
+      "id": "j",
+      "name": "Packs the order",
+      "lane_id": "l4",
+      "stage_id": "s3",
+      "children": 0
+     },
+     {
+      "id": "k",
+      "name": "Closes the case",
+      "lane_id": "l4",
+      "stage_id": "s4",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": "Yes, within the agreed time"
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "agreed"
+     },
+     {
+      "id": "3",
+      "source_step_id": "c",
+      "target_step_id": "d",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "4",
+      "source_step_id": "d",
+      "target_step_id": "e",
+      "flow_kind": "failure",
+      "label": "Goods damaged"
+     },
+     {
+      "id": "5",
+      "source_step_id": "e",
+      "target_step_id": "b",
+      "flow_kind": "failure",
+      "label": "Needs another visit to the shop"
+     },
+     {
+      "id": "6",
+      "source_step_id": "f",
+      "target_step_id": "g",
+      "flow_kind": "message",
+      "label": "asks"
+     },
+     {
+      "id": "7",
+      "source_step_id": "g",
+      "target_step_id": "i",
+      "flow_kind": "sequence",
+      "label": "order"
+     },
+     {
+      "id": "8",
+      "source_step_id": "i",
+      "target_step_id": "i",
+      "flow_kind": "sequence",
+      "label": "retry"
+     },
+     {
+      "id": "9",
+      "source_step_id": "i",
+      "target_step_id": "j",
+      "flow_kind": "sequence",
+      "label": "packed and checked by a second person"
+     },
+     {
+      "id": "10",
+      "source_step_id": "j",
+      "target_step_id": "h",
+      "flow_kind": "message",
+      "label": "ready"
+     },
+     {
+      "id": "11",
+      "source_step_id": "h",
+      "target_step_id": "k",
+      "flow_kind": "message",
+      "label": "Skips a stage"
+     },
+     {
+      "id": "12",
+      "source_step_id": "b",
+      "target_step_id": "f",
+      "flow_kind": "message",
+      "label": "asks"
+     },
+     {
+      "id": "13",
+      "source_step_id": "f",
+      "target_step_id": "b",
+      "flow_kind": "message",
+      "label": "answers"
+     },
+     {
+      "id": "14",
+      "source_step_id": "c",
+      "target_step_id": "g",
+      "flow_kind": "association",
+      "label": "an association"
+     }
+    ],
+    "line_names": "right"
+   },
+   "markers": {
+    "b": [
+     "PP-001",
+     "Fail point"
+    ],
+    "g": [
+     "Moment of truth"
+    ]
+   },
+   "layout": {
+    "width": 1105,
+    "height": 416,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 249,
+      "lines": [
+       "Awareness"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 399,
+      "width": 266,
+      "lines": [
+       "Purchase"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s3",
+      "x": 665,
+      "width": 260,
+      "lines": [
+       "Delivery and installation",
+       "of the product"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s4",
+      "x": 925,
+      "width": 180,
+      "lines": [
+       "Support"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l2",
+      "y": 67,
+      "height": 124,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l3",
+      "y": 218,
+      "height": 96,
+      "lines": [
+       "Front of house staff"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l4",
+      "y": 352,
+      "height": 64,
+      "lines": [
+       "Back"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [
+     {
+      "name": "Line of interaction",
+      "y": 57,
+      "lines": [
+       "Line of interaction"
+      ],
+      "anchor": "end",
+      "x": 1101,
+      "box": {
+       "x": 1006,
+       "y": 43,
+       "width": 95,
+       "height": 11
+      }
+     },
+     {
+      "name": "Line of visibility",
+      "y": 208,
+      "lines": [
+       "Line of visibility"
+      ],
+      "anchor": "end",
+      "x": 1101,
+      "box": {
+       "x": 1011,
+       "y": 194,
+       "width": 90,
+       "height": 11
+      }
+     },
+     {
+      "name": "A very long custom name for the line of internal interaction between teams",
+      "y": 342,
+      "lines": [
+       "A very long custom name for",
+       "the line of internal\u2026"
+      ],
+      "anchor": "end",
+      "x": 1101,
+      "box": {
+       "x": 967,
+       "y": 317,
+       "width": 134,
+       "height": 22
+      }
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Sees an advert"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 77
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 70,
+      "lines": [
+       "Visits the shop and",
+       "asks about the extended",
+       "warranty"
+      ],
+      "marker_lines": [
+       "PP-001, Fail point"
+      ],
+      "x": 409,
+      "y": 77
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Pays"
+      ],
+      "marker_lines": [],
+      "x": 409,
+      "y": 155
+     },
+     {
+      "id": "d",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Receives the goods"
+      ],
+      "marker_lines": [],
+      "x": 675,
+      "y": 77
+     },
+     {
+      "id": "e",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Calls support"
+      ],
+      "marker_lines": [],
+      "x": 935,
+      "y": 77
+     },
+     {
+      "id": "f",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Greets"
+      ],
+      "marker_lines": [],
+      "x": 409,
+      "y": 228
+     },
+     {
+      "id": "g",
+      "width": 160,
+      "height": 42,
+      "lines": [
+       "Takes the order"
+      ],
+      "marker_lines": [
+       "Moment of truth"
+      ],
+      "x": 409,
+      "y": 262
+     },
+     {
+      "id": "h",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Arranges delivery"
+      ],
+      "marker_lines": [],
+      "x": 675,
+      "y": 228
+     },
+     {
+      "id": "i",
+      "width": 160,
+      "height": 42,
+      "lines": [
+       "Checks stock"
+      ],
+      "marker_lines": [
+       "2 child steps"
+      ],
+      "x": 409,
+      "y": 362
+     },
+     {
+      "id": "j",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Packs the order"
+      ],
+      "marker_lines": [],
+      "x": 675,
+      "y": 362
+     },
+     {
+      "id": "k",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Closes the case"
+      ],
+      "marker_lines": [],
+      "x": 935,
+      "y": 362
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        90
+       ],
+       [
+        330,
+        90
+       ],
+       [
+        330,
+        112
+       ],
+       [
+        409,
+        112
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "Yes, within",
+       "the agreed",
+       "time"
+      ],
+      "label_full": "Yes, within the agreed time",
+      "label_box": {
+       "x": 334,
+       "y": 75,
+       "width": 61,
+       "height": 36
+      },
+      "label_anchor": "start",
+      "label_x": 334,
+      "label_y": 75
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "points": [
+       [
+        569,
+        118
+       ],
+       [
+        574,
+        118
+       ],
+       [
+        574,
+        172
+       ],
+       [
+        569,
+        172
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "agreed"
+      ],
+      "label_full": "agreed",
+      "label_box": {
+       "x": 590,
+       "y": 122,
+       "width": 34,
+       "height": 12
+      },
+      "label_anchor": "middle",
+      "label_x": 607,
+      "label_y": 122
+     },
+     {
+      "id": "3",
+      "source": "c",
+      "target": "d",
+      "points": [
+       [
+        569,
+        164
+       ],
+       [
+        579,
+        164
+       ],
+       [
+        579,
+        90
+       ],
+       [
+        675,
+        90
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "4",
+      "source": "d",
+      "target": "e",
+      "points": [
+       [
+        835,
+        90
+       ],
+       [
+        883,
+        90
+       ],
+       [
+        887,
+        86
+       ],
+       [
+        935,
+        86
+       ]
+      ],
+      "dash": "4 2",
+      "arrow": true,
+      "label": [
+       "Goods damaged"
+      ],
+      "label_full": "Goods damaged",
+      "label_box": {
+       "x": 851,
+       "y": 70,
+       "width": 72,
+       "height": 12
+      },
+      "label_anchor": "middle",
+      "label_x": 887,
+      "label_y": 70
+     },
+     {
+      "id": "5",
+      "source": "e",
+      "target": "b",
+      "points": [
+       [
+        935,
+        94
+       ],
+       [
+        931,
+        94
+       ],
+       [
+        919,
+        106
+       ],
+       [
+        569,
+        106
+       ]
+      ],
+      "dash": "4 2",
+      "arrow": true,
+      "label": [
+       "Needs another",
+       "visit to the",
+       "shop"
+      ],
+      "label_full": "Needs another visit to the shop",
+      "label_box": {
+       "x": 848,
+       "y": 110,
+       "width": 72,
+       "height": 36
+      },
+      "label_anchor": "middle",
+      "label_x": 884,
+      "label_y": 110
+     },
+     {
+      "id": "6",
+      "source": "f",
+      "target": "g",
+      "points": [
+       [
+        569,
+        245
+       ],
+       [
+        574,
+        245
+       ],
+       [
+        574,
+        277
+       ],
+       [
+        569,
+        277
+       ]
+      ],
+      "dash": "6 4",
+      "arrow": true,
+      "label": [
+       "asks"
+      ],
+      "label_full": "asks",
+      "label_box": {
+       "x": 578,
+       "y": 283,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 578,
+      "label_y": 283
+     },
+     {
+      "id": "7",
+      "source": "g",
+      "target": "i",
+      "points": [
+       [
+        569,
+        289
+       ],
+       [
+        574,
+        289
+       ],
+       [
+        574,
+        377
+       ],
+       [
+        569,
+        377
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "order"
+      ],
+      "label_full": "order",
+      "label_box": {
+       "x": 578,
+       "y": 315,
+       "width": 28,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 578,
+      "label_y": 315
+     },
+     {
+      "id": "8",
+      "source": "i",
+      "target": "i",
+      "points": [
+       [
+        569,
+        383
+       ],
+       [
+        574,
+        383
+       ],
+       [
+        574,
+        358
+       ],
+       [
+        489,
+        358
+       ],
+       [
+        489,
+        362
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "retry"
+      ],
+      "label_full": "retry",
+      "label_box": {
+       "x": 578,
+       "y": 356,
+       "width": 28,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 578,
+      "label_y": 356
+     },
+     {
+      "id": "9",
+      "source": "i",
+      "target": "j",
+      "points": [
+       [
+        569,
+        389
+       ],
+       [
+        572,
+        389
+       ],
+       [
+        586,
+        375
+       ],
+       [
+        675,
+        375
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "packed and",
+       "checked by a",
+       "second person"
+      ],
+      "label_full": "packed and checked by a second person",
+      "label_box": {
+       "x": 590,
+       "y": 379,
+       "width": 72,
+       "height": 36
+      },
+      "label_anchor": "middle",
+      "label_x": 626,
+      "label_y": 379
+     },
+     {
+      "id": "10",
+      "source": "j",
+      "target": "h",
+      "points": [
+       [
+        835,
+        375
+       ],
+       [
+        840,
+        375
+       ],
+       [
+        840,
+        237
+       ],
+       [
+        835,
+        237
+       ]
+      ],
+      "dash": "6 4",
+      "arrow": true,
+      "label": [
+       "ready"
+      ],
+      "label_full": "ready",
+      "label_box": {
+       "x": 844,
+       "y": 220,
+       "width": 28,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 844,
+      "label_y": 220
+     },
+     {
+      "id": "11",
+      "source": "h",
+      "target": "k",
+      "points": [
+       [
+        835,
+        245
+       ],
+       [
+        845,
+        245
+       ],
+       [
+        845,
+        375
+       ],
+       [
+        935,
+        375
+       ]
+      ],
+      "dash": "6 4",
+      "arrow": true,
+      "label": [
+       "Skips a stage"
+      ],
+      "label_full": "Skips a stage",
+      "label_box": {
+       "x": 850,
+       "y": 359,
+       "width": 72,
+       "height": 12
+      },
+      "label_anchor": "middle",
+      "label_x": 886,
+      "label_y": 359
+     },
+     {
+      "id": "12",
+      "source": "b",
+      "target": "f",
+      "points": [
+       [
+        569,
+        118
+       ],
+       [
+        574,
+        118
+       ],
+       [
+        574,
+        237
+       ],
+       [
+        569,
+        237
+       ]
+      ],
+      "dash": "6 4",
+      "arrow": true,
+      "label": [
+       "asks"
+      ],
+      "label_full": "asks",
+      "label_box": {
+       "x": 547,
+       "y": 211,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "end",
+      "label_x": 570,
+      "label_y": 211
+     },
+     {
+      "id": "13",
+      "source": "f",
+      "target": "b",
+      "points": [
+       [
+        569,
+        245
+       ],
+       [
+        580,
+        245
+       ],
+       [
+        580,
+        106
+       ],
+       [
+        569,
+        106
+       ]
+      ],
+      "dash": "6 4",
+      "arrow": true,
+      "label": [
+       "answers"
+      ],
+      "label_full": "answers",
+      "label_box": {
+       "x": 599,
+       "y": 229,
+       "width": 39,
+       "height": 12
+      },
+      "label_anchor": "middle",
+      "label_x": 618,
+      "label_y": 229
+     },
+     {
+      "id": "14",
+      "source": "c",
+      "target": "g",
+      "points": [
+       [
+        569,
+        164
+       ],
+       [
+        586,
+        164
+       ],
+       [
+        586,
+        277
+       ],
+       [
+        569,
+        277
+       ]
+      ],
+      "dash": "2 3",
+      "arrow": false,
+      "label": [
+       "an association"
+      ],
+      "label_full": "an association",
+      "label_box": {
+       "x": 586,
+       "y": 148,
+       "width": 78,
+       "height": 12
+      },
+      "label_anchor": "middle",
+      "label_x": 625,
+      "label_y": 148
+     }
+    ]
+   }
+  },
+  {
+   "name": "a mutual pair in one cell column, merge",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "a",
+      "flow_kind": "sequence",
+      "label": ""
+     }
+    ],
+    "connection_routing": "merge"
+   },
+   "markers": {},
+   "layout": {
+    "width": 510,
+    "height": 184,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 330,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 80,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 120,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 84
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        234,
+        76
+       ],
+       [
+        234,
+        84
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "a",
+      "points": [
+       [
+        246,
+        84
+       ],
+       [
+        246,
+        76
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "a mutual pair in one cell column, separate",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "a",
+      "flow_kind": "sequence",
+      "label": ""
+     }
+    ],
+    "connection_routing": "separate"
+   },
+   "markers": {},
+   "layout": {
+    "width": 510,
+    "height": 184,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 330,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 80,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 120,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 84
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        234,
+        76
+       ],
+       [
+        234,
+        84
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "a",
+      "points": [
+       [
+        246,
+        84
+       ],
+       [
+        246,
+        76
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "a mutual pair across stages, merge",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l1",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "a",
+      "flow_kind": "sequence",
+      "label": ""
+     }
+    ],
+    "connection_routing": "merge"
+   },
+   "markers": {},
+   "layout": {
+    "width": 510,
+    "height": 168,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 330,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 50
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        67
+       ],
+       [
+        340,
+        67
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "a",
+      "points": [
+       [
+        340,
+        59
+       ],
+       [
+        320,
+        59
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "a mutual pair across stages, separate",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l1",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "a",
+      "flow_kind": "sequence",
+      "label": ""
+     }
+    ],
+    "connection_routing": "separate"
+   },
+   "markers": {},
+   "layout": {
+    "width": 510,
+    "height": 168,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 330,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 50
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        67
+       ],
+       [
+        340,
+        67
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "a",
+      "points": [
+       [
+        340,
+        59
+       ],
+       [
+        320,
+        59
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "a mutual pair across lanes and stages, merge",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "a",
+      "flow_kind": "sequence",
+      "label": ""
+     }
+    ],
+    "connection_routing": "merge"
+   },
+   "markers": {},
+   "layout": {
+    "width": 510,
+    "height": 168,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 330,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 114
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        330,
+        63
+       ],
+       [
+        330,
+        127
+       ],
+       [
+        340,
+        127
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "a",
+      "points": [
+       [
+        420,
+        114
+       ],
+       [
+        420,
+        95
+       ],
+       [
+        240,
+        95
+       ],
+       [
+        240,
+        76
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "a mutual pair across lanes and stages, separate",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "a",
+      "flow_kind": "sequence",
+      "label": ""
+     }
+    ],
+    "connection_routing": "separate"
+   },
+   "markers": {},
+   "layout": {
+    "width": 510,
+    "height": 168,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 330,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 114
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        330,
+        63
+       ],
+       [
+        330,
+        127
+       ],
+       [
+        340,
+        127
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "a",
+      "points": [
+       [
+        420,
+        114
+       ],
+       [
+        420,
+        95
+       ],
+       [
+        240,
+        95
+       ],
+       [
+        240,
+        76
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "a hub with six connections, merge",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "h",
+      "name": "H",
+      "lane_id": "l1",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "x0",
+      "name": "X0",
+      "lane_id": "l2",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "x1",
+      "name": "X1",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "x2",
+      "name": "X2",
+      "lane_id": "l2",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "y0",
+      "name": "Y0",
+      "lane_id": "l1",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "y1",
+      "name": "Y1",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "y2",
+      "name": "Y2",
+      "lane_id": "l1",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "i0",
+      "source_step_id": "x0",
+      "target_step_id": "h",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i1",
+      "source_step_id": "x1",
+      "target_step_id": "h",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i2",
+      "source_step_id": "x2",
+      "target_step_id": "h",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "o0",
+      "source_step_id": "h",
+      "target_step_id": "y0",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "o1",
+      "source_step_id": "h",
+      "target_step_id": "y1",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "o2",
+      "source_step_id": "h",
+      "target_step_id": "y2",
+      "flow_kind": "sequence",
+      "label": ""
+     }
+    ],
+    "connection_routing": "merge"
+   },
+   "markers": {},
+   "layout": {
+    "width": 510,
+    "height": 234,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 330,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 114,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 154,
+      "height": 80,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "x1",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "X1"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "h",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "H"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 50
+     },
+     {
+      "id": "y0",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Y0"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 84
+     },
+     {
+      "id": "y2",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Y2"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 118
+     },
+     {
+      "id": "x0",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "X0"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 164
+     },
+     {
+      "id": "x2",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "X2"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 198
+     },
+     {
+      "id": "y1",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Y1"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 164
+     }
+    ],
+    "flows": [
+     {
+      "id": "i0",
+      "source": "x0",
+      "target": "h",
+      "points": [
+       [
+        320,
+        177
+       ],
+       [
+        330,
+        177
+       ],
+       [
+        330,
+        63
+       ],
+       [
+        340,
+        63
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i1",
+      "source": "x1",
+      "target": "h",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        340,
+        63
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i2",
+      "source": "x2",
+      "target": "h",
+      "points": [
+       [
+        320,
+        211
+       ],
+       [
+        330,
+        211
+       ],
+       [
+        330,
+        63
+       ],
+       [
+        340,
+        63
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "o0",
+      "source": "h",
+      "target": "y0",
+      "points": [
+       [
+        420,
+        76
+       ],
+       [
+        420,
+        84
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "o1",
+      "source": "h",
+      "target": "y1",
+      "points": [
+       [
+        500,
+        63
+       ],
+       [
+        505,
+        63
+       ],
+       [
+        505,
+        177
+       ],
+       [
+        500,
+        177
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "o2",
+      "source": "h",
+      "target": "y2",
+      "points": [
+       [
+        500,
+        63
+       ],
+       [
+        505,
+        63
+       ],
+       [
+        505,
+        131
+       ],
+       [
+        500,
+        131
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "a hub with six connections, separate",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "h",
+      "name": "H",
+      "lane_id": "l1",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "x0",
+      "name": "X0",
+      "lane_id": "l2",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "x1",
+      "name": "X1",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "x2",
+      "name": "X2",
+      "lane_id": "l2",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "y0",
+      "name": "Y0",
+      "lane_id": "l1",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "y1",
+      "name": "Y1",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "y2",
+      "name": "Y2",
+      "lane_id": "l1",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "i0",
+      "source_step_id": "x0",
+      "target_step_id": "h",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i1",
+      "source_step_id": "x1",
+      "target_step_id": "h",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "i2",
+      "source_step_id": "x2",
+      "target_step_id": "h",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "o0",
+      "source_step_id": "h",
+      "target_step_id": "y0",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "o1",
+      "source_step_id": "h",
+      "target_step_id": "y1",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "o2",
+      "source_step_id": "h",
+      "target_step_id": "y2",
+      "flow_kind": "sequence",
+      "label": ""
+     }
+    ],
+    "connection_routing": "separate"
+   },
+   "markers": {},
+   "layout": {
+    "width": 510,
+    "height": 234,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 330,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 114,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 154,
+      "height": 80,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "x1",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "X1"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "h",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "H"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 50
+     },
+     {
+      "id": "y0",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Y0"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 84
+     },
+     {
+      "id": "y2",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Y2"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 118
+     },
+     {
+      "id": "x0",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "X0"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 164
+     },
+     {
+      "id": "x2",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "X2"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 198
+     },
+     {
+      "id": "y1",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "Y1"
+      ],
+      "marker_lines": [],
+      "x": 340,
+      "y": 164
+     }
+    ],
+    "flows": [
+     {
+      "id": "i0",
+      "source": "x0",
+      "target": "h",
+      "points": [
+       [
+        320,
+        177
+       ],
+       [
+        330,
+        177
+       ],
+       [
+        330,
+        63
+       ],
+       [
+        340,
+        63
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i1",
+      "source": "x1",
+      "target": "h",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        327,
+        63
+       ],
+       [
+        333,
+        57
+       ],
+       [
+        340,
+        57
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "i2",
+      "source": "x2",
+      "target": "h",
+      "points": [
+       [
+        320,
+        211
+       ],
+       [
+        336,
+        211
+       ],
+       [
+        336,
+        69
+       ],
+       [
+        340,
+        69
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "o0",
+      "source": "h",
+      "target": "y0",
+      "points": [
+       [
+        420,
+        76
+       ],
+       [
+        420,
+        84
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "o1",
+      "source": "h",
+      "target": "y1",
+      "points": [
+       [
+        500,
+        67
+       ],
+       [
+        505,
+        67
+       ],
+       [
+        505,
+        177
+       ],
+       [
+        500,
+        177
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "o2",
+      "source": "h",
+      "target": "y2",
+      "points": [
+       [
+        500,
+        59
+       ],
+       [
+        511,
+        59
+       ],
+       [
+        511,
+        131
+       ],
+       [
+        500,
+        131
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     }
+    ]
+   }
+  },
+  {
+   "name": "a stack of steps with connections beside the column, merge",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "3",
+      "source_step_id": "c",
+      "target_step_id": "a",
+      "flow_kind": "sequence",
+      "label": "back"
+     }
+    ],
+    "connection_routing": "merge"
+   },
+   "markers": {},
+   "layout": {
+    "width": 541,
+    "height": 218,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 211,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 361,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 114,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 154,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 84
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 118
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "c",
+      "points": [
+       [
+        320,
+        67
+       ],
+       [
+        325,
+        67
+       ],
+       [
+        325,
+        127
+       ],
+       [
+        320,
+        127
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        240,
+        76
+       ],
+       [
+        240,
+        84
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "3",
+      "source": "c",
+      "target": "a",
+      "points": [
+       [
+        320,
+        135
+       ],
+       [
+        331,
+        135
+       ],
+       [
+        331,
+        59
+       ],
+       [
+        320,
+        59
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "back"
+      ],
+      "label_full": "back",
+      "label_box": {
+       "x": 335,
+       "y": 43,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 335,
+      "label_y": 43
+     }
+    ]
+   }
+  },
+  {
+   "name": "a stack of steps with connections beside the column, separate",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "3",
+      "source_step_id": "c",
+      "target_step_id": "a",
+      "flow_kind": "sequence",
+      "label": "back"
+     }
+    ],
+    "connection_routing": "separate"
+   },
+   "markers": {},
+   "layout": {
+    "width": 541,
+    "height": 218,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 211,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 361,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 114,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 154,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 84
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 118
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "c",
+      "points": [
+       [
+        320,
+        67
+       ],
+       [
+        325,
+        67
+       ],
+       [
+        325,
+        127
+       ],
+       [
+        320,
+        127
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        240,
+        76
+       ],
+       [
+        240,
+        84
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "3",
+      "source": "c",
+      "target": "a",
+      "points": [
+       [
+        320,
+        135
+       ],
+       [
+        331,
+        135
+       ],
+       [
+        331,
+        59
+       ],
+       [
+        320,
+        59
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "back"
+      ],
+      "label_full": "back",
+      "label_box": {
+       "x": 335,
+       "y": 43,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 335,
+      "label_y": 43
+     }
+    ]
+   }
+  },
+  {
+   "name": "a very long connection text wraps to three lines and ends with an ellipsis, merge",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": "Declined because the card issuer could not confirm the balance within the agreed time"
+     }
+    ],
+    "connection_routing": "merge"
+   },
+   "markers": {},
+   "layout": {
+    "width": 585,
+    "height": 168,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 255,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 405,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 415,
+      "y": 114
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        330,
+        63
+       ],
+       [
+        330,
+        127
+       ],
+       [
+        415,
+        127
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "Declined",
+       "because the",
+       "card issuer\u2026"
+      ],
+      "label_full": "Declined because the card issuer could not confirm the balance within the agreed time",
+      "label_box": {
+       "x": 334,
+       "y": 65,
+       "width": 67,
+       "height": 36
+      },
+      "label_anchor": "start",
+      "label_x": 334,
+      "label_y": 65
+     }
+    ]
+   }
+  },
+  {
+   "name": "a very long connection text wraps to three lines and ends with an ellipsis, separate",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": "Declined because the card issuer could not confirm the balance within the agreed time"
+     }
+    ],
+    "connection_routing": "separate"
+   },
+   "markers": {},
+   "layout": {
+    "width": 585,
+    "height": 168,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 255,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 405,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 415,
+      "y": 114
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        330,
+        63
+       ],
+       [
+        330,
+        127
+       ],
+       [
+        415,
+        127
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "Declined",
+       "because the",
+       "card issuer\u2026"
+      ],
+      "label_full": "Declined because the card issuer could not confirm the balance within the agreed time",
+      "label_box": {
+       "x": 334,
+       "y": 65,
+       "width": 67,
+       "height": 36
+      },
+      "label_anchor": "start",
+      "label_x": 334,
+      "label_y": 65
+     }
+    ]
+   }
+  },
+  {
+   "name": "two parallel connections with words, merge",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": "l1",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "d",
+      "name": "D",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "approved"
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "d",
+      "flow_kind": "sequence",
+      "label": "declined by the reviewer"
+     }
+    ],
+    "connection_routing": "merge"
+   },
+   "markers": {},
+   "layout": {
+    "width": 585,
+    "height": 168,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 255,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 405,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 415,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 114
+     },
+     {
+      "id": "d",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "D"
+      ],
+      "marker_lines": [],
+      "x": 415,
+      "y": 114
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "c",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        415,
+        63
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "approved"
+      ],
+      "label_full": "approved",
+      "label_box": {
+       "x": 345,
+       "y": 47,
+       "width": 45,
+       "height": 12
+      },
+      "label_anchor": "middle",
+      "label_x": 367,
+      "label_y": 47
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "d",
+      "points": [
+       [
+        320,
+        127
+       ],
+       [
+        415,
+        127
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "declined by",
+       "the reviewer"
+      ],
+      "label_full": "declined by the reviewer",
+      "label_box": {
+       "x": 334,
+       "y": 131,
+       "width": 67,
+       "height": 24
+      },
+      "label_anchor": "middle",
+      "label_x": 367,
+      "label_y": 131
+     }
+    ]
+   }
+  },
+  {
+   "name": "two parallel connections with words, separate",
+   "content": {
+    "areas": [],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": "l1",
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "d",
+      "name": "D",
+      "lane_id": "l2",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "approved"
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "d",
+      "flow_kind": "sequence",
+      "label": "declined by the reviewer"
+     }
+    ],
+    "connection_routing": "separate"
+   },
+   "markers": {},
+   "layout": {
+    "width": 585,
+    "height": 168,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 255,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 405,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 415,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 114
+     },
+     {
+      "id": "d",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "D"
+      ],
+      "marker_lines": [],
+      "x": 415,
+      "y": 114
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "c",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        415,
+        63
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "approved"
+      ],
+      "label_full": "approved",
+      "label_box": {
+       "x": 345,
+       "y": 47,
+       "width": 45,
+       "height": 12
+      },
+      "label_anchor": "middle",
+      "label_x": 367,
+      "label_y": 47
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "d",
+      "points": [
+       [
+        320,
+        127
+       ],
+       [
+        415,
+        127
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "declined by",
+       "the reviewer"
+      ],
+      "label_full": "declined by the reviewer",
+      "label_box": {
+       "x": 334,
+       "y": 131,
+       "width": 67,
+       "height": 24
+      },
+      "label_anchor": "middle",
+      "label_x": 367,
+      "label_y": 131
+     }
+    ]
+   }
+  },
+  {
+   "name": "implicit: lanes and no stages",
+   "content": {
+    "areas": [],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "then"
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": null,
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": null,
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": "l1",
+      "stage_id": null,
+      "children": 0
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 361,
+    "height": 184,
+    "stages": [
+     {
+      "id": "implicit-stage",
+      "x": 150,
+      "width": 211,
+      "lines": [
+       "No stage"
+      ],
+      "implicit": true
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 80,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 120,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 84
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 130
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        325,
+        63
+       ],
+       [
+        325,
+        139
+       ],
+       [
+        320,
+        139
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "points": [
+       [
+        320,
+        147
+       ],
+       [
+        331,
+        147
+       ],
+       [
+        331,
+        97
+       ],
+       [
+        320,
+        97
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "then"
+      ],
+      "label_full": "then",
+      "label_box": {
+       "x": 335,
+       "y": 104,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 335,
+      "label_y": 104
+     }
+    ]
+   }
+  },
+  {
+   "name": "implicit: stages and no lanes",
+   "content": {
+    "areas": [],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "then"
+     }
+    ],
+    "lanes": [],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": null,
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": null,
+      "stage_id": "s2",
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": null,
+      "stage_id": "s1",
+      "children": 2
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 541,
+    "height": 136,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 211,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 361,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "implicit-lane",
+      "y": 40,
+      "height": 96,
+      "lines": [
+       "No lane"
+      ],
+      "implicit": true
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 42,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [
+       "2 child steps"
+      ],
+      "x": 160,
+      "y": 84
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 371,
+      "y": 50
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        320,
+        63
+       ],
+       [
+        343,
+        63
+       ],
+       [
+        347,
+        59
+       ],
+       [
+        371,
+        59
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "points": [
+       [
+        371,
+        67
+       ],
+       [
+        361,
+        67
+       ],
+       [
+        361,
+        105
+       ],
+       [
+        320,
+        105
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "then"
+      ],
+      "label_full": "then",
+      "label_box": {
+       "x": 334,
+       "y": 80,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "end",
+      "label_x": 357,
+      "label_y": 80
+     }
+    ]
+   }
+  },
+  {
+   "name": "implicit: neither lanes nor stages",
+   "content": {
+    "areas": [],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "then"
+     }
+    ],
+    "lanes": [],
+    "stages": [],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": null,
+      "stage_id": null,
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": null,
+      "stage_id": null,
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": null,
+      "stage_id": null,
+      "children": 0
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 361,
+    "height": 154,
+    "stages": [
+     {
+      "id": "implicit-stage",
+      "x": 150,
+      "width": 211,
+      "lines": [
+       "No stage"
+      ],
+      "implicit": true
+     }
+    ],
+    "lanes": [
+     {
+      "id": "implicit-lane",
+      "y": 40,
+      "height": 114,
+      "lines": [
+       "No lane"
+      ],
+      "implicit": true
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 84
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 118
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        240,
+        76
+       ],
+       [
+        240,
+        84
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "points": [
+       [
+        320,
+        97
+       ],
+       [
+        325,
+        97
+       ],
+       [
+        325,
+        131
+       ],
+       [
+        320,
+        131
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "then"
+      ],
+      "label_full": "then",
+      "label_box": {
+       "x": 329,
+       "y": 108,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 329,
+      "label_y": 108
+     }
+    ]
+   }
+  },
+  {
+   "name": "implicit: a lane with no stage and a stage with no lane",
+   "content": {
+    "areas": [],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "then"
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": null,
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": null,
+      "stage_id": "s2",
+      "children": 0
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 721,
+    "height": 232,
+    "stages": [
+     {
+      "id": "implicit-stage",
+      "x": 150,
+      "width": 211,
+      "lines": [
+       "No stage"
+      ],
+      "implicit": true
+     },
+     {
+      "id": "s1",
+      "x": 361,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 541,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "implicit-lane",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "No lane"
+      ],
+      "implicit": true
+     },
+     {
+      "id": "l1",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 168,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 551,
+      "y": 50
+     },
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 371,
+      "y": 114
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 178
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        371,
+        127
+       ],
+       [
+        361,
+        127
+       ],
+       [
+        361,
+        195
+       ],
+       [
+        320,
+        195
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "points": [
+       [
+        320,
+        187
+       ],
+       [
+        330,
+        187
+       ],
+       [
+        330,
+        63
+       ],
+       [
+        551,
+        63
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "then"
+      ],
+      "label_full": "then",
+      "label_box": {
+       "x": 303,
+       "y": 119,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "end",
+      "label_x": 326,
+      "label_y": 119
+     }
+    ]
+   }
+  },
+  {
+   "name": "implicit: every step has a real lane and stage",
+   "content": {
+    "areas": [],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "then"
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     },
+     {
+      "id": "s2",
+      "name": "Two"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l2",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": "l1",
+      "stage_id": "s2",
+      "children": 0
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 541,
+    "height": 168,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 211,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "s2",
+      "x": 361,
+      "width": 180,
+      "lines": [
+       "Two"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 371,
+      "y": 50
+     },
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 114
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        240,
+        76
+       ],
+       [
+        240,
+        114
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "points": [
+       [
+        320,
+        127
+       ],
+       [
+        330,
+        127
+       ],
+       [
+        330,
+        63
+       ],
+       [
+        371,
+        63
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "then"
+      ],
+      "label_full": "then",
+      "label_box": {
+       "x": 303,
+       "y": 89,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "end",
+      "label_x": 326,
+      "label_y": 89
+     }
+    ]
+   }
+  },
+  {
+   "name": "implicit: a real stage added later leaves the unplaced steps in the implicit column",
+   "content": {
+    "areas": [],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     },
+     {
+      "id": "2",
+      "source_step_id": "b",
+      "target_step_id": "c",
+      "flow_kind": "sequence",
+      "label": "then"
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Customer",
+      "area_id": null
+     },
+     {
+      "id": "l2",
+      "name": "Staff",
+      "area_id": null
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": "l1",
+      "stage_id": null,
+      "children": 0
+     },
+     {
+      "id": "c",
+      "name": "C",
+      "lane_id": "l2",
+      "stage_id": null,
+      "children": 0
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 541,
+    "height": 168,
+    "stages": [
+     {
+      "id": "implicit-stage",
+      "x": 150,
+      "width": 211,
+      "lines": [
+       "No stage"
+      ],
+      "implicit": true
+     },
+     {
+      "id": "s1",
+      "x": 361,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "Customer"
+      ],
+      "implicit": false
+     },
+     {
+      "id": "l2",
+      "y": 104,
+      "height": 64,
+      "lines": [
+       "Staff"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [],
+    "steps": [
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 371,
+      "y": 50
+     },
+     {
+      "id": "c",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "C"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 114
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        371,
+        63
+       ],
+       [
+        348,
+        63
+       ],
+       [
+        344,
+        59
+       ],
+       [
+        320,
+        59
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     },
+     {
+      "id": "2",
+      "source": "b",
+      "target": "c",
+      "points": [
+       [
+        320,
+        67
+       ],
+       [
+        325,
+        67
+       ],
+       [
+        325,
+        127
+       ],
+       [
+        320,
+        127
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [
+       "then"
+      ],
+      "label_full": "then",
+      "label_box": {
+       "x": 329,
+       "y": 91,
+       "width": 23,
+       "height": 12
+      },
+      "label_anchor": "start",
+      "label_x": 329,
+      "label_y": 91
+     }
+    ]
+   }
+  },
+  {
+   "name": "implicit: an area with a line, and a lane with a line left at the bottom",
+   "content": {
+    "areas": [
+     {
+      "id": "a1",
+      "name": "Front",
+      "line_above": true,
+      "line_label": "Line of visibility"
+     }
+    ],
+    "lanes": [
+     {
+      "id": "l1",
+      "name": "Front lane",
+      "area_id": "a1"
+     }
+    ],
+    "stages": [
+     {
+      "id": "s1",
+      "name": "One"
+     }
+    ],
+    "steps": [
+     {
+      "id": "a",
+      "name": "A",
+      "lane_id": "l1",
+      "stage_id": "s1",
+      "children": 0
+     },
+     {
+      "id": "b",
+      "name": "B",
+      "lane_id": null,
+      "stage_id": "s1",
+      "children": 0
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source_step_id": "a",
+      "target_step_id": "b",
+      "flow_kind": "sequence",
+      "label": ""
+     }
+    ]
+   },
+   "markers": {},
+   "layout": {
+    "width": 330,
+    "height": 195,
+    "stages": [
+     {
+      "id": "s1",
+      "x": 150,
+      "width": 180,
+      "lines": [
+       "One"
+      ],
+      "implicit": false
+     }
+    ],
+    "lanes": [
+     {
+      "id": "implicit-lane",
+      "y": 40,
+      "height": 64,
+      "lines": [
+       "No lane"
+      ],
+      "implicit": true
+     },
+     {
+      "id": "l1",
+      "y": 131,
+      "height": 64,
+      "lines": [
+       "Front lane"
+      ],
+      "implicit": false
+     }
+    ],
+    "lines": [
+     {
+      "name": "Line of visibility",
+      "y": 121,
+      "lines": [
+       "Line of visibility"
+      ],
+      "anchor": "start",
+      "x": 6,
+      "box": {
+       "x": 6,
+       "y": 107,
+       "width": 90,
+       "height": 11
+      }
+     }
+    ],
+    "steps": [
+     {
+      "id": "b",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "B"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 50
+     },
+     {
+      "id": "a",
+      "width": 160,
+      "height": 26,
+      "lines": [
+       "A"
+      ],
+      "marker_lines": [],
+      "x": 160,
+      "y": 141
+     }
+    ],
+    "flows": [
+     {
+      "id": "1",
+      "source": "a",
+      "target": "b",
+      "points": [
+       [
+        240,
+        141
+       ],
+       [
+        240,
+        76
+       ]
+      ],
+      "dash": null,
+      "arrow": true,
+      "label": [],
+      "label_full": "",
+      "label_box": null,
+      "label_anchor": "middle",
+      "label_x": 0,
+      "label_y": 0
+     }
+    ]
+   }
+  }
+ ]
+}

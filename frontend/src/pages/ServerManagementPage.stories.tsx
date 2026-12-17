@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
-import { expect, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
+import { expect, mocked, screen, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError, api } from "../api/client";
 import type { ServerAccess, ServerSettings, SignupConfig, SystemUser } from "../api/types";
@@ -752,7 +752,7 @@ export const AccessReviewRequiresANewPassword: Story = {
 export const ForceCredentialResetButtonOpensTheDialog: Story = {
   beforeEach: () => {
     mockServerManagementApis([systemUser({})]);
-    const base = api.get as unknown as (path: string) => Promise<unknown>;
+    const base = mocked(api.get).getMockImplementation()!;
     spyOn(api, "get").mockImplementation(async (path: string) => (path === "/api/v1/orgs" ? [] : base(path)));
   },
   play: async ({ canvasElement }) => {
@@ -766,7 +766,7 @@ export const ForceCredentialResetButtonOpensTheDialog: Story = {
 export const AddUserButtonOpensTheDialog: Story = {
   beforeEach: () => {
     mockServerManagementApis([systemUser({})]);
-    const base = api.get as unknown as (path: string) => Promise<unknown>;
+    const base = mocked(api.get).getMockImplementation()!;
     spyOn(api, "get").mockImplementation(async (path: string) => (path === "/api/v1/orgs" ? [] : base(path)));
   },
   play: async ({ canvasElement }) => {

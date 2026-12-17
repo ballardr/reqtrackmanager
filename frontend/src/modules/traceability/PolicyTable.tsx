@@ -25,7 +25,7 @@ import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useUrlSort } from "../../hooks/useUrlFilter";
 import { sortRows, type SortValue } from "../../utils/sortRows";
 
-/** A column after the type's name. */
+/** A column after the type's name. A row limited to one type of record (`subtype`) is listed after its record type's own row. */
 export interface PolicyColumn<Row> {
   key: string;
   label: string;
@@ -40,10 +40,11 @@ export interface PolicyColumn<Row> {
   defaultHidden?: boolean;
 }
 
-/** The row every policy table holds: a registered record type. */
+/** The row every policy table holds: a registered record type, or one type of its records (`subtype`) a policy is limited to. */
 export interface PolicyRow {
   artefact_type: string;
   label: string;
+  subtype?: string | null;
 }
 
 /**
@@ -74,7 +75,15 @@ export function PolicyTable<Row extends PolicyRow>({
   const hasMenu = rowMenu !== undefined && rows.some((row) => (rowMenu(row) ?? []).length > 0);
 
   const tableColumns: DirectoryColumn<Row>[] = [
-    { key: "type", label: "Record type", sortable: true, minWidth: "10rem", render: (row) => <CellText lines={2}>{row.label}</CellText> },
+    {
+      key: "type", label: "Record type", sortable: true, minWidth: "10rem",
+      render: (row) => row.subtype ? (
+        <div className="stack" style={{ gap: "var(--space-1)", paddingLeft: "var(--space-4)", minWidth: 0 }}>
+          <CellText lines={2}>{row.label}</CellText>
+          <CellText lines={2} className="text-muted">{`Limited to ${row.subtype}`}</CellText>
+        </div>
+      ) : <CellText lines={2}>{row.label}</CellText>,
+    },
     ...columns.map((column): DirectoryColumn<Row> => ({
       key: column.key, label: column.label, sortable: true, width: column.width, render: column.render,
       optional: column.optional, defaultHidden: column.defaultHidden,
@@ -123,7 +132,7 @@ function TableBody<Row extends PolicyRow>({ ariaLabel, rows, columns, sort, onSo
         ariaLabel={ariaLabel}
         columns={columns}
         rows={rows}
-        rowKey={(row) => row.artefact_type}
+        rowKey={(row) => `${row.artefact_type}/${row.subtype ?? ""}`}
         sort={sort}
         onSort={onSort}
         emptyState={<p className="text-muted">{emptyText}</p>}

@@ -4,7 +4,7 @@ sidebar_position: 54
 
 # Baseline policies
 
-A **baseline policy** is a set of checks that must pass before a baseline is taken and, if chosen, before a record is approved. Without a policy no check runs.
+A **baseline policy** is a set of checks that must pass before a baseline is taken and, if chosen, before a record is approved or moves forward along its status path. Without a policy no check runs.
 
 | Project admin: Baseline policy |
 | --- |
@@ -59,6 +59,29 @@ flowchart TD
     C -->|fail| NO["Refuse; nothing changes"]
 ```
 
+## Checking status changes
+
+**Check forward status changes** runs the policy's **Required fields** check before a record moves forward along its status path, such as submitting a draft for review or approving it. A refusal names each blank field and changes nothing.
+
+| Move | Checked |
+| --- | --- |
+| Forward along the status path (submit, approve, activate) | Yes |
+| Saving a draft or editing a record that stays in its status | No |
+| Backward along the path (revert) or to a status off the path (reject, withdraw, retire) | No |
+
+A [stage baseline](../../core-features/stages-and-baselining.md) judges every requirement it would approve before approving the first, so a refusal approves none of them. A policy may select forward status changes with no kind of baseline and no approval check.
+
+```mermaid
+flowchart TD
+    M["A record moves to another status"] --> F{"Forward along the status path?"}
+    F -->|no| OK["Move"]
+    F -->|yes| P{"Does a policy check status changes,<br/>with the Required fields check enabled?"}
+    P -->|no| OK
+    P -->|yes| C["Check every field the record's type, and its kind, requires"]
+    C -->|all filled| OK
+    C -->|any blank| NO["Refuse, naming each blank field; nothing changes"]
+```
+
 ## The checks
 
 | Check | Passes when |
@@ -84,12 +107,15 @@ flowchart LR
 | Setting | Effect |
 | --- | --- |
 | **Baselines the checks run before** | Stage baseline, Manual baseline or both. |
-| **Check record approvals** | Which approvals the checks also run before. At least one baseline kind or approval value is required. |
+| **Check record approvals** | Which approvals the checks also run before. |
+| **Check forward status changes** | Whether the Required fields check also runs before a record moves forward. At least one baseline kind, approval value or forward status changes is required. |
 | **Notify project managers** | Tells the project managers when a failing check stops the automatic approval of a stage at its review deadline. On by default. |
 | **Checks** | Which checks run. |
-| **Required fields** | The record type and field each requirement names. A profile accepts any field, and offers a project's fields when a project is chosen. A project accepts only its own. |
+| **Required fields** | The record type and field each requirement names, optionally **Limited to** one kind of record (a requirement type or a workflow type). A profile accepts any field, and offers a project's fields when a project is chosen. A project accepts only its own. |
 
 A stage that the review-deadline sweep cannot approve because a check fails stays in review and is retried daily. The managers are notified once for each distinct set of failures.
+
+A field limited to a kind is required of records of that kind only, in addition to the fields required of the whole type. A kind that a required field names cannot be renamed or removed while the field is required.
 
 ## Required traceability rules
 

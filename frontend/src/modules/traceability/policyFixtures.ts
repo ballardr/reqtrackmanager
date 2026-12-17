@@ -77,31 +77,33 @@ export const FIELD_OPTIONS: Record<string, BaselineFieldOption[]> = {
   risk: [{ key: "statement", label: "Risk statement" }],
 };
 
+export const SUBTYPE_OPTIONS: Record<string, string[]> = { requirement: ["Safety", "Operational"] };
+
 export const EMPTY_BASELINE: BaselineSettings = {
-  applies_to_stage: true, applies_to_manual: false, approval_checks: "off", notify_managers: true, checks: [],
+  applies_to_stage: true, applies_to_manual: false, applies_to_moves: false, approval_checks: "off", notify_managers: true, checks: [],
   required_fields: [],
 };
 export const FILLED_BASELINE: BaselineSettings = {
-  applies_to_stage: true, applies_to_manual: true, approval_checks: "off", notify_managers: true,
-  checks: ["traceability:required_fields"], required_fields: [{ artefact_type: "requirement", field_key: "reasoning" }],
+  applies_to_stage: true, applies_to_manual: true, applies_to_moves: false, approval_checks: "off", notify_managers: true,
+  checks: ["traceability:required_fields"], required_fields: [{ artefact_type: "requirement", field_key: "reasoning", subtype: null }],
 };
 
 export function buildProfileBaseline(settings: BaselineSettings = FILLED_BASELINE): ProfileBaseline {
-  return { settings, check_options: BASELINE_CHECKS, types: BASELINE_TYPES };
+  return { settings, check_options: BASELINE_CHECKS, types: BASELINE_TYPES, subtype_options: SUBTYPE_OPTIONS };
 }
 
 export function buildProjectBaseline(canManage = true, own: BaselineSettings | null = FILLED_BASELINE): ProjectBaseline {
   return {
     can_manage: canManage, own, inherited_from: own ? null : "Programme Atlas",
     checks: [
-      { key: "traceability:required_fields", name: "Required fields", available: true, stage: true, manual: true, manual_approval: false, automated_approval: false, sources: ["Assurance profile", "project"] },
-      { key: "compliance:evidence", name: null, available: false, stage: true, manual: false, manual_approval: false, automated_approval: false, sources: ["parent_project"] },
+      { key: "traceability:required_fields", name: "Required fields", available: true, stage: true, manual: true, manual_approval: false, automated_approval: false, move: true, sources: ["Assurance profile", "project"] },
+      { key: "compliance:evidence", name: null, available: false, stage: true, manual: false, manual_approval: false, automated_approval: false, move: false, sources: ["parent_project"] },
     ],
     required_fields: [
-      { artefact_type: "requirement", field_key: "reasoning", field_label: "Reasoning", stage: true, manual: true, manual_approval: false, automated_approval: false, sources: ["project"] },
-      { artefact_type: "risk", field_key: "custom_gone", field_label: null, stage: true, manual: false, manual_approval: false, automated_approval: false, sources: ["Assurance profile"] },
+      { artefact_type: "requirement", field_key: "reasoning", field_label: "Reasoning", subtype: "Safety", subtype_available: true, stage: true, manual: true, manual_approval: false, automated_approval: false, move: true, sources: ["project"] },
+      { artefact_type: "risk", field_key: "custom_gone", field_label: null, subtype: null, subtype_available: true, stage: true, manual: false, manual_approval: false, automated_approval: false, move: false, sources: ["Assurance profile"] },
     ],
-    notify_managers: true, check_options: BASELINE_CHECKS, types: BASELINE_TYPES, field_options: FIELD_OPTIONS,
+    notify_managers: true, check_options: BASELINE_CHECKS, types: BASELINE_TYPES, field_options: FIELD_OPTIONS, subtype_options: SUBTYPE_OPTIONS,
   };
 }
 

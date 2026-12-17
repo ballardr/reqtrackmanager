@@ -407,17 +407,28 @@ class ApprovalPolicyIn(BaseModel):
 
 
 class ApprovalRolesSet(ApprovalPolicyIn):
-    """A profile's approval policy for one record type; naming nobody, without a restriction, removes it."""
+    """A profile's approval policy for one record type, or for one sub-type of it; naming nobody, without a restriction,
+    removes it.
+
+    Attributes:
+        subtype: The kind of record (a name from the type's list, such as a workflow type) the policy is limited to; `null`
+            is every record of the type.
+    """
+
+    subtype: str | None = Field(default=None, max_length=200)
 
 
 class ProjectApprovalRolesSet(BaseModel):
-    """A project's approval policy for one record type (the fields of `ApprovalPolicyIn`).
+    """A project's approval policy for one record type, or for one sub-type of it (the fields of `ApprovalPolicyIn`).
 
     Attributes:
         roles: The roles; with no group either and no restriction, a choice of no extra approvers (the nearest ancestor
             project's policy stops applying); `null` removes the project's row so it follows the nearest ancestor's.
+        subtype: The kind of record (a name from the type's list) the policy is limited to; `null` is every record of the
+            type.
     """
 
+    subtype: str | None = Field(default=None, max_length=200)
     roles: list[ApproverRoleIn] | None = Field(default=None, max_length=100)
     groups: list[ApproverGroupRef] = Field(default_factory=list, max_length=100)
     only_these_may_approve: bool = False
@@ -447,10 +458,25 @@ class ApprovalPolicyOut(BaseModel):
     covers_change_requests: bool
 
 
+class ProfileSubtypePolicyOut(BaseModel):
+    """A profile's policy limited to one sub-type of a record type."""
+
+    subtype: str
+    policy: ApprovalPolicyOut
+
+
 class ProfileApprovalTypeOut(ApprovalTypeOut):
-    """A profile's policy for one record type, `null` when it sets none."""
+    """A profile's policy for one record type.
+
+    Attributes:
+        policy: The policy for the whole type, `null` when the profile sets none.
+        subtypes: The policies limited to one sub-type, by name.
+        subtype_options: The kinds of record the organisation offers for the type; empty when it has none.
+    """
 
     policy: ApprovalPolicyOut | None
+    subtypes: list[ProfileSubtypePolicyOut] = Field(default_factory=list)
+    subtype_options: list[str] = Field(default_factory=list)
 
 
 class ProfileApprovalOut(BaseModel):
@@ -484,10 +510,38 @@ class ApproverSourceOut(BaseModel):
     applies: bool
 
 
+class ProjectSubtypeApprovalOut(BaseModel):
+    """A project's approval policy for one sub-type (kind of record) of a record type.
+
+    Attributes:
+        subtype: The kind of record.
+        own: The project's own policy for it, `null` when it has no row for it.
+        inherited_from: Name of the ancestor project whose row for it applies, `null` when none does.
+        effective: Every approver named, with its sources.
+        only_these_may_approve: Nobody but the applying approvers may approve records of it here.
+        restricted_by: The sources that say so.
+        covers_change_requests: With a restriction, change requests need one of the approvers too.
+        no_approver: Nobody in the project may approve records of it.
+        available: Whether the project's list still has the name; a row naming one that is gone matches no record.
+    """
+
+    subtype: str
+    own: ApprovalPolicyOut | None
+    inherited_from: str | None
+    effective: list[ApproverSourceOut]
+    only_these_may_approve: bool
+    restricted_by: list[str]
+    covers_change_requests: bool
+    no_approver: bool
+    available: bool
+
+
 class ProjectApprovalTypeOut(ApprovalTypeOut):
     """A project's approval policy for one record type.
 
     Attributes:
+        subtypes: The policies limited to one kind of record that apply in the project.
+        subtype_options: The kinds of record the project's list offers for the type; empty when it has none.
         own: The project's own policy, `null` when it has no row.
         inherited_from: Name of the ancestor project whose row applies, `null` when none does.
         effective: Every approver named, with its sources.
@@ -504,6 +558,8 @@ class ProjectApprovalTypeOut(ApprovalTypeOut):
     restricted_by: list[str]
     covers_change_requests: bool
     no_approver: bool
+    subtypes: list[ProjectSubtypeApprovalOut] = Field(default_factory=list)
+    subtype_options: list[str] = Field(default_factory=list)
 
 
 class ProjectApprovalOut(BaseModel):
@@ -636,12 +692,15 @@ class RequiredFieldIn(BaseModel):
     """A field a record of a type must have filled.
 
     Attributes:
-        artefact_type: The registered record type a baseline can hold.
+        artefact_type: The registered record type a field can be required of.
         field_key: The key of one of the type's list columns (as the export names it).
+        subtype: The kind of record (a name in the owner's list for the type) the field is required of; `null` for every
+            record of the type.
     """
 
     artefact_type: str = Field(min_length=1, max_length=64)
     field_key: str = Field(min_length=1, max_length=100)
+    subtype: str | None = Field(default=None, min_length=1, max_length=200)
 
 
 class BaselineSettingsIn(BaseModel):
@@ -653,6 +712,8 @@ class BaselineSettingsIn(BaseModel):
         approval_checks: Which approvals the checks also run before: `off`, `manual` (a person approving one record),
             `automated` (a stage approved because its review deadline passed) or `manual_and_automated`. At least one
             baseline kind or approval must be chosen.
+        applies_to_moves: Whether the checks that support it (the required-fields check) run when a record moves forward on
+            its state path.
         notify_managers: Whether the project's managers are told when a check refuses the automatic approval of a stage.
         checks: The namespaced keys (`<module key>:<check key>`) of the checks to run.
         required_fields: The fields the required-fields check demands.
@@ -661,6 +722,7 @@ class BaselineSettingsIn(BaseModel):
     applies_to_stage: bool = True
     applies_to_manual: bool = False
     approval_checks: ApprovalCheckMode = ApprovalCheckMode.OFF
+    applies_to_moves: bool = False
     notify_managers: bool = True
     checks: list[str] = Field(default_factory=list, max_length=100)
     required_fields: list[RequiredFieldIn] = Field(default_factory=list, max_length=500)
@@ -672,6 +734,7 @@ class BaselineSettingsOut(BaseModel):
     applies_to_stage: bool
     applies_to_manual: bool
     approval_checks: ApprovalCheckMode
+    applies_to_moves: bool
     notify_managers: bool
     checks: list[str]
     required_fields: list[RequiredFieldIn]
@@ -694,7 +757,7 @@ class BaselineCheckOptionOut(BaseModel):
 
 
 class BaselineTypeOut(BaseModel):
-    """A record type a baseline can hold.
+    """A record type a field can be required of: one a baseline can hold, or any other with a state path and a list.
 
     Attributes:
         artefact_type: The registered record type.
@@ -730,12 +793,14 @@ class ProfileBaselineOut(BaseModel):
     Attributes:
         settings: What the profile gives.
         check_options: The checks the organisation can enable.
-        types: The record types a baseline can hold that the organisation can use.
+        types: The record types a field can be required of that the organisation can use.
+        subtype_options: `{record type: the kinds of record the organisation offers}`; a type with none is absent.
     """
 
     settings: BaselineSettingsOut
     check_options: list[BaselineCheckOptionOut]
     types: list[BaselineTypeOut]
+    subtype_options: dict[str, list[str]]
 
 
 class ProjectBaselineSet(BaseModel):
@@ -760,6 +825,7 @@ class EffectiveBaselineCheckOut(BaseModel):
         manual: Whether it runs before a manual baseline.
         manual_approval: Whether it runs when a person approves a record.
         automated_approval: Whether it runs when the review deadline approves a stage.
+        move: Whether it runs when a record moves forward on its state path.
         sources: Profile names, then `project` or `parent_project`, that enable it.
     """
 
@@ -770,6 +836,7 @@ class EffectiveBaselineCheckOut(BaseModel):
     manual: bool
     manual_approval: bool
     automated_approval: bool
+    move: bool
     sources: list[str]
 
 
@@ -784,6 +851,9 @@ class EffectiveBaselineFieldOut(BaseModel):
         manual: Whether it is demanded before a manual baseline.
         manual_approval: Whether it is demanded when a person approves a record.
         automated_approval: Whether it is demanded when the review deadline approves a stage.
+        move: Whether it is demanded when a record moves forward on its state path.
+        subtype: The kind of record it is limited to, `null` for every record of the type.
+        subtype_available: Whether the owner's list still offers that kind (`false` shows the field as no longer applying).
         sources: Profile names, then `project` or `parent_project`, that name it.
     """
 
@@ -794,6 +864,9 @@ class EffectiveBaselineFieldOut(BaseModel):
     manual: bool
     manual_approval: bool
     automated_approval: bool
+    move: bool
+    subtype: str | None
+    subtype_available: bool
     sources: list[str]
 
 
@@ -808,8 +881,9 @@ class ProjectBaselineOut(BaseModel):
         required_fields: Every required field that applies, with its sources.
         notify_managers: Whether the managers are told when a check refuses the automatic approval of a stage.
         check_options: The checks the organisation can enable.
-        types: The record types a baseline can hold.
+        types: The record types a field can be required of.
         field_options: `{record type: fields it offers in this project}`.
+        subtype_options: `{record type: the kinds of record the project offers}`; a type with none is absent.
     """
 
     can_manage: bool
@@ -821,6 +895,7 @@ class ProjectBaselineOut(BaseModel):
     check_options: list[BaselineCheckOptionOut]
     types: list[BaselineTypeOut]
     field_options: dict[str, list[BaselineFieldOptionOut]]
+    subtype_options: dict[str, list[str]]
 
 
 class BaselineFailureOut(BaseModel):
@@ -991,16 +1066,19 @@ class HealthChecksOut(BaseModel):
 
 
 class HealthApprovalWarningOut(BaseModel):
-    """A record type that only named approvers may approve and that nobody in the project can approve.
+    """A record type, or one sub-type of it, that only named approvers may approve and that nobody in the project can
+    approve.
 
     Attributes:
         artefact_type: The record type.
         label: Its name.
+        subtype: The sub-type the restriction is limited to, `null` for the whole type.
         approvers: The groups and roles the policy names.
     """
 
     artefact_type: str
     label: str
+    subtype: str | None = None
     approvers: list[str]
 
 

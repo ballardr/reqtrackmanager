@@ -4,6 +4,10 @@ import { expect } from "storybook/test";
 import cases from "./graphLineHopCases.json";
 import { HOP_CLEARANCE, HOP_RADIUS, lineHops, type HopLine } from "./graphLineHops";
 import type { LineShape } from "./graphLinePath";
+import { growthRatio } from "../testing/timeBudget";
+
+/** The most the cost may grow for four times the lines (measured 5 to 6; testing every pair of lines would give 16). */
+const RATIO_LIMIT = 10;
 
 /** One shared case: the lines of a drawing and the server's path for each line that hops (see `graphLineHopCases.json`). */
 interface Case {
@@ -57,16 +61,24 @@ export const TheLaterLineHopsWhateverTheListOrder: Story = {
   },
 };
 
+/** Crossing lines: `pairs` horizontal and `pairs` vertical, each horizontal crossing every vertical. */
+function crossingLines(pairs: number): HopLine[] {
+  const lines: HopLine[] = [];
+  for (let i = 0; i < pairs; i += 1) {
+    lines.push({ id: `h${String(i).padStart(3, "0")}`, start: { x: 0, y: i * 20 }, points: [], end: { x: 4000, y: i * 20 + 7 }, shape: "straight" });
+    lines.push({ id: `v${String(i).padStart(3, "0")}`, start: { x: i * 40, y: 0 }, points: [], end: { x: i * 40 + 5, y: 2100 }, shape: "straight" });
+  }
+  return lines;
+}
+
+/** The cost of 200 lines (10,000 crossings) grows far slower than testing every pair of lines would (a ratio, so a busy machine does not fail it). */
 export const IsFastOnAManyLineDrawing: Story = {
   play: async () => {
-    const lines: HopLine[] = [];
-    for (let i = 0; i < 100; i += 1) {
-      lines.push({ id: `h${String(i).padStart(3, "0")}`, start: { x: 0, y: i * 20 }, points: [], end: { x: 4000, y: i * 20 + 7 }, shape: "straight" });
-      lines.push({ id: `v${String(i).padStart(3, "0")}`, start: { x: i * 40, y: 0 }, points: [], end: { x: i * 40 + 5, y: 2100 }, shape: "straight" });
-    }
-    const began = performance.now();
-    const paths = lineHops(lines);
-    await expect(performance.now() - began).toBeLessThan(2000);
+    const small = crossingLines(25);
+    const large = crossingLines(100);
+    const { ratio } = growthRatio(() => lineHops(small), () => lineHops(large));
+    const paths = lineHops(large);
+    await expect(ratio).toBeLessThan(RATIO_LIMIT);
     await expect(paths.size).toBeGreaterThan(90);
   },
 };

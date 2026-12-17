@@ -96,7 +96,7 @@ export const AddTypeWithDefinition: Story = {
     const canvas = within(canvasElement);
     const dialog = await openAddDialog(canvas, "Add Pain Point type");
     await userEvent.type(dialog.getByRole("textbox", { name: "Name" }), "Regulatory");
-    await userEvent.type(dialog.getByRole("textbox", { name: "Definition (what belongs under it)" }), "Legal duties we must meet.");
+    await userEvent.type(dialog.getByRole("textbox", { name: "Definition" }), "Legal duties we must meet.");
     await userEvent.click(dialog.getByRole("button", { name: "Add" }));
 
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(

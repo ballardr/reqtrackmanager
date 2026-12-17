@@ -91,6 +91,7 @@ from app.modules.registry import get_all_module_project_bundle_hooks, get_all_re
 from app.schemas.principal import PrincipalRef
 from app.services import (
     approval_separation,
+    bundle_record_links,
     code_prefixes,
     lifecycles,
     managed_grants,
@@ -202,6 +203,16 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
     Returns:
         A `(project_json, file_assets_by_id)` pair.
     """
+    with bundle_record_links.collecting() as collected:
+        project_json, file_assets_by_id = _collect_project_data(db, project)
+    project_json[bundle_record_links.PROJECT_SECTION] = bundle_record_links.export_record_links(
+        db, collected, project=project,
+    )
+    return project_json, file_assets_by_id
+
+
+def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any], dict[UUID, FileAsset]]:
+    """The bundle's content apart from the links between records, stamping each record it writes for them."""
     stages = list(db.scalars(select(ProjectStage).where(ProjectStage.project_id == project.id).order_by(ProjectStage.sort_order)))
     stage_phases = export_stage_phases(db, stages)
     components = list(
@@ -445,6 +456,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
         _, category_prefix = category_ref(r.category_id)
         requirements_json.append({
             "unique_code": r.unique_code, "component_prefix": component_prefix_by_id.get(r.component_id),
+            bundle_record_links.LINK_KEY: bundle_record_links.link_key(ArtefactType.REQUIREMENT.value, r.id),
             "category_prefix": category_prefix, "creator_email": email(r.creator_id),
             "is_archived": r.is_archived, "archived_at": _j(r.archived_at), "archived_by_email": email(r.archived_by),
             # C-G-11 overlay marker (`models.requirement.Requirement.is_completed`),
@@ -511,6 +523,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
             "kind": cr.kind.value, "status": cr.status.value, "creator_email": email(cr.creator_id),
             "submitted_at": _j(cr.submitted_at), "decided_at": _j(cr.decided_at), "decided_by_email": email(cr.decided_by),
             "decision_note": cr.decision_note, "versions": cr_versions_json,
+            bundle_record_links.LINK_KEY: bundle_record_links.link_key(CHANGE_REQUEST_ARTEFACT_TYPE, cr.id),
             "tags": record_tag_names(db, CHANGE_REQUEST_ARTEFACT_TYPE, cr.id),
             "placements": record_placements(db, CHANGE_REQUEST_ARTEFACT_TYPE, cr.id),
             "external_references": record_references(db, CHANGE_REQUEST_ARTEFACT_TYPE, cr.id),
@@ -768,10 +781,15 @@ def apply_project_data(
     db: Session, project: Project, data: dict[str, Any], file_bytes_by_ref: dict[str, bytes],
     current_user: User, users: UserResolver, warnings: BundleImportWarnings,
 ) -> None:
-    """Reconstructs a project from a bundle and carries the pictures in its Markdown text over (`_apply_project_data`
-    does the reconstruction; the pictures' file ids are rewritten once the records and their attachments exist)."""
-    with importing_images(file_bytes_by_ref) as pictures:
+    """Reconstructs a project from a bundle and carries the pictures in its Markdown text and the links between its
+    records over (`_apply_project_data` does the reconstruction; the pictures' file ids are rewritten and the links made
+    once the records and their attachments exist)."""
+    with importing_images(file_bytes_by_ref) as pictures, bundle_record_links.restoring() as restored:
         _apply_project_data(db, project, data, file_bytes_by_ref, current_user, users, warnings)
+        bundle_record_links.import_record_links(
+            db, restored, data.get(bundle_record_links.PROJECT_SECTION), organization_id=project.organization_id,
+            project=project, current_user=current_user, users=users, warnings=warnings,
+        )
         pictures.finish(db)
 
 
@@ -944,6 +962,7 @@ def _apply_project_data(
         db.add(requirement)
         db.flush()
         requirement_id_by_code[r["unique_code"]] = requirement.id
+        bundle_record_links.restored_record(ArtefactType.REQUIREMENT.value, r, requirement.id)
         restore_record_references(
             db, organization_id=project.organization_id, record_project_id=project.id, actor_id=current_user.id,
             artefact_type=ArtefactType.REQUIREMENT.value, artefact_id=requirement.id, entries=r.get("external_references"),
@@ -1072,6 +1091,7 @@ def _apply_project_data(
         db.add(change_request)
         db.flush()
         cr_id_by_ref[cr["ref"]] = change_request.id
+        bundle_record_links.restored_record(CHANGE_REQUEST_ARTEFACT_TYPE, cr, change_request.id)
         restore_record_tags(
             db, organization_id=project.organization_id, record_project_id=project.id, actor_id=current_user.id,
             artefact_type=CHANGE_REQUEST_ARTEFACT_TYPE, artefact_id=change_request.id, names=cr.get("tags"),

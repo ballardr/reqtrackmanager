@@ -43,6 +43,7 @@ from app.modules.context_strategy.perf_dataset import (
     generate_strategies,
 )
 from app.modules.context_strategy.record_attachments import NO_RECORD_ATTACHMENTS, RECORD_ATTACHMENTS
+from app.modules.context_strategy.record_ratings import pain_point_ratings
 from app.modules.context_strategy.record_tables import RECORD_TABLES
 from app.modules.context_strategy.report_fields import REPORT_FIELDS
 from app.modules.context_strategy.report_starters import REPORT_STARTER_SECTIONS
@@ -733,7 +734,10 @@ MODULE_DEFINITION = ModuleDefinition(
     get_project_router=get_project_router,
     resolve_file_owner_project_id=resolve_file_owner_project_id,
     on_org_created=_seed_org_defaults,
-    org_bundle_hooks=ModuleOrgBundleHooks(export=bundle_export.export_org_data, import_=bundle_export.import_org_data),
+    org_bundle_hooks=ModuleOrgBundleHooks(
+        export=bundle_export.export_org_data, import_=bundle_export.import_org_data,
+        export_files=bundle_export.export_org_files, import_records=bundle_export.import_org_records,
+    ),
     project_bundle_hooks=ModuleProjectBundleHooks(
         export=bundle_export.export_project_data, import_=bundle_export.import_project_data,
         import_late=bundle_export.import_late_project_data,
@@ -799,6 +803,7 @@ MODULE_DEFINITION = ModuleDefinition(
     no_record_attachments=NO_RECORD_ATTACHMENTS,
     report_starter_sections=REPORT_STARTER_SECTIONS,
     record_tables=RECORD_TABLES,
+    record_ratings={PAIN_POINT_ARTEFACT_TYPE: pain_point_ratings},
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
     perf_generators={

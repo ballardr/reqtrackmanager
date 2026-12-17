@@ -326,8 +326,8 @@ def test_the_import_rewrite_is_exact():
     old, new = uuid.UUID(FILE_A), uuid.UUID(FILE_B)
     text = f"{_picture(FILE_A, 'Plot', 'Cap')} and {_picture(FILE_B, 'Keep')}"
 
-    assert markdown_images._replace_picture(text, old, new) == f"{_picture(FILE_B, 'Plot', 'Cap')} and {_picture(FILE_B, 'Keep')}"
-    assert markdown_images._replace_picture(text, old, None) == f"Plot and {_picture(FILE_B, 'Keep')}"
+    assert markdown_images.replace_picture(text, old, new) == f"{_picture(FILE_B, 'Plot', 'Cap')} and {_picture(FILE_B, 'Keep')}"
+    assert markdown_images.replace_picture(text, old, None) == f"Plot and {_picture(FILE_B, 'Keep')}"
 
 
 # --- The report ------------------------------------------------------------------------------------------------------

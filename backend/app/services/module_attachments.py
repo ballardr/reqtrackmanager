@@ -12,7 +12,8 @@ All operations are scope-agnostic: an artefact is "org-scoped" exactly when it h
 an `organization_id` set (a project-only artefact such as a Need has none), which decides whether uploads are org shared
 resources. Callers pass the audit scope (`project_id=` / `organization_id=`) as
 `**scope_ids`, and are responsible for resolving/authorising the artefact and
-for any manage-role check on direct files.
+for any manage-role check on direct files. An upload with no audit scope is recorded against the owning
+organisation, so it appears in the organisation audit log.
 """
 
 from __future__ import annotations
@@ -42,8 +43,8 @@ class AttachmentKit:
         artefact_type: Registered artefact type, used as the audit
             `entity_type` and in 404 messages' noun via `label`.
         label: Singular display noun, e.g. "Persona".
-        comment_model: The artefact's comment table.
-        comment_file_model: The artefact's comment-attachment table.
+        comment_model: The artefact's comment table, or `None` for a type whose comments are the generic record comments.
+        comment_file_model: The artefact's comment-attachment table, or `None` likewise.
         file_model: The artefact's direct-attachment table.
         fk: Name of the artefact foreign-key attribute on all three tables
             (e.g. "persona_id").
@@ -67,6 +68,12 @@ class AttachmentKit:
     def file_detail(self, asset: FileAsset) -> dict[str, str]:
         """Audit `detail` for a file event on `asset`."""
         return {"filename": asset.filename} if self.log_filenames else {"file_id": str(asset.id)}
+
+
+def _audit_scope(organization_id: uuid.UUID, scope_ids: dict[str, Any]) -> dict[str, Any]:
+    """The audit scope of an upload: what the caller gave, else the owning organisation (an organisation-owned record,
+    whose caller passes the organisation as the upload's owner only)."""
+    return scope_ids or {"organization_id": organization_id}
 
 
 def comments_out(db: Session, comments: Sequence[Any], *, out: Any, fk: str, file_model: Any) -> list:
@@ -172,7 +179,7 @@ async def attach_to_comment(
     db.flush()
     db.add(kit.comment_file_model(comment_id=comment.id, file_id=asset.id, uploaded_by=user.id))
     log_event(db, entity_type=kit.artefact_type, entity_id=artefact.id, action="comment_file_attached",
-              actor_id=user.id, detail=kit.file_detail(asset), **scope_ids)
+              actor_id=user.id, detail=kit.file_detail(asset), **_audit_scope(organization_id, scope_ids))
     db.commit()
     db.refresh(asset)
     return asset
@@ -214,7 +221,7 @@ async def attach_file(
     db.flush()
     db.add(kit.file_model(**{kit.fk: artefact.id, "file_id": asset.id, "linked_by": user.id, "created_at": asset.created_at}))
     log_event(db, entity_type=kit.artefact_type, entity_id=artefact.id, action="file_attached",
-              actor_id=user.id, detail=kit.file_detail(asset), **scope_ids)
+              actor_id=user.id, detail=kit.file_detail(asset), **_audit_scope(organization_id, scope_ids))
     db.commit()
     db.refresh(asset)
     return asset
@@ -253,6 +260,8 @@ def resolve_file_project_id(db: Session, kit: AttachmentKit, artefact_model: Any
     if direct is not None:
         artefact = db.get(artefact_model, getattr(direct, kit.fk))
         return artefact.project_id if artefact is not None else None
+    if kit.comment_file_model is None:
+        return None
     via_comment = db.scalar(select(kit.comment_file_model).where(kit.comment_file_model.file_id == file_id))
     if via_comment is not None:
         comment = db.get(kit.comment_model, via_comment.comment_id)

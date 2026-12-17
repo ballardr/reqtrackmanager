@@ -94,7 +94,7 @@ export function buildTheme(): Blockly.Theme {
       scrollbarOpacity: 0.6,
       insertionMarkerColour: text,
       insertionMarkerOpacity: 0.3,
-      cursorColour: token("--color-accent", "#2f855a"),
+      cursorColour: token("--color-accent", "#276749"),
     },
   });
 }

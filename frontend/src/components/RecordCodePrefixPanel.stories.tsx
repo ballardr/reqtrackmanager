@@ -137,9 +137,8 @@ export const LoadFailure: Story = {
   },
 };
 
-/** Core types are in an open section; each module's types are in a folded section of its own, and a folded section that
- *  holds a prefix this tier set shows how many, so an override is visible without opening it. */
-export const SectionsByModuleShowOverridesWhenFolded: Story = {
+/** Core types are in an open section; each module's types are in a folded section of its own that opens on a click. */
+export const SectionsByModuleAreFoldedUntilOpened: Story = {
   args: { scope: { kind: "project", projectId: "project-1" } },
   beforeEach: () => {
     spyOn(api, "get").mockResolvedValue([ROWS[0], ROWS[1], ...MODULE_ROWS]);
@@ -148,8 +147,6 @@ export const SectionsByModuleShowOverridesWhenFolded: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("textbox", { name: "Prefix for Change request" })).toBeVisible();
     await expect(canvas.getByText("Core")).toBeInTheDocument();
-    await expect(canvas.getByText("2 types")).toBeInTheDocument();
-    await expect(canvas.getByText("1 custom")).toBeInTheDocument();
     await expect(canvas.queryByRole("textbox", { name: "Prefix for Risk" })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "Risk Management section" }));
     await expect(await canvas.findByRole("textbox", { name: "Prefix for Risk" })).toHaveValue("RISK");
