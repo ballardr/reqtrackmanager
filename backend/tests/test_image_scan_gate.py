@@ -106,9 +106,9 @@ def test_a_failure_to_start_the_check_is_unknown(monkeypatch):
 def test_main_fails_only_for_an_image_with_a_blocking_finding(monkeypatch, capsys):
     """The exit status follows the blocking findings; a set-aside finding is printed as a warning."""
     reports = {"pending:ci": _report(_vuln()), "blocked:ci": _report(_vuln(package="openssl"))}
-    monkeypatch.setattr(gate, "scan", lambda image: reports[image])
+    monkeypatch.setattr(gate, "scan", lambda trivy_image, image: reports[image])
     monkeypatch.setattr(gate, "installable_in_image", lambda image, finding: finding.package == "openssl")
-    assert gate.main(["pending:ci"]) == 0
+    assert gate.main("trivy:pinned", ["pending:ci"]) == 0
     assert "::warning::pending:ci" in capsys.readouterr().out
-    assert gate.main(["pending:ci", "blocked:ci"]) == 1
+    assert gate.main("trivy:pinned", ["pending:ci", "blocked:ci"]) == 1
     assert "::error::blocked:ci: openssl" in capsys.readouterr().out

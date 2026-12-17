@@ -19,13 +19,14 @@ Design notes:
 - Availability is read inside the scanned image, as root, with its own `apk`, so the image's architecture,
   repositories and version comparison are the ones a build would use. The scan therefore runs where the image runs.
 
-Usage: python3 scripts/image_scan_gate.py IMAGE [IMAGE ...]
-Environment: TRIVY_IMAGE (required), TRIVY_DB_REPOSITORY and TRIVY_JAVA_DB_REPOSITORY (passed through).
+Usage: python3 scripts/image_scan_gate.py --trivy-image TRIVY_REFERENCE IMAGE [IMAGE ...]
+Environment: TRIVY_DB_REPOSITORY and TRIVY_JAVA_DB_REPOSITORY are passed through to Trivy when set.
 Dependencies: standard library, the `docker` CLI and network access to the Trivy database and Alpine mirrors.
 """
 
 from __future__ import annotations
 
+import argparse
 import json
 import os
 import subprocess
@@ -147,11 +148,12 @@ def installable_in_image(image: str, finding: Finding) -> bool | None:
     return {"yes": True, "no": False}.get(answer)
 
 
-def scan(image: str) -> dict:
+def scan(trivy_image: str, image: str) -> dict:
     """Runs Trivy against an image and returns its parsed JSON report.
 
     Args:
-        image: The local image reference.
+        trivy_image: The pinned Trivy image to run.
+        image: The local image reference to scan.
 
     Returns:
         The report, covering HIGH and CRITICAL findings.
@@ -166,7 +168,7 @@ def scan(image: str) -> dict:
             if os.environ.get(name):
                 command += ["-e", name]
         command += [
-            os.environ["TRIVY_IMAGE"], "image", "--severity", SEVERITIES, "--scanners", "vuln", "--no-progress",
+            trivy_image, "image", "--severity", SEVERITIES, "--scanners", "vuln", "--no-progress",
             "--format", "json", "--output", "/out/report.json", image,
         ]
         subprocess.run(command, check=True)
@@ -178,10 +180,11 @@ def describe(finding: Finding) -> str:
     return f"{finding.package} {finding.installed} -> {finding.fixed} ({finding.vulnerability}, {finding.severity})"
 
 
-def main(images: list[str]) -> int:
+def main(trivy_image: str, images: list[str]) -> int:
     """Scans each image and reports.
 
     Args:
+        trivy_image: The pinned Trivy image to run.
         images: Image references to scan.
 
     Returns:
@@ -191,7 +194,7 @@ def main(images: list[str]) -> int:
     for image in images:
         print(f"::group::Trivy {image}")
         blocking, pending = split_findings(
-            fixable_findings(scan(image)), lambda finding, image=image: installable_in_image(image, finding)
+            fixable_findings(scan(trivy_image, image)), lambda finding, image=image: installable_in_image(image, finding)
         )
         for finding in pending:
             print(f"::warning::{image}: fix not yet installable for this architecture: {describe(finding)}")
@@ -206,6 +209,8 @@ def main(images: list[str]) -> int:
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        sys.exit(__doc__)
-    sys.exit(main(sys.argv[1:]))
+    parser = argparse.ArgumentParser(description="Fail on HIGH or CRITICAL image findings whose fix can be installed.")
+    parser.add_argument("--trivy-image", required=True, help="the pinned Trivy image reference to run")
+    parser.add_argument("images", nargs="+", help="local image references to scan")
+    arguments = parser.parse_args()
+    sys.exit(main(arguments.trivy_image, arguments.images))

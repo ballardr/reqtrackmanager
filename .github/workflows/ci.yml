@@ -1137,7 +1137,7 @@ jobs:
           TRIVY_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2
           TRIVY_JAVA_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-java-db:1,ghcr.io/aquasecurity/trivy-java-db:1
         run: |
-          python3 scripts/image_scan_gate.py \
+          python3 scripts/image_scan_gate.py --trivy-image "$TRIVY_IMAGE" \
             scan-backend:ci scan-backup:ci scan-frontend:ci scan-mcp-server:ci scan-converter:ci docs-smoke:test
 
   restore-test:
@@ -1336,7 +1336,7 @@ jobs:
         env:
           TRIVY_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-db:2,ghcr.io/aquasecurity/trivy-db:2
           TRIVY_JAVA_DB_REPOSITORY: public.ecr.aws/aquasecurity/trivy-java-db:1,ghcr.io/aquasecurity/trivy-java-db:1
-        run: python3 scripts/image_scan_gate.py "smoke-${{ matrix.image }}:ci"
+        run: python3 scripts/image_scan_gate.py --trivy-image "$TRIVY_IMAGE" "smoke-${{ matrix.image }}:ci"
 
       - name: Push image by digest
         id: push
