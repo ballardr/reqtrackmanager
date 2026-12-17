@@ -25635,3 +25635,12 @@ Identify: the pipeline's jobs against the branch. Verify: every job run locally,
 ### Phase 68 addendum: the scheduled flake hunt of 2026-12-14
 
 The `flake-hunt.yml` run of 2026-12-14 failed one story, `GraphCanvasShapes` "A small drawing with a long outside label opens at full size with the label in view": it read the node with a synchronous `getByLabelText` while the lazily loaded diagram still showed "Loading diagram…". The two stories that read a node first (this one and "A marker's text can be drawn outside its marker") now use `findNodeEl`, which waits for the node; the other readers already wait on a diagram element first. Five parallel runs of the file pass. **Decided by: Agent.** The scheduled workflows were skipped in the Phase 68 local run (**Decided by: User**), so this failure was found afterwards.
+
+## PR 82 CI failures (2026-12-17)
+
+Three failures on the pull request's first CI run, each fixed at its cause.
+
+- **Backend job: `ruff` E501** on `workflow_capture/mcp_tools.py` (the supersede tool's body parameter). The 11,135 tests and the coverage gate passed; the lint step that follows them failed. The line is wrapped. **Decided by: Agent.**
+- **E2E, "Add block menu": the last entry is reachable with the wheel.** The spec read the popover's box straight after opening a group. The popover re-fits itself to the window on the next animation frame after its content changes size (`Popover.tsx`), so the box read was the unclamped height (847 px in a 600 px window) in all three attempts. The assertion now polls for the settled box. **Decided by: Agent.**
+- **E2E, "project admin: action types" (flaky, passed on retry).** The New project dialog opened before the organisation list had loaded. The organisation picker then mounted with `autoFocus` while a name was being typed, took the focus, and the typed text was lost (Create stayed disabled; the trace shows an empty Name and the picker focused). This is a product defect on a slow connection, not only a test race. `ProjectListPage` now draws the New project and Import project fields only once the organisations are loaded (a spinner until then); a story pins it. Verified by four consecutive runs of both specs with no retries. **Decided by: Agent.**
+- The local test database still had the earlier shape of the unreleased `0220_workflow_capture` migration, which made organisation creation fail locally (`workflow_type_definitions` missing) and failed seven state-mutating specs; the checks ran against a temporary database that has since been dropped.

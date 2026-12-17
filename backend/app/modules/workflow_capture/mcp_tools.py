@@ -477,7 +477,13 @@ def _process() -> list[McpToolDefinition]:
             "replaced one; when this one is already approved the replaced one is archived at once. The response's "
             "`archive_outcomes` says whether it was archived and, if not, why (for example another workflow calls it).",
             "POST", "/workflows/{workflow_id}/supersede",
-            [_WORKFLOW, _body("replaced_workflow_id", "uuid", "The workflow this one replaces; an `id` from `workflow_capture_list_workflows`.", required=True)],
+            [
+                _WORKFLOW,
+                _body(
+                    "replaced_workflow_id", "uuid",
+                    "The workflow this one replaces; an `id` from `workflow_capture_list_workflows`.", required=True,
+                ),
+            ],
         ),
         _tool(
             "link_addresses",

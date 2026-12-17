@@ -234,6 +234,36 @@ export const CreateProjectFormOpens: Story = {
   },
 };
 
+/** Resolves the organisation list a story holds back, so a story can open the dialog before the organisations are known. */
+let releaseOrganisations: (orgs: Organization[]) => void = () => {};
+
+/** The dialog draws its fields only once the organisations are known, so a picker that arrives late cannot take the focus from a typed field. */
+export const CreateProjectWaitsForOrganisationsBeforeDrawingFields: Story = {
+  beforeEach: () => {
+    const pendingOrgs = new Promise<Organization[]>((resolve) => { releaseOrganisations = resolve; });
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.endsWith("/module-filter-options")) return MODULE_OPTIONS;
+      if (path.includes("/orgs?mine=true")) return pendingOrgs;
+      if (path.includes("templates_only=true")) return [];
+      return singleOrgProjects;
+    });
+    spyOn(api, "getPage").mockResolvedValue({ items: singleOrgProjects, total: singleOrgProjects.length });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("Atlas Platform")).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("button", { name: /New project/ }));
+    const dialog = within(document.body).getByRole("dialog", { name: "New project" });
+    await expect(within(dialog).getByRole("status")).toHaveTextContent("Loading");
+    await expect(within(dialog).queryByLabelText("Name")).not.toBeInTheDocument();
+
+    releaseOrganisations([org({ id: "org-1", name: "Acme Corp" }), org({ id: "org-2", name: "Beta Inc" })]);
+    const name = await within(dialog).findByLabelText("Name");
+    await userEvent.type(name, "Typed once");
+    await expect(name).toHaveValue("Typed once");
+  },
+};
+
 /** A manual-assignment organisation asks for the code on the form, states the rule, and sends it upper-cased. */
 export const CreateProjectAsksForCodeUnderManualAssignment: Story = {
   beforeEach: () => {
