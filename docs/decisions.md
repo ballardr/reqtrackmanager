@@ -25652,3 +25652,32 @@ Three failures on the pull request's first CI run, each fixed at its cause.
 - **Scope.** Both Trivy steps in `ci.yml` (the amd64 `image-scan` job and the arm64 smoke legs) call the script. Debian and Python findings behave exactly as before. A package that exists for amd64 only and never reaches arm64 stays a warning for as long as that holds; the warning is the visible record, and review of it belongs to whoever reads a green run's annotations.
 - **Static analysis.** Semgrep reported the Trivy image reference, read from the environment, as a tainted argument to `subprocess.run` (a list-form call with a pinned CI value, so not exploitable). The script now takes it as `--trivy-image` instead of reading `TRIVY_IMAGE`, and the workflow passes it explicitly; no suppression comment is used. Verified with the CI Semgrep invocation: no findings.
 - **Tests.** `backend/tests/test_image_scan_gate.py` pins the filtering (no fix, installable, unknown, other ecosystem, failed check) and the exit status. The availability check was also run against the real `nginx:1.31-alpine` image on both architectures (arm64: r33 unavailable, r32 available; amd64: r33 available).
+
+## Platform review, December 2026 (second review): Phase 0 sign-off (2026-12-18)
+
+**Decided by: User** for every row below, answered on 2026-12-17 (D1 to D4, D7, D10, D11, D13, D15, D16) and 2026-12-18 (D5, D6, D8, D9, D12, D14). The plan is `docs/plans/platform-review-2026-12-b-plan.md`; its section 4 holds each decision with its reasoning. **Time shape:** none (no time field is added or compared).
+
+| Decision | Outcome | Decided by |
+| --- | --- | --- |
+| D1 | Module 16 (Workflow Capture) merges to `main` before this plan builds; done as #82, and this branch sits on it. | User |
+| D2 | Future State becomes a Strategy type, only after a signed-off design phase; this reverses the Module 1 decision to keep it separate. The page group ships regardless. | User |
+| D3 | A rule-breaking link is refused when it is made, as a per-rule option, on by default for a new rule; a rule that exists before the change keeps it off so no link valid today is refused after an upgrade. | User (option, strict default), Agent (existing rules off) |
+| D4 | The MCP tool count falls through generic record tools with the record type as a parameter, into which modules register; typed list, get, create, update and state tools are retired only after a fresh AI session matches them; presets cover the client cap. | User (direction), Agent (details) |
+| D5 | Project creation gains a second, skippable Modules step, starting from the template's module state, else the organisation's defaults; held and required modules are locked on with the reason shown. | User |
+| D6 | A page group is one rail entry with a tab per record type; each type keeps its own route, list and detail page; an All tab only if it adds no new query shape. | User |
+| D7 | Consistency-review findings are fixed in this plan (Phase 2b and lettered phases set at triage). | User |
+| D8 | Button chrome: outlined only for secondary buttons in page content; none in the application header or navigation; a chevron only where a control opens a choice of values, never on an actions menu or a navigation entry. | User |
+| D9 | Registered configuration checks use a **new project-configuration check registry** (`ModuleDefinition.configuration_checks`), not `BaselineCheckProvider` and `HealthProvider`. The recommendation was to reuse those with a project-level flag; the User chose the separate registry because the checks asked for are facts about a project's configuration and the existing providers are shaped around a baseline's records of a type. Cost accepted: a profile row kind, evaluation points, health display and tests of its own. | User (against the recommendation) |
+| D10 | One standard end state, **Withdrawn**, with a reason, for approved records of every type; archiving an approved record is a withdrawal with the reason Archived; a record that is not approved is Archived, never Withdrawn; Rejected stays separate. | User |
+| D11 | A far-end approval condition may be enforced only on the move to approved, through a per-rule `enforce_at`. | User |
+| D12 | Withdrawal reasons are an overlay on the Withdrawn state, over closed kinds Superseded, Retired and Archived; an organisation may add its own reason names over the kinds (free names over a closed vocabulary, the stage workflow pattern). Phase 3b designs the table, hiding and restoring in a project, the nested-project fallback and bundle coverage. | User (names over kinds), Agent (kinds) |
+| D13 | The Change Request and Open Question state `withdrawn` (pulled back before a decision) is renamed **Cancelled**; legacy values stay accepted on input. | User |
+| D14 | Standard end kinds Completed (with a result overlay where a type records one), Withdrawn, Cancelled and Rejected, one label each; Completed only where a type has a result state; the Requirement's completion stays an overlay read through one helper. | User |
+| D15 | An Action's Passed or Failed result is held per use, on each requirement the action serves. | User |
+| D16 | Reinstate from Withdrawn only inside a window set by lifecycle policy (default 7 days, 0 means never, the shortest applying window wins); by default the approval right is needed, and the approval policy may widen or restrict it; Restart as Draft at any time. | User (window, default, who may reinstate), Agent (the rest) |
+
+**SOC 2.** No control is changed by recording these decisions; the phases that touch authorisation, approval, links and module switching carry their own identify, verify, remediate review.
+
+### Addendum: profiles force and set project configuration (2026-12-18)
+
+**Decided by: User.** The aim for the new check registry (D9) is that a governance profile can **force and set** project configuration, not only check it. **Decided by: User** (from three options): a separate Phase 4b, after Phase 4, adds apply and lock to the same registry, with its own design and sign-off; Phase 4 builds the registry with checks and required modules. **Decided by: Agent** (proposed in the plan, to be confirmed at the Phase 4b design): per-entry merge rules, additions only under an Enforced profile, and a check-only marker for a setting that must not be set from a profile. This confirms the choice of a separate registry in D9: the baseline and health providers are read-only and record-shaped, so they could not have carried apply or lock.
