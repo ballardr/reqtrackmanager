@@ -26,7 +26,7 @@
 
 ## Status / Resume Here
 
-73 / 77 phases complete (Phase 0, the sign-off, is not counted). 522 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49", D397 to D399 in "Phase 50", D400 to D418 in "Phase 51", D419 to D426 in "Phase 52", D427 to D439 in "Phase 52a", D440 to D452 in "Phase 52b", D453 to D456 in "Phase 53", D457 to D469 in "Phase 54", D470 to D473 in "Phase 55", D474 to D478 in "Phase 56", D479 to D482 in "Phase 57", D483 to D487 in "Phase 58", D488 to D491 in "Phase 59", D492 to D496 in "Phase 60", D497 to D500 in "Phase 61", D501 to D505 in "Phase 62", D506 to D513 in "Phase 63", D514 to D522 in "Phase 64"). Phases 22 to 65 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 65"). Next is 66 (MCP), then 67 (security) and 68 (local CI); the user starts each (see the phase notes for what Phase 66 inherits). Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 65 to 68; notes written before 2026-12-16 call them 56 to 59, so read those as 65 to 68 too.
+74 / 77 phases complete (Phase 0, the sign-off, is not counted). 528 decisions recorded (section 6 and `docs/decisions.md`; D339 to D350 are in "Phase 43", D351 to D358 in "Phase 44", D359 to D362 in "Phase 44a", D363 to D368 in "Phase 44b", D369 to D375 in "Phase 45", D376 to D380 in "Phase 46", D381 to D387 in "Phase 47", D388 to D391 in "Phase 48", D392 to D396 in "Phase 49", D397 to D399 in "Phase 50", D400 to D418 in "Phase 51", D419 to D426 in "Phase 52", D427 to D439 in "Phase 52a", D440 to D452 in "Phase 52b", D453 to D456 in "Phase 53", D457 to D469 in "Phase 54", D470 to D473 in "Phase 55", D474 to D478 in "Phase 56", D479 to D482 in "Phase 57", D483 to D487 in "Phase 58", D488 to D491 in "Phase 59", D492 to D496 in "Phase 60", D497 to D500 in "Phase 61", D501 to D505 in "Phase 62", D506 to D513 in "Phase 63", D514 to D522 in "Phase 64", D523 to D528 in "Phase 66"). Phases 22 to 66 are done and their account is in `docs/decisions.md` ("Phase 22" to "Phase 66"). Next is 67 (security), then 68 (local CI); the user starts each (see the phase notes for what Phase 67 inherits). Decisions-log entries written before 2026-12-14 call the docs, MCP, security and local CI phases 49 to 52; read them as 65 to 68; notes written before 2026-12-16 call them 56 to 59, so read those as 65 to 68 too.
 
 | # | Phase | Status |
 |---|-------|--------|
@@ -105,7 +105,7 @@
 | 63 | Pools and lanes on one row: a lane's pool, area and actor are chosen on its row with no expanded settings, and the Pool choice is not offered while the workflow has no pool | [x] Complete (2026-12-16), see Phase 63 notes |
 | 64 | Workflow Settings tidy: each group is a card with a heading that closes, in an order that puts the most used first; Common step types as a table, the type lists with Source and Enabled in their own columns, and the Add control beside the table, on the Project and Organisation pages | [x] Complete (2026-12-16), see Phase 64 notes |
 | 65 | Docs website, README, architecture doc, decisions log, SOC 2 check | [x] Complete (2026-12-16), see Phase 65 notes |
-| 66 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [ ] |
+| 66 | MCP verification: a fresh AI session exercises every tool Phase 11 adds against a locally seeded stack | [x] Complete (2026-12-17), see Phase 66 notes |
 | 67 | Security review: dependency, code-scanning and image findings, and identify, verify, remediate for every area the plan touched | [ ] |
 | 68 | Local CI review: every pipeline job run locally against the branch and made to pass, before the pull request | [ ] |
 
@@ -1493,6 +1493,13 @@ When the table reads 66/66: move this file to `docs/plans/completed/` and run `s
 
 - **Done:** the baseline policy gains a record-move kind (D440 to D452): forward status changes of any governed type are refused naming the blank fields; required fields may be limited to one record sub-type; Workflow type is the first use.
 - **For 56 (docs):** screenshots of the **Check forward status changes** checkbox and the Add required field dialog with **Limited to**; the glossary entry for a baseline check mentions status changes. **For 57 (MCP):** exercise `applies_to_moves` and `required_fields[].subtype` on the project and profile baseline tools, and a refused submit of a workflow that names the missing Type.
+
+### Phase 66 notes (2026-12-17)
+
+- Account, decisions D523 to D528, the per-tool table and the security review: `docs/decisions.md`, "Phase 66". One read tool was added (`workflow_capture_list_call_targets`, 48 tools in all: 12 read, 24 build, 3 move and revise, 4 copy, replace and publish, 5 reports); the rest of the fixes are tool descriptions and the module guidance. The user was asked before the AI approval switches were turned on (throwaway database only, off afterwards).
+- **Method:** a throwaway database, rebuilt backend and MCP server, `claude -p` in an empty directory with `--strict-mcp-config`, no tools, no settings, the toolsets header `workflow_capture,requirements`, plain-language tasks, two tokens (author, second approver). Eleven sessions, about $0.35 to $1.50 each.
+- **For 67 (security):** nothing beyond the new read tool; the module's MCP count in any scan note is 48. **For 68 (local CI):** `backend/tests/test_mcp_skill_reference.py` and `test_workflow_capture_mcp.py` pass with the regenerated reference.
+- **Traps:** the seeded workflows were made by the second member and approved by the author, so neither can approve a revision of them they requested or created: approval needs the other person's token, and a tester that edits a colleague's submission makes itself an editor; one `claude -p` session can hang on a model call (kill it and run it again); a `sleep` chain is blocked, so wait with a loop that exits on the `result` line of the session's stream.
 
 ### Phase 65 notes (2026-12-16)
 

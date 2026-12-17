@@ -3190,7 +3190,7 @@ Capture how work is done: a workflow with its steps, lanes and flows, linked to 
 
 Two things to do with these tools: read workflows and the reports, and, when the person asks, write them (create a workflow, build its outline, move it between states). Writes need `MCP_WRITES_ENABLED` and the Workflow Author role; the server refuses what the person could not do on the screen.
 
-Model: a **workflow** (`WFL-001`) has a purpose, a description and a state (draft, in review, approved, archived). An **approved** workflow is read-only: every writing tool is refused (409, naming `start_revision`) until `start_revision` makes a draft revision, which is approved again by an approver; the approved version keeps being served meanwhile. It holds one set of **steps** (`STP-001`; tasks, events, gateways), nested under each other as an outline. The same steps are shown as an outline, a BPMN diagram and a service blueprint, so there is nothing to keep in step. A step's **lane** (who or what does the work, optionally in a **pool**), **area** (a band of the blueprint) and **stage** are set on the step or continue from the step before it. Consecutive steps are connected in order; **flows** state the rest (branches, loops, failure paths). A step is a record of its own, so it can be linked: requirements implement it, pain points occur at it.
+Model: a **workflow** (`WFL-001`) has a purpose, a description and a state (draft, in review, approved, archived). An **approved** workflow is read-only: every writing tool is refused (409, naming `start_revision`) until `start_revision` makes a draft revision, which is approved again by an approver; the approved version keeps being served meanwhile. `has_pending_revision` means an approved version is still served while a revision (a draft, or in review, as `status` says) is worked on; `get_workflow` fills `shown_version` only when it shows a kept version rather than the live content. A call that would change nothing (clearing a lane actor that is already empty) is accepted; any change is refused. It holds one set of **steps** (`STP-001`; tasks, events, gateways), nested under each other as an outline. The same steps are shown as an outline, a BPMN diagram and a service blueprint, so there is nothing to keep in step. A step's **lane** (who or what does the work, optionally in a **pool**), **area** (a band of the blueprint) and **stage** are set on the step or continue from the step before it. Consecutive steps are connected in order; **flows** state the rest (branches, loops, failure paths). A step is a record of its own, so it can be linked: requirements implement it, pain points occur at it.
 
 Reports (read-only, one tool each; the generated reference lists the parameters):
 - **Workflow comparison**: `workflows` names two to four workflows (a code or title), and `WFL-001@2` reads version 2 of one. Details, lanes, steps and failure paths of each, then a matrix of the pain points linked to any of them with, for each workflow, where it records an Addresses link (a step code, "Whole workflow" or "No addressing link recorded"). It states what was recorded and does not say a pain point is solved.
@@ -3198,12 +3198,12 @@ Reports (read-only, one tool each; the generated reference lists the parameters)
 
 Read and write tools (names start `workflow_capture_`):
 - **Read.** `list_workflows`, `get_workflow` (steps in outline order, lanes, areas, stages, flows, and the moves you may make), `list_steps`, `get_step`, `list_versions`, `get_linked_records` (the records linked to a workflow or its steps that you may open) and `check_workflow`.
-- **Build an outline.** `create_workflow`, then `add_lane`, `add_step` (use `parent_step_id` to nest) and `add_flow` for what the order does not say. To insert a step into the flow, `add_step` with `after_step_id` (the order connects it to its neighbours), and give `connections` for a branch, a failure path or a message so the step and its connections are stored together; a step placed after an event whose `flow_role` is `end` is refused unless a connection reaches it. An event is one `step_type` (`event`): it is drawn as a start, intermediate or end event from its connections (read `event_look`), and `flow_role` (`automatic`, `start`, `end`) covers what the order cannot say, such as an event that ends the flow in the middle of the outline. An event that waits (for a message or input, a timer or a condition) takes a `trigger` and `trigger_detail` (`3 days`, `Lab result received`); the trigger is a marker and never changes how the event is drawn. Steps with no flow between them are read in outline order. A step's `number` (`2.1`) is its place in the outline, read-only and renumbered when steps move; name a step to the person by its code and number. Edit with `update_workflow`, `update_step` and the matching `update_*`, and reorder or nest with `move_step`; each update quotes the `row_version` you last read (409 means someone changed it first: read it again).
+- **Build an outline.** `create_workflow`, then `add_lane`, `add_step` (use `parent_step_id` to nest) and `add_flow` for what the order does not say. To insert a step into the flow, `add_step` with `after_step_id` (the order connects it to its neighbours), and give `connections` for a branch, a failure path or a message so the step and its connections are stored together; a step placed after an event whose `flow_role` is `end` is refused unless a connection reaches it. An event is one `step_type` (`event`): it is drawn as a start, intermediate or end event from its connections (read `event_look`), and `flow_role` (`automatic`, `start`, `end`) covers what the order cannot say, such as an event that ends the flow in the middle of the outline. An event that waits (for a message or input, a timer or a condition) takes a `trigger` and `trigger_detail` (`3 days`, `Lab result received`); the trigger is a marker and never changes how the event is drawn. Steps with no flow between them are read in outline order. The order makes no connection into a step that an explicit sequence connection already enters (the target of a loop or branch) or out of a step that has an explicit outgoing one, so inserting a step before such a step needs a connection to it; `check_workflow` reports it as an unreachable or dead-end step. A step's `number` (`2.1`) is its place in the outline, read-only and renumbered when steps move; name a step to the person by its code and number. Edit with `update_workflow`, `update_step` and the matching `update_*`, and reorder or nest with `move_step`; each update quotes the `row_version` you last read (409 means someone changed it first: read it again).
 - **Service blueprint.** `add_standard_areas` adds the five standard areas; put each lane in one with `area_id`, and name the phases with `add_stage`. The BPMN drawing is laid out by the server and arranged on screen; an AI does not write its XML to build a workflow.
 - **Views and BPMN files.** `set_views` hides a view (`outline`, `bpmn`, `blueprint`); the steps are the same in all three. To bring in a BPMN 2.0 file from another tool, `preview_bpmn_import` with its XML text (read what it drops and implies, and tell the person), then `import_bpmn`, which makes a new draft; drawing positions are not kept.
 - **Check before submitting.** `check_workflow` lists errors (a step with no way out, an unreachable step, an activity with no failure path while the workflow has no default failure mode) and warnings. Submitting and approving refuse errors. A failure path is a flow of kind `failure` from an activity; `default_failure_description` covers every activity without one.
 - **Workflow type.** A workflow may have a **type** (Data flow, User interaction, People and systems, or a project's own): `list_workflow_types` gives each type's `id`, name and what it means; pass the `id` as `workflow_type_id` on `create_workflow` or `update_workflow` (null clears it), and filter `list_workflows` by the type's name. A project may require a type when a workflow is created, or before it is submitted or approved (`check_workflow` then reports "The workflow has no type" and the move is refused); an approved workflow's type changes only in a revision. The type is what a Traceability rule or an approval right for one type selects by, so do not retype a workflow to avoid a rule.
-- **Move it.** `transition_workflow` quotes the `row_version`; `get_workflow` lists the moves allowed. A project may turn off the review step, so a draft can be approved directly; only an approver approves. To change an approved workflow, `start_revision` first. Approving through MCP needs the project's and organisation's AI approval switches; if the server refuses, tell the person.
+- **Move it.** `transition_workflow` quotes the `row_version`; `get_workflow` lists the moves allowed. A project may turn off the review step, so a draft can be approved directly; only an approver approves. A workflow in review stays editable: a change is accepted, flagged `changed_since_submission` and recorded against the person who made it, so do not edit a colleague's submission to test a tool. To change an approved workflow, `start_revision` first. Approving through MCP needs the project's and organisation's AI approval switches; if the server refuses, tell the person.
 - **Lane actors.** `get_actor_options` lists the Personas, Stakeholders, Stakeholder Groups and architecture elements a lane may name; `set_lane_actor` names one. Naming an actor links the workflow to it.
 - **Links are core tools.** Link a pain point to the step where it occurs, or a requirement to the step it implements, with `create_artefact_link` (read the types with `list_artefact_link_types`); this module has no tool for those.
 - **Copy and replace.** `copy_workflow` makes a new draft from another workflow's content (fresh step codes; links, comments and tags are not copied); with `replaces` the copy also replaces the source, and `supersede_workflow` records the same for two existing workflows of one project. Approving the replacing workflow archives the replaced one unless something calls it or the approver may not archive it; the response's `archive_outcomes` says which and why, so tell the person. `get_related_records` lists the records linked to the replaced workflow (or `source_workflow_id`) and its steps, each marked with where this workflow already addresses it; `link_addresses` records that this workflow, or one of its steps, addresses a Pain Point or Risk. Link only what it really addresses.
@@ -3256,7 +3256,7 @@ Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `view
 
 #### `workflow_capture_list_versions` (read)
 
-Lists the kept versions of a workflow, newest first.
+Lists the kept versions of a workflow, newest first. `is_served` marks the approved version that is still served while a revision is pending; with no revision pending nothing is marked, and the workflow itself is what readers see.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path)
 
@@ -3278,6 +3278,12 @@ The records a lane may name as its actor: Personas, Stakeholders, Stakeholder Gr
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path)
 
+#### `workflow_capture_list_call_targets` (read)
+
+The workflows any step of this workflow may call (its `called_workflow_id`; the list is the same for every step): code, title, the state callers see (an approved workflow with a revision pending reads approved) and where each lives. Use before setting `called_workflow_id` on `workflow_capture_add_step` or `workflow_capture_update_step`.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path)
+
 #### `workflow_capture_preview_publish` (read)
 
 What publishing a project workflow to the organisation would copy and need a choice for (calls to project workflows, project actors, an earlier copy). Writes nothing.
@@ -3286,7 +3292,7 @@ Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `sour
 
 #### `workflow_capture_create_workflow` (write)
 
-Creates a workflow in Draft. Add its lanes next, then its steps and flows.
+Creates a workflow in Draft with no owner unless `owner` is given. Add its lanes next, then its steps and flows.
 
 Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `purpose` (string, in body), `description` (string, in body), `lane_label` (string, in body), `line_names` (string, in body), `connection_routing` (string, in body), `boundary_symbol` (string, in body), `boundary_position` (string, in body), `default_failure_description` (string, in body), `owner` (object, in body), `workflow_type_id` (uuid, in body)
 
@@ -3322,7 +3328,7 @@ Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `lane
 
 #### `workflow_capture_delete_lane` (write)
 
-Deletes a lane; its steps stay and continue the lane before it.
+Deletes a lane, or a pool (a lane of kind `pool`) with the lanes in it; its steps stay and continue the lane before it.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `lane_id*` (uuid, in path)
 
@@ -3370,7 +3376,7 @@ Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `stag
 
 #### `workflow_capture_add_step` (write)
 
-Adds a step to the workflow: last at the top level, or under `parent_step_id`, or at `position`. A step that sets no lane or stage continues the previous step's. Consecutive steps are connected in order unless a flow says otherwise. A process is entered at its first step and left at its last, or at an event whose `flow_role` is `start` or `end`; an activity needs a failure path or the workflow a default failure mode. To add a step to the flow, put it right after the step it follows (`after_step_id`): the order then connects it to that step and to the one after it. Name a connection in `connections` where the order cannot make it (a branch from a gateway, a failure path, a message); the step and its connections are stored together or not at all. A step placed after an event whose `flow_role` is `end` is refused unless a connection reaches it.
+Adds a step to the workflow: last at the top level, or under `parent_step_id`, or at `position`. A step that sets no lane or stage continues the previous step's. Consecutive steps are connected in order, except that the order makes no connection into a step that an explicit sequence connection already enters (a loop or branch target) or out of a step that has an explicit outgoing one: connect those with `connections` or `workflow_capture_add_flow`, and read `workflow_capture_check_workflow` after inserting before such a step. A process is entered at its first step and left at its last, or at an event whose `flow_role` is `start` or `end`; an activity needs a failure path or the workflow a default failure mode. To add a step to the flow, put it right after the step it follows (`after_step_id`): the order then connects it to that step and to the one after it. Name a connection in `connections` where the order cannot make it (a branch from a gateway, a failure path, a message); the step and its connections are stored together or not at all. An `after_step_id` naming an event whose `flow_role` is `end` is refused unless a connection reaches the step; a step added by `position` or at the end is placed where asked and the flow check reports it if nothing reaches it.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `name*` (string, in body), `parent_step_id` (uuid, in body), `position` (integer, in body), `after_step_id` (uuid, in body), `connections` (array, in body), `description` (string, in body), `step_type` (string, in body), `flow_role` (string, in body), `trigger` (string, in body), `trigger_detail` (string, in body), `lane_id` (uuid, in body), `stage_id` (uuid, in body), `called_workflow_id` (uuid, in body)
 
@@ -3424,7 +3430,7 @@ Parameters: `project_id*` (uuid, in path), `xml*` (string, in body), `title` (st
 
 #### `workflow_capture_import_bpmn` (write)
 
-Makes a new draft workflow from a BPMN 2.0 file. Read `workflow_capture_preview_bpmn_import` first; positions on the drawing are not kept, the workflow is laid out again.
+Makes a new draft workflow from a BPMN 2.0 file, owned by the caller. Read `workflow_capture_preview_bpmn_import` first; positions on the drawing are not kept, the workflow is laid out again.
 
 Parameters: `project_id*` (uuid, in path), `xml*` (string, in body), `title` (string, in body)
 
@@ -3466,7 +3472,7 @@ Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `reco
 
 #### `workflow_capture_publish_workflow` (write)
 
-Publishes a project workflow to the organisation as a draft copy, or as a new version of an earlier copy. Read `workflow_capture_preview_publish` first and quote its `row_version`, `source` and any choices.
+Publishes a project workflow to the organisation as a draft copy, or as a new version of an earlier copy. Read `workflow_capture_preview_publish` first and quote its `row_version`, `source` and any choices. The copy belongs to the project's organisation; read it with `workflow_capture_get_workflow` through any project of that organisation.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `source*` (string, in body), `mode*` (string, in body), `row_version*` (integer, in body), `target_row_version` (integer, in body), `calls` (object, in body), `removed_steps` (string, in body)
 

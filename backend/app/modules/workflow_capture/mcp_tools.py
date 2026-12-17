@@ -67,7 +67,8 @@ _INCLUDE_ARCHIVED = _query("include_archived", "boolean", "Also list archived wo
 _SEARCH = _query("search", "string", "Text matched against the code, name and description.")
 _VIEW = _query(
     "view", "string",
-    "While a revision of an approved workflow is pending: `draft` for the revision, `approved` for the version still served.",
+    "While a revision of an approved workflow is pending: `draft` for the revision, `approved` for the version still "
+    "served (what readers and calling workflows see).",
 )
 _DELETE_LINKS = _query(
     "delete_links", "boolean", "Delete the record even when it has links or comments (they are deleted with it).",
@@ -142,7 +143,7 @@ _STEP_FIELDS = [
         "The lane the step is in; left out, the step continues the previous step's lane (a new step's first one has none).",
     ),
     _body("stage_id", "uuid", "The stage the step is in; left out, the step continues the previous step's stage."),
-    _body("called_workflow_id", "uuid", "The workflow this step calls; find candidates in the workflow's `call-targets`."),
+    _body("called_workflow_id", "uuid", "The workflow this step calls; find candidates with `workflow_capture_list_call_targets`."),
 ]
 
 _STEP_PLACE = [
@@ -208,8 +209,10 @@ def _reads() -> list[McpToolDefinition]:
             "GET", "/workflows/{workflow_id}/check", [_WORKFLOW, _VIEW],
         ),
         _tool(
-            "list_versions", "Lists the kept versions of a workflow, newest first.", "GET", "/workflows/{workflow_id}/versions",
-            [_WORKFLOW],
+            "list_versions",
+            "Lists the kept versions of a workflow, newest first. `is_served` marks the approved version that is still served "
+            "while a revision is pending; with no revision pending nothing is marked, and the workflow itself is what readers see.",
+            "GET", "/workflows/{workflow_id}/versions", [_WORKFLOW],
         ),
         _tool(
             "get_linked_records",
@@ -231,6 +234,14 @@ def _reads() -> list[McpToolDefinition]:
             "GET", "/workflows/{workflow_id}/actor-options", [_WORKFLOW],
         ),
         _tool(
+            "list_call_targets",
+            "The workflows any step of this workflow may call (its `called_workflow_id`; the list is the same for every step): "
+            "code, title, the state callers see "
+            "(an approved workflow with a revision pending reads approved) and where each lives. Use before setting "
+            "`called_workflow_id` on `workflow_capture_add_step` or `workflow_capture_update_step`.",
+            "GET", "/workflows/{workflow_id}/call-targets", [_WORKFLOW],
+        ),
+        _tool(
             "preview_publish",
             "What publishing a project workflow to the organisation would copy and need a choice for (calls to project "
             "workflows, project actors, an earlier copy). Writes nothing.",
@@ -245,7 +256,7 @@ def _writes() -> list[McpToolDefinition]:
     return [
         _tool(
             "create_workflow",
-            "Creates a workflow in Draft. Add its lanes next, then its steps and flows.",
+            "Creates a workflow in Draft with no owner unless `owner` is given. Add its lanes next, then its steps and flows.",
             "POST", "/workflows",
             [{**_WORKFLOW_FIELDS[0], "required": True}, *_WORKFLOW_FIELDS[1:]],
         ),
@@ -292,7 +303,8 @@ def _writes() -> list[McpToolDefinition]:
              )],
         ),
         _tool(
-            "delete_lane", "Deletes a lane; its steps stay and continue the lane before it.", "DELETE",
+            "delete_lane", "Deletes a lane, or a pool (a lane of kind `pool`) with the lanes in it; its steps stay and continue the lane before it.",
+            "DELETE",
             "/workflows/{workflow_id}/lanes/{lane_id}", [_WORKFLOW, _LANE],
         ),
         _tool(
@@ -333,17 +345,21 @@ def _writes() -> list[McpToolDefinition]:
         _tool(
             "add_step",
             "Adds a step to the workflow: last at the top level, or under `parent_step_id`, or at `position`. A step that "
-            "sets no lane or stage continues the previous step's. Consecutive steps are connected in order unless a flow "
-            "says otherwise. A process is entered at its first step and left at its last, or at an event whose `flow_role` is "
+            "sets no lane or stage continues the previous step's. Consecutive steps are connected in order, except that the "
+            "order makes no connection into a step that an explicit sequence connection already enters (a loop or branch "
+            "target) or out of a step that has an explicit outgoing one: connect those with `connections` or "
+            "`workflow_capture_add_flow`, and read `workflow_capture_check_workflow` after inserting before such a step. A "
+            "process is entered at its first step and left at its last, or at an event whose `flow_role` is "
             "`start` or `end`; an activity needs a failure path or the workflow a default failure mode. To add a step to "
             "the flow, put it right after the step it follows "
             "(`after_step_id`): the order then connects it to that step and to the one after it. Name a connection "
             "in `connections` where the order cannot make it (a branch from a gateway, a failure path, a message); the "
-            "step and its connections are stored together or not at all. A step placed after an event whose `flow_role` is "
-            "`end` is refused unless a connection reaches it.",
+            "step and its connections are stored together or not at all. An `after_step_id` naming an event whose `flow_role` "
+            "is `end` is refused unless a connection reaches the step; a step added by `position` or at the end is placed "
+            "where asked and the flow check reports it if nothing reaches it.",
             "POST", "/workflows/{workflow_id}/steps",
             [_WORKFLOW, _body("name", "string", "The step's name.", required=True), *_STEP_PLACE,
-             _body("after_step_id", "uuid", "Put the step right after this one."),
+             _body("after_step_id", "uuid", "Put the step right after this one, at its level (after the whole group of its child steps)."),
              _body("connections", "array",
                    "Connections to make with the step, each {step_id, direction (`from`: step_id leads to the new step; "
                    "`to`: the new step leads to step_id), flow_kind (`sequence`, `failure`, `message`, `association`; "
@@ -361,7 +377,7 @@ def _writes() -> list[McpToolDefinition]:
             "PUT", "/steps/{step_id}/move",
             [_STEP, _body("parent_step_id", "uuid", "The step to nest it under; null for the top level.", nullable=True),
              _body("position", "integer", "Where it is among its new siblings, from 0."),
-             _body("after_step_id", "uuid", "Put it right after this step.")],
+             _body("after_step_id", "uuid", "Put it right after this step, at its level (after the whole group of its child steps).")],
         ),
         _tool(
             "delete_step",
@@ -410,8 +426,8 @@ def _writes() -> list[McpToolDefinition]:
         ),
         _tool(
             "import_bpmn",
-            "Makes a new draft workflow from a BPMN 2.0 file. Read `workflow_capture_preview_bpmn_import` first; positions on "
-            "the drawing are not kept, the workflow is laid out again.",
+            "Makes a new draft workflow from a BPMN 2.0 file, owned by the caller. Read `workflow_capture_preview_bpmn_import` first; "
+            "positions on the drawing are not kept, the workflow is laid out again.",
             "POST", "/workflows/import-bpmn",
             [_body("xml", "string", "The BPMN 2.0 document, at most 1 MB.", required=True),
              _body("title", "string", "The new workflow's title; the file's own name for the process by default.")],
@@ -479,7 +495,9 @@ def _process() -> list[McpToolDefinition]:
         _tool(
             "publish_workflow",
             "Publishes a project workflow to the organisation as a draft copy, or as a new version of an earlier copy. Read "
-            "`workflow_capture_preview_publish` first and quote its `row_version`, `source` and any choices.",
+            "`workflow_capture_preview_publish` first and quote its `row_version`, `source` and any choices. The copy belongs "
+            "to the project's organisation; read it with `workflow_capture_get_workflow` through any project of that "
+            "organisation.",
             "POST", "/workflows/{workflow_id}/publish",
             [_WORKFLOW, _body("source", "string", "`approved` or `draft`, as the preview offered.", required=True),
              _body("mode", "string", "`update` replaces the content of the earlier organisation copy; `new` makes a separate copy.", required=True),

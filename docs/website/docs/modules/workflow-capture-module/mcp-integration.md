@@ -4,11 +4,11 @@ sidebar_position: 11
 
 # AI assistant (MCP) integration
 
-The module contributes 47 tools, named `workflow_capture_*`, to the [MCP server](../../api-integrations/ai-assistants-mcp/overview.md). They register when the module is enabled for an organisation.
+The module contributes 48 tools, named `workflow_capture_*`, to the [MCP server](../../api-integrations/ai-assistants-mcp/overview.md). They register when the module is enabled for an organisation.
 
 | Group | Tools |
 | --- | --- |
-| **Read** (11) | `list_workflows`, `list_workflow_types`, `get_workflow`, `list_steps`, `get_step`, `check_workflow`, `list_versions`, `get_linked_records`, `get_related_records`, `get_actor_options`, `preview_publish` |
+| **Read** (12) | `list_workflows`, `list_workflow_types`, `get_workflow`, `list_steps`, `get_step`, `check_workflow`, `list_versions`, `get_linked_records`, `get_related_records`, `get_actor_options`, `list_call_targets`, `preview_publish` |
 | **Build an outline** (24) | `create_workflow`, `update_workflow`, `delete_workflow`, `add_lane`, `update_lane`, `set_lane_actor`, `delete_lane`, `add_area`, `add_standard_areas`, `update_area`, `delete_area`, `add_stage`, `update_stage`, `delete_stage`, `add_step`, `update_step`, `move_step`, `delete_step`, `add_flow`, `update_flow`, `delete_flow`, `set_views`, `preview_bpmn_import`, `import_bpmn` |
 | **Move and revise** (3) | `transition_workflow`, `start_revision`, `save_version` |
 | **Copy, replace and publish** (4) | `copy_workflow`, `supersede_workflow`, `link_addresses`, `publish_workflow` |
