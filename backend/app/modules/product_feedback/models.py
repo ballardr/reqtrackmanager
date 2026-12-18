@@ -83,7 +83,7 @@ class EnhancementRequestVersion(UUIDPKMixin, Base):
             `models.principal`) looking after the request; both null when unowned. No foreign
             key; `services.principals.validate_principal` checks it on write and `module.py`'s
             `principal_references` guard group deletion.
-        decline_reason: Why the request was declined (mandatory when the status is `DECLINED`).
+        decline_reason: Why the request was rejected (mandatory when the status is `DECLINED`).
         A version's scoring levels are `EnhancementRequestVersionScore` rows, one per axis it has a level on
             (`scoring.py`); an axis with no row is unscored. A score is derived from them on every read under
             the model chosen when viewing, never stored.
@@ -335,7 +335,7 @@ class EnhancementRequestRequesterChannel(UUIDPKMixin, TimestampMixin, Base):
 
 
 class ProjectFeedbackSettings(UUIDPKMixin, TimestampMixin, RequestCached, Base):
-    """A project's Product Feedback settings (a row exists only once a project administrator has set one).
+    """A project's Product feedback settings (a row exists only once a project administrator has set one).
 
     Attributes:
         project_id: The project (one row at most).

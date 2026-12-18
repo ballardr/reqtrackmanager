@@ -31,7 +31,7 @@ VS Code's MCP support uses `.vscode/mcp.json` with an `inputs` array so the toke
 
 Open the Command Palette → **MCP: Add Server** → **HTTP** as an alternative to hand-writing the file, then paste the URL and let VS Code walk you through the input prompt. Click **Start** at the top of `mcp.json` to connect.
 
-There's no `headersHelper` equivalent in VS Code today, so a token configured this way needs manually re-entering (Command Palette → **MCP: Add Server** again, or clear the stored input) once it expires — a [Personal Access Token](../authenticating.md) is the more convenient choice here than a 12-hour session token, since you'll re-enter it far less often. `X-Default-Project-Id`/`X-Default-Organization-Id` are optional (see [Overview → Default organisation/project scope](./overview.md#default-organisationproject-scope)) — add them as plain static entries in the same `"headers"` object, or drop the line entirely if you don't want a default scope.
+There's no `headersHelper` equivalent in VS Code today, so a token configured this way needs manually re-entering (Command Palette → **MCP: Add Server** again, or clear the stored input) once it expires — a [Personal access token](../authenticating.md) is the more convenient choice here than a 12-hour session token, since you'll re-enter it far less often. `X-Default-Project-Id`/`X-Default-Organization-Id` are optional (see [Overview → Default organisation/project scope](./overview.md#default-organisationproject-scope)) — add them as plain static entries in the same `"headers"` object, or drop the line entirely if you don't want a default scope.
 
 ## Where this fits
 

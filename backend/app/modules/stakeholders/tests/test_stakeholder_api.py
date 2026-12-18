@@ -188,7 +188,7 @@ def test_lifecycle_transitions_and_illegal_409(client, admin_token):
 
 
 def test_new_org_gets_default_stakeholder_types(client, admin_token):
-    org, token = create_org_admin_in(client, admin_token, "Stakeholder Types Seed Co")
+    org, token = create_org_admin_in(client, admin_token, "Stakeholder types Seed Co")
     enabled = client.put(f"/api/v1/orgs/{org['id']}/modules/stakeholders", json={"enabled": True}, headers=auth_headers(token))
     assert enabled.status_code == 200
     types = client.get(_org_base(org["id"]) + "/stakeholder-types", headers=auth_headers(token)).json()

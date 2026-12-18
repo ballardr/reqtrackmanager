@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 import { PERSONAS, loginAs, selectPreferencesGroup } from "./helpers";
 
 /**
- * End-to-end proof that a Personal Access Token created through the UI is a working, independently revocable
+ * End-to-end proof that a Personal access token created through the UI is a working, independently revocable
  * bearer credential. RBAC scoping and expiry are covered by backend/tests/test_personal_access_tokens.py; this spec
  * proves what only a browser and API round trip can: the token the UI hands the user authenticates, and revoking it
  * through the UI invalidates it immediately.
@@ -11,11 +11,11 @@ import { PERSONAS, loginAs, selectPreferencesGroup } from "./helpers";
 
 const apiBaseUrl = "http://localhost:8000";
 
-test("a Personal Access Token created via Preferences authenticates a real API call, and revoking it kills that access immediately", async ({ page }) => {
+test("a Personal access token created via Preferences authenticates a real API call, and revoking it kills that access immediately", async ({ page }) => {
   await loginAs(page, PERSONAS.orgAdminAlphaBeta.email);
 
   await page.goto("/preferences");
-  await selectPreferencesGroup(page, "Personal Access Tokens");
+  await selectPreferencesGroup(page, "Personal access tokens");
   // The create form opens in a `Modal`, not a permanently-visible nested accordion.
   await page.getByRole("button", { name: "New personal access token" }).click();
   await page.getByPlaceholder('e.g. "MCP server"').fill("Playwright E2E token");

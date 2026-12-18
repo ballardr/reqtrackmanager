@@ -10,7 +10,7 @@ A personal access token (PAT) is a long-lived credential for non-interactive too
 
 ## Creating a token
 
-From **Preferences → Personal Access Tokens**, click **New personal access token**: give it a name, choose which organisation(s) it can access, optionally narrow it to specific projects within them (leave every project unchecked for a token that follows the account's full organisation-level access), and pick an expiry — the picker warns if a chosen lifetime exceeds what the server allows.
+From **Preferences → Personal access tokens**, click **New personal access token**: give it a name, choose which organisation(s) it can access, optionally narrow it to specific projects within them (leave every project unchecked for a token that follows the account's full organisation-level access), and pick an expiry — the picker warns if a chosen lifetime exceeds what the server allows.
 
 | Creating a token |
 | --- |
@@ -21,7 +21,7 @@ The token's value is shown once, at creation — it isn't retrievable again afte
 
 ## Using and revoking a token
 
-Pass the token as `Authorization: Bearer <token>` on API requests. From the same Personal Access Tokens page, an existing token can be revoked at any time, immediately invalidating it.
+Pass the token as `Authorization: Bearer <token>` on API requests. From the same Personal access tokens page, an existing token can be revoked at any time, immediately invalidating it.
 
 A token is a scoped, headless credential, so it cannot manage credentials or access: creating, listing or revoking tokens, changing the password, enrolling or disabling two-factor authentication, granting or revoking any role, creating an account with a chosen password, issuing the SCIM token, changing single sign-on or the organisation's advanced settings, and leaving an organisation all need an interactive sign-in (the API answers 403 to a token). The lists it can read (projects, organisations, memberships, reviews due, notifications) show only the organisations and projects it is limited to. A token is revoked automatically when a password is reset through the emailed link and when two-factor authentication is switched off, but not by a routine password change. Otherwise a token limited to one project could mint one with everything its owner can reach. A token also cannot ride in a URL; to download a file from a script, send the token in the `Authorization` header.
 

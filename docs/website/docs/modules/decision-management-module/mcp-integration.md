@@ -12,13 +12,13 @@ Eleven tools are read-only. **Approving/rejecting a Decision is the one exceptio
 
 | You ask | Tool it maps to |
 | --- | --- |
-| "What Decision Types does this project use?" | `decisions_list_decision_types` |
+| "What Decision types does this project use?" | `decisions_list_decision_types` |
 | "What Decisions are recorded on this project?" | `decisions_list_decisions` |
 | "What did we decide about the authentication approach?" (once you have the Decision) | `decisions_get_decision` |
 | "What Requirements does this Decision implement or affect?" | `decisions_list_decision_relationships` |
 | "What's the discussion history on this Decision?" | `decisions_list_decision_comments` |
 | "What files are attached to this Decision?" | `decisions_list_decision_files` |
-| "What Decision Templates does this organisation have available?" | `decisions_list_decision_templates` |
+| "What Decision templates does this organisation have available?" | `decisions_list_decision_templates` |
 | "Show the decision register." / "What approvals have been waiting longest?" / "What did we decide last month?" / "Which decisions have no linked requirement?" | `decisions_get_decision_register_report` / `decisions_get_approval_ageing_report` / `decisions_get_decision_log_report` / `decisions_get_rationale_coverage_report` (see [Reports](./reports.md)) |
 
 ## What you can ask it to do (write mode)

@@ -27,10 +27,11 @@ from typing import Any
 from sqlalchemy import Boolean, func, literal, select
 
 from app.models.change_request import ChangeRequest, ChangeRequestVersion, ReviewComment
-from app.models.enums import ChangeRequestStatus, RequirementActionOutcome, RequirementStatus, ReviewTargetType
+from app.models.enums import RequirementActionOutcome, RequirementStatus, ReviewTargetType
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_action import RequirementAction
 from app.modules.registry import ArtefactSearchProvider, SearchColumns, SearchComments, SearchField
+from app.services.change_request_summary import CHANGE_REQUEST_STATUS_LABEL
 
 _CHANGE_REQUEST_FALLBACK_TITLE = "Change request"
 
@@ -163,7 +164,7 @@ def _change_request_provider() -> ArtefactSearchProvider:
             SearchField("description", "Description", latest(ChangeRequestVersion.proposed_description), markdown=True),
             SearchField("decision_note", "Decision note", ChangeRequest.decision_note, markdown=True),
         ),
-        status_labels=humanise_labels(ChangeRequestStatus),
+        status_labels=CHANGE_REQUEST_STATUS_LABEL,
         comments=_review_comments(ReviewTargetType.CHANGE_REQUEST),
     )
 

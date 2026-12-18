@@ -5,7 +5,7 @@ The `RecordTableProvider`s of the five record types: list columns exported to
 CSV, PDF and Word and imported from the same CSV.
 - Create and update use the endpoints' own checks and write paths (`edits.py`).
 - `status` and `Tags` are export-only; a file never moves a record through its
-  lifecycle. Pain Point scoring columns hold the General level (manager tier).
+  lifecycle. Pain point scoring columns hold the General level (manager tier).
 - Organisation-owned types also declare an `OrganizationRecordTable`.
 """
 

@@ -564,7 +564,7 @@ class IncomingRelationshipOut(BaseModel):
     scope: str
 
 
-# --- Stakeholder Groups --------------------------------------------
+# --- Stakeholder groups --------------------------------------------
 
 
 class StakeholderGroupCreate(BaseModel):

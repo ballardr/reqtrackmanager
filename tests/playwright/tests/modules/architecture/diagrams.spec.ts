@@ -513,7 +513,7 @@ test.describe("System Architecture: diagram editor", () => {
       await expect(page.getByRole("region", { name: "Selection" }).locator('input[value="Telemetry"]')).toBeVisible();
     });
 
-    await test.step("the Add menu ends with the setup entry, which opens the Element Types settings", async () => {
+    await test.step("the Add menu ends with the setup entry, which opens the Element types settings", async () => {
       await page.getByRole("button", { name: "Add to diagram" }).click();
       await clickMenuRow(page, "Set up element types");
       await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/admin/architecture/architecture-element-types`));

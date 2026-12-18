@@ -1,9 +1,9 @@
 """
 Module: routers.pats
 
-Self-service Personal Access Token management: create, list and revoke (single or all at once) the
+Self-service Personal access token management: create, list and revoke (single or all at once) the
 caller's own tokens. The org-admin and server-admin incident-response actions (per-token revoke/descope,
-bulk revoke-all) live with those routers' other admin actions (docs/decisions.md's "Personal Access Tokens").
+bulk revoke-all) live with those routers' other admin actions (docs/decisions.md's "Personal access tokens").
 
 Every endpoint needs an interactive session (`deps.get_current_session_user`), never a PAT: a token that
 could mint a wider or longer-lived token would make its own scope and expiry meaningless.
@@ -77,7 +77,7 @@ def create_pat(
     current_user: User = Depends(get_current_session_user),
     db: Session = Depends(get_db),
 ):
-    """Creates a new Personal Access Token, scoped to the given orgs.
+    """Creates a new Personal access token, scoped to the given orgs.
 
     The caller must hold some role in every listed org — not a security
     boundary by itself (real RBAC still gates everything the token is

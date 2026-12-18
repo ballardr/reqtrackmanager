@@ -4,7 +4,7 @@ Module: modules.compliance.global_router
 The two Compliance endpoints with no single `organization_id` or `project_id` to key a path off, mounted through
 `ModuleDefinition.get_global_router` under the bare `/api/v1/compliance` prefix:
 
-- `GET /api/v1/compliance/nav-visibility`: whether the caller sees the top-level "Compliance Standards" nav tab. It
+- `GET /api/v1/compliance/nav-visibility`: whether the caller sees the top-level "Compliance standards" nav tab. It
   aggregates across every organisation the caller belongs to.
 - `GET /api/v1/compliance/standards/{standard_id}`: resolves a standard to its owning organisation from its id alone,
   as `app.routers.projects.get_project` does for a project, so the frontend `/standards/:standardId` workspace can
@@ -49,7 +49,7 @@ _MODULE_KEY = "compliance"
 def get_nav_visibility(
     current_user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ) -> ComplianceNavVisibilityOut:
-    """Whether the caller should see the "Compliance Standards" nav-rail tab.
+    """Whether the caller should see the "Compliance standards" nav-rail tab.
 
     `True` if, for any organisation the caller directly belongs to (a `UserOrgRole` row), compliance is effectively
     enabled (`app.modules.registry.is_module_enabled`) AND either the caller is that organisation's effective compliance

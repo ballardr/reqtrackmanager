@@ -21,7 +21,7 @@ test.describe("Compliance Module: status tabs of the Standards page", () => {
     // The list has no organisation chosen, so the tab reads every organisation the person may read.
     await expect(page).toHaveURL(/\/standards\/by-standard$/);
     await expect(page.getByRole("tab", { name: "By standard", exact: true })).toHaveAttribute("aria-selected", "true");
-    await expect(page.getByRole("navigation").getByRole("link", { name: "Compliance Standards" })).toHaveClass(/\bactive\b/);
+    await expect(page.getByRole("navigation").getByRole("link", { name: "Compliance standards" })).toHaveClass(/\bactive\b/);
 
     await page.getByRole("tab", { name: "Outstanding", exact: true }).click();
     await expect(page).toHaveURL(/\/standards\/outstanding$/);
@@ -120,7 +120,7 @@ test.describe("Compliance Module: status tabs of the Standards page", () => {
       await openComplianceStatusTab(page, tab, ORG_NAMES.alpha);
       const exportButton = page.getByRole("button", { name: "Export", exact: true });
       await expect(exportButton).toBeVisible();
-      const title = await page.getByRole("heading", { name: "Compliance Standards" }).boundingBox();
+      const title = await page.getByRole("heading", { name: "Compliance standards" }).boundingBox();
       const exported = await exportButton.boundingBox();
       expect(title && exported).toBeTruthy();
       // In the title row, to the right of the title.

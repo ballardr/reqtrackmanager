@@ -95,7 +95,7 @@ export function OrgFutureStatesPanel({ orgId }: { orgId: string }) {
       </div>
       <div className="side-grid">
         <DirectoryTable
-          ariaLabel="Organisation Future State"
+          ariaLabel="Organisation future states"
           columns={shown.columns}
           rows={filtered}
           sort={listSort.sort}

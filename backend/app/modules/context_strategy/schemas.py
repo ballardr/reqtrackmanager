@@ -488,7 +488,7 @@ class PainPointCommentOut(BaseModel):
     attachments: list[FileAssetOut] = []
 
 
-# --- Pain Point scoring -------------------------------------------
+# --- Pain point scoring -------------------------------------------
 
 
 class PainPointScoresUpdate(BaseModel):
@@ -840,11 +840,11 @@ class GuidingPrincipleSupersessionCreate(BaseModel):
     attachments: list[FileAssetOut] = []
 
 
-# --- Pain Point submission policy ----------------------------------------------------------------------------------
+# --- Pain point submission policy ----------------------------------------------------------------------------------
 
 
 class PainPointSubmissionSettingsOut(BaseModel):
-    """A project's Pain Point submission setting, resolved."""
+    """A project's Pain point submission setting, resolved."""
 
     submission_policy: PainPointSubmissionPolicy = Field(description="The policy that applies to the project.")
     source: Literal["project", "ancestor", "organization", "default"] = Field(
@@ -871,7 +871,7 @@ class PainPointSubmissionSettingsUpdate(BaseModel):
 
 
 class OrgPainPointSubmissionSettingsOut(BaseModel):
-    """An organisation's default Pain Point submission policy."""
+    """An organisation's default Pain point submission policy."""
 
     submission_policy: PainPointSubmissionPolicy | None = Field(
         description="The organisation's default; null when it has not set one (the platform default, Pain Point Managers only, applies).",

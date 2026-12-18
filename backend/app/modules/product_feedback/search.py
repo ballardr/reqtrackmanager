@@ -3,7 +3,7 @@ Module: modules.product_feedback.search
 
 The `ArtefactSearchProvider` for `enhancement_request`: the columns the search
 reads (from the current version) and the opt-in text fields (the description
-and external reference keys; not the decline reason, change notes or links).
+and external reference keys; not the rejection reason, change notes or links).
 An inbox request is found only where `organization_requests` is on and opens on
 the inbox page. Dependencies: this module's models and labels; `services.search_core`.
 """

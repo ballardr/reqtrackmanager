@@ -364,7 +364,7 @@ export const BulkTagSelectedOpensTheTagDialog: Story = {
 
 /** Filter select options render the existing `REQUIREMENT_STATUS_LABEL` map
  *, not the raw
- * backend enum string — "In review", not "in_review". */
+ * backend enum string — "Under review", not "in_review". */
 export const StatusFilterOptionsUseLabelMap: Story = {
   beforeEach: () => mockRequirementsListApis("manager"),
   play: async ({ canvasElement }) => {

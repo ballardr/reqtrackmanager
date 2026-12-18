@@ -125,14 +125,14 @@ def test_an_illegal_move_is_refused_with_a_conflict(client, admin_token):
 
 
 def test_declining_needs_a_reason_which_is_stored_and_cleared_on_reopening(client, admin_token):
-    _, project, token = setup(client, admin_token, "Feedback Decline Co")
+    _, project, token = setup(client, admin_token, "Feedback Reject Co")
     base = project_base(project["id"])
     request = create_request(client, token, project["id"])
     assert transition(client, token, base, request["id"], "declined").status_code == 409
     assert transition(client, token, base, request["id"], "declined", "   ").status_code == 409
-    declined = transition(client, token, base, request["id"], "declined", "Out of scope for this product.").json()
-    assert declined["status"] == "declined" and declined["decline_reason"] == "Out of scope for this product."
-    assert declined["allowed_next_statuses"] == ["new"]
+    rejected = transition(client, token, base, request["id"], "declined", "Out of scope for this product.").json()
+    assert rejected["status"] == "declined" and rejected["decline_reason"] == "Out of scope for this product."
+    assert rejected["allowed_next_statuses"] == ["new"]
     reopened = transition(client, token, base, request["id"], "new").json()
     assert reopened["decline_reason"] == ""
 

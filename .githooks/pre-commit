@@ -76,6 +76,14 @@ if staged_matches '^(frontend/src|backend/app|mcp-server|docs/website/docs)/|^(R
   }
 fi
 
+# A label a module registers is in sentence case; see scripts/check_label_case.py.
+if staged_matches '^frontend/src/modules/[^/]+/module\.ts$|^backend/app/modules/[^/]+/module\.py$|^scripts/check_label_case\.py$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_label_case.py" || {
+    echo "pre-commit: write the label in sentence case (or add 'label-case-ok: <reason>'), re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
 # A registered record type needs a lifecycle or a stated reason; see backend/scripts/check_governed_records.py. `--staged` checks only
 # the modules that own a staged file (every type when the registry or a core registration file is staged). It needs the backend
 # dependencies, so it uses the repository virtualenv when there is one and skips with a note otherwise; CI runs the full check.

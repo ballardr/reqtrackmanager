@@ -96,7 +96,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
     )
     uploaded.raise_for_status()
 
-    # The symbol library is organised in folders: the organisation's own drawings (Org Resources, Architecture Symbols) under
+    # The symbol library is organised in folders: the organisation's own drawings (Org Resources, Architecture symbols) under
     # Network and its Switches, and the drone's own upload in a folder of the project's library, so the filters and the tree show.
     def drawing(inner: str) -> bytes:
         return (
@@ -292,7 +292,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> dict[str, 
 
     # The flight controller's operating modes as a state machine diagram: a startup self-test, a composite Flying state
     # (Armed, Hovering, Returning home) and a Failsafe state, with a self transition and a guarded exit. It is sound (no
-    # error finding), so it is activated.
+    # error), so it is activated.
     machine = web.post(
         f"{base}/state-machine-diagrams", headers=headers, timeout=30,
         json={"name": "Flight controller modes", "description": "The modes the flight controller moves between in flight.",

@@ -21,7 +21,7 @@ from app.schemas.file import FileAssetOut
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 
-# --- Decision Types (project-scoped) ----------------------------------------
+# --- Decision types (project-scoped) ----------------------------------------
 
 
 class DecisionTypeCreate(BaseModel):
@@ -45,7 +45,7 @@ class DecisionTypeOut(BaseModel):
     sort_order: int
 
 
-# --- Decision Templates (org-scoped) ----------------------------------------
+# --- Decision templates (org-scoped) ----------------------------------------
 
 
 class DecisionTemplateCreate(BaseModel):

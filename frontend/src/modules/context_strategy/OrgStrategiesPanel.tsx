@@ -100,7 +100,7 @@ export function OrgStrategiesPanel({ orgId }: { orgId: string }) {
       </div>
       <div className="side-grid">
         <DirectoryTable
-          ariaLabel="Organisation Strategy"
+          ariaLabel="Organisation strategies"
           columns={shown.columns}
           rows={filtered}
           sort={listSort.sort}

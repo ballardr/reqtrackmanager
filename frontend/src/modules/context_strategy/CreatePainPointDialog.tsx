@@ -2,7 +2,7 @@
  * Module: modules/context_strategy/CreatePainPointDialog
  *
  * A "New Pain Point" dialog for another record's Links panel (`TierAModuleDefinition.linkedRecordCreators.pain_point`):
- * loads the project's Pain Point types, shows the list page's `PainPointFormModal`, creates the record with its quick
+ * loads the project's Pain point types, shows the list page's `PainPointFormModal`, creates the record with its quick
  * links and tags and reports its id so the panel can link it. Scoring is left to the Pain Point's own page, because
  * the form offers it only to someone who may score and that check belongs to the list page.
  */

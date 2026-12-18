@@ -3,7 +3,7 @@ Tests for the bulk edit grid over the record tables: `GET .../records/{type}/gri
 lists rows, cells and editable columns; `PATCH .../records/{type}/rows/{code}`
 saves one record's changed cells through the type's own update path.
 
-Pain Point scoring criteria (General levels) go through the scores endpoint's
+Pain point scoring criteria (General levels) go through the scores endpoint's
 function, refuse a cell changed since loading, keep persona rows, lock at a
 terminal outcome and keep the manager tier. Each test builds its own organisation.
 """

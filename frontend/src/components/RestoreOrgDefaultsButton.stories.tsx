@@ -11,7 +11,7 @@ const HIDDEN = [
 const meta: Meta<typeof RestoreOrgDefaultsButton> = {
   title: "Components/RestoreOrgDefaultsButton",
   component: RestoreOrgDefaultsButton,
-  args: { hidden: HIDDEN, noun: "Pain Point types", onRestore: fn(async () => {}) },
+  args: { hidden: HIDDEN, noun: "Pain point types", onRestore: fn(async () => {}) },
 };
 export default meta;
 

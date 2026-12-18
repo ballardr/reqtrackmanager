@@ -39,7 +39,7 @@ export interface Ctx {
   shot: (file: string, locator?: Locator, options?: { fullPage?: boolean }) => Promise<void>;
   /** Scrolls the heading with this text to the top of the window. */
   scrollTo: (heading: string | RegExp) => Promise<void>;
-  /** Opens a group of Project Administration (`ctx.admin("Lifecycles")`, or a group inside a parent: `("Pain Point Scoring", "Pain Points")`). */
+  /** Opens a group of Project Administration (`ctx.admin("Lifecycles")`, or a group inside a parent: `("Pain point scoring", "Pain Points")`). */
   admin: (project: string, group: string, parent?: string) => Promise<void>;
   /** Opens a group of Organisation Administration of the demonstration organisation. */
   orgAdmin: (group: string, parent?: string) => Promise<void>;

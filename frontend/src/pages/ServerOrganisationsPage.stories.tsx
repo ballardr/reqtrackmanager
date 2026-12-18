@@ -37,16 +37,16 @@ function mockOrgsGet(orgs: Organization[], choices: OrgCreationChoice[] = [], ac
 
 const DECISION_TEMPLATE_CHOICES: OrgCreationChoice[] = [
   {
-    key: "decisions:adr_nygard", group_label: "Decision Templates", label: "Nygard (Classic ADR)",
+    key: "decisions:adr_nygard", group_label: "Decision templates", label: "Nygard (Classic ADR)",
     description: "Michael Nygard's original, minimal ADR format.", default_selected: true,
   },
   {
-    key: "decisions:adr_madr", group_label: "Decision Templates",
+    key: "decisions:adr_madr", group_label: "Decision templates",
     label: "MADR (Markdown Architectural Decision Records)",
     description: "The fuller ADR format.", default_selected: true,
   },
   {
-    key: "decisions:adr_y_statement", group_label: "Decision Templates", label: "Y-Statement",
+    key: "decisions:adr_y_statement", group_label: "Decision templates", label: "Y-Statement",
     description: "The compressed, single-sentence ADR form.", default_selected: false,
   },
 ];
@@ -238,7 +238,7 @@ export const CreateOrganisationWithTemplateChoices: Story = {
     const dialog = within(document.body).getByRole("dialog", { name: "New organisation" });
     const dialogScope = within(dialog);
 
-    await expect(dialogScope.getByText("Decision Templates")).toBeInTheDocument();
+    await expect(dialogScope.getByText("Decision templates")).toBeInTheDocument();
     const nygard = dialogScope.getByRole("checkbox", { name: /Nygard/ });
     const madr = dialogScope.getByRole("checkbox", { name: /MADR/ });
     const yStatement = dialogScope.getByRole("checkbox", { name: /Y-Statement/ });
@@ -277,7 +277,7 @@ export const ImportOrganisationIsASeparateDialog: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "More options" }));
     await userEvent.click(within(document.body).getByRole("menuitem", { name: "Import organisation" }));
     const dialog = within(document.body).getByRole("dialog", { name: "Import organisation" });
-    await expect(within(dialog).queryByText("Decision Templates")).not.toBeInTheDocument();
+    await expect(within(dialog).queryByText("Decision templates")).not.toBeInTheDocument();
     const importButton = within(dialog).getByRole("button", { name: "Import" });
     await expect(importButton).toBeDisabled();
     await expect(requiredCaptions(dialog)).toEqual(["Organisation bundle (.zip)"]);

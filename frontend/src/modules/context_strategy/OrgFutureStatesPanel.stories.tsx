@@ -52,7 +52,7 @@ export const VersionColumnIsOptionalAndOffByDefault: Story = {
   beforeEach: () => mockPanelApis([futureState()]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const table = await canvas.findByRole("table", { name: "Organisation Future State" });
+    const table = await canvas.findByRole("table", { name: "Organisation future states" });
     for (const name of ["Title", "Code", "Status", "Target date"]) {
       await expect(within(table).getByRole("columnheader", { name })).toBeInTheDocument();
     }

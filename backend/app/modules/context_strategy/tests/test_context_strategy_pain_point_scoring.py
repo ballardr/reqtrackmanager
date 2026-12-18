@@ -1,5 +1,5 @@
 """
-Tests for per-persona Pain Point scoring and the intentional flag through the
+Tests for per-persona Pain point scoring and the intentional flag through the
 real HTTP endpoints.
 
 Covers the `is_intentional` round trip, the all-personas XOR per-persona rule,

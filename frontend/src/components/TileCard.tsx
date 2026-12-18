@@ -1,7 +1,7 @@
 /**
  * Module: components/TileCard
  *
- * The one card of every tile view (`ViewToggle` "tiles"): Projects, Favourites, Compliance Standards, Requirements and
+ * The one card of every tile view (`ViewToggle` "tiles"): Projects, Favourites, Compliance standards, Requirements and
  * Change Requests draw their rows through it, so the same kind of object looks the same everywhere.
  *
  * Responsibilities: `TileGrid` lays the cards out in the shared responsive grid; `TileCard` draws the title row (the

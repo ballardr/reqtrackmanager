@@ -60,6 +60,7 @@ from app.services import requirement_aliases as alias_service
 from app.services import requirements as requirement_service
 from app.services import tags as tag_service
 from app.services.audit import log_event
+from app.services.change_request_summary import CHANGE_REQUEST_STATUS_LABEL
 from app.services.custom_fields import validate_custom_field_values
 from app.services.labels import CHANGE_REQUEST_STATUS_TONE, REQUIREMENT_STATUS_TONE
 from app.services.placements import PlacementCells, PlacementPair
@@ -752,7 +753,7 @@ def _change_request_custom_column(definition: CustomFieldDefinition) -> RecordCo
 
 
 def _change_request_columns(db: Session, project: Project) -> list[RecordColumn]:
-    kinds, statuses, levels = label_map(ChangeRequestKind), label_map(ChangeRequestStatus), label_map(RequirementLevel)
+    kinds, statuses, levels = label_map(ChangeRequestKind), dict(CHANGE_REQUEST_STATUS_LABEL), label_map(RequirementLevel)
 
     def target(t: _ChangeRequestTable, cr: ChangeRequest) -> tuple[str, str]:
         return t.requirements.get(cr.requirement_id, ("", "")) if cr.requirement_id else ("", "")

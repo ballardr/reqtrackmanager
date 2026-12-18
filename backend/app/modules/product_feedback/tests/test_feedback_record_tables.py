@@ -58,11 +58,11 @@ def _csv(header: list[str], *rows: list[str]) -> str:
 def test_the_list_exports_with_codes_and_status_and_a_filtered_export_keeps_only_what_the_page_shows(client, admin_token):
     _, project, token = setup(client, admin_token, "Feedback Tables Export Co")
     first = create_request(client, token, project["id"], title="Keep me")
-    second = create_request(client, token, project["id"], title="Declined one")
+    second = create_request(client, token, project["id"], title="Rejected one")
     transition(client, token, project_base(project["id"]), second["id"], "declined", "Not now.")
     resp = client.get(f"{_project_tier(project)}/export", headers=auth_headers(token))
     rows = _rows(resp)
-    assert {r["code"]: r["status"] for r in rows} == {first["unique_code"]: "New", second["unique_code"]: "Declined"}
+    assert {r["code"]: r["status"] for r in rows} == {first["unique_code"]: "New", second["unique_code"]: "Rejected"}
     assert next(r for r in rows if r["code"] == second["unique_code"])["decline_reason"] == "Not now."
     open_rows = _rows(client.get(f"{_project_tier(project)}/export", params={"open_only": "true"}, headers=auth_headers(token)))
     assert [r["code"] for r in open_rows] == [first["unique_code"]]

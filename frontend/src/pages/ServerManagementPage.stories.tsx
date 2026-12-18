@@ -190,7 +190,7 @@ export const AccessReviewStatusColumn: Story = {
   },
 };
 
-/** Revoking every Personal Access Token on the deployment cannot be undone, so it needs the typed word (Tier 2). */
+/** Revoking every Personal access token on the deployment cannot be undone, so it needs the typed word (Tier 2). */
 export const RevokeAllTokensNeedsTypedConfirmation: Story = {
   beforeEach: () => {
     mockServerManagementApis([]);
@@ -198,9 +198,9 @@ export const RevokeAllTokensNeedsTypedConfirmation: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(await canvas.findByRole("button", { name: "Revoke all Personal Access Tokens platform-wide" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Revoke all Personal access tokens platform-wide" }));
     const dialog = within(document.body).getByRole("dialog");
-    const confirm = within(dialog).getByRole("button", { name: "Revoke all Personal Access Tokens platform-wide" });
+    const confirm = within(dialog).getByRole("button", { name: "Revoke all Personal access tokens platform-wide" });
     await expect(confirm).toBeDisabled();
     await userEvent.type(within(dialog).getByRole("textbox"), "Revoke");
     await userEvent.click(confirm);

@@ -293,7 +293,7 @@ export function GuidingPrincipleDetailPage() {
         approval={approval.status}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="guiding_principle" artefactId={guidingPrinciple.id} /> : undefined}
         codeOwner={codeOwner}
-        back={{ to: backLink, label: "Guiding Principles" }}
+        back={{ to: backLink, label: "Guiding principles" }}
         badges={
           <>
           <Badge tone={GUIDING_PRINCIPLE_STATUS_TONE[guidingPrinciple.status]}>

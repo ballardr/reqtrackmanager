@@ -1,4 +1,4 @@
-"""Tests for the Pain Point submission policy (who may submit a Pain Point in a project).
+"""Tests for the Pain point submission policy (who may submit a Pain Point in a project).
 
 Covers the default (any member), a project restricting submission to Pain Point managers, the resolution order
 (own setting, nearest ancestor project, organisation default, platform default), who may change each tier, the

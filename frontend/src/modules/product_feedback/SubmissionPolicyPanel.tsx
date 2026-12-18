@@ -1,7 +1,7 @@
 /**
  * Module: modules/product_feedback/SubmissionPolicyPanel
  *
- * The project's Product Feedback settings on Project Admin: who may submit a request, any project member (the
+ * The project's Product feedback settings on Project Admin: who may submit a request, any project member (the
  * default) or triagers only (triagers can always edit, merge and decide requests whichever is chosen), and the
  * default order of the sections on a request's page (a person can still arrange their own). Each setting saves on
  * change and confirms with a toast; changing them is for someone who manages the project.
@@ -34,7 +34,7 @@ export function SubmissionPolicyPanel({ projectId }: { projectId: string }) {
       setSections(settings.request_page_sections);
       setLoadError(null);
     } catch (err) {
-      setLoadError(toErrorMessage(err, "Could not load the Product Feedback settings."));
+      setLoadError(toErrorMessage(err, "Could not load the Product feedback settings."));
     }
   }, [projectId]);
 

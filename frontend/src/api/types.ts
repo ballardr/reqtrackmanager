@@ -102,7 +102,7 @@ export type ChangeRequestStatus = "draft" | "submitted" | "in_review" | "approve
 export const CHANGE_REQUEST_STATUS_LABEL: Record<ChangeRequestStatus, string> = {
   draft: "Draft",
   submitted: "Submitted",
-  in_review: "In review",
+  in_review: "Under review",
   approved: "Approved",
   rejected: "Rejected",
   withdrawn: "Withdrawn",

@@ -100,7 +100,7 @@ A diamond in a state machine diagram. The conditions (guards) on its outgoing tr
 
 #### Close the loop
 
-Recording that the people who asked for an [enhancement request](#enhancement-request) were told its outcome once it was delivered or declined. Nothing is sent to them. See [Product Feedback → Relationships and closing the loop](../modules/product-feedback-module/relationships-and-closing-the-loop.md#closing-the-loop).
+Recording that the people who asked for an [enhancement request](#enhancement-request) were told its outcome once it was delivered or rejected. Nothing is sent to them. See [Product Feedback → Relationships and closing the loop](../modules/product-feedback-module/relationships-and-closing-the-loop.md#closing-the-loop).
 
 #### Commercial licence
 
@@ -128,7 +128,7 @@ The kind of interface a connection is, such as REST API, message queue or I2C bu
 
 #### Cost of Delay
 
-A Pain Point scoring model that adds User/business value, Time criticality and Risk reduction / opportunity enablement with equal importance. See [Pain Point scoring](../modules/context-strategy-module/pain-point-scoring.md#the-criteria).
+A Pain point scoring model that adds User/business value, Time criticality and Risk reduction / opportunity enablement with equal importance. See [Pain point scoring](../modules/context-strategy-module/pain-point-scoring.md#the-criteria).
 
 #### Contributor licence agreement (CLA)
 
@@ -220,7 +220,7 @@ The check of a workflow's structure that lists errors (a step with no way out, a
 
 #### General (Pain Point scores)
 
-The part of a Pain Point's scores that applies to the whole Pain Point: every criterion's level, and the default for the criteria scored per persona. A persona that differs adds its own levels, which override General for that persona. See [Pain Point scoring](../modules/context-strategy-module/pain-point-scoring.md#scoring-a-pain-point).
+The part of a Pain Point's scores that applies to the whole Pain Point: every criterion's level, and the default for the criteria scored per persona. A persona that differs adds its own levels, which override General for that persona. See [Pain point scoring](../modules/context-strategy-module/pain-point-scoring.md#scoring-a-pain-point).
 
 #### Governance health
 
@@ -632,4 +632,4 @@ A category a workflow may be given (Data flow, User interaction, People and syst
 
 #### WSJF (Weighted Shortest Job First)
 
-A Pain Point scoring model that divides [Cost of Delay](#cost-of-delay) by Job size, so a small piece of work ranks above a large one of the same value. See [Pain Point scoring](../modules/context-strategy-module/pain-point-scoring.md#the-criteria).
+A Pain point scoring model that divides [Cost of Delay](#cost-of-delay) by Job size, so a small piece of work ranks above a large one of the same value. See [Pain point scoring](../modules/context-strategy-module/pain-point-scoring.md#the-criteria).

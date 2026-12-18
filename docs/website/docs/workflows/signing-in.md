@@ -73,4 +73,4 @@ If you were sent an invite link by a project admin instead, follow that link rat
 
 ## Where this fits
 
-See [Organisations and projects](../concepts/organisations-and-projects.md) for the containment model your account sits inside once you're in, and [API & Integrations → Authenticating](../api-integrations/authenticating.md) for signing in programmatically (Personal Access Tokens) rather than through the browser.
+See [Organisations and projects](../concepts/organisations-and-projects.md) for the containment model your account sits inside once you're in, and [API & Integrations → Authenticating](../api-integrations/authenticating.md) for signing in programmatically (Personal access tokens) rather than through the browser.

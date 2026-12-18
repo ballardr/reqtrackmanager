@@ -230,7 +230,7 @@ def _reads() -> list[McpToolDefinition]:
         ),
         _tool(
             "get_actor_options",
-            "The records a lane may name as its actor: Personas, Stakeholders, Stakeholder Groups and architecture elements.",
+            "The records a lane may name as its actor: Personas, Stakeholders, Stakeholder groups and architecture elements.",
             "GET", "/workflows/{workflow_id}/actor-options", [_WORKFLOW],
         ),
         _tool(

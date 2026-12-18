@@ -2455,7 +2455,7 @@ export const RoleManagementDeleteCustomRoleConfirm: Story = {
 };
 
 /** The three administration tables that hold their whole list in the browser sort on a header click: users outside the
- * organisation's domain, Personal Access Tokens and custom roles. */
+ * organisation's domain, Personal access tokens and custom roles. */
 export const SecurityAndRoleTablesSortOnHeaderClick: Story = {
   beforeEach: () => {
     mockOrgAdminApis({
@@ -2490,7 +2490,7 @@ export const SecurityAndRoleTablesSortOnHeaderClick: Story = {
     await expect(firstColumn(outside)).toEqual(["zed@example.com", "amy@example.com"]);
 
     await userEvent.click(canvas.getByRole("link", { name: "Security" }));
-    const tokens = await canvas.findByRole("table", { name: "Personal Access Tokens" });
+    const tokens = await canvas.findByRole("table", { name: "Personal access tokens" });
     await userEvent.click(within(tokens).getByRole("button", { name: "Expires" }));
     await expect(within(tokens).getByRole("columnheader", { name: "Expires" })).toHaveAttribute("aria-sort", "ascending");
     await expect(firstColumn(tokens).map((cell) => cell?.replace(/\(.*$/, ""))).toEqual(["Abe Early", "Zoe Late"]);

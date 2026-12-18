@@ -27,12 +27,12 @@ const REPORTS = [
   { slug: "problem-demand", title: "Problem demand" },
 ];
 
-/** A disposable org with a scored request, an unscored one and a declined one (which no open-request report lists). */
+/** A disposable org with a scored request, an unscored one and a rejected one (which no open-request report lists). */
 async function setUp(page: Page) {
   const { suffix, project, adminHeaders } = await setUpOrg(page, "FeedbackRep");
   const base = projectBase(project.id);
   const { level } = await requestLevels(page, project.id, adminHeaders);
-  const titles = { scored: `Scored ask ${suffix}`, unscored: `Unscored ask ${suffix}`, declined: `Declined ask ${suffix}` };
+  const titles = { scored: `Scored ask ${suffix}`, unscored: `Unscored ask ${suffix}`, rejected: `Rejected ask ${suffix}` };
   const scored = await createRequest(page, base, adminHeaders, {
     title: titles.scored,
     levels: {
@@ -41,8 +41,8 @@ async function setUp(page: Page) {
     },
   });
   await createRequest(page, base, adminHeaders, { title: titles.unscored });
-  const declined = await createRequest(page, base, adminHeaders, { title: titles.declined });
-  const moved = await page.request.post(`${base}/requests/${declined.id}/transition`, {
+  const rejected = await createRequest(page, base, adminHeaders, { title: titles.rejected });
+  const moved = await page.request.post(`${base}/requests/${rejected.id}/transition`, {
     headers: adminHeaders, data: { status: "declined", comment: "Out of scope" },
   });
   expect(moved.ok(), await moved.text()).toBeTruthy();
@@ -69,7 +69,7 @@ test.describe("Enhancement requests: reports", () => {
 
     const ranking = page.getByRole("region", { name: "Open requests", exact: true });
     await expect(ranking.getByRole("row")).toHaveCount(3); // header + the two open requests
-    await expect(ranking).not.toContainText(titles.declined);
+    await expect(ranking).not.toContainText(titles.rejected);
     const scored = ranking.getByRole("row", { name: new RegExp(titles.scored) });
     await expect(scored).toContainText("No Pain Point");
     await expect(scored).toContainText("%"); // a score, as a share of the best possible
@@ -83,7 +83,7 @@ test.describe("Enhancement requests: reports", () => {
     const unlinked = page.getByRole("region", { name: "Requests with no Pain Point" });
     await expect(unlinked).toContainText(titles.scored);
     await expect(unlinked).toContainText(titles.unscored);
-    await expect(unlinked).not.toContainText(titles.declined);
+    await expect(unlinked).not.toContainText(titles.rejected);
 
     await page.goto(`/projects/${project.id}?reports=choose&report=triage-ageing`);
     const summary = page.getByRole("region", { name: "By status" });

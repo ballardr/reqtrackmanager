@@ -5,7 +5,7 @@
  * owner assignment through a dedicated `RecordPrincipalField`. It mirrors `PainPointDetailPage.tsx`, since both are
  * project-scoped only, with a branching lifecycle and no version table, with two differences:
  *
- * 1. Two branch points: `Open -> Investigating -> {Withdrawn | Ready for Decision -> {Resolved | Withdrawn}}`
+ * 1. Two branch points: `Open -> Investigating -> {Withdrawn | Ready for decision -> {Resolved | Withdrawn}}`
  *    (`enums.OpenQuestionStatus`); `WITHDRAWN` is reachable from both `INVESTIGATING` and `READY_FOR_DECISION`.
  *    Confirmation tiers follow `docs/ux-style-guide.md`: `investigate` is a plain click; `mark-ready-for-decision` and
  *    `resolve` use a `ConfirmDialog` with an optional comment; `withdraw` uses one with a mandatory comment, matching
@@ -215,7 +215,7 @@ export function OpenQuestionDetailPage() {
     promote = { to: "resolved", onPromote: () => setOptionalAction("resolve") };
   }
 
-  // A withdrawn question was withdrawn from Investigating or Ready for Decision, so it had reached at least Investigating.
+  // A withdrawn question was withdrawn from Investigating or Ready for decision, so it had reached at least Investigating.
   const offPath = openQuestion.status === "withdrawn"
     ? {
         key: "withdrawn",
@@ -245,7 +245,7 @@ export function OpenQuestionDetailPage() {
         title={markdownPlainText(openQuestion.question, { math: true })}
         code={openQuestion.unique_code}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="open_question" artefactId={openQuestion.id} /> : undefined}
-        back={{ to: `/projects/${projectId}/modules/context_strategy/open-questions`, label: "Open Questions" }}
+        back={{ to: `/projects/${projectId}/modules/context_strategy/open-questions`, label: "Open questions" }}
         badges={
           <>
           <Badge tone={OPEN_QUESTION_STATUS_TONE[openQuestion.status]}>

@@ -151,7 +151,7 @@ Click your name in the top bar. The page is tabbed:
 - **Profile**: avatar, display name (an organisation admin can lock this), pronouns, theme (light/dark/system), and your landing page after login.
 - **Security**: change your password, and enable/disable two-factor authentication (scan the QR code with an authenticator app, then confirm with a generated code).
 - **Your access**: every organisation you belong to, your role(s) there, a **Manage organisation** link if you're an org admin, and the projects within it you can see with your role(s) on each — the quickest way to check "what can I actually do here" or to reach an organisation's own admin page.
-- **Personal Access Tokens**: create/revoke tokens for API or MCP access, scoped to one or more organisations and, optionally, to specific projects within them (leave every project unchecked for a token that follows your full organisation-level access). The expiry picker warns if you choose a lifetime longer than the server allows.
+- **Personal access tokens**: create/revoke tokens for API or MCP access, scoped to one or more organisations and, optionally, to specific projects within them (leave every project unchecked for a token that follows your full organisation-level access). The expiry picker warns if you choose a lifetime longer than the server allows.
 - **Notification preferences**: per-type in-app/email toggles and digest mode, as above.
 
 ## Help

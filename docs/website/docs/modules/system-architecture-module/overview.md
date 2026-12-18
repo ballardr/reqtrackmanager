@@ -37,6 +37,6 @@ flowchart LR
 | --- | --- |
 | Architect | Create and edit the project's elements, connections and diagrams |
 | Architecture Admin | Also manage the project's element types, connection types, domains, symbols and collections |
-| Architecture Org Admin | Manage the organisation's types, symbols, elements and collections |
+| Architecture Organisation Admin | Manage the organisation's types, symbols, elements and collections |
 
 Every record has a project code such as `ELM-001`, `CON-001`, `DGM-001` or `SMD-001`, and is tagged, linked, commented on, searched, exported and imported like the records of the other modules.

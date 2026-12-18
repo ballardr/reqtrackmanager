@@ -4,9 +4,9 @@ sidebar_position: 8
 
 # Workflow types and settings
 
-**Workflow Settings** holds what an organisation and each project choose for workflows: the list of workflow types, whether a type is required, the step types the chooser lists first, and the review and approval rules. A project administrator opens it at **Project admin → Workflow Settings**; an organisation administrator opens the same page in the organisation's administration, where a value is the default of every project and can be locked.
+**Workflow settings** holds what an organisation and each project choose for workflows: the list of workflow types, whether a type is required, the step types the chooser lists first, and the review and approval rules. A project administrator opens it at **Project admin → Workflow settings**; an organisation administrator opens the same page in the organisation's administration, where a value is the default of every project and can be locked.
 
-![The Workflow Settings page of a project: five cards, the first open](../../../static/img/screenshots/workflow-settings-project.png)
+![The Workflow settings page of a project: five cards, the first open](../../../static/img/screenshots/workflow-settings-project.png)
 
 ## The five cards
 
@@ -17,7 +17,7 @@ Each group is a card whose heading closes. The page opens with the first card op
 | Workflow types | The kinds of workflow that can be chosen |
 | Workflow type | Whether a workflow must have a type, and when |
 | Common step types | The step types the type chooser lists first |
-| Review | What happens when a workflow is changed while it is In review |
+| Review | What happens when a workflow is changed while it is Under review |
 | Approval | What a workflow needs before it can be submitted or approved |
 
 ## Where a value comes from
@@ -63,7 +63,7 @@ One table lists every [step type](./steps-and-the-outline.md#step-types) grouped
 
 ## Review
 
-**Changes during review** is **Guarded** or **Not guarded**. With the guard, a workflow changed while In review is marked **Changed since submission**, and where a separate approver is required, nobody who changed it during the review may approve it. It is off until chosen. See [Approval, revisions and versions](./approval-and-versions.md#changes-during-review).
+**Changes during review** is **Guarded** or **Not guarded**. With the guard, a workflow changed while Under review is marked **Changed since submission**, and where a separate approver is required, nobody who changed it during the review may approve it. It is off until chosen. See [Approval, revisions and versions](./approval-and-versions.md#changes-during-review).
 
 ## Approval
 

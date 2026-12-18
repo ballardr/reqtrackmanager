@@ -1010,7 +1010,7 @@ def unlink_org_future_state_file(
     db.commit()
 
 
-# --- Pain Point types ----------------------------------------------
+# --- Pain point types ----------------------------------------------
 # Organisation-scoped `PainPointTypeDefinition` CRUD (the artefact is
 # project-scoped); mutations also need the `pain_point_type_admin` role.
 
@@ -1068,7 +1068,7 @@ def create_pain_point_type(
 def list_pain_point_types(
     organization_id: UUID, current_user: User = Depends(_require_pain_point_type_view), db: Session = Depends(get_db),
 ):
-    """Lists this organisation's Pain Point types, including inactive ones
+    """Lists this organisation's Pain point types, including inactive ones
     (an org admin managing the vocabulary needs to see and re-activate a
     disabled type, not just the active subset a project's effective list
     resolves to)."""

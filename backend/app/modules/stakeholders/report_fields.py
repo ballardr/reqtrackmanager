@@ -2,7 +2,7 @@
 Module: modules.stakeholders.report_fields
 
 The `ReportFieldProvider`s for the six artefact types, so custom report layouts can print and group
-Personas, Stakeholders, Needs, Stakeholder Groups, Engagements and Research Findings.
+Personas, Stakeholders, Needs, Stakeholder groups, Engagements and Research Findings.
 
 Design decisions:
 - Opt-in only: the text fields come from the search declaration, plus the typed fields safe to report

@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/WorkflowTierSettings
  *
- * The two shapes of one layered workflow setting on the Workflow Settings pages: the project's view of it (a value that
+ * The two shapes of one layered workflow setting on the Workflow settings pages: the project's view of it (a value that
  * follows the parent project or the organisation until the project sets its own) and the organisation's view of it
  * (the default and the lock that stops projects choosing).
  *

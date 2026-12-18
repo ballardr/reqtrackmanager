@@ -142,7 +142,7 @@ def test_deleting_an_in_use_level_needs_a_reassignment(client, admin_token):
 
 
 def test_only_a_type_admin_configures_the_org_scheme(client, admin_token):
-    org, project, token = setup(client, admin_token, "Risk Scoring Admin Co")
+    org, project, token = setup(client, admin_token, "Risk scoring Admin Co")
     user_id, member = add_member(client, token, org["id"], project["id"], "member@risk-scoring.example.com")
     url = f"/api/v1/orgs/{org['id']}/scoring-schemes/{SCHEME}/default-model"
     assert client.put(url, json={"model": "lxcxd"}, headers=auth_headers(member)).status_code == 403

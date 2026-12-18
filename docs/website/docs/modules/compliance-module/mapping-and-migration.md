@@ -36,11 +36,11 @@ sequenceDiagram
         alt Unchanged, or confirmed equivalent via a mapping
             Sys->>Sys: Carry forward existing assessment
         else Changed with no confirmed equivalence
-            Sys->>Sys: Leave for re-assessment
+            Sys->>Sys: Leave for reassessment
         end
     end
     Sys->>Sys: Archive original assignment (history preserved)
-    Sys-->>CO: New assignment ready, changed items flagged for re-assessment
+    Sys-->>CO: New assignment ready, changed items flagged for reassessment
 ```
 
 Migrating is an explicit, user-triggered action, never automatic: it creates a new assignment on the new version, carries forward assessments only for requirements that are unchanged (or, with the compliance officer's own per-migration confirmation, explicitly marked equivalent via a mapping), and leaves everything else to be reassessed — the original assignment is archived, never overwritten, so its history is preserved.

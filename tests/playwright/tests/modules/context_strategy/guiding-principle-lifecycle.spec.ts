@@ -69,7 +69,7 @@ test.describe("Context & Strategy: create -> propose -> send back -> re-propose 
     // Navigate into the project's "Guiding Principle" nav entry. `exact: true` disambiguates from the header's user-menu
     // link, whose display name ("E2E Guiding Principle Admin") contains the same substring.
     await page.goto(`/projects/${project.id}`);
-    await page.getByRole("link", { name: "Guiding Principle", exact: true }).click();
+    await page.getByRole("link", { name: "Guiding principles", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/guiding-principles(?:\\?.*)?$`));
 
     // --- Create the Guiding Principle and open its detail page.
@@ -116,7 +116,7 @@ test.describe("Context & Strategy: create -> propose -> send back -> re-propose 
     await expectCurrentStep(page, "Active");
 
     // --- Back on the list, the Guiding Principle shows its final status.
-    await page.getByRole("link", { name: "← Guiding Principles", exact: true }).click();
+    await page.getByRole("link", { name: "← Guiding principles", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/guiding-principles(?:\\?.*)?$`));
     const row = page.locator("tr", { hasText: guidingPrincipleName });
     await expect(row.getByText("Active", { exact: true })).toBeVisible();

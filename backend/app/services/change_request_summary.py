@@ -41,7 +41,7 @@ _FALLBACK_TITLE = "Change request"
 CHANGE_REQUEST_STATUS_LABEL: dict[str, str] = {
     ChangeRequestStatus.DRAFT.value: "Draft",
     ChangeRequestStatus.SUBMITTED.value: "Submitted",
-    ChangeRequestStatus.IN_REVIEW.value: "In review",
+    ChangeRequestStatus.IN_REVIEW.value: "Under review",
     ChangeRequestStatus.APPROVED.value: "Approved",
     ChangeRequestStatus.REJECTED.value: "Rejected",
     ChangeRequestStatus.WITHDRAWN.value: "Withdrawn",

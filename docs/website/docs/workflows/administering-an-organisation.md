@@ -19,7 +19,7 @@ An organisation's pages are split by what they hold, so a person looking for a s
 | Page | Holds | Who opens it |
 | --- | --- | --- |
 | **Organisation settings** (this page) | Configuration: people, groups and access, security, single sign-on, email, branding, modules, lifecycles, and the vocabularies and defaults that govern how projects behave (link types, stage workflows, navigation names, project statuses, code policy, scoring); the [audit log](#audit-log) | Organisation administrators; [delegates](#delegated-sections) for their own sections |
-| **Organisation resources** | What the organisation owns and shares with its projects: the record lists of the enabled modules (Strategies, Future States, Guiding Principles, Personas, Stakeholders, Stakeholder Groups, the Request inbox, Architecture Elements and Collections, the symbol library, Decision Templates), **Reports** (layouts, packs, snippets and report configuration) and **Tags** | Every member, each section within the access its records have |
+| **Organisation resources** | What the organisation owns and shares with its projects: the record lists of the enabled modules (Strategies, Future States, Guiding Principles, Personas, Stakeholders, Stakeholder groups, the Request inbox, Architecture elements and collections, the symbol library, Decision templates), **Reports** (layouts, packs, snippets and report configuration) and **Tags** | Every member, each section within the access its records have |
 | **Organisation overview** | Dashboards of figures | Every member |
 
 ```mermaid
@@ -261,7 +261,7 @@ Organisation administrators can read it. To give an auditor access without the a
 
 ## Delegated sections
 
-Someone who is not an administrator is offered only the sections their rights reach: for example the Governance sections to an Organisation Governance Manager, the architecture types to an Architecture Org Admin, the request channels to a Feedback List Admin, and the audit log to an auditor.
+Someone who is not an administrator is offered only the sections their rights reach: for example the Governance sections to an Organisation Governance Manager, the architecture types to an Architecture Organisation Admin, the request channels to a Feedback List Admin, and the audit log to an auditor.
 
 ## Personal data in exports and imports
 

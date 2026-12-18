@@ -96,9 +96,9 @@ export const InvestigatingOffersReadyAndWithdraw: Story = {
   beforeEach: () => mockDetailApis(openQuestion({ status: "investigating" })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Next step: Ready for Decision" }));
+    await waitFor(() => canvas.getByRole("button", { name: "Next step: Ready for decision" }));
     const names = await recordActionNames(canvas, "Open Question");
-    await expect(names[0]).toBe("Promote to Ready for Decision");
+    await expect(names[0]).toBe("Promote to Ready for decision");
     await expect(names).toContain("Withdraw");
     await expect(currentLifecycleStep(canvasElement)).toBe("Investigating");
   },
@@ -161,9 +161,9 @@ export const MarkReadyForDecision: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Next step: Ready for Decision" }));
-    await userEvent.click(canvas.getByRole("button", { name: "Next step: Ready for Decision" }));
-    await userEvent.click(within(document.body).getByRole("button", { name: "Promote to Ready for Decision" }));
+    await waitFor(() => canvas.getByRole("button", { name: "Next step: Ready for decision" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Next step: Ready for decision" }));
+    await userEvent.click(within(document.body).getByRole("button", { name: "Promote to Ready for decision" }));
     const dialog = within(within(document.body).getByRole("dialog", { name: "Mark this Open Question ready for decision?" }));
     await userEvent.click(dialog.getByRole("button", { name: "Mark ready for decision" }));
 
@@ -171,7 +171,7 @@ export const MarkReadyForDecision: Story = {
       `/api/v1/projects/${PROJECT_ID}/modules/context_strategy/open-questions/${OPEN_QUESTION_ID}/mark-ready-for-decision`,
       { comment: null }
     ));
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Ready for Decision"));
+    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Ready for decision"));
   },
 };
 

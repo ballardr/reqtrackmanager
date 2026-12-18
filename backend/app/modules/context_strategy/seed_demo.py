@@ -139,7 +139,7 @@ PAIN_POINT_TYPE_DEFINITIONS: dict[str, str] = {
 
 
 def hide_pain_point_types(headers: dict, project_id: str, names: list[str]) -> None:
-    """Hides the organisation's default Pain Point types of these names in one project."""
+    """Hides the organisation's default Pain point types of these names in one project."""
     effective = list_effective_pain_point_types(headers, project_id)
     for name in names:
         r = web.delete(
@@ -149,7 +149,7 @@ def hide_pain_point_types(headers: dict, project_id: str, names: list[str]) -> N
 
 
 def add_pain_point_types(headers: dict, project_id: str, definitions: dict[str, str]) -> None:
-    """Adds project-only Pain Point types, each with its definition (the text shown under the Type picker)."""
+    """Adds project-only Pain point types, each with its definition (the text shown under the Type picker)."""
     for name, definition in definitions.items():
         r = web.post(
             f"{BASE}/projects/{project_id}/modules/context_strategy/pain-point-types",
@@ -552,7 +552,7 @@ def seed_records(ctx: SeedContext) -> None:
     )
     print(f"  Duplicate: {pp_duplicate['title']!r} (real 'Duplicate of' relationship to the canonical Pain Point,"
           " not just the mandatory comment's own prose)")
-    print("Seeding Pain Point scoring config — org keeps the seeded Severity/Frequency/"
+    print("Seeding Pain point scoring config — org keeps the seeded Severity/Frequency/"
           "Confidence levels and module-default model; Falcon-3 overrides its default model to S×F...")
     set_project_scoring_default_model(h_pm, drone["id"], "pain_point", "sxf")
     print("Seeding Guiding Principles — an org Guiding Principle and a project Guiding"
@@ -610,7 +610,7 @@ def seed_records(ctx: SeedContext) -> None:
     )
     investigate_open_question(h_pm, drone["id"], oq_battery_vendor["id"])
     mark_open_question_ready_for_decision(h_pm, drone["id"], oq_battery_vendor["id"])
-    print(f"  Ready for Decision: {oq_battery_vendor['question']!r} (awaiting a Decision to resolve it)")
+    print(f"  Ready for decision: {oq_battery_vendor['question']!r} (awaiting a Decision to resolve it)")
     oq_offline_ui = create_open_question(
         h_pm, drone["id"], question="Should the degraded-connectivity indicator (per the org Guiding Principle"
         " above) be a persistent banner or a modal interrupt?",
@@ -753,7 +753,7 @@ def seed_summary(ctx: SeedContext) -> None:
           " scoring: scored across personas with a BVLOS-pilot Blocker, scored for all personas, an intentional"
           " limitation, and one unscored; Falcon-3 defaults to the Severity x Frequency model); 1 organisation Guiding Principle (Active,"
           " linked to the org Strategy via a real 'Supports' relationship) and 1 project Guiding Principle (Active)"
-          " on Falcon-3; and 3 Open Questions on Falcon-3 (one Ready for Decision, one Withdrawn, one open and overdue — the 'resolved by"
+          " on Falcon-3; and 3 Open Questions on Falcon-3 (one Ready for decision, one Withdrawn, one open and overdue — the 'resolved by"
           " Decision' relationship stays reserved, see docs/decisions.md)")
 
 

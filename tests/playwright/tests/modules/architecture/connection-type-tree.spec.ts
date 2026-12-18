@@ -41,7 +41,7 @@ test.describe("System Architecture: the connection type tree", () => {
 
     await test.step("the seeded types list the group they sit under", async () => {
       await page.goto(`/projects/${project.id}/admin`);
-      await selectProjectAdminGroup(page, "Connection Types", "System Architecture");
+      await selectProjectAdminGroup(page, "Connection types", "System Architecture");
       await expect(page.getByText("Hardware · Solid, two-way · Under Serial bus").first()).toBeVisible();
     });
 

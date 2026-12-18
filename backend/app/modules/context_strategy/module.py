@@ -167,7 +167,7 @@ def resolve_file_owner_project_id(db: Session, file_id: UUID) -> UUID | None:
 
 def _seed_org_defaults(db: Session, organization_id: UUID) -> None:
     """This module's `ModuleDefinition.on_org_created` hook: seeds the
-    organisation's default Market/User/Operator Pain Point types (§6.2).
+    organisation's default Market/User/Operator Pain point types (§6.2).
     Imported lazily to avoid an import cycle with `get_router()`."""
     from app.modules.context_strategy.service import seed_default_pain_point_types
 
@@ -317,7 +317,7 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
         ),
         McpToolDefinition(
             name="list_pain_point_types",
-            description="Lists the Pain Point types a project can use (its own, else its parent's, else the organisation's).",
+            description="Lists the Pain point types a project can use (its own, else its parent's, else the organisation's).",
             method="GET", path_template=f"{_PROJECT_ROUTER_PREFIX}/pain-point-types", params=[_PROJECT_ID_PARAM],
         ),
         McpToolDefinition(
@@ -648,7 +648,7 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             "investigate", "The Open Question to investigate.",
         ),
         _lifecycle_tool(
-            "mark_open_question_ready_for_decision", "Moves an Open Question to Ready for Decision.",
+            "mark_open_question_ready_for_decision", "Moves an Open Question to Ready for decision.",
             "open_question", "mark-ready-for-decision", "The Open Question to mark ready.",
         ),
         _lifecycle_tool(
@@ -674,7 +674,7 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             "The Guiding Principle to retire.",
         ),
         _lifecycle_tool(
-            "resolve_open_question", "Marks an Open Question Resolved (Ready for Decision -> Resolved).",
+            "resolve_open_question", "Marks an Open Question Resolved (Ready for decision -> Resolved).",
             "open_question", "resolve", "The Open Question to resolve.",
         ),
     ]
@@ -724,7 +724,7 @@ MODULE_DEFINITION = ModuleDefinition(
         "statement, rationale, priority, owner) with their own review/approval lifecycle and full version "
         "history, so future Decisions can be checked against them. Also records project-scoped Open Questions "
         "(question, context, owner, priority, due/review date, evidence) with a branching investigation "
-        "lifecycle (Open -> Investigating -> {Withdrawn | Ready for Decision -> {Resolved | Withdrawn}}), "
+        "lifecycle (Open -> Investigating -> {Withdrawn | Ready for decision -> {Resolved | Withdrawn}}), "
         "reserving (but not yet wiring) the eventual 'resolved by' relationship to a Decision Management "
         "Decision."
     ),
@@ -757,31 +757,31 @@ MODULE_DEFINITION = ModuleDefinition(
     # Admin through `orgAdminSections`/`projectAdminSections`.
     frontend_manifest=ModuleFrontendManifest(
         tier="installed",
-        nav_label="Strategy",
+        nav_label="Strategies",
         nav_path=f"/projects/{{project_id}}/modules/{CONTEXT_STRATEGY_MODULE_KEY}/strategies",
         nav_icon="compass",
         nav_sub_component="strategy",
         additional_nav_entries=(
             ModuleNavEntry(
-                nav_label="Future State",
+                nav_label="Future states",
                 nav_path=f"/projects/{{project_id}}/modules/{CONTEXT_STRATEGY_MODULE_KEY}/future-states",
                 nav_icon="telescope",
                 sub_component="future_state",
             ),
             ModuleNavEntry(
-                nav_label="Pain Point",
+                nav_label="Pain points",
                 nav_path=f"/projects/{{project_id}}/modules/{CONTEXT_STRATEGY_MODULE_KEY}/pain-points",
                 nav_icon="alert-triangle",
                 sub_component="pain_point",
             ),
             ModuleNavEntry(
-                nav_label="Guiding Principle",
+                nav_label="Guiding principles",
                 nav_path=f"/projects/{{project_id}}/modules/{CONTEXT_STRATEGY_MODULE_KEY}/guiding-principles",
                 nav_icon="anchor",
                 sub_component="guiding_principle",
             ),
             ModuleNavEntry(
-                nav_label="Open Question",
+                nav_label="Open questions",
                 nav_path=f"/projects/{{project_id}}/modules/{CONTEXT_STRATEGY_MODULE_KEY}/open-questions",
                 nav_icon="circle-help",
                 sub_component="open_question",
@@ -836,11 +836,11 @@ MODULE_DEFINITION = ModuleDefinition(
     # Each of Context & Strategy's five artefacts declares its own
     # sub-component key.
     sub_components=(
-        ModuleSubComponentDefinition(key="strategy", name="Strategy", default_enabled=True),
-        ModuleSubComponentDefinition(key="future_state", name="Future State", default_enabled=True),
-        ModuleSubComponentDefinition(key="pain_point", name="Pain Points", default_enabled=True),
-        ModuleSubComponentDefinition(key="guiding_principle", name="Guiding Principles", default_enabled=True),
-        ModuleSubComponentDefinition(key="open_question", name="Open Questions", default_enabled=True),
+        ModuleSubComponentDefinition(key="strategy", name="Strategies", default_enabled=True),
+        ModuleSubComponentDefinition(key="future_state", name="Future states", default_enabled=True),
+        ModuleSubComponentDefinition(key="pain_point", name="Pain points", default_enabled=True),
+        ModuleSubComponentDefinition(key="guiding_principle", name="Guiding principles", default_enabled=True),
+        ModuleSubComponentDefinition(key="open_question", name="Open questions", default_enabled=True),
     ),
     roles=(
         ModuleRoleDefinition(
@@ -937,7 +937,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
         ModuleRoleDefinition(
             role_key="org_reports_viewer",
-            name="Organisation Reports Viewer",
+            name="Organisation Context & Strategy Reports Viewer",
             description=(
                 "May run the organisation-wide Context & Strategy reports (Pain Point prioritisation, coverage, "
                 "Open Question register, summary pack, upgrade drivers). Org admins hold it by default. It does "

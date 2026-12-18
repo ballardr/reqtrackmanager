@@ -38,17 +38,17 @@ An element is visible to a person when either route allows it:
 | --- | --- | --- |
 | Owner access | Elements of a project | The person can open the owning project |
 | Collection grant | Elements of a project and of the organisation | The element, or one of its ancestors, is in a collection granted to the person's project, or to a group they belong to |
-| Organisation administrator | Elements of the organisation | An Architecture Org Admin always sees and edits them |
+| Organisation administrator | Elements of the organisation | An Architecture Organisation Admin always sees and edits them |
 
 An organisation element in no granted collection is visible to organisation administrators only. Several collections give the union of what they grant. A grant to a project can include its child projects, current and future; without that setting it reaches only the named project.
 
 ## What a recipient may do
 
-A project that is given an element may read it, place it in a diagram, connect to it, allocate requirements to it and link to it. It may never edit, retire, move or add to the owner's tree; only the owner's Architect (project) or Architecture Org Admin (organisation) can.
+A project that is given an element may read it, place it in a diagram, connect to it, allocate requirements to it and link to it. It may never edit, retire, move or add to the owner's tree; only the owner's Architect (project) or Architecture Organisation Admin (organisation) can.
 
 ## Managing sharing
 
-- A project's collections are managed from **Sharing** in the actions menu of the Elements tab; an organisation's from **Architecture Elements and Collections** in Organisation resources, which also lists the organisation's elements. A collection's **Edit** and **Delete** are in the menu on its card.
+- A project's collections are managed from **Sharing** in the actions menu of the Elements tab; an organisation's from **Architecture elements and collections** in Organisation resources, which also lists the organisation's elements. A collection's **Edit** and **Delete** are in the menu on its card.
 - An element's page has a **Sharing** card that lists the collections it is in.
 - Every collection change, grant and revocation is recorded in the audit log by identifier and count, never by name.
 - A grant may name only a project or group of the same organisation, and a group of another organisation is refused.

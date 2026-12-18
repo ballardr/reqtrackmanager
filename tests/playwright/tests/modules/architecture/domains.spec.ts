@@ -39,7 +39,7 @@ test.describe("System Architecture: domains are a vocabulary", () => {
     });
 
     await test.step("an element type is in the new domain and in Hardware", async () => {
-      await selectProjectAdminGroup(page, "Element Types", "System Architecture");
+      await selectProjectAdminGroup(page, "Element types", "System Architecture");
       await page.getByRole("button", { name: "Add element type", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "Add element type" });
       await dialog.getByLabel("Name", { exact: true }).fill(typeName);

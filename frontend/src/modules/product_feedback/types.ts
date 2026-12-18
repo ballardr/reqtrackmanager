@@ -16,7 +16,7 @@ export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
   under_review: "Under review",
   accepted: "Accepted",
   delivered: "Delivered",
-  declined: "Declined",
+  declined: "Rejected",
   duplicate: "Duplicate",
 };
 
@@ -130,7 +130,7 @@ export interface EnhancementRequest extends ProjectScopedRow {
   requirement_count: number;
   /** Requesters recorded as told the outcome. */
   informed_count: number;
-  /** Requesters still to be informed; 0 unless the request is delivered or declined. */
+  /** Requesters still to be informed; 0 unless the request is delivered or rejected. */
   loop_open_count: number;
   /** The canonical request this one was merged into (status `duplicate`), else null. */
   merged_into: RequestRef | null;
@@ -222,7 +222,7 @@ export interface CloseTheLoop {
   request_id: string;
   status: RequestStatus;
   decline_reason: string;
-  /** True when the request is delivered or declined, so telling requesters can be recorded. */
+  /** True when the request is delivered or rejected, so telling requesters can be recorded. */
   can_record: boolean;
   requesters: LoopRequester[];
   informed_count: number;
@@ -342,7 +342,7 @@ export interface RequestComment {
   attachments: FileAsset[];
 }
 
-/** A delivered or declined request with requesters still to be informed (`GET .../close-the-loop`). */
+/** A delivered or rejected request with requesters still to be informed (`GET .../close-the-loop`). */
 export interface OpenLoop {
   request: RequestRef;
   status: RequestStatus;

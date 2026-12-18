@@ -8,7 +8,7 @@
  * one actions menu (folders, then Export and Import), and each row one actions menu; folders and Show archived are in
  * the filter panel. An organisation element has no project, so it takes no tags, links or placements, and its parent
  * and children must also be organisation elements. Controls render for any
- * organisation administrator; the server enforces the Architecture Org Admin role.
+ * organisation administrator; the server enforces the Architecture Organisation Admin role.
  */
 import { useCallback, useEffect, useMemo, useState } from "react";
 

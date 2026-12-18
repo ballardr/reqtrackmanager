@@ -2,7 +2,7 @@
 Module: deps
 
 Shared FastAPI dependencies: current-user resolution from a bearer token
-(a session JWT or a Personal Access Token), and a client-IP extractor used
+(a session JWT or a Personal access token), and a client-IP extractor used
 for login auditing (C-A-07).
 """
 
@@ -71,7 +71,7 @@ def _pat_effective_expiry(pat: PersonalAccessToken, db: Session) -> datetime:
 
 
 def _resolve_user_from_pat(token: str, db: Session, request: Request) -> User:
-    """Resolves a Personal Access Token to the user it belongs to.
+    """Resolves a Personal access token to the user it belongs to.
 
     Raises:
         HTTPException: 401 if the token does not exist, is revoked, is past its effective expiry, or
@@ -130,7 +130,7 @@ def _resolve_user_from_token(token: str | None, db: Session, request: Request) -
 
     Records the user as active (`metrics.record_user_activity`) once the credential is valid.
 
-    Dispatches to `_resolve_user_from_pat` for Personal Access Tokens (`rtm_pat_` prefix, see
+    Dispatches to `_resolve_user_from_pat` for Personal access tokens (`rtm_pat_` prefix, see
     `security.PAT_PREFIX`) and otherwise validates a session JWT. A session JWT never sets
     `request.state.pat_allowed_org_ids`, which lets `services/rbac.py` tell "not a PAT, no restriction"
     from "a PAT scoped to these orgs".
@@ -175,7 +175,7 @@ def get_current_user(
     request: Request, token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)
 ) -> User:
     """Resolves the current authenticated user from a bearer token (a
-    session JWT or a Personal Access Token).
+    session JWT or a Personal access token).
 
     Args:
         request: The incoming request (see `_resolve_user_from_token`).
@@ -219,28 +219,28 @@ _PAT_REFUSED = "Personal access tokens cannot manage account security or other a
 
 
 def refuse_personal_access_token(token: str | None = Depends(oauth2_scheme)) -> None:
-    """Route dependency (`dependencies=[Depends(...)]`) refusing a Personal Access Token.
+    """Route dependency (`dependencies=[Depends(...)]`) refusing a Personal access token.
 
     For an action whose effect outlives or widens the token: granting or revoking a role, creating an account
     with a chosen password, issuing the SCIM token, changing single sign-on. A PAT is a scoped, long-lived,
     headless credential; if it could do these, its scope and expiry would only be a suggestion to its holder.
 
     Raises:
-        HTTPException: 403 when the bearer token is a Personal Access Token.
+        HTTPException: 403 when the bearer token is a Personal access token.
     """
     if token and token.startswith(PAT_PREFIX):
         raise HTTPException(status.HTTP_403_FORBIDDEN, _PAT_REFUSED)
 
 
 def used_personal_access_token(token: str | None = Depends(oauth2_scheme)) -> bool:
-    """Whether the request's bearer token is a Personal Access Token, for a route that must refuse one only when the
+    """Whether the request's bearer token is a Personal access token, for a route that must refuse one only when the
     change would do what a token may not (`services.managed_grants.refuse_access_change_by_token`).
 
     Args:
         token: The bearer token from the Authorization header.
 
     Returns:
-        `True` for a Personal Access Token.
+        `True` for a Personal access token.
     """
     return bool(token and token.startswith(PAT_PREFIX))
 
@@ -248,7 +248,7 @@ def used_personal_access_token(token: str | None = Depends(oauth2_scheme)) -> bo
 def get_current_session_user(
     request: Request, token: str | None = Depends(oauth2_scheme), db: Session = Depends(get_db)
 ) -> User:
-    """Like `get_current_user`, but accepts only an interactive session token, never a Personal Access Token.
+    """Like `get_current_user`, but accepts only an interactive session token, never a Personal access token.
 
     For the endpoints that manage the account's own credentials (password, second factor, access tokens), and
     for leaving an organisation. See `refuse_personal_access_token` for why.
@@ -262,7 +262,7 @@ def get_current_session_user(
         The authenticated, active User.
 
     Raises:
-        HTTPException: 401 as `get_current_user`; 403 when the credential is a Personal Access Token.
+        HTTPException: 401 as `get_current_user`; 403 when the credential is a Personal access token.
     """
     refuse_personal_access_token(token)
     return _resolve_user_from_token(token, db, request)

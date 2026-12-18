@@ -72,7 +72,7 @@ test.describe("Stakeholders & Personas: People page", () => {
 
     // --- The Needs tab lists the need on its own route, and People is one tab away again.
     await openNeeds(page, project.id);
-    await expect(page.getByRole("table", { name: "Stakeholder Needs" }).getByText(needName)).toBeVisible();
+    await expect(page.getByRole("table", { name: "Stakeholder needs" }).getByText(needName)).toBeVisible();
     await expect(page.getByRole("button", { name: "New Stakeholder Need" })).toBeVisible();
     await page.getByRole("tab", { name: "People" }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/stakeholders/people$`));
@@ -135,7 +135,7 @@ test.describe("Stakeholders & Personas: People page", () => {
     await needDialog.getByRole("button", { name: "Save and activate" }).click();
     await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(
-      page.getByRole("table", { name: "Stakeholder Needs" }).locator("tr", { hasText: `Need ${suffix}` }).getByText("Active", { exact: true }),
+      page.getByRole("table", { name: "Stakeholder needs" }).locator("tr", { hasText: `Need ${suffix}` }).getByText("Active", { exact: true }),
     ).toBeVisible();
     await openPeople(page, project.id);
 

@@ -7,9 +7,9 @@ import { installedModules } from "./registry";
 const BASE = "/projects/p1/admin";
 const RISK = { key: "risk-management", label: "Risk Management" };
 const SECTIONS: AdminSectionLike[] = [
-  { key: "decision-types", label: "Decision Types" },
-  { key: "risk-types", label: "Risk Types", group: RISK },
-  { key: "risk-scoring", label: "Risk Scoring", group: RISK },
+  { key: "decision-types", label: "Decision types" },
+  { key: "risk-types", label: "Risk types", group: RISK },
+  { key: "risk-scoring", label: "Risk scoring", group: RISK },
   { key: "solo-settings", label: "Solo Settings", group: { key: "solo", label: "Solo" } },
 ];
 

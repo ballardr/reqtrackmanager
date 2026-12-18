@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/WorkflowStepTypePanel
  *
- * The "Common step types" group of Workflow Settings on Project Admin and Organisation Admin: which step types the type
+ * The "Common step types" group of Workflow settings on Project Admin and Organisation Admin: which step types the type
  * chooser lists first; every other type is one level down under More types. A project follows its parent project or the
  * organisation until it sets its own list; the organisation sets the default and may stop projects choosing. A change saves
  * at once and confirms with a toast; the server enforces who may change it. The card is `WorkflowTierSettings`.

@@ -106,7 +106,7 @@ export const Branch: Story = {
   args: {
     steps: [
       { key: "draft", label: "Draft" }, { key: "submitted", label: "Submitted" },
-      { key: "in_review", label: "In review" }, { key: "approved", label: "Approved" },
+      { key: "in_review", label: "Under review" }, { key: "approved", label: "Approved" },
     ],
     current: "rejected",
     offPath: { key: "rejected", label: "Rejected", after: "in_review", description: "The request was not accepted." },

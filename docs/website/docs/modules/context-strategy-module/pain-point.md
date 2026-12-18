@@ -69,8 +69,8 @@ By default only **Pain Point Managers** (project managers hold this tier too) ca
 
 | Where | Who sets it | Choices |
 | --- | --- | --- |
-| **Project Admin → Pain Points → Pain Point Submission** | Project administrator | Inherit, Any project member, Pain Point Managers only |
-| **Organisation Admin → Pain Points → Pain Point Submission** | Organisation administrator | Not set (Pain Point Managers only), Any project member, Pain Point Managers only |
+| **Project Admin → Pain Points → Pain point submission** | Project administrator | Inherit, Any project member, Pain Point Managers only |
+| **Organisation Admin → Pain Points → Pain point submission** | Organisation administrator | Not set (Pain Point Managers only), Any project member, Pain Point Managers only |
 
 A project follows its own setting; otherwise its parent project's, then the organisation default, then Pain Point Managers only. The project panel shows which of these applies. Where submission is restricted to managers, a member sees the reason in place of **New Pain Point**, with a pointer to Enhancement Requests when Product Feedback is enabled; the same rule applies to list import, the Links panel and the MCP `create_pain_point` tool. The setting travels in project and organisation exports.
 
@@ -103,19 +103,19 @@ flowchart TD
 
 - **Organisation-scoped base types** (`PainPointTypeDefinition`) — the shared vocabulary every project in the organisation starts from, managed by the **Pain Point Type Admin** role. Every organisation is seeded with three defaults when the module is enabled: **Market**, **User**, and **Operator**.
 - **Project-scoped overrides/local types** (`ProjectPainPointType`) — a project can override an org type's name or enabled-state just for itself, hide it (the delete button on an organisation type hides it in this project; **Add organisation defaults** shows it again), or define a fully project-local type with no org type behind it at all. Pain Points that already use a hidden type keep it. Managed by the **Pain Point Manager** role, from that project's own admin page.
-- **Definition** — each type can carry an optional explanation of what belongs under it ("A problem for the people who run or maintain the product"). It shows under the **Type** field when someone raises a Pain Point, so the right type is a quick choice. An organisation sets it in the Pain Point Types panel; a project can write its own text for an organisation type (it replaces the organisation's in that project only) or clear it to show the organisation's again. A project-only type has just its own.
+- **Definition** — each type can carry an optional explanation of what belongs under it ("A problem for the people who run or maintain the product"). It shows under the **Type** field when someone raises a Pain Point, so the right type is a quick choice. An organisation sets it in the Pain point types panel; a project can write its own text for an organisation type (it replaces the organisation's in that project only) or clear it to show the organisation's again. A project-only type has just its own.
 - A project's *effective* type list is its own rows layered over the organisation's base types — an org type a project hasn't touched appears as-is; one it has overridden shows the project's own name/enabled-state/definition instead.
 
-| Managing an organisation's Pain Point types |
+| Managing an organisation's Pain point types |
 | --- |
-| The org-scoped Pain Point Types panel, from Organisation Management |
-| ![Organisation Pain Point Types panel showing Market, User, and Operator types with reorder and disable controls](../../../static/img/screenshots/pain-point-types-org.png) |
+| The org-scoped Pain point types panel, from Organisation Management |
+| ![Organisation Pain point types panel showing Market, User, and Operator types with reorder and disable controls](../../../static/img/screenshots/pain-point-types-org.png) |
 
 Guiding Principle, by contrast, has no type field or configurable vocabulary at all — see [Known limitations](./known-limitations.md).
 
 ## Scoring
 
-Pain Points are prioritised per persona on Severity, Frequency and Confidence rather than a single Low/Medium/High priority, and the **Score** column ranks the list. See [Pain Point scoring](./pain-point-scoring.md) for the levels, models, roll-ups, the Blocker badge, intentional limitations, and how to configure them.
+Pain Points are prioritised per persona on Severity, Frequency and Confidence rather than a single Low/Medium/High priority, and the **Score** column ranks the list. See [Pain point scoring](./pain-point-scoring.md) for the levels, models, roll-ups, the Blocker badge, intentional limitations, and how to configure them.
 
 ## Where this fits
 

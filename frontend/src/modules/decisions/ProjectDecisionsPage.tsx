@@ -4,7 +4,7 @@
  * The Decision Management module's project-scoped route component, mounted at `/projects/:projectId/modules/decisions`
  * (`module.ts`): a `DirectoryTable` + `FilterPanel` list and a "New decision" `Modal`. A row is a link to
  * `DecisionDetailPage.tsx` in the row's own project (`rowProjectId`), as in every other record list. It fetches the project's
- * `organization_id` once and passes it down wherever an organisation-scoped call is needed (Decision Templates,
+ * `organization_id` once and passes it down wherever an organisation-scoped call is needed (Decision templates,
  * organisation member list), without a `ProjectContext` provider, as `ProjectCompliancePage.tsx` does.
  *
  * It also fetches the project's decision types (`decisionTypes`) for the Type column and filter and the create and

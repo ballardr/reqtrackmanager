@@ -89,8 +89,8 @@ test("a manager scores several pain points from the grid and the saved levels sh
 
   await test.step("the list view shows the same scores", async () => {
     await page.getByRole("button", { name: "List view" }).click();
-    await expect(page.getByRole("table", { name: "Pain Points" })).toBeVisible();
-    await expect(page.getByRole("table", { name: "Pain Points" }).locator("tr", { hasText: a.title })).toContainText("Blocker");
+    await expect(page.getByRole("table", { name: "Pain points" })).toBeVisible();
+    await expect(page.getByRole("table", { name: "Pain points" }).locator("tr", { hasText: a.title })).toContainText("Blocker");
   });
 });
 

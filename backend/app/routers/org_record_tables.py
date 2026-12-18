@@ -2,7 +2,7 @@
 Module: routers.org_record_tables
 
 The generic table routes of the records an organisation owns (Strategies, Future States, Guiding
-Principles, Personas, Stakeholders, Stakeholder Groups), one set for every such type, under
+Principles, Personas, Stakeholders, Stakeholder groups), one set for every such type, under
 `/api/v1/orgs/{organization_id}/`:
 - `records/{record_type}/columns`: the type's columns and import rules.
 - `records/{record_type}/export`: the organisation's own records as CSV, with the list's filters.

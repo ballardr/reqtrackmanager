@@ -1,18 +1,18 @@
 """
 Module: modules.workflow_capture.lifecycles
 
-The state path of a workflow as a `LifecycleDefinition`: Draft, In review, Approved, with Archived off the path.
+The state path of a workflow as a `LifecycleDefinition`: Draft, Under review, Approved, with Archived off the path.
 
 Responsibilities:
-- Declare every move the type can make (`TRANSITIONS`), In review optional and Approved gated.
+- Declare every move the type can make (`TRANSITIONS`), Under review optional and Approved gated.
 - Check, for a move into a state, that the person may enter it (`_entry_guard`).
 
 Design decisions:
 - Approved is always gated: only an approver moves a workflow into it, and the platform's approval separation setting
-  decides whether its creator may. In review is the one optional state, turned on or off by the shared lifecycle
+  decides whether its creator may. Under review is the one optional state, turned on or off by the shared lifecycle
   settings as for Decisions, so turning it off leaves Draft to Approved with the approval kept.
 - Approved to Draft is the move *Start revision* makes (`transitions.start_revision`); the served version is kept.
-- An organisation's own workflows have no project to configure, so they keep the full path through In review.
+- An organisation's own workflows have no project to configure, so they keep the full path through Under review.
 
 Dependencies: `approval`, `_shared`.
 """

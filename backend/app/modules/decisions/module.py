@@ -140,7 +140,7 @@ def _seed_org_templates(db: Session, organization_id: uuid.UUID, selected_keys: 
 _ORG_CREATION_CHOICES = tuple(
     OrgCreationChoiceOption(
         key=pack.choice_key,
-        group_label="Decision Templates",
+        group_label="Decision templates",
         label=pack.name,
         description=pack.description,
         default_selected=True,
@@ -295,7 +295,7 @@ MODULE_DEFINITION = ModuleDefinition(
             role_key="decision_owner",
             name="Decision Owner",
             description=(
-                "Creates and manages Decision records and this project's Decision Types — the module's "
+                "Creates and manages Decision records and this project's Decision types — the module's "
                 "management-level role."
             ),
             scope="project",
@@ -332,12 +332,12 @@ MODULE_DEFINITION = ModuleDefinition(
     mcp_tools=(
         McpToolDefinition(
             name="list_decision_types",
-            description="Lists the Decision Types configured for a project (e.g. Architecture, Design, Strategy).",
+            description="Lists the Decision types configured for a project (e.g. Architecture, Design, Strategy).",
             method="GET",
             path_template=f"{_PROJECT_ROUTER_PREFIX}/decision-types",
             params=[
                 {"name": "project_id", "type": "uuid", "required": True, "in": "path",
-                 "description": "The project whose Decision Types to list."},
+                 "description": "The project whose Decision types to list."},
             ],
         ),
         McpToolDefinition(
@@ -404,14 +404,14 @@ MODULE_DEFINITION = ModuleDefinition(
         McpToolDefinition(
             name="list_decision_templates",
             description=(
-                "Lists an organisation's Decision Templates (e.g. Nygard/MADR/Y-Statement ADR packs) "
+                "Lists an organisation's Decision templates (e.g. Nygard/MADR/Y-Statement ADR packs) "
                 "available for use when creating a Decision."
             ),
             method="GET",
             path_template=f"{_ROUTER_PREFIX}/templates",
             params=[
                 {"name": "organization_id", "type": "uuid", "required": True, "in": "path",
-                 "description": "The organisation whose Decision Templates to list."},
+                 "description": "The organisation whose Decision templates to list."},
             ],
         ),
         # Approve/reject reach routes gated by `require_ai_approvals_enabled`;

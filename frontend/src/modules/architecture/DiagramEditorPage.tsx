@@ -112,9 +112,9 @@ import {
 
 /** The smallest canvas height; a shorter window scrolls instead. Above it the canvas fills the window below its tabs. */
 const CANVAS_MIN_HEIGHT = 300;
-/** The project's Element Types settings. */
+/** The project's Element types settings. */
 const SETUP_PATH = (projectId: string) => `/projects/${projectId}/admin/architecture/architecture-element-types`;
-/** The project's Connection Types settings. */
+/** The project's Connection types settings. */
 const CONNECTION_SETUP_PATH = (projectId: string) => `/projects/${projectId}/admin/architecture/architecture-connection-types`;
 
 const EDITOR_TABS = [

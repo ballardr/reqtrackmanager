@@ -544,7 +544,7 @@ class WorkflowDetailOut(WorkflowOut):
     """A workflow with its steps and what the caller may do with its state."""
 
     content: ContentOut
-    #: Whether the owner uses the optional In review step (always true for an organisation's own workflow).
+    #: Whether the owner uses the optional Under review step (always true for an organisation's own workflow).
     review_step: bool = True
     #: The step types the type chooser lists first for this workflow's owner (`settings.common_step_types`).
     common_step_types: list[str] = Field(default_factory=list)

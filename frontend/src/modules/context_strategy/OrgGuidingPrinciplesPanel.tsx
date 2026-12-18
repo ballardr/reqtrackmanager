@@ -98,7 +98,7 @@ export function OrgGuidingPrinciplesPanel({ orgId }: { orgId: string }) {
       </div>
       <div className="side-grid">
         <DirectoryTable
-          ariaLabel="Organisation Guiding Principles"
+          ariaLabel="Organisation guiding principles"
           columns={shown.columns}
           rows={filtered}
           sort={listSort.sort}

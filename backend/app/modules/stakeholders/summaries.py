@@ -1,7 +1,7 @@
 """
 Module: modules.stakeholders.summaries
 
-`ArtefactSummaryProvider`s for Personas, Stakeholders, Needs, Stakeholder Groups, Engagements and
+`ArtefactSummaryProvider`s for Personas, Stakeholders, Needs, Stakeholder groups, Engagements and
 Research Findings, so the artefact link graph can label and visibility-check them without importing the models.
 
 Responsibilities:
@@ -146,7 +146,7 @@ def _provider(
 
 
 def _group_provider() -> ArtefactSummaryProvider:
-    """Provider for Stakeholder Groups: a project sees its organisation's groups and its own (no
+    """Provider for Stakeholder groups: a project sees its organisation's groups and its own (no
     hiding, no ancestor fallback); the finder narrows by scope."""
     scope_labels = {"organization": "Organisation", "project": "Project"}
 

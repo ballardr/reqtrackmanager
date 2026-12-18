@@ -100,7 +100,7 @@ from app.services.record_tables_core import (
 WORKFLOW_FILTERS = frozenset({"include_archived", "status", "search", "type"})
 STEP_FILTERS = frozenset({"include_archived", "workflow_id", "step_type", "search"})
 
-_STATUS_TONES = {"Draft": "info", "In review": "info", "Approved": "accent", "Archived": "muted"}
+_STATUS_TONES = {"Draft": "info", "Under review": "info", "Approved": "accent", "Archived": "muted"}
 #: What a file shows for a call to another project's workflow: the file may be read by someone who cannot open it.
 _ELSEWHERE = "A workflow in another project"
 #: The answer for a workflow that does not exist and for one that may not be used, which must read the same.

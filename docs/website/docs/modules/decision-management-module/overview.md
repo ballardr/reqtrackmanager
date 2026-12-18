@@ -21,7 +21,7 @@ Use a Decision Record for a choice worth being able to answer for later — one 
 
 ## Enabling the module
 
-Decision Management is **not** enabled by default — an org admin opts in per organisation from the organisation's Modules settings, the same entitlement/enablement mechanism every module uses (see [Modules → Overview](../overview.md#gating-entitlement--enablement--overrides)). Enabling it seeds each of that organisation's *root* projects with a default set of Decision Types (see below); a project with a parent starts with none of its own and inherits its nearest ancestor's instead. Disabling the module hides its navigation and endpoints, but deletes no data.
+Decision Management is **not** enabled by default — an org admin opts in per organisation from the organisation's Modules settings, the same entitlement/enablement mechanism every module uses (see [Modules → Overview](../overview.md#gating-entitlement--enablement--overrides)). Enabling it seeds each of that organisation's *root* projects with a default set of Decision types (see below); a project with a parent starts with none of its own and inherits its nearest ancestor's instead. Disabling the module hides its navigation and endpoints, but deletes no data.
 
 ## The lifecycle
 
@@ -50,18 +50,18 @@ Decision Management defines two of its own roles, module-contributed rather than
 
 | Role | Scope | Grants |
 | --- | --- | --- |
-| **Decision Owner** | Project | Creates and manages Decision records and this project's Decision Types (from that project's own Project Admin page) — the module's management-level role. |
+| **Decision Owner** | Project | Creates and manages Decision records and this project's Decision types (from that project's own Project Admin page) — the module's management-level role. |
 | **Decision Approver** | Project | May approve, reject, and supersede Decisions in this project. |
 
 Both compose with roles that already carry equivalent authority elsewhere: an org admin, or the project's own Project Manager can do everything either role can, on that project. Every other project member has read access once the module is enabled, plus the ability to create a Decision and propose/submit their own for review — no role grant is needed just to participate.
 
-**Decision Approver works, by default, as a single flat, project-wide role** — it applies to every Decision Type in the project equally, and this remains true for a project that doesn't touch Role Management at all. An organisation can optionally narrow approval to specific Decision Types (e.g. "only an Architecture Approver may approve an Architecture decision") by defining a role scoped to that Decision Type's approval permission — see [Role Management → Per-Decision-Type approval scoping](../../core-features/role-management.md#per-decision-type-approval-scoping).
+**Decision Approver works, by default, as a single flat, project-wide role** — it applies to every Decision Type in the project equally, and this remains true for a project that doesn't touch Role Management at all. An organisation can optionally narrow approval to specific Decision types (e.g. "only an Architecture Approver may approve an Architecture decision") by defining a role scoped to that Decision Type's approval permission — see [Role Management → Per-Decision-Type approval scoping](../../core-features/role-management.md#per-decision-type-approval-scoping).
 
-## Decision Types
+## Decision types
 
 A **Decision Type** (e.g. "Architecture", "Design", "Engineering", "Strategy", "Operational") categorises a Decision and is project-scoped and project-configurable, managed from that project's own **Project Admin** page — a Decision Owner can rename, reorder, or delete a project's own types (deleting one reassigns its existing Decisions, the same delete-with-reassignment pattern used elsewhere in ReqTrackManager). A new *root* project is seeded with the five defaults above once the module is enabled for its organisation; a [child project](../../concepts/organisations-and-projects.md) starts with none of its own and instead inherits its nearest ancestor's types — that project's Project Admin page shows the inherited list, but only a project with decision types of its own can rename/reorder/delete them there.
 
-## Decision Templates
+## Decision templates
 
 A **Decision Template** is an org-scoped, opt-in preset of guidance text applied to a new Decision's free-text fields at creation time — a convenience for authoring, not a persistent relationship (a Decision keeps no reference back to the template it was created from). An organisation opts into any combination of three seeded ADR-style packs when the organisation itself is created:
 
@@ -73,10 +73,10 @@ A **Decision Template** is an org-scoped, opt-in preset of guidance text applied
 
 An organisation can also define its own custom templates alongside (or instead of) the seeded packs. Templates are kept under **Organisation resources → Decision templates**, because they are authored content the organisation shares with its projects.
 
-| Managing an organisation's Decision Templates |
+| Managing an organisation's Decision templates |
 | --- |
-| The org-scoped Decision Templates list, under Organisation resources |
-| ![Decision Templates list for an organisation showing Nygard, MADR, and Y-Statement templates with their descriptions](../../../static/img/screenshots/decision-templates.png) |
+| The org-scoped Decision templates list, under Organisation resources |
+| ![Decision templates list for an organisation showing Nygard, MADR, and Y-Statement templates with their descriptions](../../../static/img/screenshots/decision-templates.png) |
 
 | Picking a template at creation time |
 | --- |

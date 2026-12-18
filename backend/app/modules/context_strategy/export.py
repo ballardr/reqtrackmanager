@@ -9,7 +9,7 @@ registered through `ModuleOrgBundleHooks` and `ModuleProjectBundleHooks` on `MOD
 - Project level: the project's Pain Point type overrides, local types and hidden organisation defaults; its Strategies,
   Future States and Guiding Principles; Pain Points with scores; Open Questions; and the links between those records and
   to Requirements.
-- The Pain Point submission policy travels as its own setting (the project's own, or the organisation default), only when
+- The Pain point submission policy travels as its own setting (the project's own, or the organisation default), only when
   set; an organisation merge keeps a default the organisation already has.
 
 Design decisions (**Decided by: Agent**):
@@ -311,7 +311,7 @@ def _create_versioned(
 
 
 def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
-    """`ModuleOrgBundleHooks.export`: the organisation's Pain Point types, scoring definitions and submission default.
+    """`ModuleOrgBundleHooks.export`: the organisation's Pain point types, scoring definitions and submission default.
     Its records carry files, so `export_org_files` writes them."""
     types = db.scalars(
         select(PainPointTypeDefinition).where(PainPointTypeDefinition.organization_id == org.id)
@@ -353,7 +353,7 @@ def import_org_data(
     db: Session, org: Organization, data: dict[str, Any], users: UserResolver, warnings: BundleImportWarnings,
     resolutions: dict[str, str] | None,
 ) -> None:
-    """`ModuleOrgBundleHooks.import_`: recreates Pain Point types (skipping a name the organisation already has), scoring
+    """`ModuleOrgBundleHooks.import_`: recreates Pain point types (skipping a name the organisation already has), scoring
     definitions and the submission default."""
     _import_scoring_definitions(db, org.id, None, data, warnings)
     existing = {t.name for t in db.scalars(select(PainPointTypeDefinition).where(PainPointTypeDefinition.organization_id == org.id))}
@@ -432,7 +432,7 @@ def _import_scoring_definitions(
 
 
 def _level_refs(db: Session, project: Project) -> dict[uuid.UUID, str]:
-    """`{level id: name}` for the organisation's Pain Point scoring levels."""
+    """`{level id: name}` for the organisation's Pain point scoring levels."""
     return {
         level.id: level.name
         for levels in list_levels(db, project.organization_id, PAIN_POINT_SCORING_SCHEME_KEY).values() for level in levels
@@ -493,7 +493,7 @@ def _pain_point_json(
 
 
 def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], dict[uuid.UUID, FileAsset]]:
-    """`ModuleProjectBundleHooks.export`: the project's Pain Point types, Strategies, Future
+    """`ModuleProjectBundleHooks.export`: the project's Pain point types, Strategies, Future
     States, Guiding Principles, Pain Points (with scores), Open Questions, attachments and
     the links between them and to Requirements (archived records included)."""
     assets: dict[uuid.UUID, FileAsset] = {}
@@ -669,7 +669,7 @@ def import_project_data(
     db: Session, project: Project, data: dict[str, Any], file_bytes_by_ref: dict[str, bytes], current_user: User,
     users: UserResolver, warnings: BundleImportWarnings,
 ) -> None:
-    """`ModuleProjectBundleHooks.import_`: recreates the project's Pain Point types, Strategies, Future
+    """`ModuleProjectBundleHooks.import_`: recreates the project's Pain point types, Strategies, Future
     States, Guiding Principles, Pain Points, Open Questions and links. Anything that cannot be matched
     in the target (a type, a user, a group) is left unset or created locally with a warning, never guessed.
     Scores are imported later, by `import_late`."""

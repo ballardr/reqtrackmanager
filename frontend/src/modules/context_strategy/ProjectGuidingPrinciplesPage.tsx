@@ -122,7 +122,7 @@ export function ProjectGuidingPrinciplesPage() {
   return (
     <div className="container stack">
       <ListPageLayout
-        title="Guiding Principle"
+        title="Guiding principles"
         columnChooser={shown.chooser}
         records={{ projectId, recordType: "guiding_principle", filters: filterParams().toString(), onImported: reloadGuidingPrinciples }}
         actions={
@@ -157,7 +157,7 @@ export function ProjectGuidingPrinciplesPage() {
         }
       >
         <DirectoryTable
-          ariaLabel="Guiding Principles"
+          ariaLabel="Guiding principles"
           columns={shown.columns}
           rows={sortRows(filtered, listSort.sort, GUIDING_PRINCIPLE_SORT_VALUES)}
           sort={listSort.sort}

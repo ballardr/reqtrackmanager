@@ -200,19 +200,19 @@ test.describe("Context & Strategy: Reports UI", () => {
       expect(bubble.y - pointer.y).toBeLessThan(60); // and close to it
       await blockers.click();
       await expect(page).toHaveURL(/\/pain-points\?.*blocker=1/);
-      await expect(page.getByRole("table", { name: "Pain Points" })).toContainText(titles.blocker);
-      await expect(page.getByRole("table", { name: "Pain Points" })).not.toContainText(titles.major);
+      await expect(page.getByRole("table", { name: "Pain points" })).toContainText(titles.blocker);
+      await expect(page.getByRole("table", { name: "Pain points" })).not.toContainText(titles.major);
       // The pre-set filter is an ordinary control that can be cleared.
       await expect(page.getByRole("checkbox", { name: "Blockers only" })).toBeChecked();
       await page.getByRole("checkbox", { name: "Blockers only" }).uncheck();
-      await expect(page.getByRole("table", { name: "Pain Points" })).toContainText(titles.major);
+      await expect(page.getByRole("table", { name: "Pain points" })).toContainText(titles.major);
     });
 
     await test.step("Overdue opens the Open Questions list filtered to overdue", async () => {
       await page.goto(summary);
       await page.getByRole("region", { name: "Open Question register", exact: true }).getByRole("link", { name: "Overdue: 1" }).click({ timeout: 20_000 });
       await expect(page).toHaveURL(/\/open-questions\?.*overdue=1/);
-      await expect(page.getByRole("table", { name: "Open Questions" })).toContainText(question);
+      await expect(page.getByRole("table", { name: "Open questions" })).toContainText(question);
       await expect(page.getByRole("checkbox", { name: "Overdue only" })).toBeChecked();
     });
 
@@ -236,7 +236,7 @@ test.describe("Context & Strategy: Reports UI", () => {
     await dialog.getByRole("link", { name: new RegExp(project.name) }).click();
 
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/pain-points\\?.*blocker=1`));
-    await expect(page.getByRole("table", { name: "Pain Points" })).toContainText(titles.blocker);
+    await expect(page.getByRole("table", { name: "Pain points" })).toContainText(titles.blocker);
   });
 
   test("a generic report offers the scoring model as a labelled select, not a free-text key", async ({ page, request }) => {

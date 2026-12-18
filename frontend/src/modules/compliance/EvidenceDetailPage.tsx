@@ -78,7 +78,7 @@ export function EvidenceDetailPage() {
     noun: "evidence",
     isArchived: evidence?.is_archived ?? false,
     hidden: !evidence,
-    archiveBody: "This evidence will be marked no longer applicable. Any approvals it supports may require re-assessment. Nothing is deleted.",
+    archiveBody: "This evidence will be marked no longer applicable. Any approvals it supports may require reassessment. Nothing is deleted.",
     onToggle: async () => {
       if (!projectId || !evidence) return;
       try {

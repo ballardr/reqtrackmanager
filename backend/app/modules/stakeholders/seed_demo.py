@@ -289,7 +289,7 @@ def seed_records(ctx: SeedContext) -> None:
           f" hidden from Falcon-3), {persona_auditor['name']!r} (org,"
           f" Draft, unweighted), {drone_operator_persona['name']!r} (Falcon-3, Active, weight 2); Falcon-3 weights"
           f" {persona_inspector['name']!r} at 5, which Falcon-3 Avionics Subsystem inherits")
-    print("Seeding per-persona Pain Point scoring on Falcon-3 — per-persona scores across"
+    print("Seeding per-persona Pain point scoring on Falcon-3 — per-persona scores across"
           " personas of different weights (one persona left unscored), an all-personas Blocker, an intentional"
           " limitation, and an unscored Pain Point...")
     pp_levels = get_pain_point_levels(h_pm, drone["id"])

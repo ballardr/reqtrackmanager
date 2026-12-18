@@ -61,7 +61,7 @@ export const EmptyState: Story = {
   beforeEach: () => mockTemplateApis([]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByText("No Decision Templates yet.")).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByText("No Decision templates yet.")).toBeInTheDocument());
   },
 };
 

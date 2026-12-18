@@ -42,7 +42,7 @@ flowchart TD
 
 - The **Flow check** button in the page toolbar opens the list. Before a check has run it reads *Not checked*; **Check workflow** in the list runs one on demand, and the button then shows a count of the errors, else the warnings. Choosing a problem opens its step.
 - A refused submission or approval opens the list.
-- The button is offered only while the content can change (Draft, In review, Archived, or a revision). An Approved workflow and a kept version show none, because they cannot be changed.
+- The button is offered only while the content can change (Draft, Under review, Archived, or a revision). An Approved workflow and a kept version show none, because they cannot be changed.
 - It checks the stored content, so the outline, the BPMN view and the blueprint share one result. A message names records by name and code only and never repeats a step's description.
 
 The caller is not re-checked when a workflow it calls changes: the called workflow's own state governs, and its **Used by** list tells its owner who relies on it. An Approved workflow that a later change makes invalid stays Approved and is marked **No longer valid**.

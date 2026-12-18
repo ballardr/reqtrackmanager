@@ -168,17 +168,17 @@ test.describe("Stakeholders & Personas: organisation Stakeholders, types and sco
     const name = `Org Stakeholder ${suffix}`;
     const typeName = `Investor ${suffix}`;
 
-    // --- A new org type, added in Org Management > Stakeholder Types.
+    // --- A new org type, added in Org Management > Stakeholder types.
     await page.goto(`/orgs/${org.id}/admin`);
-    await selectOrgAdminGroup(page, "Stakeholder Types", "Personas and Stakeholders");
+    await selectOrgAdminGroup(page, "Stakeholder types", "Personas and stakeholders");
     await expect(page.locator(`input[value="Customer"]`)).toBeVisible();
     await expect(page.locator(`input[value="Regulator"]`)).toBeVisible();
     await addDefinition(page, "Add Stakeholder type", { Name: typeName });
     await expect(page.getByText("Stakeholder type created.")).toBeVisible();
     await expect(page.locator(`input[value="${typeName}"]`)).toHaveCount(1);
 
-    // --- Influence and Interest levels are configurable under Stakeholder Scoring.
-    await selectOrgAdminGroup(page, "Stakeholder Scoring", "Personas and Stakeholders");
+    // --- Influence and Interest levels are configurable under Stakeholder scoring.
+    await selectOrgAdminGroup(page, "Stakeholder scoring", "Personas and stakeholders");
     await expect(page.getByText("Influence", { exact: true }).first()).toBeVisible();
     await expect(page.getByText("Interest", { exact: true }).first()).toBeVisible();
 

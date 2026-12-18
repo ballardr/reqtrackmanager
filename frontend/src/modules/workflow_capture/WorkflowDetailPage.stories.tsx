@@ -81,7 +81,7 @@ export const ProjectWorkflow: Story = {
       "href", `/projects/${PROJECT_ID}/modules/workflow_capture`,
     );
     await expect(canvas.getByRole("list", { name: /Lifecycle/ })).toHaveTextContent("Draft");
-    await expect(canvas.getByRole("list", { name: /Lifecycle/ })).toHaveTextContent("In review");
+    await expect(canvas.getByRole("list", { name: /Lifecycle/ })).toHaveTextContent("Under review");
     await expect(canvas.getByRole("list", { name: /Lifecycle/ })).toHaveTextContent("Approved");
     await expect(canvas.getAllByRole("tab").map((tab) => tab.textContent).slice(0, 5)).toEqual([
       "Details", "Outline", "BPMN", "Service blueprint", "Configuration",
@@ -142,7 +142,7 @@ export const PendingRevision: Story = {
   },
 };
 
-/** The track shows In review, and Promote submits the workflow with a comment. */
+/** The track shows Under review, and Promote submits the workflow with a comment. */
 export const SubmittingForReview: Story = {
   decorators: [PROJECT_ROUTE],
   beforeEach: mockSharedReads,
@@ -154,7 +154,7 @@ export const SubmittingForReview: Story = {
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Workflow actions" }));
-    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Promote to In review" }));
+    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Promote to Under review" }));
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Submit this workflow for review?" }));
     await userEvent.type(dialog.getByRole("textbox", { name: "Comment" }), "Ready to be read");
     await userEvent.click(dialog.getByRole("button", { name: "Submit" }));
@@ -543,7 +543,7 @@ export const SubmissionRefusedByTheFlowCheck: Story = {
     const canvas = within(canvasElement);
     const body = within(document.body);
     await userEvent.click(await canvas.findByRole("button", { name: "Workflow actions" }));
-    await userEvent.click(body.getByRole("menuitem", { name: "Promote to In review" }));
+    await userEvent.click(body.getByRole("menuitem", { name: "Promote to Under review" }));
     const dialog = within(await body.findByRole("dialog", { name: "Submit this workflow for review?" }));
     await userEvent.click(dialog.getByRole("button", { name: "Submit" }));
     // The refusal opens the list, so what stopped the move is in sight without another click.

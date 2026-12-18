@@ -13,7 +13,7 @@ Registered contributions:
 - `artefact_types`: persona, stakeholder, stakeholder_need, stakeholder_group, engagement,
   research_finding (valid `ArtefactLink` endpoints with FGAC atoms). Groups use the Stakeholder gate.
 - `scoring_schemes` (`scoring.py`), `scoring_target_providers["persona"]` (read by Context & Strategy's
-  Pain Point scoring) and `demand_party_providers` (read by Product Feedback), so no other module imports this one.
+  Pain point scoring) and `demand_party_providers` (read by Product Feedback), so no other module imports this one.
 - `on_org_created` seeds default Persona and Stakeholder types for each new organisation.
 - Org and project bundle hooks, composed here with Personas first because Stakeholders link to them.
 - Sub-components `persona`, `stakeholder`, `stakeholder_need` and `research_extras` (off by default);
@@ -977,7 +977,7 @@ MODULE_DEFINITION = ModuleDefinition(
     sub_components=(
         ModuleSubComponentDefinition(key="persona", name="Personas", default_enabled=True),
         ModuleSubComponentDefinition(key="stakeholder", name="Stakeholders", default_enabled=True),
-        ModuleSubComponentDefinition(key="stakeholder_need", name="Stakeholder Needs", default_enabled=True),
+        ModuleSubComponentDefinition(key="stakeholder_need", name="Stakeholder needs", default_enabled=True),
         # Off by default: the engagement log is enough for most projects, and the extras (session prompts,
         # anonymous participants, findings) are for projects that run research sessions.
         ModuleSubComponentDefinition(key=RESEARCH_SUBCOMPONENT, name="Research extras", default_enabled=False),

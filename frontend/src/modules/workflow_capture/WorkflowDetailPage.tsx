@@ -23,7 +23,7 @@
  *   versions.
  * - A kept version, including the approved version served during a revision, is never edited: a banner says so and the
  *   controls apply to the current content only.
- * - A workflow in review can be changed and stays in review. Where the review is guarded, it is marked "Changed since
+ * - A workflow under review can be changed and stays under review. Where the review is guarded, it is marked "Changed since
  *   submission".
  * - Every control follows what the viewer may do; the server checks each change again.
  * - The Flow check button is shown only for content that can still change. An Approved workflow the flow check no longer
@@ -286,8 +286,8 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
   });
   const changeNotice = !editsContent || workflow.status !== "in_review" ? null
     : workflow.review_guarded
-      ? "This workflow is in review. A change is part of the review and marks it as changed since submission; where a separate approver is required, whoever changes it cannot approve it."
-      : "This workflow is in review. A change is part of the review: it is approved as changed.";
+      ? "This workflow is under review. A change is part of the review and marks it as changed since submission; where a separate approver is required, whoever changes it cannot approve it."
+      : "This workflow is under review. A change is part of the review: it is approved as changed.";
   const exportView = (view: "bpmn" | "blueprint") => (format: ExportFormat) =>
     void download(view, code(workflow.unique_code), workflow.title, format);
   const editing = editsContent ? { editor, client, workflowId: workflow.id } : undefined;

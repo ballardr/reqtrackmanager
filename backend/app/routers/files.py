@@ -75,8 +75,8 @@ def _authorise_read(request: Request, db: Session, file_asset: FileAsset, curren
     file_id = file_asset.id
     # No server-admin bypass (I-M-05): uploaded files are data within organisations. Logos and login-page
     # backgrounds are public (no authentication) because they render on the pre-login pages, and are exempt
-    # from the Personal Access Token org-scope check below as /auth/me and other personal cross-org endpoints
-    # are (docs/decisions.md's "Personal Access Tokens" section). The platform-wide defaults
+    # from the Personal access token org-scope check below as /auth/me and other personal cross-org endpoints
+    # are (docs/decisions.md's "Personal access tokens" section). The platform-wide defaults
     # (`ServerSettings.default_logo_file_id` / `default_login_background_file_id`) belong here too; their
     # `FileAsset` rows are platform-owned (no organisation).
     is_public_branding = (
@@ -102,7 +102,7 @@ def _authorise_read(request: Request, db: Session, file_asset: FileAsset, curren
             if file_asset.is_org_resource:
                 # The user is resolved through get_current_user_header_or_query_optional, not a
                 # services.rbac `require_*` factory (it must accept a `?token=` query parameter for
-                # `<img src>`), so the Personal Access Token org-scope restriction those factories apply is
+                # `<img src>`), so the Personal access token org-scope restriction those factories apply is
                 # not automatic and is checked explicitly, in addition to the RBAC role check below.
                 check_pat_scope(request, owner_org_id)
                 _require_org_active(db, owner_org_id)

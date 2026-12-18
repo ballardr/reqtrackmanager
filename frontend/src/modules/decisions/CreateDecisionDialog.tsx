@@ -2,7 +2,7 @@
  * Module: modules/decisions/CreateDecisionDialog
  *
  * A self-contained "New decision" dialog for another record's Links panel (registered as
- * `TierAModuleDefinition.linkedRecordCreators.decision`): it loads the project's Decision Types, the organisation's
+ * `TierAModuleDefinition.linkedRecordCreators.decision`): it loads the project's Decision types, the organisation's
  * templates and members, shows the same `DecisionFormModal` the Decisions list uses and reports the new id.
  */
 import { useEffect, useState } from "react";

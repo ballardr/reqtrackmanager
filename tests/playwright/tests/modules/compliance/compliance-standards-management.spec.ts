@@ -5,7 +5,7 @@ import { chooseListAction } from "../../listActions";
 import { createStandardWithVersion } from "./helpers";
 
 /**
- * Job to be done: "Compliance Standards" is its own top-level, cross-org nav-rail tab. Covers tab visibility
+ * Job to be done: "Compliance standards" is its own top-level, cross-org nav-rail tab. Covers tab visibility
  * (absent for a plain member with no relevant role and no standards, present once granted), one-step standard
  * and version creation from `/standards`, Standard workspace navigation (Overview/Details, Versions, History)
  * and org compliance settings (`/standards/settings/:orgId`, Action types / Mapping types via `ResourceMenu`).
@@ -14,16 +14,16 @@ import { createStandardWithVersion } from "./helpers";
  * "compliance_manager")` composes with `OrgRole.ORG_ADMIN`. It manages two orgs, so "New standard" exercises
  * its organisation picker (`StandardFormModal.tsx`). Fixtures carry a per-run timestamp suffix.
  */
-test.describe("Compliance Module: \"Compliance Standards\" top-level nav-rail tab", () => {
+test.describe("Compliance Module: \"Compliance standards\" top-level nav-rail tab", () => {
   installCleanupHook();
   test("tab is hidden for a user with no org memberships, and visible for a compliance manager", async ({ page }) => {
     // `orphan` has no org memberships, so `nav-visibility` is false for it whatever Alpha/Beta hold. A plain
     // member such as `memberAlphaBeta` is not used: this suite adds standards to Alpha, which flips their visibility.
     await loginAs(page, PERSONAS.orphan.email);
-    await expect(page.getByRole("link", { name: "Compliance Standards" })).toHaveCount(0);
+    await expect(page.getByRole("link", { name: "Compliance standards" })).toHaveCount(0);
 
     await loginAs(page, PERSONAS.orgAdminAlphaBeta.email);
-    await expect(page.getByRole("link", { name: "Compliance Standards" })).toBeVisible();
+    await expect(page.getByRole("link", { name: "Compliance standards" })).toBeVisible();
   });
 
   test("create a standard+version, navigate the workspace, author a requirement, and publish", async ({ page }) => {

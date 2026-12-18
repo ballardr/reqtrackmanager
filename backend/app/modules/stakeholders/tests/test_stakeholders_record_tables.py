@@ -1,4 +1,4 @@
-"""Tests for the Stakeholders & Personas record tables: Personas, Stakeholders, Stakeholder Groups, Needs,
+"""Tests for the Stakeholders & Personas record tables: Personas, Stakeholders, Stakeholder groups, Needs,
 Engagements and Research Findings export their list as the CSV they import, a row with a code updates that record
 through the type's own write path, a blank code creates one, personal data follows the organisation's policy, and the
 organisation's own records are listed with the organisation-qualified code and are never changed from a project.

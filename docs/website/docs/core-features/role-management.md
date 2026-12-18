@@ -82,7 +82,7 @@ Stated candidly, the same way this is documented internally: because assignment 
 
 By default, the Decision Management module's **Decision Approver** role works exactly as it always has: a flat, project-wide grant that lets its holder approve, reject, or supersede any Decision in that project, whatever its Decision Type. Nothing changes for a project that doesn't touch Role Management.
 
-An organisation that wants to restrict approval to specific Decision Types — "only an Architecture Approver may approve an Architecture decision" — can now do so without any Decision-Management-specific admin surface: define (or edit) a role scoped to the Decision — Approve-Baseline permission atom for that one Decision Type, and grant it through this same Role Management page. A role holding the unscoped Decision — Approve-Baseline atom (which is what the flat Decision Approver role grants) continues to satisfy every specific Decision Type's check, since a broader, unscoped grant always satisfies a narrower, sub-type-specific one — only the reverse doesn't hold.
+An organisation that wants to restrict approval to specific Decision types — "only an Architecture Approver may approve an Architecture decision" — can now do so without any Decision-Management-specific admin surface: define (or edit) a role scoped to the Decision — Approve-Baseline permission atom for that one Decision Type, and grant it through this same Role Management page. A role holding the unscoped Decision — Approve-Baseline atom (which is what the flat Decision Approver role grants) continues to satisfy every specific Decision Type's check, since a broader, unscoped grant always satisfies a narrower, sub-type-specific one — only the reverse doesn't hold.
 
 ## Where this fits
 

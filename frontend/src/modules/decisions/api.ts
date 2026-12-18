@@ -25,7 +25,7 @@ import type {
 const projectBase = (projectId: string) => `/api/v1/projects/${projectId}/modules/decisions`;
 const orgBase = (organizationId: string) => `/api/v1/orgs/${organizationId}/modules/decisions`;
 
-// --- Decision Types (project-scoped) ------------------------------------------
+// --- Decision types (project-scoped) ------------------------------------------
 
 export function listDecisionTypes(projectId: string) {
   return api.get<DecisionTypeDefinition[]>(`${projectBase(projectId)}/decision-types`);
@@ -190,7 +190,7 @@ export function unlinkDecisionFile(projectId: string, decisionId: string, fileId
   return api.delete<void>(`${projectBase(projectId)}/${decisionId}/files/${fileId}`);
 }
 
-// --- Decision Templates (org-scoped) ----------------------------------------------
+// --- Decision templates (org-scoped) ----------------------------------------------
 
 export function listDecisionTemplates(organizationId: string) {
   return api.get<DecisionTemplate[]>(`${orgBase(organizationId)}/templates`);

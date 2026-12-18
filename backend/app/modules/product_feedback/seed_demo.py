@@ -58,7 +58,7 @@ def create_enhancement_request(headers: dict, base: str, *, title: str, descript
 
 
 def transition_enhancement_request(headers: dict, base: str, request_id: str, status: str, comment: str = "") -> dict:
-    """Moves an enhancement request to `status` (declining needs a `comment`, the decline reason)."""
+    """Moves an enhancement request to `status` (rejecting needs a `comment`, the rejection reason)."""
     r = web.post(
         f"{base}/requests/{request_id}/transition", json={"status": status, "comment": comment}, headers=headers, timeout=30,
     )
@@ -88,7 +88,7 @@ def seed_records(ctx: SeedContext) -> None:
     stakeholder_fleet = ctx.stakeholder_fleet
 
     print("Seeding Product Feedback — enabling the module, then enhancement requests on Falcon-3 across the"
-          " lifecycle (one owned by the avionics engineer, one declined with a reason, one with Jira and ServiceNow"
+          " lifecycle (one owned by the avionics engineer, one rejected with a reason, one with Jira and ServiceNow"
           " references and a channel per requester; two scored with Reach, Impact, Confidence and Effort) and two in the organisation's inbox...")
     enable_module(h_pm, org["id"], "product_feedback")
     feedback_url = f"{BASE}/projects/{drone['id']}/modules/product_feedback"
@@ -184,7 +184,7 @@ def seed_records(ctx: SeedContext) -> None:
         h_pm, drone["id"], "enhancement_request", export_request["id"], link_type_id=link_types["Realised by"]["id"],
         other_type="requirement", other_id=list(drone_reqs.values())[0]["id"],
     )
-    # More demand for the reports: a request with no problem behind it (Unlinked requests), a declined request nobody
+    # More demand for the reports: a request with no problem behind it (Unlinked requests), a rejected request nobody
     # has told yet (Close the loop), and requests addressing Pain Points with and without a Requirement (Problem demand).
     # Everything is created today, so Triage ageing lists these only with "Waiting longer than" set to 0 days.
     for request, other_type, other in (
@@ -243,7 +243,7 @@ def seed_records(ctx: SeedContext) -> None:
               "note": "Told at the monthly review."}, headers=h_pm, timeout=30,
     ).raise_for_status()
     print("  Product Feedback: 8 Falcon-3 requests (accepted with requesters from a stakeholder, an engagement and a"
-          " merged duplicate, linked to a Pain Point and a requirement; one with demand but no Pain Point; declined and"
+          " merged duplicate, linked to a Pain Point and a requirement; one with demand but no Pain Point; rejected and"
           " delivered with requesters still to be told; three scored requests addressing Pain Points that have no"
           " Requirement yet) and 2 organisation inbox requests; reports: Demand ranking, Unlinked requests, Close the"
           " loop, Triage ageing (set 'Waiting longer than' to 0) and Problem demand")

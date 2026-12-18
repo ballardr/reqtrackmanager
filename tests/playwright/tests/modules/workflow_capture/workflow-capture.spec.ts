@@ -48,7 +48,7 @@ import {
  * workflow hides has no tab and keeps its data. With Auto-save off, changes are kept as a draft in the browser, survive a
  * reload and are removed by signing out.
  * The workflow page opens on Details and reopens on the tab last used; its versions are listed beside the title and a revision's
- * content is chosen there. A workflow in review can be changed and stays in review; with the review guard it says it was changed.
+ * content is chosen there. A workflow under review can be changed and stays under review; with the review guard it says it was changed.
  * The flow check names what stops a submission, which succeeds once a default failure mode is recorded; a project's
  * content rule marks an approved workflow it refuses.
  * A call activity calls another workflow, which names its caller, leads back to it and cannot be deleted while called. A
@@ -197,7 +197,7 @@ async function moveTo(request: APIRequestContext, world: World, workflowId: stri
   const base = `${API}/projects/${world.projectId}/modules/workflow_capture/workflows/${workflowId}`;
   const read = async () => await (await request.get(base, { headers })).json() as Found & { allowed_next_statuses: string[] };
   let found = await read();
-  // A draft is approved by way of In review, which a project may turn off.
+  // A draft is approved by way of Under review, which a project may turn off.
   if (to === "approved" && !found.allowed_next_statuses.includes("approved")) {
     const submitted = await request.post(`${base}/transition`, {
       headers, data: { to: "in_review", row_version: found.row_version, comment: "" },
@@ -809,7 +809,7 @@ test.describe("Workflow Capture", () => {
       await page.getByRole("menuitem", { name: `Promote to ${to}` }).click();
       await page.getByRole("dialog", { name: title }).getByRole("button", { name: confirm }).click();
     };
-    await promote("In review", "Submit this workflow for review?", "Submit");
+    await promote("Under review", "Submit this workflow for review?", "Submit");
     await expect(page.getByText("Workflow submitted for review.")).toBeVisible();
     await promote("Approved", "Approve this workflow?", "Approve");
     await expect(page.getByText("Workflow approved.")).toBeVisible();
@@ -2702,7 +2702,7 @@ test.describe("Workflow Capture", () => {
     await expect.poll(drafts).toBe(0);
   });
 
-  test("changes a workflow during its review, which stays in review and says so where guarded", async ({ page, request }) => {
+  test("changes a workflow during its review, which stays under review and says so where guarded", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
     await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);
@@ -2715,7 +2715,7 @@ test.describe("Workflow Capture", () => {
 
     await openTab(page, world, "outline");
     await page.getByRole("button", { name: "Workflow actions" }).click();
-    await page.getByRole("menuitem", { name: "Promote to In review" }).click();
+    await page.getByRole("menuitem", { name: "Promote to Under review" }).click();
     await page.getByRole("dialog", { name: "Submit this workflow for review?" }).getByRole("button", { name: "Submit" }).click();
     await expect(page.getByText("Workflow submitted for review.")).toBeVisible();
     await expect(page.getByText("Changed since submission", { exact: true })).toBeHidden();
@@ -2727,7 +2727,7 @@ test.describe("Workflow Capture", () => {
     await panel.getByRole("textbox", { name: "Name" }).press("Tab");
     await expect(page.getByRole("status", { name: "Save status" })).toHaveText(/^Saved /, { timeout: 20_000 });
     await expect(page.getByText("Changed since submission", { exact: true })).toBeVisible();
-    await expectCurrentStep(page, "In review");
+    await expectCurrentStep(page, "Under review");
   });
 
   test("stops a submission until the flow check passes", async ({ page, request }) => {
@@ -2756,7 +2756,7 @@ test.describe("Workflow Capture", () => {
 
     const submit = async () => {
       await page.getByRole("button", { name: "Workflow actions" }).click();
-      await page.getByRole("menuitem", { name: "Promote to In review" }).click();
+      await page.getByRole("menuitem", { name: "Promote to Under review" }).click();
       await page.getByRole("dialog", { name: "Submit this workflow for review?" }).getByRole("button", { name: "Submit" }).click();
     };
     await submit();
@@ -3158,7 +3158,7 @@ test.describe("Workflow Capture", () => {
 
     // Approval says it archives the replaced workflow, and does.
     await page.getByRole("button", { name: "Workflow actions" }).click();
-    await page.getByRole("menuitem", { name: "Promote to In review" }).click();
+    await page.getByRole("menuitem", { name: "Promote to Under review" }).click();
     await page.getByRole("dialog", { name: "Submit this workflow for review?" }).getByRole("button", { name: "Submit" }).click();
     await expect(page.getByText("Workflow submitted for review.")).toBeVisible();
     await page.getByRole("button", { name: "Workflow actions" }).click();

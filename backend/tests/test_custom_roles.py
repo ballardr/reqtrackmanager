@@ -203,7 +203,7 @@ def test_get_subtypes_returns_empty_for_unregistered_artefact_type(client, admin
 def test_decision_permission_vocabulary_includes_org_decision_types(client, admin_token):
     """`get_all_permissions` folds Decision Management's own sub-type
     provider in for the "decision" artefact type, once at least one
-    project in the org has Decision Types (seeded on the first project)."""
+    project in the org has Decision types (seeded on the first project)."""
     org, org_admin_token = create_org_admin_in(client, admin_token, "Decision Permission Vocabulary Org")
     create_project(client, org_admin_token, org["id"])
 

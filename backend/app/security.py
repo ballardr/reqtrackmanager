@@ -320,7 +320,7 @@ def decode_module_frame_token(token: str) -> dict[str, Any] | None:
 
 
 def generate_pat() -> tuple[str, str, str]:
-    """Generates a new Personal Access Token secret.
+    """Generates a new Personal access token secret.
 
     Deliberately an opaque random secret, not a JWT: unlike a session
     token, a PAT needs instant, per-token revocation (an org/server admin

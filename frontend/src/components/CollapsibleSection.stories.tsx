@@ -34,7 +34,7 @@ function Interactive({ variant = "card" as "card" | "plain", defaultCollapsed = 
           setUser((u) => ({ ...u, ui_preferences: applyUiPreferencePatch(u.ui_preferences, patch) })),
       }}
     >
-      <CollapsibleSection sectionKey="storyExample" title="Personal Access Tokens" variant={variant} defaultCollapsed={defaultCollapsed}
+      <CollapsibleSection sectionKey="storyExample" title="Personal access tokens" variant={variant} defaultCollapsed={defaultCollapsed}
         problem={problem} collapsible={collapsible} help={help} headingActions={headingActions}>
         <p style={{ margin: 0 }}>Section content goes here.</p>
         {headingActions && <InHeading><button type="button" className="btn btn-primary btn--fit">Add token</button></InHeading>}
@@ -55,7 +55,7 @@ export const ExpandedCardVariant: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByText("Section content goes here.")).toBeInTheDocument();
-    const header = canvas.getByRole("button", { name: "Personal Access Tokens section" });
+    const header = canvas.getByRole("button", { name: "Personal access tokens section" });
     await expect(header).toHaveAttribute("aria-expanded", "true");
     await userEvent.click(header);
     await expect(canvas.queryByText("Section content goes here.")).not.toBeInTheDocument();
@@ -67,7 +67,7 @@ export const CollapsedByDefault: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.queryByText("Section content goes here.")).not.toBeInTheDocument();
-    const header = canvas.getByRole("button", { name: "Personal Access Tokens section" });
+    const header = canvas.getByRole("button", { name: "Personal access tokens section" });
     await expect(header).toHaveAttribute("aria-expanded", "false");
     await userEvent.click(header);
     await expect(canvas.getByText("Section content goes here.")).toBeInTheDocument();
@@ -87,9 +87,9 @@ export const NotCollapsible: Story = {
   args: { collapsible: false, defaultCollapsed: true },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole("heading", { name: "Personal Access Tokens" })).toBeVisible();
+    await expect(canvas.getByRole("heading", { name: "Personal access tokens" })).toBeVisible();
     await expect(canvas.getByText("Section content goes here.")).toBeVisible();
-    await expect(canvas.queryByRole("button", { name: "Personal Access Tokens section" })).toBeNull();
+    await expect(canvas.queryByRole("button", { name: "Personal access tokens section" })).toBeNull();
   },
 };
 
@@ -98,7 +98,7 @@ export const HelpBesideTheHeading: Story = {
   args: { help: "What this section holds." },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("button", { name: "Help: Personal Access Tokens" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Help: Personal access tokens" }));
     await expect(canvas.getByText("Section content goes here.")).toBeVisible();
   },
 };
@@ -107,8 +107,8 @@ export const HelpBesideTheHeading: Story = {
 export const ClosedBarCarriesNoPill: Story = {
   args: { variant: "plain", defaultCollapsed: true },
   play: async ({ canvasElement }) => {
-    const bar = within(canvasElement).getByRole("button", { name: "Personal Access Tokens section" });
-    await expect(bar).toHaveTextContent(/^Personal Access Tokens$/);
+    const bar = within(canvasElement).getByRole("button", { name: "Personal access tokens section" });
+    await expect(bar).toHaveTextContent(/^Personal access tokens$/);
     await expect(bar).not.toHaveAccessibleDescription();
   },
 };
@@ -118,7 +118,7 @@ export const AProblemHoldsTheSectionOpen: Story = {
   args: { variant: "plain", defaultCollapsed: true, problem: "1 problem" },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const bar = canvas.getByRole("button", { name: "Personal Access Tokens 1 problem section" });
+    const bar = canvas.getByRole("button", { name: "Personal access tokens 1 problem section" });
     await expect(bar).toHaveAttribute("aria-expanded", "true");
     await expect(bar).toHaveAttribute("aria-disabled", "true");
     await userEvent.click(bar);
@@ -135,14 +135,14 @@ export const HeadingActions: Story = {
   args: { headingActions: true, help: "What the section holds." },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const toggle = canvas.getByRole("button", { name: "Personal Access Tokens section" });
+    const toggle = canvas.getByRole("button", { name: "Personal access tokens section" });
     const add = await canvas.findByRole("button", { name: "Add token" });
     await expect(toggle).not.toContainElement(add);
-    await expect(toggle).not.toContainElement(canvas.getByRole("button", { name: "Help: Personal Access Tokens" }));
+    await expect(toggle).not.toContainElement(canvas.getByRole("button", { name: "Help: Personal access tokens" }));
     await expect(add.parentElement?.parentElement).toBe(toggle.parentElement?.parentElement);
     await userEvent.click(toggle);
     await expect(canvas.queryByRole("button", { name: "Add token" })).not.toBeInTheDocument();
-    await userEvent.click(canvas.getByRole("button", { name: "Personal Access Tokens section" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Personal access tokens section" }));
     await expect(await canvas.findByRole("button", { name: "Add token" })).toBeInTheDocument();
   },
 };

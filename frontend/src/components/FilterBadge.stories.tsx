@@ -42,6 +42,6 @@ export const ToneMuted: Story = {
     await expect(args.onClick).toHaveBeenCalledOnce();
   },
 };
-export const ToneInfo: Story = { args: { tone: "info", children: "In review" } };
+export const ToneInfo: Story = { args: { tone: "info", children: "Under review" } };
 export const ToneAccent: Story = { args: { tone: "accent", children: "Approved" } };
 export const ToneDanger: Story = { args: { tone: "danger", children: "Rejected" } };

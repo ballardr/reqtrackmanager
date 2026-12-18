@@ -189,7 +189,7 @@ def test_owner_must_belong_to_the_organisation(client, admin_token):
 
 
 def test_default_types_are_seeded_and_a_risk_can_use_one(client, admin_token):
-    _, project, token = setup(client, admin_token, "Risk Types Co")
+    _, project, token = setup(client, admin_token, "Risk types Co")
     h = auth_headers(token)
     effective = client.get(project_base(project["id"]) + "/risk-types", headers=h).json()
     assert [t["name"] for t in effective][:3] == ["Safety", "Technical", "Reliability"] and len(effective) == 12
@@ -200,7 +200,7 @@ def test_default_types_are_seeded_and_a_risk_can_use_one(client, admin_token):
     assert client.post(_risks(project["id"]), json={**PAYLOAD, "risk_type_id": str(uuid.uuid4())}, headers=h).status_code == 400
 
     # Another organisation's type (a real id, but not this project's to use) is rejected too.
-    other_org, other_project, other_token = setup(client, admin_token, "Risk Types Other Co")
+    other_org, other_project, other_token = setup(client, admin_token, "Risk types Other Co")
     foreign = client.get(project_base(other_project["id"]) + "/risk-types", headers=auth_headers(other_token)).json()[0]["id"]
     assert client.post(_risks(project["id"]), json={**PAYLOAD, "risk_type_id": foreign}, headers=h).status_code == 400
     assert client.put(f"{_risks(project['id'])}/{risk['id']}", json={"risk_type_id": foreign}, headers=h).status_code == 400

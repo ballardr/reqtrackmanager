@@ -238,8 +238,8 @@ export const PatsTabNoneYet: Story = {
   beforeEach: () => mockPreferencesApis("user-1", { pats: [] }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Personal Access Tokens" }));
-    await waitFor(() => expect(canvas.getByText("You have not created any Personal Access Tokens yet.")).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
+    await waitFor(() => expect(canvas.getByText("You have not created any Personal access tokens yet.")).toBeInTheDocument());
   },
 };
 
@@ -254,7 +254,7 @@ export const PatsTabCreateToken: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Personal Access Tokens" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
     // The create form is a `Modal` portalled to `document.body`.
     await userEvent.click(canvas.getByRole("button", { name: "New personal access token" }));
     const dialog = within(document.body).getByRole("dialog", { name: "New personal access token" });
@@ -295,7 +295,7 @@ export const PatsTabRevokeConfirms: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Personal Access Tokens" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
     await waitFor(() => expect(canvas.getByText("MCP server")).toBeInTheDocument());
 
     await userEvent.click(canvas.getByRole("button", { name: "Revoke" }));
@@ -315,7 +315,7 @@ export const PatsTabRevokeCancelled: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Personal Access Tokens" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
     await waitFor(() => expect(canvas.getByText("MCP server")).toBeInTheDocument());
 
     await userEvent.click(canvas.getByRole("button", { name: "Revoke" }));
@@ -331,7 +331,7 @@ export const PatsTabCreateRequiresOrg: Story = {
   beforeEach: () => mockPreferencesApis("user-1", { pats: [] }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Personal Access Tokens" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
     await userEvent.click(canvas.getByRole("button", { name: "New personal access token" }));
     const dialog = within(document.body).getByRole("dialog", { name: "New personal access token" });
     await waitFor(() => expect(within(dialog).getByRole("button", { name: "Create token" })).toBeInTheDocument());
@@ -348,7 +348,7 @@ export const PatsTabCreateModalCancel: Story = {
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await userEvent.click(canvas.getByRole("link", { name: "Personal Access Tokens" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
     await userEvent.click(canvas.getByRole("button", { name: "New personal access token" }));
     const dialog = within(document.body).getByRole("dialog", { name: "New personal access token" });
     await userEvent.type(within(dialog).getByPlaceholderText('e.g. "MCP server"'), "Discarded token");

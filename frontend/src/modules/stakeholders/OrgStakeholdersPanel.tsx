@@ -67,7 +67,7 @@ export function OrgStakeholdersPanel({ orgId }: { orgId: string }) {
   return (
     <StakeholderListView
       stakeholders={stakeholders}
-      ariaLabel="Organisation Stakeholders"
+      ariaLabel="Organisation stakeholders"
       sectionKey="stakeholders.orgStakeholders.list"
       scopeLabel="organisation"
       emptyText="No organisation-scoped Stakeholders recorded yet."

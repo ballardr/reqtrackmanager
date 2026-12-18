@@ -40,7 +40,7 @@ export function ProjectPainPointSubmissionPanel({ projectId }: { projectId: stri
       setSettings(await projectPainPointApi.getSubmissionSettings(projectId));
       setLoadError(null);
     } catch (err) {
-      setLoadError(toErrorMessage(err, "Could not load the Pain Point submission setting."));
+      setLoadError(toErrorMessage(err, "Could not load the Pain point submission setting."));
     }
   }, [projectId]);
 
@@ -87,7 +87,7 @@ export function OrgPainPointSubmissionPanel({ orgId }: { orgId: string }) {
       setSettings(await orgPainPointSettingsApi.get(orgId));
       setLoadError(null);
     } catch (err) {
-      setLoadError(toErrorMessage(err, "Could not load the Pain Point submission setting."));
+      setLoadError(toErrorMessage(err, "Could not load the Pain point submission setting."));
     }
   }, [orgId]);
 

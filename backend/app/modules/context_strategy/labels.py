@@ -59,7 +59,7 @@ PAIN_POINT_STATUS_TONE: dict[str, str] = {
 OPEN_QUESTION_STATUS_LABEL: dict[str, str] = {
     "open": "Open",
     "investigating": "Investigating",
-    "ready_for_decision": "Ready for Decision",
+    "ready_for_decision": "Ready for decision",
     "resolved": "Resolved",
     "withdrawn": "Withdrawn",
 }

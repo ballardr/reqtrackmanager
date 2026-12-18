@@ -165,7 +165,7 @@ from app.modules.compliance.enums import (
 class ComplianceStandard(UUIDPKMixin, TimestampMixin, Base):
     """An organisation-level, reusable compliance standard (§2) — e.g.
     "Corporate Security Standard." Not a project: per §31, "A Compliance
-    Standard is not a Project" and "Compliance Standards are organisation-
+    Standard is not a Project" and "Compliance standards are organisation-
     level reusable definitions."
 
     Attributes:

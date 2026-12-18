@@ -1,19 +1,19 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1 and 2 are done (2026-12-18); the triage of Phase 2 added Phases 2c to 2i. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1, 2 and 2b are done (2026-12-18); the triage of Phase 2 added Phases 2c to 2i. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-3 / 31 phases complete. Next: Phase 2b (names, labels and the Evidence tag filter).
+4 / 31 phases complete. Next: Phase 2c (one comment system).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
 | 0 | Sign-off of the decisions in section 4 | all | [x] |
 | 1 | Module file ownership: inventory, moves, ownership check | 6 | [x] |
 | 2 | Consistency review of every part of the app, core and modules (report) and your triage | 4, 16 | [x] |
-| 2b | Consistency fixes: state labels, plural and sentence-case names, role display names, Evidence tag filter | 4, 16 | [ ] |
+| 2b | Consistency fixes: state labels, plural and sentence-case names, role display names, Evidence tag filter | 4, 16 | [x] |
 | 2c | Consistency fixes: one comment system (Markdown and attachments in the shared table, 13 types moved) | 4, 16 | [ ] |
 | 2d | Consistency fixes: approval and comment notifications for module records | 4, 16 | [ ] |
 | 2e | Consistency fixes: Decision Types get an organisation tier | 4, 16 | [ ] |

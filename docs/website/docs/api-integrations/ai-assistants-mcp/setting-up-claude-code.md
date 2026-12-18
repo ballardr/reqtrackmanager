@@ -56,4 +56,4 @@ This requires a native, 2FA-disabled account — see the script's own docstring,
 
 ## Where this fits
 
-See [Overview](./overview.md) for what's available once connected, and [Authenticating](../authenticating.md) for where the token itself comes from — a [Personal Access Token](../authenticating.md#the-recommended-way--a-personal-access-token) works here too, in place of a session token.
+See [Overview](./overview.md) for what's available once connected, and [Authenticating](../authenticating.md) for where the token itself comes from — a [Personal access token](../authenticating.md#the-recommended-way--a-personal-access-token) works here too, in place of a session token.

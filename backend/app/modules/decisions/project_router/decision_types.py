@@ -1,7 +1,7 @@
 """
 Module: modules.decisions.project_router.decision_types
 
-Decision Types (project-scoped definition table): list/create/rename/move/delete;
+Decision types (project-scoped definition table): list/create/rename/move/delete;
 see the package `__init__.py`.
 """
 

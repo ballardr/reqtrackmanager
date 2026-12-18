@@ -25726,3 +25726,23 @@ The plan is `docs/plans/platform-review-2026-12-b-plan.md`. The report is `docs/
 **Method and verification.** Every cell of the matrices is read from the live registry or the module directories, not from documentation; the claims in the findings were each checked against code (the notification senders by searching `notify(` in every module, the comment tables from the model classes, the vocabulary owners from the model columns, the transitions from each `LifecycleDefinition`). Counts the registry already enforces (code, search, record table, scaling probe, perf generator) are uniform by construction and listed as such, so the findings are the differences no test pins.
 
 **SOC 2.** No authentication, authorisation, secret, audit or retention path was touched. Phase 2d (notifications) must send only to people who may read the record, and Phase 2c moves comments between tables inside one organisation or project owner, so the isolation columns of `record_comments` are the control to preserve; both are in the phase specifications.
+
+## Platform review, December 2026 (second review): Phase 2b, names and labels (2026-12-18)
+
+Fixes for findings F3, F9, F10 and F12 of `docs/consistency-report.md`. Stored keys, role keys, record-list CSV header keys and addresses are unchanged; only what a person reads changed.
+
+| Decision | Outcome | Decided by |
+| --- | --- | --- |
+| State labels (F3) | "Under review" for change request and Workflow Capture, "Rejected" for the Enhancement Request, "Ready for decision", "Requires reassessment". The keys `in_review` and `declined` stay until the status migration. The Enhancement Request action reads "Reject", the dialog "Reject this request?" and the field "Rejection reason"; the `decline_reason` column key, the MCP status value `declined` and the `declined` metric key stay. | User (labels), Agent (action and field wording) |
+| Rail, sub-component and list labels (F10) | Plural and sentence case: Strategies, Future states, Pain points, Guiding principles, Open questions, Stakeholder needs, Compliance standards. List titles, table captions, back links and the matching specifications follow. | User (rule), Agent (exact list) |
+| Module names keep capitals | A label equal to a module's own name (Risk Management, Product Feedback, System Architecture) is a proper name and stays in capitals; a label that only contains it is sentence case ("Product feedback settings"). Singular record type names in prose keep their capitals (Pain Point). | Agent |
+| Section, tab and group labels (F10) | Sentence case everywhere ("Pain point types", "Personal access tokens", "Personas and stakeholders"). | User |
+| Role display names (F9) | "Architecture Organisation Admin" and "Organisation Context & Strategy Reports Viewer"; "Org" is no longer used in a display name. Role keys are released data and stay. | User |
+| Standing rules and checks | `docs/ux-style-guide.md` "Pattern: names and labels" and `docs/modules.md` section 4l27 state the rules. `backend/tests/test_module_names.py` reads the registry (rail, sub-components, configuration sections, role names, state labels); `scripts/check_label_case.py` fails a Title Case `label:` in a `frontend/src/modules/*/module.ts`; the check runs in `.githooks/pre-commit`, the CI `docs` job and `backend/tests/test_label_case.py`. | Agent |
+| Evidence tag filter (F12) | The Compliance Evidence list has `TagFilterField` with `useTagFilter`, sends `tag` and `tag_mode`, and its Export carries the filter. Story `FilterByTagSendsTheTagParameters` and the specification `evidence-tag-filter.spec.ts` cover it. | Agent |
+
+**Wording conflict found.** The CLAUDE.md back-link example names a label `Pain Points`; the sentence-case rule makes it `Pain points`. CLAUDE.md is the user's file and was not edited; the example needs the user's update.
+
+**Verification.** Matrices re-run (`generate_consistency_report.py --check`); the registry, label, pre-commit, search and MCP reference tests, the module tests of every module and the core tests of the changed files pass; the affected Storybook files pass; the 50 changed or new Playwright specifications pass against a temporary database (two specifications still named a sub-component by its old capitalised name, and the Evidence specification needed an assigned standard before the project's Compliance page opens); no migration was added. Two System Architecture files from the module-ownership phase used the word reserved for the Engagements record (`check_term_help.py`, `seed_demo.py`, `test_term_help.py`); reworded so the term test passes.
+
+**SOC 2.** No authentication, authorisation, secret, audit or retention path was touched; role display names changed, role keys and permissions did not.

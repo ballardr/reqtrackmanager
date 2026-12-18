@@ -520,7 +520,7 @@ interface Summarised {
 }
 
 /**
- * The Connection Types shape: a name, then per-row text (a summary) with colour dots and an Edit button.
+ * The Connection types shape: a name, then per-row text (a summary) with colour dots and an Edit button.
  * Long summaries in several rows must not squeeze the Name column, move the dots and Edit button onto a second
  * line, or change a column's width.
  */

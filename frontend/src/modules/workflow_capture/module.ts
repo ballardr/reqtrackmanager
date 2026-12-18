@@ -96,7 +96,7 @@ export const moduleDefinition: TierAModuleDefinition = {
   orgAdminSections: [
     {
       key: "workflow-capture-settings",
-      label: "Workflow Settings",
+      label: "Workflow settings",
       render: ({ orgId }) => createElement(
         "div", { className: "stack" },
         createElement(OrgWorkflowTypesPanel, { orgId }),
@@ -110,7 +110,7 @@ export const moduleDefinition: TierAModuleDefinition = {
   projectAdminSections: [
     {
       key: "workflow-capture-settings",
-      label: "Workflow Settings",
+      label: "Workflow settings",
       subComponent: "workflow",
       render: ({ projectId }) => createElement(
         "div", { className: "stack" },

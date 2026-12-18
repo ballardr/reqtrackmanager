@@ -118,7 +118,7 @@ export function buildScoringScheme(overrides: Partial<ScoringScheme> = {}): Scor
     { label: "Critical", min_score: 0.6, tone: "danger" as const },
   ];
   return {
-    key: "pain_point", label: "Pain Point scoring", module_key: "context_strategy",
+    key: "pain_point", label: "Pain point scoring", module_key: "context_strategy",
     axes: [
       { key: "severity", label: "Severity", description: "How badly the problem affects the persona.", per_target: true, levels: [
         { id: "sev-1", name: "Cosmetic", description: "Task unaffected.", weight: 1 },

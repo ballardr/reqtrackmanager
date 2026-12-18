@@ -385,7 +385,7 @@ export const StatusFilterDefaultsToActiveAndWidensToAll: Story = {
   },
 };
 
-/** Filter options render through `CHANGE_REQUEST_STATUS_LABEL` ("In review", not "in_review"). */
+/** Filter options render through `CHANGE_REQUEST_STATUS_LABEL` ("Under review", not "in_review"). */
 export const StatusFilterOptionsUseLabelMap: Story = {
   beforeEach: () => mockChangeRequestsListApis(),
   play: async ({ canvasElement }) => {
@@ -393,7 +393,7 @@ export const StatusFilterOptionsUseLabelMap: Story = {
     await waitFor(() => expect(canvas.getByRole("link", { name: "Reset password" })).toBeInTheDocument());
     const statusSelect = canvas.getByLabelText("Status") as HTMLSelectElement;
     const optionLabels = Array.from(statusSelect.options).map((o) => o.textContent);
-    await expect(optionLabels).toContain("In review");
+    await expect(optionLabels).toContain("Under review");
     await expect(optionLabels).not.toContain("in_review");
   },
 };

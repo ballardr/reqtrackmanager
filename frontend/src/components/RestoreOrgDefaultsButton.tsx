@@ -27,7 +27,7 @@ export interface HiddenDefinition {
  * The restore dialog: the hidden defaults, all ticked, and the button that shows them again.
  *
  * @param hidden The organisation defaults this project has hidden.
- * @param noun Plural noun for the dialog text, e.g. "Pain Point types".
+ * @param noun Plural noun for the dialog text, e.g. "Pain point types".
  * @param onRestore Restores the ticked defaults; may throw, and the message is shown in the dialog.
  * @param onClose Called when the dialog is cancelled or after a restore.
  */
@@ -95,7 +95,7 @@ export function RestoreOrgDefaultsButton({
   onRestore,
 }: {
   hidden: HiddenDefinition[];
-  /** Plural noun for the dialog text, e.g. "Pain Point types". */
+  /** Plural noun for the dialog text, e.g. "Pain point types". */
   noun: string;
   /** Restores the ticked defaults; may throw, and the message is shown in the dialog. */
   onRestore: (ids: string[]) => Promise<void>;

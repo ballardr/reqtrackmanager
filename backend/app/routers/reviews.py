@@ -43,7 +43,7 @@ def list_my_due_reviews(
     same contract as `list_requirements`: omitting both returns everything.
     """
     due = [(version, req) for version, req in get_due_reviews_for_user(db, current_user.id) if version.review_date is not None]
-    # A Personal Access Token or module frame reaches only the projects it is scoped to.
+    # A Personal access token or module frame reaches only the projects it is scoped to.
     reachable = restrict_to_session_scope(db, {req.project_id for _, req in due})
     due = [(version, req) for version, req in due if req.project_id in reachable]
     response.headers["X-Total-Count"] = str(len(due))

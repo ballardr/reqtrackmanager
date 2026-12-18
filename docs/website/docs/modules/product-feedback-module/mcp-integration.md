@@ -11,7 +11,7 @@ Product Feedback contributes 34 tools to ReqTrackManager's [MCP server](../../ap
 | Category | Count | Covers |
 | --- | --- | --- |
 | Read | 13 | Listing and fetching requests (filters include status, open only, search, scored or unscored, requests with or without a linked Pain Point, and a missing criterion), versions, comments, the scoring scheme, the demand breakdown (paged), the close-the-loop view, open loops, merges, references, the external system and channel lists, and the project's submission setting. |
-| Create / update / status | 3 | Creating a request, changing it, and moving it between statuses. Declining needs a reason. |
+| Create / update / status | 3 | Creating a request, changing it, and moving it between statuses. Rejecting needs a reason. |
 | Merge | 2 | Merging a request into another, and undoing it. |
 | Close the loop | 1 | Marking requesters told, or withdrawing it. |
 | References and channels | 4 | Adding, changing and removing an external reference, and setting a requester's channel. |

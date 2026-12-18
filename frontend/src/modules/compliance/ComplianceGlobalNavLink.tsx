@@ -1,7 +1,7 @@
 /**
  * Module: modules/compliance/ComplianceGlobalNavLink
  *
- * The "Compliance Standards" top-level nav-rail link, registered through `module.ts`'s `globalNavItems` (`modules/types.ts`)
+ * The "Compliance standards" top-level nav-rail link, registered through `module.ts`'s `globalNavItems` (`modules/types.ts`)
  * and never imported by `Layout.tsx`. It owns its visibility: it renders nothing unless `useComplianceNavVisibility()` says so,
  * because the entry is niche. It stays active on the Standards page's By standard and Outstanding tabs, which have their own
  * addresses. It uses `NavRailLink` (exported from `components/Layout.tsx` for module reuse) so it matches core rail entries.
@@ -17,7 +17,7 @@ export function ComplianceGlobalNavLink({ railCollapsed }: { railCollapsed: bool
   if (!visible) return null;
   return (
     <NavRailLink
-      to="/standards" exact alsoActiveOn={STANDARDS_STATUS_PATH} label="Compliance Standards"
+      to="/standards" exact alsoActiveOn={STANDARDS_STATUS_PATH} label="Compliance standards"
       icon={<ListChecks size={16} />} railCollapsed={railCollapsed}
     />
   );

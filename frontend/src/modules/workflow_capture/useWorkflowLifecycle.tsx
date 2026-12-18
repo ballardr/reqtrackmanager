@@ -5,7 +5,7 @@
  * of the actions menu, and the dialog each move opens.
  *
  * Responsibilities:
- * - Show In review only where the project uses that step or the workflow is in review.
+ * - Show Under review only where the project uses that step or the workflow is under review.
  * - Offer only the moves the server allows the viewer (`allowed_next_statuses`); the server checks each again.
  * - Offer keeping a version, starting a revision of an Approved workflow and discarding a pending revision.
  * - Hand what the flow check found to the page when it refuses a move, which leaves the workflow as it was.
@@ -43,7 +43,7 @@ interface MoveCopy {
 const MOVES: Record<Move, MoveCopy> = {
   submit: {
     title: "Submit this workflow for review?", confirmLabel: "Submit", done: "Workflow submitted for review.", to: "in_review",
-    intro: "An approver is asked to approve it. It stays in review if it is changed meanwhile.",
+    intro: "An approver is asked to approve it. It stays under review if it is changed meanwhile.",
   },
   approve: {
     title: "Approve this workflow?", confirmLabel: "Approve", done: "Workflow approved.", to: "approved",

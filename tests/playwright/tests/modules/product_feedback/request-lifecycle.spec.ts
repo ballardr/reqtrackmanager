@@ -8,12 +8,12 @@ installCleanupHook();
 
 /**
  * Job to be done: someone submits an enhancement request from the project's list, scores it as they go, and a
- * triager walks it through review, declines it with a reason and reopens it.
+ * triager walks it through review, rejects it with a reason and reopens it.
  *
  * Builds its own disposable org (see `./helpers.ts`), so it depends on no seeded state.
  */
 test.describe("Enhancement requests: submit, score and decide", () => {
-  test("submits a scored request, flags the missing Pain Point, declines with a reason and reopens", async ({ page }) => {
+  test("submits a scored request, flags the missing Pain Point, rejects with a reason and reopens", async ({ page }) => {
     const { suffix, project, org, adminHeaders } = await setUpOrg(page, "FeedbackLife");
     await enablePainPoints(page, org.id, adminHeaders);
     const title = `Export the list to Excel ${suffix}`;
@@ -56,18 +56,18 @@ test.describe("Enhancement requests: submit, score and decide", () => {
       await expectCurrentStep(page, "Under review");
     });
 
-    await test.step("declining needs a reason, which is then shown", async () => {
+    await test.step("rejecting needs a reason, which is then shown", async () => {
       await page.getByRole("button", { name: "Request actions" }).click();
-      await page.getByRole("menuitem", { name: "Decline", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Reject", exact: true }).click();
       const dialog = page.getByRole("dialog");
-      await expect(dialog.getByRole("button", { name: "Decline", exact: true })).toBeDisabled();
-      await dialog.getByLabel(/Decline reason/).fill("Out of scope for this product.");
-      await dialog.getByRole("button", { name: "Decline", exact: true }).click();
-      await expectCurrentStep(page, "Declined");
+      await expect(dialog.getByRole("button", { name: "Reject", exact: true })).toBeDisabled();
+      await dialog.getByLabel(/Rejection reason/).fill("Out of scope for this product.");
+      await dialog.getByRole("button", { name: "Reject", exact: true }).click();
+      await expectCurrentStep(page, "Rejected");
       await expect(page.getByRole("region", { name: "Details" }).getByText("Out of scope for this product.")).toBeVisible();
     });
 
-    await test.step("a declined request can be reopened to New", async () => {
+    await test.step("a rejected request can be reopened to New", async () => {
       await page.getByRole("button", { name: "Request actions" }).click();
       await page.getByRole("menuitem", { name: "Reopen", exact: true }).click();
       await page.getByRole("dialog").getByRole("button", { name: "Reopen" }).click();

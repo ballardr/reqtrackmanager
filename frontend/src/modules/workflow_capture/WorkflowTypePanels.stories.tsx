@@ -56,7 +56,7 @@ const FIELD: WorkflowTypeOption = {
   id: "local-1", name: "Field operation", display_order: 1, is_enabled: true, source: "project_local", definition: null,
 };
 
-/** The two administration lists of Workflow Settings: the organisation's types and a project's view of them. */
+/** The two administration lists of Workflow settings: the organisation's types and a project's view of them. */
 const meta: Meta<typeof ProjectWorkflowTypesPanel> = {
   title: "Modules/WorkflowCapture/WorkflowTypePanels",
   component: ProjectWorkflowTypesPanel,

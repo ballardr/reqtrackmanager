@@ -1,7 +1,7 @@
 """
 Module: modules.context_strategy.seed_e2e
 
-Seeds the per-persona Pain Point scoring fixtures for the browser-test script (`scripts/seed_e2e_dataset.py`).
+Seeds the per-persona Pain point scoring fixtures for the browser-test script (`scripts/seed_e2e_dataset.py`).
 
 Responsibilities:
 - One function per phase of the script (`app.seeding.context.PHASES`), registered in `ModuleDefinition.seed_hooks`.
@@ -26,7 +26,7 @@ from app.seeding.e2e_api import (
     web,
 )
 
-# Per-persona Pain Point scoring. Context &
+# Per-persona Pain point scoring. Context &
 # Strategy is default-off, so it is enabled for Gamma only. Fixed titles a spec may rely on; the scoring
 # Playwright spec itself builds its own disposable org rather than depending on these.
 PAIN_POINT_MULTI_PERSONA_NAME = "E2E Scored Across Personas"
@@ -69,7 +69,7 @@ def set_pain_point_scores(headers: dict, project_id: str, pain_point_id: str, sc
 
 
 def pain_point_levels(headers: dict, project_id: str) -> dict[str, dict[str, str]]:
-    """The org's Pain Point scoring levels as `{axis_key: {level_name: level_id}}`."""
+    """The org's Pain point scoring levels as `{axis_key: {level_name: level_id}}`."""
     r = web.get(f"{BASE}/projects/{project_id}/scoring-schemes/pain_point", headers=headers, timeout=30)
     r.raise_for_status()
     return {a["key"]: {lvl["name"]: lvl["id"] for lvl in a["levels"]} for a in r.json()["axes"]}
@@ -92,7 +92,7 @@ def seed_records(ctx: SeedContext) -> None:
     h_g = ctx.h_g
     line_operator = ctx.line_operator
 
-    print("Seeding per-persona Pain Point scoring on Gamma-3 (Context & Strategy enabled for Gamma only): one Pain"
+    print("Seeding per-persona Pain point scoring on Gamma-3 (Context & Strategy enabled for Gamma only): one Pain"
           " Point scored across two weighted personas, one scored for all personas, one intentional, one unscored...")
     enable_module(h_g, gamma["id"], "context_strategy")
     pp_types = web.get(

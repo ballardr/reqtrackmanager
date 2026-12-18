@@ -16,6 +16,7 @@
  */
 import { api, ApiError } from "../../api/client";
 import type { ProjectScope } from "../../api/projectScope";
+import { appendTagParams, type TagListFilters } from "../../api/tags";
 import type { ReportFileKind } from "../../api/reports";
 import type { Organization, PrincipalRef } from "../../api/types";
 import type {
@@ -782,8 +783,12 @@ export function createEvidence(
   return api.post(`${projectBase(projectId)}/evidence`, payload);
 }
 
-export function listEvidence(projectId: string): Promise<ComplianceEvidence[]> {
-  return api.get(`${projectBase(projectId)}/evidence`);
+/** The project's evidence, narrowed by the tag, component, category and reference filters when given. */
+export function listEvidence(projectId: string, filters: TagListFilters = {}): Promise<ComplianceEvidence[]> {
+  const params = new URLSearchParams();
+  appendTagParams(params, filters);
+  const query = params.toString();
+  return api.get(`${projectBase(projectId)}/evidence${query ? `?${query}` : ""}`);
 }
 
 export function getEvidence(projectId: string, evidenceId: string): Promise<ComplianceEvidence> {

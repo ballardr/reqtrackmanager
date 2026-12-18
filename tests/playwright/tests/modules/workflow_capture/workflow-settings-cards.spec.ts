@@ -3,7 +3,7 @@ import { type APIRequestContext, expect, test } from "@playwright/test";
 import { addDefinition, apiHeaders, deleteOrgOnCleanup, ensureExpanded, installCleanupHook, loginAs, PASSWORD, SERVER_ADMIN_LOGIN } from "../../e2e-workflows/helpers";
 
 /**
- * Workflow Settings (Project and Organisation administration): five cards whose headings close, the most used first (Workflow
+ * Workflow settings (Project and Organisation administration): five cards whose headings close, the most used first (Workflow
  * types open, the rest closed), remembered per person; the type list with its Add control in the card's heading and Source and
  * Enabled as headed columns; and the common step types as one table grouped by category.
  * Each test builds its own organisation through the API and deletes it afterwards, so it runs alone, repeated or in any order.
@@ -42,7 +42,7 @@ async function buildWorld(request: APIRequestContext): Promise<World> {
   return { email, organizationId: org.id, projectId: project.id };
 }
 
-test.describe("Workflow Settings cards", () => {
+test.describe("Workflow settings cards", () => {
   installCleanupHook();
 
   for (const scope of ["project", "organisation"] as const) {

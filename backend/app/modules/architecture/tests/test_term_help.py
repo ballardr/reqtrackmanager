@@ -40,7 +40,7 @@ pytestmark = pytest.mark.skipif(checker is None or not checker.MODULE.is_dir(), 
 
 
 def _scan(tmp_path, source: str) -> list[str]:
-    """Runs the checker over one temporary `.tsx` file next to a term list and returns its findings."""
+    """Runs the checker over one temporary `.tsx` file next to a term list and returns its violations."""
     (tmp_path / "help.ts").write_text(HELP, encoding="utf-8")
     (tmp_path / "Sample.tsx").write_text(source, encoding="utf-8")
     original = checker.MODULE

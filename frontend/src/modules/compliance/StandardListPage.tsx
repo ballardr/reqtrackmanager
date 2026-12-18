@@ -1,7 +1,7 @@
 /**
  * Module: modules/compliance/StandardListPage
  *
- * The cross-organisation "Compliance Standards" list, the top-level `/standards` tab, modelled on `ProjectListPage.tsx`: the
+ * The cross-organisation "Compliance standards" list, the top-level `/standards` tab, modelled on `ProjectListPage.tsx`: the
  * content column then `FilterPanel`, the `showOrgColumn` convention (`orgs.length > 1 || !!user?.is_server_admin`), a Modal create
  * flow and the `GET /api/v1/orgs?mine=true` fetch. Every compliance route needs `organization_id` in the path, so rows come from
  * `complianceApi.listStandardsAcrossMyOrgs`, the shared fan-out helper (also used by `StandardWorkspacePage.tsx`'s `EntitySwitcher`;

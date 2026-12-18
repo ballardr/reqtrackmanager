@@ -964,7 +964,7 @@ def remove_pain_point_type(
 def list_hidden_pain_point_types(
     db: Session, project_id: uuid.UUID, organization_id: uuid.UUID
 ) -> list[PainPointTypeDefinition]:
-    """The organisation Pain Point types hidden in the project, in the organisation's order."""
+    """The organisation Pain point types hidden in the project, in the organisation's order."""
     hidden = definition_suppression.get_suppressed_ids(db, project_id, PAIN_POINT_TYPE_KIND)
     if not hidden:
         return []
@@ -978,7 +978,7 @@ def list_hidden_pain_point_types(
 def restore_hidden_pain_point_types(
     db: Session, project_id: uuid.UUID, organization_id: uuid.UUID, org_type_ids: set[uuid.UUID] | None = None,
 ) -> list[PainPointTypeDefinition]:
-    """Shows hidden organisation Pain Point types in the project again: all of
+    """Shows hidden organisation Pain point types in the project again: all of
     them, or only `org_type_ids`. Returns the restored org types."""
     hidden = list_hidden_pain_point_types(db, project_id, organization_id)
     wanted = {t.id for t in hidden}
@@ -1712,7 +1712,7 @@ def unarchive_open_question(db: Session, open_question: OpenQuestion) -> None:
 # --- Open Question lifecycle (branching) --------------------------------------
 
 # Legal `OpenQuestionStatus` transitions: `Open -> Investigating ->
-# {Withdrawn | Ready for Decision -> {Resolved | Withdrawn}}`.
+# {Withdrawn | Ready for decision -> {Resolved | Withdrawn}}`.
 _OQ_ALLOWED_TRANSITIONS: dict[OpenQuestionStatus, frozenset[OpenQuestionStatus]] = {
     OpenQuestionStatus.OPEN: frozenset({OpenQuestionStatus.INVESTIGATING}),
     OpenQuestionStatus.INVESTIGATING: frozenset(

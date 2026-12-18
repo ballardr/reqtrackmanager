@@ -10,7 +10,7 @@ separate), so a later divergence in one never reaches the other's column values.
 - Guiding Principle: `GuidingPrincipleScope`, `GuidingPrinciplePriority` and `GuidingPrincipleStatus`, a shorter lifecycle
   than Strategy's seven members (§8: propose, approve and activate, retire; see `GuidingPrincipleStatus`).
 - Open Question: `OpenQuestionPriority` and `OpenQuestionStatus`, a branching lifecycle (§9.3: `Open -> Investigating ->
-  Ready for Decision -> Resolved/Withdrawn`) built like Pain Point's dict-of-frozensets transitions. It has no `type`
+  Ready for decision -> Resolved/Withdrawn`) built like Pain Point's dict-of-frozensets transitions. It has no `type`
   field or version history and is project-scoped only because it resolves into a Decision (§9.5); see
   `models.OpenQuestion` and `OpenQuestionStatus`.
 """
@@ -207,7 +207,7 @@ class OpenQuestionStatus(str, enum.Enum):
     """Lifecycle states for an `OpenQuestion` (§9.3): a branching lifecycle, as `PainPointStatus`, not the linear chain of
     Strategy, Future State and Guiding Principle.
 
-    §9.3 reads `Open -> Investigating -> Ready for Decision -> Resolved / Withdrawn`; the final position is two
+    §9.3 reads `Open -> Investigating -> Ready for decision -> Resolved / Withdrawn`; the final position is two
     separate members, `RESOLVED` and `WITHDRAWN` (five in total). `WITHDRAWN` is reachable from `INVESTIGATING` as well
     as `READY_FOR_DECISION`, because a question can become moot or answered elsewhere while under investigation
     (**Decided by: Agent**). `OPEN` advances only to `INVESTIGATING`, as `SUBMITTED` goes only to `TRIAGED`. There is no

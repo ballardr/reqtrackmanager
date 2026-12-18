@@ -190,13 +190,13 @@ Decision Management contributes nine tools: seven read-only —
 
 | Tool | Purpose |
 | --- | --- |
-| `decisions_list_decision_types` | Lists the Decision Types configured for a project |
+| `decisions_list_decision_types` | Lists the Decision types configured for a project |
 | `decisions_list_decisions` | Lists the Decision records in a project |
 | `decisions_get_decision` | Fetches a single Decision record, including its current status and content |
 | `decisions_list_decision_relationships` | Lists a Decision's relationship links (supersession, Decision↔Requirement, Decision↔Decision) |
 | `decisions_list_decision_comments` | Lists the comments on a Decision |
 | `decisions_list_decision_files` | Lists the files directly attached to a Decision |
-| `decisions_list_decision_templates` | Lists an organisation's Decision Templates |
+| `decisions_list_decision_templates` | Lists an organisation's Decision templates |
 
 — plus two write tools, `decisions_approve_decision`/`decisions_reject_decision` (2026-09-22, the explicit follow-up to Compliance's equivalent change above — "Yes, apply the same treatment"): both exist as tools but additionally require the target project's and its organisation's `allow_ai_approvals` opt-in, the same one `compliance_approve_requirement`/`compliance_reject_requirement` and the three core approval-type tools already use — no longer a hard, no-opt-in-possible exclusion. No tool exists for creating a Decision, proposing/submitting it for review, superseding, commenting, or attaching a file — `propose`/`submit-for-review` need no opt-in (they only queue a decision, they don't decide anything) and the rest simply weren't in this change's scope.
 

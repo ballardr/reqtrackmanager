@@ -55,13 +55,13 @@ export const moduleDefinition: TierAModuleDefinition = {
   orgAdminSections: [
     {
       key: "risk-management-types",
-      label: "Risk Types",
+      label: "Risk types",
       group: RISK_ADMIN_GROUP,
       render: ({ orgId }) => createElement(OrgRiskTypesPanel, { orgId }),
     },
     {
       key: "risk-management-scoring",
-      label: "Risk Scoring",
+      label: "Risk scoring",
       group: RISK_ADMIN_GROUP,
       render: ({ orgId }) => createElement(ScoringSchemeEditor, { orgId, schemeKey: RISK_SCORING_SCHEME }),
     },
@@ -69,13 +69,13 @@ export const moduleDefinition: TierAModuleDefinition = {
   projectAdminSections: [
     {
       key: "risk-management-types",
-      label: "Risk Types",
+      label: "Risk types",
       group: RISK_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ProjectRiskTypesPanel, { projectId }),
     },
     {
       key: "risk-management-scoring",
-      label: "Risk Scoring",
+      label: "Risk scoring",
       group: RISK_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ProjectScoringSettings, { projectId, schemeKey: RISK_SCORING_SCHEME }),
     },

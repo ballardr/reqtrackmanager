@@ -14,6 +14,7 @@ import { RecordCode } from "../../components/RecordCode";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { ListActions } from "../../components/ListActions";
+import { TagFilterField } from "../../components/TagFilterField";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
 import * as complianceApi from "./api";
@@ -24,6 +25,8 @@ import { useCommitTags } from "../../hooks/useCommitTags";
 import { useCreatedToast } from "../../hooks/useCreatedToast";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useTagFilter } from "../../hooks/useTagFilter";
+import { addSharedListFilters } from "../../utils/listFilterParams";
 import { addSortParams, TIME_SORT_KEYS, useListSort } from "../../hooks/useListSort";
 import { SortField } from "../../components/SortField";
 import { sortRows, TIME_SORT_VALUES, type SortValue } from "../../utils/sortRows";
@@ -44,7 +47,7 @@ const EVIDENCE_SORT_VALUES: Record<string, (e: ComplianceEvidence) => SortValue>
 };
 
 /**
- * The evidence list for one project, with search, a "Show archived" filter and the Add evidence dialog.
+ * The evidence list for one project, with search, a "Show archived" filter, the tag and component filters and the Add evidence dialog.
  *
  * @param projectId The project whose evidence is listed.
  */
@@ -58,23 +61,25 @@ export function EvidencePanel({ projectId }: { projectId: string }) {
   const [search, setSearch] = useState("");
   const [includeArchived, setIncludeArchived] = useState(false);
   const [creating, setCreating] = useState(false);
+  const tagFilter = useTagFilter();
 
   async function reload() {
     try {
-      setEvidence(await complianceApi.listEvidence(projectId));
+      setEvidence(await complianceApi.listEvidence(projectId, tagFilter.listFilters));
       setLoadError(null);
     } catch (err) {
       setLoadError(toErrorMessage(err, "Could not load evidence."));
     }
   }
 
-  useLoadOnChange(reload, [projectId]);
+  useLoadOnChange(reload, [projectId, tagFilter.query]);
 
   /** The list's filters by the names its export takes; the server applies the same rules the page does. */
   function filterParams(): URLSearchParams {
     const params = new URLSearchParams();
     if (search) params.set("search", search);
     if (includeArchived) params.set("include_archived", "true");
+    addSharedListFilters(params, tagFilter);
     return addSortParams(params, listSort.sort);
   }
 
@@ -125,6 +130,7 @@ export function EvidencePanel({ projectId }: { projectId: string }) {
         >
           <SortField list={listSort} columns={columns} titleKey="title" />
           <FilterCheckbox label="Show archived" checked={includeArchived} onChange={setIncludeArchived} />
+          <TagFilterField projectId={projectId} artefactType="compliance_evidence" filter={tagFilter} />
         </FilterPanel>
       </div>
 

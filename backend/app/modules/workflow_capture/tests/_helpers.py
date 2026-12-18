@@ -116,7 +116,7 @@ def move_to(client, token, base: str, workflow_id: str, to: str, comment: str = 
 
 
 def approve(client, token, base: str, workflow_id: str, comment: str = "") -> dict:
-    """Approves a draft workflow: through In review where the project uses that step, directly where it does not. The
+    """Approves a draft workflow: through Under review where the project uses that step, directly where it does not. The
     person needs the approver role; returns the approved workflow."""
     if "in_review" in detail(client, token, base, workflow_id)["allowed_next_statuses"]:
         submitted = move_to(client, token, base, workflow_id, "in_review")
@@ -146,7 +146,7 @@ def revising_workflow(client, token, base: str, title: str = "Order goods") -> d
 
 
 def skip_review(client, token, project_id: str) -> None:
-    """Turns the optional In review step off for a project, so a draft is approved directly."""
+    """Turns the optional Under review step off for a project, so a draft is approved directly."""
     resp = client.put(
         f"/api/v1/projects/{project_id}/lifecycles/workflow", json={"disabled_states": ["in_review"]},
         headers=auth_headers(token),

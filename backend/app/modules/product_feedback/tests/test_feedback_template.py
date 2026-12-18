@@ -1,6 +1,6 @@
-"""A project created from a template receives Product Feedback settings and starter requests, and the people.
+"""A project created from a template receives Product feedback settings and starter requests, and the people.
 
-A starter request is new again (no decline reason or requesters); Personas and Stakeholders become drafts and
+A starter request is new again (no rejection reason or requesters); Personas and Stakeholders become drafts and
 Personas keep their weight; engagements are copied as logged.
 """
 
@@ -31,8 +31,8 @@ def test_a_template_clone_copies_requests_as_new_and_the_people_as_drafts(client
     base = project_base(project["id"])
     request = create_request(client, token, project["id"], title="Export the list")
     assert transition(client, token, base, request["id"], "under_review").status_code == 200
-    declined = create_request(client, token, project["id"], title="Dark mode")
-    assert transition(client, token, base, declined["id"], "declined", "Out of scope.").status_code == 200
+    rejected = create_request(client, token, project["id"], title="Dark mode")
+    assert transition(client, token, base, rejected["id"], "declined", "Out of scope.").status_code == 200
     persona = create_persona(client, token, project["id"], "Ada Operator", weight=2.0)
     assert client.post(
         f"/api/v1/projects/{project['id']}/modules/stakeholders/personas/{persona['id']}/activate", headers=h,

@@ -528,30 +528,30 @@ def test_frontend_manifest_registers_the_strategy_nav_entry():
     manifest = get_frontend_manifest(MODULE_KEY)
     assert manifest is not None
     assert manifest.tier == "installed"
-    assert manifest.nav_label == "Strategy"
+    assert manifest.nav_label == "Strategies"
     assert manifest.nav_path == f"/projects/{{project_id}}/modules/{MODULE_KEY}/strategies"
     assert manifest.nav_icon == "compass"
     assert manifest.additional_nav_entries == (
         ModuleNavEntry(
-            nav_label="Future State",
+            nav_label="Future states",
             nav_path=f"/projects/{{project_id}}/modules/{MODULE_KEY}/future-states",
             nav_icon="telescope",
             sub_component="future_state",
         ),
         ModuleNavEntry(
-            nav_label="Pain Point",
+            nav_label="Pain points",
             nav_path=f"/projects/{{project_id}}/modules/{MODULE_KEY}/pain-points",
             nav_icon="alert-triangle",
             sub_component="pain_point",
         ),
         ModuleNavEntry(
-            nav_label="Guiding Principle",
+            nav_label="Guiding principles",
             nav_path=f"/projects/{{project_id}}/modules/{MODULE_KEY}/guiding-principles",
             nav_icon="anchor",
             sub_component="guiding_principle",
         ),
         ModuleNavEntry(
-            nav_label="Open Question",
+            nav_label="Open questions",
             nav_path=f"/projects/{{project_id}}/modules/{MODULE_KEY}/open-questions",
             nav_icon="circle-help",
             sub_component="open_question",

@@ -325,7 +325,7 @@ def delete_organization(
 ):
     """Permanently deletes an organisation and everything it owns: every project, requirement (with version
     history), change request, group, report template, custom field definition, uploaded file (removed from
-    storage, not just its database row) and any Personal Access Token's reach into this org. Irreversible,
+    storage, not just its database row) and any Personal access token's reach into this org. Irreversible,
     unlike `disable_organization`. Subscription removal authority or server administrator (I-M-05: tenancy
     management, not organisation content access); a Platform subscription manager is refused.
 
@@ -399,7 +399,7 @@ def list_organizations(
     "organisations I can act within" (the project list's org filter and "new project" picker), where the
     server-wide directory would let a server admin pick an organisation they hold no role in.
     """
-    allowed_orgs = db.info.get("pat_allowed_org_ids")  # a Personal Access Token lists only its own organisations
+    allowed_orgs = db.info.get("pat_allowed_org_ids")  # a Personal access token lists only its own organisations
     if not mine and _sees_every_organization(db, current_user):
         everything = select(Organization).order_by(Organization.name)
         if allowed_orgs is not None:

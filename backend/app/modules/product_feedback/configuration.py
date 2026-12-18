@@ -1,7 +1,7 @@
 """
 Module: product_feedback.configuration
 
-The Product Feedback settings a project reads through `GET /projects/{id}/configuration`: who may submit requests, the
+The Product feedback settings a project reads through `GET /projects/{id}/configuration`: who may submit requests, the
 order of a request page's sections and the request channels in effect.
 
 Responsibilities:
@@ -39,7 +39,7 @@ def _request_channels(scope: ConfigurationScope) -> list[dict[str, Any]]:
 
 CONFIGURATION_SECTIONS: tuple[ConfigurationSection, ...] = (
     ConfigurationSection(
-        key="settings", name="Product Feedback settings", description="Who may submit requests and the order of a request page's sections.",
+        key="settings", name="Product feedback settings", description="Who may submit requests and the order of a request page's sections.",
         access="view", read=_settings, sub_component=REQUEST_SUBCOMPONENT_KEY,
     ),
     ConfigurationSection(

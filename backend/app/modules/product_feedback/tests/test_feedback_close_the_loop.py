@@ -143,7 +143,7 @@ def test_requesters_are_ticked_off_one_by_one_on_a_delivered_request_and_the_ope
 
 
 def test_a_declined_request_has_a_loop_too_and_an_archived_one_is_left_out_and_cannot_be_changed(client, admin_token):
-    org, project, token = _world(client, admin_token, "Feedback Declined Loop Co")
+    org, project, token = _world(client, admin_token, "Feedback Rejected Loop Co")
     pid, base, h = project["id"], project_base(project["id"]), auth_headers(token)
     request = create_request(client, token, pid)
     ann = create_stakeholder(client, token, pid, "Ann")

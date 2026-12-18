@@ -160,4 +160,4 @@ The *Introduced in tier* and *Removed by tier* columns are empty until limitatio
 
 ## Where this fits
 
-See [Reports](./reports.md) for finding, generating and exporting reports, and [Pain Point scoring](./pain-point-scoring.md) for the scores behind R1 and R9.
+See [Reports](./reports.md) for finding, generating and exporting reports, and [Pain point scoring](./pain-point-scoring.md) for the scores behind R1 and R9.

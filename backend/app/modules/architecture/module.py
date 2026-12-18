@@ -338,7 +338,7 @@ MODULE_DEFINITION = ModuleDefinition(
             scope="project",
         ),
         ModuleRoleDefinition(
-            role_key=ARCHITECTURE_ORG_ADMIN_ROLE, name="Architecture Org Admin",
+            role_key=ARCHITECTURE_ORG_ADMIN_ROLE, name="Architecture Organisation Admin",
             description="Manages the organisation's default element types and connection types.",
             scope="org",
         ),

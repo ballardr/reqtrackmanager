@@ -1,5 +1,5 @@
 """
-Tests for Decision Types' hierarchical-project fallback (a child project with
+Tests for Decision types' hierarchical-project fallback (a child project with
 no types of its own uses its nearest ancestor's), mirroring
 `tests/test_action_types.py`, through the real HTTP API.
 """

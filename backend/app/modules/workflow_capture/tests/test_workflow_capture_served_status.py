@@ -48,19 +48,19 @@ def test_a_pending_revision_is_listed_and_filtered_as_approved(client, admin_tok
 def test_a_pending_revision_in_review_is_still_approved_and_the_export_reads_approved(client, admin_token):
     _, project, token = setup(client, admin_token, "WF Served Export Co")
     base = project_base(project["id"])
-    revising = revising_workflow(client, token, base, "Revised in review")
+    revising = revising_workflow(client, token, base, "Revised under review")
     submitted = move_to(client, token, base, revising["id"], "in_review")
     assert submitted.status_code == 200, submitted.text
     assert submitted.json()["status"] == "in_review"
-    assert "Revised in review" in _titles(client, token, base, status="approved")
-    assert "Revised in review" not in _titles(client, token, base, status="in_review")
+    assert "Revised under review" in _titles(client, token, base, status="approved")
+    assert "Revised under review" not in _titles(client, token, base, status="in_review")
 
     resp = client.get(
         f"/api/v1/projects/{project['id']}/records/workflow/export", headers=auth_headers(token),
     )
     assert resp.status_code == 200, resp.text
     rows = list(csv.DictReader(io.StringIO(resp.content.decode("utf-8-sig"))))
-    assert {r["title"]: r["status"] for r in rows}["Revised in review"] == "Approved"
+    assert {r["title"]: r["status"] for r in rows}["Revised under review"] == "Approved"
 
 
 def test_a_revision_that_is_discarded_returns_to_the_stored_status(client, admin_token):

@@ -59,7 +59,7 @@ const StakeholderDetailPage = lazyComponent(() => import("./StakeholderDetailPag
 const StakeholderGroupsPanel = lazyComponent(() => import("./StakeholderGroupsPanel"), "StakeholderGroupsPanel");
 
 /** The Persona and Stakeholder settings share one expandable entry in the project and organisation admin menus. */
-const STAKEHOLDER_ADMIN_GROUP = { key: "stakeholders", label: "Personas and Stakeholders" };
+const STAKEHOLDER_ADMIN_GROUP = { key: "stakeholders", label: "Personas and stakeholders" };
 
 export const moduleDefinition: TierAModuleDefinition = {
   key: "stakeholders",
@@ -141,26 +141,26 @@ export const moduleDefinition: TierAModuleDefinition = {
     },
     {
       key: ORG_STAKEHOLDER_GROUPS_SECTION_KEY,
-      label: "Stakeholder Groups",
+      label: "Stakeholder groups",
       render: ({ orgId }) => createElement(StakeholderGroupsPanel, { organizationId: orgId }),
     },
   ],
   orgAdminSections: [
     {
       key: "stakeholders-persona-types",
-      label: "Persona Types",
+      label: "Persona types",
       group: STAKEHOLDER_ADMIN_GROUP,
       render: ({ orgId }) => createElement(OrgPersonaTypesPanel, { orgId }),
     },
     {
       key: "stakeholders-stakeholder-types",
-      label: "Stakeholder Types",
+      label: "Stakeholder types",
       group: STAKEHOLDER_ADMIN_GROUP,
       render: ({ orgId }) => createElement(OrgStakeholderTypesPanel, { orgId }),
     },
     {
       key: "stakeholders-stakeholder-scoring",
-      label: "Stakeholder Scoring",
+      label: "Stakeholder scoring",
       group: STAKEHOLDER_ADMIN_GROUP,
       render: ({ orgId }) => createElement(ScoringSchemeEditor, { orgId, schemeKey: STAKEHOLDER_SCORING_SCHEME }),
     },
@@ -168,19 +168,19 @@ export const moduleDefinition: TierAModuleDefinition = {
   projectAdminSections: [
     {
       key: "stakeholders-persona-types",
-      label: "Persona Types",
+      label: "Persona types",
       group: STAKEHOLDER_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ProjectPersonaTypesPanel, { projectId }),
     },
     {
       key: "stakeholders-stakeholder-types",
-      label: "Stakeholder Types",
+      label: "Stakeholder types",
       group: STAKEHOLDER_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ProjectStakeholderTypesPanel, { projectId }),
     },
     {
       key: "stakeholders-stakeholder-scoring",
-      label: "Stakeholder Scoring",
+      label: "Stakeholder scoring",
       group: STAKEHOLDER_ADMIN_GROUP,
       render: ({ projectId }) =>
         createElement(ProjectScoringSettings, { projectId, schemeKey: STAKEHOLDER_SCORING_SCHEME }),

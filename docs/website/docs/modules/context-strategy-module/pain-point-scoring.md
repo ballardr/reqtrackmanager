@@ -2,7 +2,7 @@
 sidebar_position: 17.5
 ---
 
-# Pain Point scoring
+# Pain point scoring
 
 A Low/Medium/High priority can't rank thirty "High" Pain Points, and a problem that is trivial for one persona can make the product unusable for another. Scoring ranks Pain Points on a set of criteria, scored for the whole Pain Point (**General**) and **per persona** where a persona differs, and keeps any problem that blocks a persona visible however the numbers are averaged.
 
@@ -149,7 +149,7 @@ The page never fails on a missing persona.
 
 Levels belong to the organisation (a project can edit the levels of a criterion it defined itself); a project can also change the default model, the models offered, the rating bands and the cell ratings.
 
-| Setting | Organisation (**Org Management → Pain Points → Pain Point Scoring**) | Project (**Project Admin → Pain Points → Pain Point Scoring**) |
+| Setting | Organisation (**Org Management → Pain Points → Pain point scoring**) | Project (**Project Admin → Pain Points → Pain point scoring**) |
 | --- | --- | --- |
 | Levels per criterion (name, weight, guidance) | Edit, add, delete (at least two per criterion; deleting an in-use level asks where to move its scores) | Read-only, except a criterion the project defined |
 | Models offered | Choose which models appear when scoring and viewing (the default is always offered) | Override, or use the inherited value |
@@ -160,7 +160,7 @@ Levels belong to the organisation (a project can edit the levels of a criterion 
 
 | Organisation scoring settings | Project scoring settings |
 | --- | --- |
-| ![Organisation Pain Point Scoring settings showing the default model and the editable Severity levels, with Frequency, Confidence and rating bands below](../../../static/img/screenshots/pain-point-scoring-org.png) | ![Project Pain Point Scoring settings showing a custom default model of Severity × Frequency, the read-only levels summary, and the start of the rating bands](../../../static/img/screenshots/pain-point-scoring-project.png) |
+| ![Organisation Pain point scoring settings showing the default model and the editable Severity levels, with Frequency, Confidence and rating bands below](../../../static/img/screenshots/pain-point-scoring-org.png) | ![Project Pain point scoring settings showing a custom default model of Severity × Frequency, the read-only levels summary, and the start of the rating bands](../../../static/img/screenshots/pain-point-scoring-project.png) |
 
 ### Your own criteria and models
 

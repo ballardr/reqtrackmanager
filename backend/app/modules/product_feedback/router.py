@@ -202,7 +202,7 @@ def transition_org_request(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """Moves an inbox request along its lifecycle. Needs the organisation triager role; 409 for an illegal move,
-    an archived request, or declining without a reason in `comment`."""
+    an archived request, or rejecting without a reason in `comment`."""
     holder = _holder(db, organization_id)
     request = _get(db, holder, request_id)
     sh.require_request_manage(db, current_user, holder)

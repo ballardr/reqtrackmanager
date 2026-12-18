@@ -5,6 +5,7 @@ import { api } from "../../api/client";
 import { buildGraph, buildGraphNode } from "../../testing/artefactLinksFixtures";
 import { expectHeaderOrdersText } from "../../testing/sortHelpers";
 import { buildRecordColumns } from "../../testing/recordTablesFixtures";
+import { buildVocabulary } from "../../testing/tagsFixtures";
 import { buildFileAsset, buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { EvidencePanel } from "./EvidencePanel";
 import type { ComplianceEvidence } from "./types";
@@ -37,7 +38,8 @@ function mockApis(initial: ComplianceEvidence[]) {
     }
     if (path.endsWith("/files")) return [];
     if (path.endsWith("/revalidations")) return [];
-    if (path.endsWith("/evidence")) return items;
+    if (path.endsWith(`/projects/${PROJECT_ID}/tags`)) return buildVocabulary();
+    if (path.split("?")[0].endsWith("/evidence")) return items;
     throw new Error(`unmocked GET: ${path}`);
   });
   spyOn(api, "post").mockImplementation(async (path: string, body?: unknown) => {
@@ -94,6 +96,21 @@ export const ListsEvidence: Story = {
     await waitFor(() => expect(canvas.getByText("IPX6 Test Certificate")).toBeInTheDocument());
     await expect(canvas.getByRole("columnheader", { name: "Code" })).toBeInTheDocument();
     await expect(canvas.getByText(/EVD-001/)).toBeInTheDocument();
+  },
+};
+
+/** The tag filter lists the project's tags and sends the chosen one, with the match mode, in the evidence list read. */
+export const FilterByTagSendsTheTagParameters: Story = {
+  beforeEach: () => mockApis([evidence()]),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("IPX6 Test Certificate")).toBeInTheDocument());
+    await userEvent.click(await canvas.findByRole("button", { name: "Tags" }));
+    await userEvent.click(await within(document.body).findByRole("checkbox", { name: "Safety" }));
+    await waitFor(() => {
+      const paths = (api.get as unknown as { mock: { calls: unknown[][] } }).mock.calls.map((c) => String(c[0]));
+      expect(paths.some((p) => p.endsWith("/evidence?tag=Safety&tag_mode=any"))).toBe(true);
+    });
   },
 };
 

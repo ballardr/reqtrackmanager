@@ -49,7 +49,7 @@ A group the project cannot see (another project's, or another organisation's) is
 
 ### Persona validation (S2)
 
-For each Persona: its status, the **weight** in use in this project (and whether it is the project's own override or inherited), the real Stakeholders who represent it, the Engagements that cover it, anonymous participants and findings tagged with it, and its last Engagement. A Persona with **no linked Stakeholder and no Engagement** is flagged an **assumption**, with its weight, because a weight still shapes [Pain Point scoring](../context-strategy-module/pain-point-scoring.md) whether or not anyone has validated the Persona. Anonymous participants and findings are counted only where the [research extras](./research-extras.md) are on.
+For each Persona: its status, the **weight** in use in this project (and whether it is the project's own override or inherited), the real Stakeholders who represent it, the Engagements that cover it, anonymous participants and findings tagged with it, and its last Engagement. A Persona with **no linked Stakeholder and no Engagement** is flagged an **assumption**, with its weight, because a weight still shapes [Pain point scoring](../context-strategy-module/pain-point-scoring.md) whether or not anyone has validated the Persona. Anonymous participants and findings are counted only where the [research extras](./research-extras.md) are on.
 
 ### Need coverage (S3)
 

@@ -2,7 +2,7 @@
  * Module: modules/risk_management/CreateRiskDialog
  *
  * A self-contained "New risk" dialog for another record's Links panel (registered as
- * `TierAModuleDefinition.linkedRecordCreators.risk`): it loads the project's enabled Risk Types, scoring scheme and
+ * `TierAModuleDefinition.linkedRecordCreators.risk`): it loads the project's enabled Risk types, scoring scheme and
  * the organisation's members, shows the same `RiskFormModal` the Risks register uses and reports the new id.
  */
 import { useEffect, useState } from "react";

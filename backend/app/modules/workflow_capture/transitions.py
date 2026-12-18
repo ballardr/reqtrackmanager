@@ -23,7 +23,7 @@ Design decisions:
   recorded whatever the setting, so turning the guard on covers a review already open.
 - Submitting and approving run the flow check, whatever the route to them, after the person's right to make the move.
 - Approval is always required: only an approver approves, and the platform's approval separation setting decides whether
-  the creator or the submitter may. In review is optional (`lifecycles`); a project that turns it off approves a draft.
+  the creator or the submitter may. Under review is optional (`lifecycles`); a project that turns it off approves a draft.
 - A copy is kept at each requested move except the one that starts a revision, whose content is the approval copy.
 - A workflow that something else calls is not archived (`calls`).
 - Approving a workflow archives the workflows it replaces (`supersession`) after the approval is recorded; a refusal there
@@ -102,7 +102,7 @@ def require_unlocked(workflow: Workflow) -> None:
 def begin_change(db: Session, owner: RecordOwner, actor: User, workflow: Workflow) -> None:
     """Call before changing a workflow's settings or content, with the workflow row locked. The caller commits.
 
-    An Approved workflow refuses the change. One in review stays in review: its version advances and the actor is
+    An Approved workflow refuses the change. One under review stays under review: its version advances and the actor is
     recorded as having changed it. A draft or an archived workflow is unchanged.
 
     Raises:
@@ -172,7 +172,7 @@ def _lifecycle(db: Session, owner: RecordOwner):
 
 
 def _moves_from(resolved: Any, workflow: Workflow) -> list[str]:
-    """The states the workflow can move to under `resolved` (In review stepped over where it is off); an organisation's own
+    """The states the workflow can move to under `resolved` (Under review stepped over where it is off); an organisation's own
     workflow keeps the full path."""
     if resolved is None:
         return list(effective_moves(lifecycles.LIFECYCLES[WORKFLOW_ARTEFACT_TYPE], (), workflow.status))
@@ -185,14 +185,14 @@ def next_moves(db: Session, owner: RecordOwner, workflow: Workflow) -> list[str]
 
 
 def review_step_on(db: Session, owner: RecordOwner) -> bool:
-    """Whether the owner's workflows pass through In review: an organisation's own always do, a project's unless it
+    """Whether the owner's workflows pass through Under review: an organisation's own always do, a project's unless it
     turned the step off."""
     resolved = _lifecycle(db, owner)
     return resolved is None or _IN_REVIEW not in resolved.disabled
 
 
 def offered_path(db: Session, user: User, owner: RecordOwner, workflow: Workflow) -> tuple[list[str], bool]:
-    """The moves `user` may request and whether the workflow passes through In review, resolving the lifecycle once.
+    """The moves `user` may request and whether the workflow passes through Under review, resolving the lifecycle once.
     Whether they may approve their own submission is left to the approval itself."""
     resolved = _lifecycle(db, owner)
     author = may_author(db, user, owner, WORKFLOW_MANAGE_PERMISSION)

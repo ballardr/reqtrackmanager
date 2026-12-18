@@ -91,7 +91,7 @@ test.describe("System Architecture: elements, connections and sharing", () => {
 
     await test.step("hide an organisation default element type in the project, then add it back", async () => {
       await page.goto(`/projects/${project.id}/admin`);
-      await selectProjectAdminGroup(page, "Element Types", "System Architecture");
+      await selectProjectAdminGroup(page, "Element types", "System Architecture");
       await gridRow(page, "Subsystem").getByRole("button", { name: "Hide element type in this project" }).click();
       // Wait for the server to record the hide: navigating away first can abort the request and leave the default shown.
       const hidden = page.waitForResponse((r) => r.request().method() !== "GET" && r.url().includes("/modules/architecture/element-types") && r.ok());
@@ -107,7 +107,7 @@ test.describe("System Architecture: elements, connections and sharing", () => {
       await page.keyboard.press("Escape");
 
       await page.goto(`/projects/${project.id}/admin`);
-      await selectProjectAdminGroup(page, "Element Types", "System Architecture");
+      await selectProjectAdminGroup(page, "Element types", "System Architecture");
       await page.getByRole("button", { name: "List actions" }).click();
       await page.getByRole("menuitem", { name: "Add organisation defaults (1)" }).click();
       await page.getByRole("dialog", { name: "Add organisation defaults" }).getByRole("button", { name: "Add 1 default" }).click();

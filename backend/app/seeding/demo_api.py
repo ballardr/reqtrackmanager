@@ -231,7 +231,7 @@ def accept_pain_point(headers: dict, project_id: str, pain_point_id: str) -> dic
 
 
 def get_pain_point_levels(headers: dict, project_id: str) -> dict[str, dict[str, str]]:
-    """Returns the org's Pain Point scoring levels as `{axis_key: {level_name: level_id}}`."""
+    """Returns the org's Pain point scoring levels as `{axis_key: {level_name: level_id}}`."""
     r = web.get(f"{BASE}/projects/{project_id}/scoring-schemes/pain_point", headers=headers, timeout=30)
     r.raise_for_status()
     return {a["key"]: {lvl["name"]: lvl["id"] for lvl in a["levels"]} for a in r.json()["axes"]}

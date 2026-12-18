@@ -13,8 +13,8 @@ Responsibilities:
 - `_entry_guard`: the checks of the routes, for a skip of steps (an approver for a decision, an officer to submit).
 
 Design decisions:
-- Rejected and Requires re-assessment are off the path. The moves into them that the system makes (a fresh assessment
-  returns the state to Assessed; a material change moves a pending or approved assessment to Requires re-assessment) are
+- Rejected and Requires reassessment are off the path. The moves into them that the system makes (a fresh assessment
+  returns the state to Assessed; a material change moves a pending or approved assessment to Requires reassessment) are
   not moves the engine checks: an approval must never survive a change of what was approved, whatever a project turned off.
 - The assessment's creator for approval separation is the person who last assessed it (`ProjectComplianceRequirement.
   creator_id` names `assessed_by`).

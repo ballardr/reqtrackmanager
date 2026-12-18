@@ -121,7 +121,7 @@ export function ProjectStrategiesPage() {
   return (
     <div className="container stack">
       <ListPageLayout
-        title="Strategy"
+        title="Strategies"
         columnChooser={shown.chooser}
         records={{ projectId, recordType: "strategy", filters: filterParams().toString(), onImported: reloadStrategies }}
         actions={

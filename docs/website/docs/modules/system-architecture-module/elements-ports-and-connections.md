@@ -35,17 +35,17 @@ An element has a name, a description, a type (which sets how it is drawn), an op
 
 The **symbol** field chooses the drawing shown in the element's box; left empty, the element uses its type's symbol. The field is one button showing the current drawing and name; it opens a panel with a **Search** field above, the symbols in the middle and view buttons below. **List** shows the symbol names, **Gallery** a scrolling grid that shows every drawing, and **Upload** (offered only to a person who may change the library) adds a new drawing and chooses it. Both choices include **None**, which returns to the default. The List or Gallery choice is remembered in the browser. The arrow keys move between rows or tiles, Enter or Space chooses, and Escape closes the panel.
 
-A person with the Architecture Admin role (Architecture Org Admin for an organisation's elements and types) also sees **Upload a symbol** under the field. The file is sanitised, added to the shared symbol library of the project (or organisation) for everyone, and chosen in the form; the choice is saved with the form. The panel also links to the symbol library (**Manage symbols**), where a symbol is renamed, filed or removed later. Everyone else sees the field without the upload, and the server refuses an upload from them.
+A person with the Architecture Admin role (Architecture Organisation Admin for an organisation's elements and types) also sees **Upload a symbol** under the field. The file is sanitised, added to the shared symbol library of the project (or organisation) for everyone, and chosen in the form; the choice is saved with the form. The panel also links to the symbol library (**Manage symbols**), where a symbol is renamed, filed or removed later. Everyone else sees the field without the upload, and the server refuses an upload from them.
 
 The **display note** is one line, up to 500 characters, drawn inside the element's box. It is separate from the description, which is for the record, reports and search.
 
 ## The symbol library
 
-The organisation's symbols are listed under **Architecture Symbols** in **Resources**; a project's own symbols, with the organisation's symbols it can use, are under **Symbols** in the project's settings (System Architecture). Both are the same page.
+The organisation's symbols are listed under **Architecture symbols** in **Resources**; a project's own symbols, with the organisation's symbols it can use, are under **Symbols** in the project's settings (System Architecture). Both are the same page.
 
 ```mermaid
 flowchart LR
-    O["Resources: Architecture Symbols<br/>(the organisation's symbols)"] -->|"offered to every project"| P["Project settings: Symbols<br/>(its own symbols and the organisation's)"]
+    O["Resources: Architecture symbols<br/>(the organisation's symbols)"] -->|"offered to every project"| P["Project settings: Symbols<br/>(its own symbols and the organisation's)"]
     P -->|"chosen in"| F["Element and type forms<br/>(the symbol field)"]
     O -->|"chosen in"| F
 ```
@@ -73,9 +73,9 @@ A connection joins a source element to a target element, which must differ. Each
 
 Connection types are organised in groups: a type such as I2C can sit under Serial bus and under Board-to-board, and choosing a group also reaches every type beneath it when connections are filtered. When a connection is created, the type list offers the types that suit both elements first: a type suits an element when the two share a [domain](../../reference/glossary.md#domain), or when either is in no domain.
 
-**Adding a type.** In the System Architecture settings (for the organisation or for one project), **Element Types** and **Connection Types** each have one **Add element type** or **Add connection type** button above the list. It opens the same form as **Edit** (domains, shape or line style, colours, symbol or the types it sits under, one-way, default protocol), so a type is complete when it is created. In a project, an organisation default that was hidden is brought back from the list's actions menu with **Add organisation defaults**.
+**Adding a type.** In the System Architecture settings (for the organisation or for one project), **Element types** and **Connection types** each have one **Add element type** or **Add connection type** button above the list. It opens the same form as **Edit** (domains, shape or line style, colours, symbol or the types it sits under, one-way, default protocol), so a type is complete when it is created. In a project, an organisation default that was hidden is brought back from the list's actions menu with **Add organisation defaults**.
 
-**Default protocol.** A connection type can carry a **Default protocol** (set in the type's form under **Connection Types** in the System Architecture settings, for the organisation or for one project). A new connection of that type starts with it in its **Protocol** field, whether it is created from a list, from an element, from a diagram's Selection card or at once from a diagram. Changing the type of a connection replaces the protocol with the new type's default only while the protocol is empty or still the previous type's default, so a protocol that was typed is never overwritten. The default only pre-fills: it is stored on the connection, changing it later leaves existing connections alone, and any protocol can still be typed. A client of the API that leaves the protocol out of a new connection receives the type's default; an empty value means none.
+**Default protocol.** A connection type can carry a **Default protocol** (set in the type's form under **Connection types** in the System Architecture settings, for the organisation or for one project). A new connection of that type starts with it in its **Protocol** field, whether it is created from a list, from an element, from a diagram's Selection card or at once from a diagram. Changing the type of a connection replaces the protocol with the new type's default only while the protocol is empty or still the previous type's default, so a protocol that was typed is never overwritten. The default only pre-fills: it is stored on the connection, changing it later leaves existing connections alone, and any protocol can still be typed. A client of the API that leaves the protocol out of a new connection receives the type's default; an empty value means none.
 
 ## Domains
 

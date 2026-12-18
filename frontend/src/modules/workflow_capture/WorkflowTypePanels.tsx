@@ -1,11 +1,11 @@
 /**
  * Module: modules/workflow_capture/WorkflowTypePanels
  *
- * The two tiers of the workflow type list on Workflow Settings: the organisation's list (every project sees it by
+ * The two tiers of the workflow type list on Workflow settings: the organisation's list (every project sees it by
  * default) and a project's effective list (its own additions, overrides and hidden organisation types). Thin wrappers
  * over the shared `OrgTypeVocabularyPanel` and `ProjectTypeVocabularyPanel` (`components/TypeVocabularyPanels.tsx`,
  * which documents the shared behaviour), each type carrying a definition that appears in the form's help. The list is
- * the Workflow Settings card in most frequent use, so its card starts open, with the Add control in its heading row and
+ * the Workflow settings card in most frequent use, so its card starts open, with the Add control in its heading row and
  * the explanation of the list as the heading's `(?)`.
  *
  * Gating is server-side: an organisation administrator changes the organisation's list and a person with project

@@ -144,7 +144,7 @@ def build_mcp_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="list_open_loops",
             description=(
-                "Lists the project's delivered or declined requests that still have requesters who have not been told "
+                "Lists the project's delivered or rejected requests that still have requesters who have not been told "
                 "the outcome, with those requesters."
             ),
             method="GET", path_template=f"{_PREFIX}/close-the-loop", params=[_PROJECT_ID],
@@ -192,12 +192,12 @@ def build_mcp_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="transition_request",
             description=(
-                "Moves a request along its lifecycle (get_request lists allowed_next_statuses). Declining needs a "
-                "comment, stored as the decline reason. Needs the Feedback Triager role."
+                "Moves a request along its lifecycle (get_request lists allowed_next_statuses). Rejecting needs a "
+                "comment, stored as the rejection reason. Needs the Feedback Triager role."
             ),
             method="POST", path_template=f"{_REQUEST}/transition",
             params=[_PROJECT_ID, _REQUEST_ID, _body("status", "string", "The status to move to.", required=True),
-                    _body("comment", "string", "Why; the decline reason when declining.")],
+                    _body("comment", "string", "Why; the rejection reason when rejecting.")],
         ),
         McpToolDefinition(
             name="merge_request",
@@ -218,9 +218,9 @@ def build_mcp_tools() -> tuple[McpToolDefinition, ...]:
         McpToolDefinition(
             name="mark_requesters_informed",
             description=(
-                "Records that requesters were told the outcome of a delivered or declined request (informed=false "
+                "Records that requesters were told the outcome of a delivered or rejected request (informed=false "
                 "withdraws the record). Nothing is sent to anyone: tell them first, then record it. Needs the "
-                "Feedback Triager role; refused (409) unless the request is delivered or declined and every party is "
+                "Feedback Triager role; refused (409) unless the request is delivered or rejected and every party is "
                 "one of its requesters (get_request_demand lists them)."
             ),
             method="PUT", replaces=True, path_template=f"{_REQUEST}/informed",

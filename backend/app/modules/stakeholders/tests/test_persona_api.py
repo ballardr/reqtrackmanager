@@ -203,7 +203,7 @@ def test_new_org_gets_default_persona_types(client, admin_token):
 
 
 def test_org_type_crud_and_in_use_blocking(client, admin_token):
-    org, project, token = _setup(client, admin_token, "Persona Types Co")
+    org, project, token = _setup(client, admin_token, "Persona types Co")
     h = auth_headers(token)
     base = _org_base(org["id"]) + "/persona-types"
 
@@ -258,8 +258,8 @@ def test_project_type_override_local_and_disabled(client, admin_token):
 
 
 def test_persona_type_from_another_org_is_rejected(client, admin_token):
-    _, project, token = _setup(client, admin_token, "Persona Types Iso A Co")
-    other, other_token = create_org_admin_in(client, admin_token, "Persona Types Iso B Co")
+    _, project, token = _setup(client, admin_token, "Persona types Iso A Co")
+    other, other_token = create_org_admin_in(client, admin_token, "Persona types Iso B Co")
     _enable_module(client, other_token, other["id"])
     foreign = client.get(_org_base(other["id"]) + "/persona-types", headers=auth_headers(other_token)).json()[0]["id"]
     resp = client.post(

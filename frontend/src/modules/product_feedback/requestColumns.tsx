@@ -47,7 +47,7 @@ export function requestColumns({
   const shortLabel = (key: string) => modelShortName(modelLabel(key));
   const settled = (r: EnhancementRequest) => r.status === "declined" || r.status === "duplicate";
   // A request that addresses no Pain Point is a solution with no stated problem: flagged, never blocked, except where
-  // the request is settled (declined or a duplicate) and the gap no longer matters.
+  // the request is settled (rejected or a duplicate) and the gap no longer matters.
   const painPointCell = (r: EnhancementRequest) => (
     r.pain_point_count > 0 ? r.pain_point_count
       : settled(r) ? <span className="text-muted">None</span>

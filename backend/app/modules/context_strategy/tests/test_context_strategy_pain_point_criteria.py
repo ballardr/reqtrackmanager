@@ -1,4 +1,4 @@
-"""Tests for Pain Point scoring beyond Severity, Frequency and Confidence: the General row with per-persona
+"""Tests for Pain point scoring beyond Severity, Frequency and Confidence: the General row with per-persona
 overrides, criteria scored per persona or for the whole Pain Point, the Cost of Delay and WSJF models (a weighted
 sum that divides), organisation and project criteria (hiding, custom axes, a custom model) and their travel in a
 project bundle. Every test builds its own organisation."""

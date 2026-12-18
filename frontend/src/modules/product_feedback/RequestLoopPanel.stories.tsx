@@ -71,18 +71,18 @@ export const EveryoneToldDisablesMarkAll: Story = {
   },
 };
 
-/** Before the request is delivered or declined there is no outcome to tell anyone, so nothing can be ticked. */
+/** Before the request is delivered or rejected there is no outcome to tell anyone, so nothing can be ticked. */
 export const NothingCanBeRecordedBeforeTheOutcome: Story = {
   args: { loop: buildLoop({ status: "accepted", can_record: false }) },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText(/can be recorded once the request is delivered or declined/)).toBeInTheDocument();
+    await expect(canvas.getByText(/can be recorded once the request is delivered or rejected/)).toBeInTheDocument();
     await expect(canvas.getByLabelText("Told Priya Shah")).toBeDisabled();
     await expect(canvas.queryByRole("button", { name: "Mark all told" })).not.toBeInTheDocument();
   },
 };
 
-/** A declined request shows the reason, and a requester the viewer may not see still gets a row, unnamed. */
+/** A rejected request shows the reason, and a requester the viewer may not see still gets a row, unnamed. */
 export const DeclinedShowsTheReasonAndAHiddenRequesterStillHasARow: Story = {
   args: {
     loop: buildLoop({

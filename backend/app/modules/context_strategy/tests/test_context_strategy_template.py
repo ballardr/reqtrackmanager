@@ -1,6 +1,6 @@
 """A project created from a template receives Context & Strategy configuration and starter records as drafts.
 
-Pain Point types (local, overridden, hidden defaults) travel unchanged; Strategies, Future States and Guiding
+Pain point types (local, overridden, hidden defaults) travel unchanged; Strategies, Future States and Guiding
 Principles become drafts, Pain Points are submitted with no scores and Open Questions are open with no due date.
 Links between copied records are kept; a link to a requirement is not (a clone renumbers requirements).
 """

@@ -145,7 +145,7 @@ import { RecordFieldGroup } from "../components/RecordDetailParts";
  * The fixed `ResourceMenu` groups. Each key is the route segment under `/orgs/:orgId/admin/:group?` (App.tsx), so a selection is a
  * real navigation (back/forward and bookmarks work); an unrecognised or absent `:group` falls back to "overview". "oauth-sso" groups
  * SSO/OIDC and SCIM (identity-provisioning integrations; docs/decisions.md), "email" holds SMTP and the test email, "security" holds
- * 2FA, self-signup, external-user policy and Personal Access Tokens. Every installed and enabled module's `orgAdminSections`
+ * 2FA, self-signup, external-user policy and Personal access tokens. Every installed and enabled module's `orgAdminSections`
  * (`modules/types.ts`) contributes its own groups dynamically (built into `orgAdminGroups`), so this type names only the ten core groups.
  */
 const CORE_ORG_ADMIN_GROUP_KEYS = [

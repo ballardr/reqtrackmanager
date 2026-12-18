@@ -94,7 +94,7 @@ export interface LaneActor {
 export type FlowKind = "sequence" | "message" | "association" | "failure";
 
 export const WORKFLOW_STATUS_LABEL: Record<WorkflowStatus, string> = {
-  draft: "Draft", in_review: "In review", approved: "Approved", archived: "Archived",
+  draft: "Draft", in_review: "Under review", approved: "Approved", archived: "Archived",
 };
 
 /**
@@ -115,7 +115,7 @@ export function servedStatus(workflow: Pick<Workflow, "status" | "has_pending_re
  * @returns The revision's stage, by name.
  */
 export function revisionBadgeLabel(workflow: Pick<Workflow, "status">): string {
-  return workflow.status === "in_review" ? "Revision in review" : "Draft revision";
+  return workflow.status === "in_review" ? "Revision under review" : "Draft revision";
 }
 
 export const WORKFLOW_STATUS_DESCRIPTION: Record<WorkflowStatus, string> = {
@@ -578,7 +578,7 @@ export interface RelatedRecords {
 
 export interface WorkflowDetail extends Workflow {
   content: WorkflowContent;
-  /** Whether the project uses the optional In review step (always true for an organisation workflow). */
+  /** Whether the project uses the optional Under review step (always true for an organisation workflow). */
   review_step: boolean;
   /** The step types the type chooser lists first for this workflow; the rest are one level down. */
   common_step_types: StepType[];

@@ -114,13 +114,13 @@ test.describe("module enablement overrides", () => {
     await setOrgModuleAvailability(page, "Context & Strategy", "default_on");
     const existing = await createProject("E2E Module Sub Floor Existing");
 
-    await setOrgModuleAvailability(page, "Pain Points", "off", "Context & Strategy");
+    await setOrgModuleAvailability(page, "Pain points", "off", "Context & Strategy");
 
     await page.goto(`/projects/${existing.id}/admin`);
     await selectProjectAdminGroup(page, "Modules");
     // The org-disabled sub-component is no longer listed to the project admin: four of five remain, all on.
     await moduleRow(page, "Context & Strategy").getByRole("button", { name: "4 components · all on" }).click();
-    await expect(page.getByRole("switch", { name: "Enable Pain Points (Context & Strategy) for this project" })).toHaveCount(0);
-    await expect(page.getByRole("switch", { name: "Enable Strategy (Context & Strategy) for this project" })).toBeVisible();
+    await expect(page.getByRole("switch", { name: "Enable Pain points (Context & Strategy) for this project" })).toHaveCount(0);
+    await expect(page.getByRole("switch", { name: "Enable Strategies (Context & Strategy) for this project" })).toBeVisible();
   });
 });

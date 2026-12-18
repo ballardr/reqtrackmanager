@@ -4,7 +4,7 @@ Module: modules.product_feedback.service
 Business logic for Product Feedback: `create_request`/`apply_new_version`,
 `transition_request` with `ALLOWED_TRANSITIONS`, `RecordOwner`, scoring-level
 validation, list queries and the submission policy. Nothing commits or checks
-the role; the caller owns both. `DUPLICATE` is set only by a merge; declining
+the role; the caller owns both. `DUPLICATE` is set only by a merge; rejecting
 needs a reason; content is never locked (each edit is a version).
 """
 
@@ -242,10 +242,10 @@ def transition_request(
 ) -> EnhancementRequestVersion:
     """Moves a request to `target` as a new version.
 
-    Declining stores `comment` as the decline reason; a request moved out of `DECLINED` clears it.
+    Rejecting stores `comment` as the rejection reason; a request moved out of `DECLINED` clears it.
 
     Raises:
-        ValueError: For an illegal move, a direct move to `DUPLICATE`, an archived request, or declining
+        ValueError: For an illegal move, a direct move to `DUPLICATE`, an archived request, or rejecting
             without a reason.
     """
     if request.is_archived:
@@ -258,7 +258,7 @@ def transition_request(
     changes: dict[str, Any] = {"status": target}
     if target == _S.DECLINED:
         if not comment.strip():
-            raise ValueError("A reason is required to decline a request.")
+            raise ValueError("A reason is required to reject a request.")
         changes["decline_reason"] = comment.strip()
     elif current.status == _S.DECLINED:
         changes["decline_reason"] = ""

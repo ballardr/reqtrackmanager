@@ -98,7 +98,7 @@ export function NeedsPage() {
     <div className="container stack">
       <NeedListView
         needs={needs}
-        ariaLabel="Stakeholder Needs"
+        ariaLabel="Stakeholder needs"
         sectionKey="stakeholders.needs.list"
         emptyText="No Stakeholder Needs recorded for this project yet."
         includeArchived={includeArchived}

@@ -123,7 +123,7 @@ register_project_vocabulary(
 
 @router.get("/settings", response_model=FeedbackSettingsOut)
 def get_feedback_settings(project_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
-    """The project's Product Feedback settings (any member can read them, so the UI knows whether to offer Submit)."""
+    """The project's Product feedback settings (any member can read them, so the UI knows whether to offer Submit)."""
     _project(db, project_id)
     return FeedbackSettingsOut(
         submission_policy=get_submission_policy(db, project_id), request_page_sections=get_request_page_sections(db, project_id),
@@ -141,7 +141,7 @@ def update_feedback_settings(
     project_id: UUID, payload: FeedbackSettingsUpdate, project: Project = Depends(require_project_manage),
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Changes the project's Product Feedback settings: who may submit requests and the default order of a request
+    """Changes the project's Product feedback settings: who may submit requests and the default order of a request
     page's sections. Only the fields sent change (`request_page_sections: null` returns to the built-in order).
     Needs project-settings management."""
     detail: dict[str, object] = {}
@@ -272,7 +272,7 @@ def transition(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """Moves a request along its lifecycle (`RequestOut.allowed_next_statuses` lists the legal targets). Needs
-    the triager role. 409 for an illegal move, an archived request, or declining without a reason in `comment`."""
+    the triager role. 409 for an illegal move, an archived request, or rejecting without a reason in `comment`."""
     holder = _holder(db, project_id)
     request = _get(db, holder, request_id)
     sh.require_request_manage(db, current_user, holder)
@@ -418,7 +418,7 @@ def remove_request_reference(
 
 @router.get("/close-the-loop", response_model=list[OpenLoopOut])
 def list_open_loops(project_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
-    """The delivered or declined requests that still have a requester who has not been told the outcome, with those
+    """The delivered or rejected requests that still have a requester who has not been told the outcome, with those
     requesters (names withheld for records the caller may not view). Archived requests are left out."""
     return sh.open_loops_out(db, _project(db, project_id), current_user)
 
@@ -442,7 +442,7 @@ def set_requesters_informed(
 ):
     """Records that requesters were told the outcome (or withdraws that record with `informed: false`). Nothing is
     sent: the triager tells them and ticks them off. Needs the triager role; 409 unless the request is delivered or
-    declined (recording only), is not archived and every party is one of its current requesters."""
+    rejected (recording only), is not archived and every party is one of its current requesters."""
     project = _project(db, project_id)
     holder = RecordOwner.of_project(project)
     request = _get(db, holder, request_id)

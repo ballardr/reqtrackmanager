@@ -191,7 +191,7 @@ export const DueColumnIsOptionalAndOnByDefault: Story = {
   beforeEach: () => mockPageApis(QUESTIONS),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const table = await canvas.findByRole("table", { name: "Open Questions" });
+    const table = await canvas.findByRole("table", { name: "Open questions" });
     for (const name of ["Question", "Code", "Priority", "Status", "Due"]) {
       await expect(within(table).getByRole("columnheader", { name })).toBeInTheDocument();
     }

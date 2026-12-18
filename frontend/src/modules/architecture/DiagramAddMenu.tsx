@@ -7,7 +7,7 @@
  * dropped). On a diagram of an element's inside, a group "Outside this element" lists the connections that cross the
  * element's boundary, each drawn as a boundary box. A group opens when the pointer rests on it, as well as by click and
  * key. Dragging is only one way in: every entry is a menu item, so the menu is usable from the keyboard. For a person
- * who may manage the project's types, a last entry (a gear) leads to the Element Types settings.
+ * who may manage the project's types, a last entry (a gear) leads to the Element types settings.
  */
 import { MenuButton } from "../../components/MenuButton";
 import { addMenuItems, type OuterConnectionChoice } from "./diagramAddItems";

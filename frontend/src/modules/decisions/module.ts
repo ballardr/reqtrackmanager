@@ -54,14 +54,14 @@ export const moduleDefinition: TierAModuleDefinition = {
   projectAdminSections: [
     {
       key: "decision-types",
-      label: "Decision Types",
+      label: "Decision types",
       render: ({ projectId }) => createElement(DecisionTypesPanel, { projectId }),
     },
   ],
   orgResourceSections: [
     {
       key: "decision-templates",
-      label: "Decision Templates",
+      label: "Decision templates",
       render: ({ orgId }) => createElement(DecisionTemplatesPanel, { orgId }),
     },
   ],

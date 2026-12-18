@@ -565,7 +565,7 @@ def transition_from_payload(
     shape. Locks the request row first so two concurrent moves cannot both pass the transition check.
 
     Raises:
-        HTTPException: 409 for an illegal move, an archived request or a decline without a reason.
+        HTTPException: 409 for an illegal move, an archived request or a rejection without a reason.
     """
     lock_row_for_update(db, EnhancementRequest, request.id)
     db.refresh(request)
@@ -865,7 +865,7 @@ def inform_from_payload(
 
 
 def open_loops_out(db: Session, project: Project, viewer: User) -> list[OpenLoopOut]:
-    """The project's delivered or declined requests with requesters still to be told, names withheld for records the
+    """The project's delivered or rejected requests with requesters still to be told, names withheld for records the
     viewer cannot see (the count of those still to be told is exact)."""
     loops = open_loop_requests(db, project)
     if not loops:

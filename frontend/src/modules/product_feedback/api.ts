@@ -77,7 +77,7 @@ function buildRequestApi(base: (id: string) => string) {
     update: (id: string, requestId: string, values: EnhancementRequestUpdate) =>
       api.put<EnhancementRequest>(url(id, requestId), values),
     listVersions: (id: string, requestId: string) => api.get<RequestVersion[]>(`${url(id, requestId)}/versions`),
-    /** A lifecycle move; `comment` is the decline reason when declining. */
+    /** A lifecycle move; `comment` is the rejection reason when rejecting. */
     transition: (id: string, requestId: string, status: RequestStatus, comment = "") =>
       api.post<EnhancementRequest>(`${url(id, requestId)}/transition`, { status, comment }),
     archive: (id: string, requestId: string) => api.post<EnhancementRequest>(`${url(id, requestId)}/archive`),

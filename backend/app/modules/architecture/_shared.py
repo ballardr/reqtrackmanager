@@ -87,7 +87,7 @@ def require_architecture_org_admin(db: Session, current_user: User, *, organizat
         db, current_user, ARCHITECTURE_MODULE_KEY, ARCHITECTURE_ORG_ADMIN_ROLE,
         organization_id=organization_id, project_id=None,
     ):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an Architecture Org Admin (or org admin) may do this.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an Architecture Organisation Admin (or org admin) may do this.")
 
 
 def get_project(db: Session, project_id: uuid.UUID) -> Project:

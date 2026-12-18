@@ -13,7 +13,7 @@ REQUEST_STATUS_LABEL: dict[str, str] = {
     "under_review": "Under review",
     "accepted": "Accepted",
     "delivered": "Delivered",
-    "declined": "Declined",
+    "declined": "Rejected",
     "duplicate": "Duplicate",
 }
 

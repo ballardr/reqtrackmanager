@@ -5,7 +5,7 @@ import { apiHeaders, loginAs, PERSONAS, SERVER_ADMIN_LOGIN, selectServerManageme
 /**
  * Job to be done: the server administration pages behave the same way as the rest of the product. A group of fields
  * has one Save that is unavailable until a change and confirms with a toast; the platform pictures are removable;
- * revoking every Personal Access Token needs a typed confirmation; the Organisations list is a sortable table whose
+ * revoking every Personal access token needs a typed confirmation; the Organisations list is a sortable table whose
  * names open the organisation's administration.
  *
  * Mutates the deployment-wide email footer company name and restores it through the API in `afterAll`.
@@ -61,12 +61,12 @@ test.describe("server administration", () => {
     await expect(page.locator("nav.resource-menu-nav").getByRole("link", { name: "Server details", exact: true })).toBeVisible();
   });
 
-  test("revoking every Personal Access Token needs the typed word", async ({ page }) => {
+  test("revoking every Personal access token needs the typed word", async ({ page }) => {
     await loginAs(page, PERSONAS.serverAdmin.email);
     await page.goto("/server/management");
-    await page.getByRole("button", { name: "Revoke all Personal Access Tokens platform-wide", exact: true }).click();
+    await page.getByRole("button", { name: "Revoke all Personal access tokens platform-wide", exact: true }).click();
     const dialog = page.getByRole("dialog");
-    const confirm = dialog.getByRole("button", { name: "Revoke all Personal Access Tokens platform-wide", exact: true });
+    const confirm = dialog.getByRole("button", { name: "Revoke all Personal access tokens platform-wide", exact: true });
     await expect(confirm).toBeDisabled();
     await dialog.getByRole("textbox").fill("Revoke");
     await expect(confirm).toBeEnabled();

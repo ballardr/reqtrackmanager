@@ -128,7 +128,7 @@ export const ShowsScoresAndBlockerAndSorts: Story = {
     await expect(within(cells[0]).getByText("Intentional")).toBeInTheDocument();
     await expect(within(cells[cells.length - 1]).queryByText("Blocker")).not.toBeInTheDocument();
     // Scoped to the table: the Scoring filter's "Not scored" option has the same text.
-    await expect(within(canvas.getByRole("table", { name: "Pain Points" })).getByText("Not scored")).toBeInTheDocument();
+    await expect(within(canvas.getByRole("table", { name: "Pain points" })).getByText("Not scored")).toBeInTheDocument();
 
     const titles = () => canvas.getAllByRole("button", { name: /problem/ }).map((b) => b.textContent?.replace("Intentional", "").replace("Blocker", ""));
     const scoreHeader = canvas.getByRole("button", { name: "Score" });
@@ -373,7 +373,7 @@ export const ScorerEditsScoresInTheGrid: Story = {
     );
     await expect(await within(document.body).findByText("1 saved.")).toBeInTheDocument();
     await userEvent.click(canvas.getByRole("button", { name: "List view" }));
-    await canvas.findByRole("table", { name: "Pain Points" });
+    await canvas.findByRole("table", { name: "Pain points" });
   },
 };
 
@@ -382,7 +382,7 @@ export const NoGridViewWithoutTheScoringGrant: Story = {
   beforeEach: () => mockPageApis([painPoint()], [], { canScore: false }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await canvas.findByRole("table", { name: "Pain Points" });
+    await canvas.findByRole("table", { name: "Pain points" });
     await expect(canvas.queryByRole("button", { name: "Grid view" })).not.toBeInTheDocument();
   },
 };
@@ -392,7 +392,7 @@ export const TypeColumnIsOptionalAndOnByDefault: Story = {
   beforeEach: () => mockPageApis([painPoint()]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    const table = await canvas.findByRole("table", { name: "Pain Points" });
+    const table = await canvas.findByRole("table", { name: "Pain points" });
     for (const name of ["Title", "Code", "Type", "Priority", "Status"]) {
       await expect(within(table).getByRole("columnheader", { name })).toBeInTheDocument();
     }

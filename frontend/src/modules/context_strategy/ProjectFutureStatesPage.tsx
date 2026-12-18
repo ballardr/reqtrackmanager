@@ -134,7 +134,7 @@ export function ProjectFutureStatesPage() {
   return (
     <div className="container stack">
       <ListPageLayout
-        title="Future State"
+        title="Future states"
         columnChooser={shown.chooser}
         records={{ projectId, recordType: "future_state", filters: filterParams().toString(), onImported: reloadFutureStates }}
         actions={
@@ -165,7 +165,7 @@ export function ProjectFutureStatesPage() {
         }
       >
         <DirectoryTable
-          ariaLabel="Future States"
+          ariaLabel="Future states"
           columns={shown.columns}
           rows={sortRows(filtered, listSort.sort, FUTURE_STATE_SORT_VALUES)}
           sort={listSort.sort}

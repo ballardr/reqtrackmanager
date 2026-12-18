@@ -6,7 +6,7 @@ Closing the loop: recording that requesters were told what became of a request.
 `delivery_state` (whether linked Requirements are complete: a prompt, never an
 automatic transition). Only requesters are tracked and nothing is sent; the row
 is keyed by party and matched to current requesters on every read. Telling needs
-an outcome (delivered or declined). Nothing here commits or checks the role.
+an outcome (delivered or rejected). Nothing here commits or checks the role.
 """
 
 from __future__ import annotations
@@ -50,7 +50,7 @@ def informed_by_request(db: Session, request_ids: Sequence[uuid.UUID]) -> dict[u
 
 
 def open_count(demand: Demand, status: EnhancementRequestStatus, informed: Iterable[PartyKey]) -> int:
-    """How many of the request's requesters still have to be told: zero until the request is delivered or declined."""
+    """How many of the request's requesters still have to be told: zero until the request is delivered or rejected."""
     if status not in CLOSED_STATUSES:
         return 0
     told = set(informed)
@@ -85,7 +85,7 @@ def set_informed(
     if informed and version.status not in CLOSED_STATUSES:
         raise ValueError(
             f"A request that is {request_status_label(version.status.value).lower()} has no outcome to tell "
-            "requesters about yet; deliver or decline it first."
+            "requesters about yet; deliver or reject it first."
         )
     requesters = {(r.artefact_type, r.id) for r in compute_demand(db, project, [request.id])[request.id].requesters}
     wanted = list(dict.fromkeys(parties))
@@ -119,7 +119,7 @@ class OpenLoop:
 
     Attributes:
         request: The request.
-        version: Its current version (the status and decline reason).
+        version: Its current version (the status and rejection reason).
         demand: Its requesters.
         uninformed: The requesters not yet told, in demand order.
     """
@@ -131,7 +131,7 @@ class OpenLoop:
 
 
 def open_loop_requests(db: Session, project: Project) -> list[OpenLoop]:
-    """The project's delivered or declined, unarchived requests that have a requester not yet told, oldest first,
+    """The project's delivered or rejected, unarchived requests that have a requester not yet told, oldest first,
     in a fixed number of statements.
 
     Args:

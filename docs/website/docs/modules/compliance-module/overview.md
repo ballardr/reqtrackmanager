@@ -11,7 +11,7 @@ For example, an organisation might author "ISO 27001:2022" and "Customer Securit
 | Compliance standards |
 | --- |
 | An organisation's compliance standards, each tracked separately with its own issuing organisation and status |
-| ![Compliance Standards list showing three standards with their issuing organisations and Active status](../../../static/img/screenshots/compliance-standards-list.png) |
+| ![Compliance standards list showing three standards with their issuing organisations and Active status](../../../static/img/screenshots/compliance-standards-list.png) |
 
 ## Enabling the module
 

@@ -903,7 +903,7 @@ Rules and gotchas:
 
 #### `decisions_list_decision_types` (read)
 
-Lists the Decision Types configured for a project (e.g. Architecture, Design, Strategy).
+Lists the Decision types configured for a project (e.g. Architecture, Design, Strategy).
 
 Parameters: `project_id*` (uuid, in path)
 
@@ -939,7 +939,7 @@ Parameters: `project_id*` (uuid, in path), `decision_id*` (uuid, in path)
 
 #### `decisions_list_decision_templates` (read)
 
-Lists an organisation's Decision Templates (e.g. Nygard/MADR/Y-Statement ADR packs) available for use when creating a Decision.
+Lists an organisation's Decision templates (e.g. Nygard/MADR/Y-Statement ADR packs) available for use when creating a Decision.
 
 Parameters: `organization_id*` (uuid, in path)
 
@@ -1005,7 +1005,7 @@ Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query
 
 ## Context & Strategy (`context_strategy`)
 
-Record organisation and project Strategy — objective, current/desired future state, rationale, expected outcomes, constraints, and measures of success — plus a standalone Future State artefact (current state, desired state, target date, outcomes, success measures, constraints, assumptions) — both with a formal review/approval lifecycle. Also records project-scoped Pain Points (problems, deficiencies, and improvement opportunities) with a configurable, org-shared type vocabulary and a branching triage lifecycle, and organisation- or project-scoped Guiding Principles (name, principle statement, rationale, priority, owner) with their own review/approval lifecycle and full version history, so future Decisions can be checked against them. Also records project-scoped Open Questions (question, context, owner, priority, due/review date, evidence) with a branching investigation lifecycle (Open -> Investigating -> {Withdrawn | Ready for Decision -> {Resolved | Withdrawn}}), reserving (but not yet wiring) the eventual 'resolved by' relationship to a Decision Management Decision.
+Record organisation and project Strategy — objective, current/desired future state, rationale, expected outcomes, constraints, and measures of success — plus a standalone Future State artefact (current state, desired state, target date, outcomes, success measures, constraints, assumptions) — both with a formal review/approval lifecycle. Also records project-scoped Pain Points (problems, deficiencies, and improvement opportunities) with a configurable, org-shared type vocabulary and a branching triage lifecycle, and organisation- or project-scoped Guiding Principles (name, principle statement, rationale, priority, owner) with their own review/approval lifecycle and full version history, so future Decisions can be checked against them. Also records project-scoped Open Questions (question, context, owner, priority, due/review date, evidence) with a branching investigation lifecycle (Open -> Investigating -> {Withdrawn | Ready for decision -> {Resolved | Withdrawn}}), reserving (but not yet wiring) the eventual 'resolved by' relationship to a Decision Management Decision.
 
 ### How to use these tools
 
@@ -1026,7 +1026,7 @@ Write workflow:
 - `create_<type>` then `update_<type>`. Non-decisive transitions are one tool each (`propose_*`, `submit_*_for_review`, `send_*_back`, `supersede_*`, `triage_pain_point`, `accept_pain_point`, `investigate_open_question`, and so on). Call a transition only from a status that allows it; a conflict error means the status is wrong, so re-read the record.
 - Link artefacts with `create_<type>_relationship` (the `kind` decides the target type; list the existing relationships first to avoid duplicates). Supersession has its own `create_*_supersession` tools.
 - `context_strategy_list_pain_point_types` lists the types a Pain Point can have; `context_strategy_create_pain_point` needs one. An owner is a principal: take it from `find_assignees`.
-- Pain Point submission is restricted to Pain Point Managers unless the project or organisation allows any member; `context_strategy_create_pain_point` returns 403 for anyone else. Raise an Enhancement Request instead where the Product Feedback module is enabled.
+- Pain point submission is restricted to Pain Point Managers unless the project or organisation allows any member; `context_strategy_create_pain_point` returns 403 for anyone else. Raise an Enhancement Request instead where the Product Feedback module is enabled.
 - Score a pain point with `context_strategy_set_pain_point_scores`: it **replaces** all scores. Fetch the current scores and the project's scoring scheme (axes, whether each is scored per persona or for the whole Pain Point, and levels) first. Send a General entry (`target_id` null) for the whole-Pain-Point criteria and the default for the per-persona ones, plus an entry for each persona that differs; each entry's `levels` maps an axis key to a level id.
 
 Rules and gotchas:
@@ -1071,7 +1071,7 @@ Parameters: `project_id*` (uuid, in path)
 
 #### `context_strategy_list_pain_point_types` (read)
 
-Lists the Pain Point types a project can use (its own, else its parent's, else the organisation's).
+Lists the Pain point types a project can use (its own, else its parent's, else the organisation's).
 
 Parameters: `project_id*` (uuid, in path)
 
@@ -1395,7 +1395,7 @@ Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path), 
 
 #### `context_strategy_mark_open_question_ready_for_decision` (write)
 
-Moves an Open Question to Ready for Decision.
+Moves an Open Question to Ready for decision.
 
 Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path), `comment` (string, in body)
 
@@ -1431,7 +1431,7 @@ Parameters: `project_id*` (uuid, in path), `guiding_principle_id*` (uuid, in pat
 
 #### `context_strategy_resolve_open_question` (write)
 
-Marks an Open Question Resolved (Ready for Decision -> Resolved).
+Marks an Open Question Resolved (Ready for decision -> Resolved).
 
 Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path), `comment` (string, in body)
 
@@ -2170,17 +2170,17 @@ Write workflow: `create_request` (only a title is needed) -> `update_request` (o
 
 Demand: record who asked by linking the request to a Stakeholder, a Persona or an Engagement with the core link tools (link type `Requested by`). `product_feedback_get_request_demand` returns the distinct requesters (heaviest first, 50 at a time: use `offset` to read on) (an Engagement counts its participants and covered personas; someone reached twice counts once), the count and the weighted demand (a Stakeholder's Influence level, a Persona's weight; unweighted counts 1). `get_request` and `list_requests` carry `requester_count` and `weighted_demand`. Duplicates: `merge_request` marks a request a duplicate of another (same project, still open) and adds its requesters to the canonical request's demand; `unmerge_request` restores it. A request in a merge cannot be moved out of the inbox.
 
-Problem and delivery: link a request to the Pain Point it answers (link type `Addresses`) and to the Requirement that delivers it (`Realised by`) with the core link tools; `get_request` carries `pain_point_count` and `requirement_count`, and a request with `pain_point_count` 0 is flagged as a solution with no stated problem (a warning, never a block). An Engagement that evidenced the request is a `Requested by` link to that Engagement. Closing the loop: when a request is `delivered` or `declined`, `product_feedback_get_request_close_the_loop` lists its requesters and whether each was told; `product_feedback_list_open_loops` lists every closed request with someone still to tell. Nothing is sent to anyone: tell the person by your usual means, then `mark_requesters_informed` (409 until the request is delivered or declined; `informed=false` withdraws). `suggest_delivered` is only a prompt that an accepted request's Requirements are all complete; moving it to `delivered` stays a person's decision.
+Problem and delivery: link a request to the Pain Point it answers (link type `Addresses`) and to the Requirement that delivers it (`Realised by`) with the core link tools; `get_request` carries `pain_point_count` and `requirement_count`, and a request with `pain_point_count` 0 is flagged as a solution with no stated problem (a warning, never a block). An Engagement that evidenced the request is a `Requested by` link to that Engagement. Closing the loop: when a request is `delivered` or `declined`, `product_feedback_get_request_close_the_loop` lists its requesters and whether each was told; `product_feedback_list_open_loops` lists every closed request with someone still to tell. Nothing is sent to anyone: tell the person by your usual means, then `mark_requesters_informed` (409 until the request is delivered or rejected; `informed=false` withdraws). `suggest_delivered` is only a prompt that an accepted request's Requirements are all complete; moving it to `delivered` stays a person's decision.
 
 External references and channels: a reference names a **system** (`list_external_systems`, a core tool; the organisation's list shared by every record type, which a project extends and hides entries of; the system's link template turns a bare key into a `link`), a `key` and/or an http(s) `url`, and a `role`: `origin` (the request came from that ticket) or `delivery` (it is built there). Add them at creation (`references` on `create_request`) or later with `add_request_reference`, `update_request_reference` and `remove_request_reference`; they are not versions of the request. `get_request` carries them as `external_refs`. The old `external_ref_url`/`external_ref_key` pair is still accepted and is filed as a delivery reference on the "Other" system. Each requester also has a **channel** (how they asked: `list_request_channels`): `set_requester_channel` records or clears it for requesters returned by `get_request_demand`, which shows each one's `channel`; a requester reached through an Engagement shows as an Engagement and needs none. Inbox requests use the organisation's list (`list_organization_external_systems`, a core tool). External references are a sub-component an organisation or project can switch off; while it is off their tools answer not found.
 
 Scoring: a request holds an optional level per axis in `levels` (`{"impact": <level id>, "effort": null}`: an axis set to `null` is cleared, one not mentioned is kept). Axes: **Reach, Impact, Confidence, Ease** (higher is easier), **Effort** (a higher level lowers a RICE score) and **Demand** (derived from the requesters; set a level by hand only to override it, `derived_levels` shows what it resolved to). Find the ids with `product_feedback_get_request_scoring_scheme` (or `get_inbox_scoring_scheme`). Scores are derived, never written: **ICE** is Impact x Confidence x Ease, **RICE** is Reach x Impact x Confidence / Effort, **rice_demand** replaces Reach with Demand. `get_request` and `list_requests` return `scores` (model key to `raw`, `normalised`, band `label`) for the project's enabled models, or those named by `scoring_model` (comma-separated, the first is the primary shown as `score`); a score is null until every manual axis the model needs has a level. To find work to do, filter `list_requests` with `scored=unscored` (or `missing_axis=ease`). Reach is a manual level, separate from the derived demand; compare the two, do not substitute one for the other. Scores of different models are not comparable. The organisation and each project may add their own axes (keys `c_...`) and models (keys `m_...`: a product with divisors and exponents, or a weighted sum), and hide the built-in ones: the scheme tools return exactly what this project can use, with each criterion's `origin`, so read it before choosing an axis or model; a request cannot take a level on an axis its project cannot see. Defining or hiding criteria is done in the app by an administrator, not through these tools.
 
-Reports (`product_feedback_get_*_report`, project-level, read-only) answer cross-cutting questions in one call; prefer one to listing and fetching every request. **Demand ranking** (`demand-ranking`) ranks open requests by weighted demand (or `rank_by=score`), states the `scoring_model` it scored under and flags requests with no Pain Point; a request with a level missing for the model is "Not scored", never zero. **Unlinked requests** lists solutions with no stated problem, loudest first. **Close the loop** lists delivered or declined requests with requesters not yet told (counts and channel mix only, it names no one: use `get_request_close_the_loop` for who). **Triage ageing** (`older_than_days`, default 14) lists requests that have waited in New or Under review, counted from when they entered that status. **Problem demand** ranks Pain Points by the requests and distinct requesters asking for a fix, and says whether a Requirement exists.
+Reports (`product_feedback_get_*_report`, project-level, read-only) answer cross-cutting questions in one call; prefer one to listing and fetching every request. **Demand ranking** (`demand-ranking`) ranks open requests by weighted demand (or `rank_by=score`), states the `scoring_model` it scored under and flags requests with no Pain Point; a request with a level missing for the model is "Not scored", never zero. **Unlinked requests** lists solutions with no stated problem, loudest first. **Close the loop** lists delivered or rejected requests with requesters not yet told (counts and channel mix only, it names no one: use `get_request_close_the_loop` for who). **Triage ageing** (`older_than_days`, default 14) lists requests that have waited in New or Under review, counted from when they entered that status. **Problem demand** ranks Pain Points by the requests and distinct requesters asking for a fix, and says whether a Requirement exists.
 
 Rules and gotchas:
 - Submitting is open to project members unless the project restricted it to triagers; every other write needs the Feedback Triager role. A 403 means the caller lacks it.
-- `transition_request` to `declined` needs a `comment`: it is stored as the decline reason. Moving to `delivered` is a person's judgement; do it only when asked.
+- `transition_request` to `declined` needs a `comment`: it is stored as the rejection reason. Moving to `delivered` is a person's judgement; do it only when asked.
 - A move to `duplicate` is refused; duplicates are merged (`merge_request`), not transitioned. A request cannot be merged into a duplicate, and a request with duplicates merged into it cannot itself be merged away.
 - A request's `owner` is `{"type": "user" | "org_group" | "project_group", "id": ...}`; `null` clears it.
 - Triage: `move_inbox_request_to_project` re-homes an inbox request into a project (same id, status and history; the code becomes the project's next `ENH-nnn`, so quote the new code afterwards). It needs the organisation triager role and is refused with 409 if the request has links. A moved request cannot go back to the inbox.
@@ -2234,7 +2234,7 @@ Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path)
 
 #### `product_feedback_list_open_loops` (read)
 
-Lists the project's delivered or declined requests that still have requesters who have not been told the outcome, with those requesters.
+Lists the project's delivered or rejected requests that still have requesters who have not been told the outcome, with those requesters.
 
 Parameters: `project_id*` (uuid, in path)
 
@@ -2276,7 +2276,7 @@ Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `title
 
 #### `product_feedback_transition_request` (write)
 
-Moves a request along its lifecycle (get_request lists allowed_next_statuses). Declining needs a comment, stored as the decline reason. Needs the Feedback Triager role.
+Moves a request along its lifecycle (get_request lists allowed_next_statuses). Rejecting needs a comment, stored as the rejection reason. Needs the Feedback Triager role.
 
 Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `status*` (string, in body), `comment` (string, in body)
 
@@ -2294,7 +2294,7 @@ Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path)
 
 #### `product_feedback_mark_requesters_informed` (write)
 
-Records that requesters were told the outcome of a delivered or declined request (informed=false withdraws the record). Nothing is sent to anyone: tell them first, then record it. Needs the Feedback Triager role; refused (409) unless the request is delivered or declined and every party is one of its requesters (get_request_demand lists them). Replaces the stored values: an argument you leave out returns to its default.
+Records that requesters were told the outcome of a delivered or rejected request (informed=false withdraws the record). Nothing is sent to anyone: tell them first, then record it. Needs the Feedback Triager role; refused (409) unless the request is delivered or rejected and every party is one of its requesters (get_request_demand lists them). Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `parties*` (array, in body), `informed` (boolean, in body), `note` (string, in body)
 
@@ -2366,7 +2366,7 @@ Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query
 
 #### `product_feedback_get_close_the_loop_report` (read)
 
-Close the loop: Delivered or declined requests with requesters who have not been told the outcome.
+Close the loop: Delivered or rejected requests with requesters who have not been told the outcome.
 
 Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
 
@@ -3190,7 +3190,7 @@ Capture how work is done: a workflow with its steps, lanes and flows, linked to 
 
 Two things to do with these tools: read workflows and the reports, and, when the person asks, write them (create a workflow, build its outline, move it between states). Writes need `MCP_WRITES_ENABLED` and the Workflow Author role; the server refuses what the person could not do on the screen.
 
-Model: a **workflow** (`WFL-001`) has a purpose, a description and a state (draft, in review, approved, archived). An **approved** workflow is read-only: every writing tool is refused (409, naming `start_revision`) until `start_revision` makes a draft revision, which is approved again by an approver; the approved version keeps being served meanwhile. `has_pending_revision` means an approved version is still served while a revision (a draft, or in review, as `status` says) is worked on; `get_workflow` fills `shown_version` only when it shows a kept version rather than the live content. A call that would change nothing (clearing a lane actor that is already empty) is accepted; any change is refused. It holds one set of **steps** (`STP-001`; tasks, events, gateways), nested under each other as an outline. The same steps are shown as an outline, a BPMN diagram and a service blueprint, so there is nothing to keep in step. A step's **lane** (who or what does the work, optionally in a **pool**), **area** (a band of the blueprint) and **stage** are set on the step or continue from the step before it. Consecutive steps are connected in order; **flows** state the rest (branches, loops, failure paths). A step is a record of its own, so it can be linked: requirements implement it, pain points occur at it.
+Model: a **workflow** (`WFL-001`) has a purpose, a description and a state (draft, under review, approved, archived). An **approved** workflow is read-only: every writing tool is refused (409, naming `start_revision`) until `start_revision` makes a draft revision, which is approved again by an approver; the approved version keeps being served meanwhile. `has_pending_revision` means an approved version is still served while a revision (a draft, or under review, as `status` says) is worked on; `get_workflow` fills `shown_version` only when it shows a kept version rather than the live content. A call that would change nothing (clearing a lane actor that is already empty) is accepted; any change is refused. It holds one set of **steps** (`STP-001`; tasks, events, gateways), nested under each other as an outline. The same steps are shown as an outline, a BPMN diagram and a service blueprint, so there is nothing to keep in step. A step's **lane** (who or what does the work, optionally in a **pool**), **area** (a band of the blueprint) and **stage** are set on the step or continue from the step before it. Consecutive steps are connected in order; **flows** state the rest (branches, loops, failure paths). A step is a record of its own, so it can be linked: requirements implement it, pain points occur at it.
 
 Reports (read-only, one tool each; the generated reference lists the parameters):
 - **Workflow comparison**: `workflows` names two to four workflows (a code or title), and `WFL-001@2` reads version 2 of one. Details, lanes, steps and failure paths of each, then a matrix of the pain points linked to any of them with, for each workflow, where it records an Addresses link (a step code, "Whole workflow" or "No addressing link recorded"). It states what was recorded and does not say a pain point is solved.
@@ -3203,8 +3203,8 @@ Read and write tools (names start `workflow_capture_`):
 - **Views and BPMN files.** `set_views` hides a view (`outline`, `bpmn`, `blueprint`); the steps are the same in all three. To bring in a BPMN 2.0 file from another tool, `preview_bpmn_import` with its XML text (read what it drops and implies, and tell the person), then `import_bpmn`, which makes a new draft; drawing positions are not kept.
 - **Check before submitting.** `check_workflow` lists errors (a step with no way out, an unreachable step, an activity with no failure path while the workflow has no default failure mode) and warnings. Submitting and approving refuse errors. A failure path is a flow of kind `failure` from an activity; `default_failure_description` covers every activity without one.
 - **Workflow type.** A workflow may have a **type** (Data flow, User interaction, People and systems, or a project's own): `list_workflow_types` gives each type's `id`, name and what it means; pass the `id` as `workflow_type_id` on `create_workflow` or `update_workflow` (null clears it), and filter `list_workflows` by the type's name. A project may require a type when a workflow is created, or before it is submitted or approved (`check_workflow` then reports "The workflow has no type" and the move is refused); an approved workflow's type changes only in a revision. The type is what a Traceability rule or an approval right for one type selects by, so do not retype a workflow to avoid a rule.
-- **Move it.** `transition_workflow` quotes the `row_version`; `get_workflow` lists the moves allowed. A project may turn off the review step, so a draft can be approved directly; only an approver approves. A workflow in review stays editable: a change is accepted, flagged `changed_since_submission` and recorded against the person who made it, so do not edit a colleague's submission to test a tool. To change an approved workflow, `start_revision` first. Approving through MCP needs the project's and organisation's AI approval switches; if the server refuses, tell the person.
-- **Lane actors.** `get_actor_options` lists the Personas, Stakeholders, Stakeholder Groups and architecture elements a lane may name; `set_lane_actor` names one. Naming an actor links the workflow to it.
+- **Move it.** `transition_workflow` quotes the `row_version`; `get_workflow` lists the moves allowed. A project may turn off the review step, so a draft can be approved directly; only an approver approves. A workflow under review stays editable: a change is accepted, flagged `changed_since_submission` and recorded against the person who made it, so do not edit a colleague's submission to test a tool. To change an approved workflow, `start_revision` first. Approving through MCP needs the project's and organisation's AI approval switches; if the server refuses, tell the person.
+- **Lane actors.** `get_actor_options` lists the Personas, Stakeholders, Stakeholder groups and architecture elements a lane may name; `set_lane_actor` names one. Naming an actor links the workflow to it.
 - **Links are core tools.** Link a pain point to the step where it occurs, or a requirement to the step it implements, with `create_artefact_link` (read the types with `list_artefact_link_types`); this module has no tool for those.
 - **Copy and replace.** `copy_workflow` makes a new draft from another workflow's content (fresh step codes; links, comments and tags are not copied); with `replaces` the copy also replaces the source, and `supersede_workflow` records the same for two existing workflows of one project. Approving the replacing workflow archives the replaced one unless something calls it or the approver may not archive it; the response's `archive_outcomes` says which and why, so tell the person. `get_related_records` lists the records linked to the replaced workflow (or `source_workflow_id`) and its steps, each marked with where this workflow already addresses it; `link_addresses` records that this workflow, or one of its steps, addresses a Pain Point or Risk. Link only what it really addresses.
 - **Publish.** `preview_publish`, then `publish_workflow` copies a project workflow to the organisation as a draft; the preview lists the choices (calls to project workflows, project actors, an earlier copy).
@@ -3274,7 +3274,7 @@ Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `sour
 
 #### `workflow_capture_get_actor_options` (read)
 
-The records a lane may name as its actor: Personas, Stakeholders, Stakeholder Groups and architecture elements.
+The records a lane may name as its actor: Personas, Stakeholders, Stakeholder groups and architecture elements.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path)
 

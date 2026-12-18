@@ -1296,7 +1296,7 @@ class ScoringSchemeDefinition:
 @dataclass(frozen=True)
 class ScoringTarget:
     """One record a module offers as something another module scores
-    against (e.g. a Persona, for per-persona Pain Point scoring), returned
+    against (e.g. a Persona, for per-persona Pain point scoring), returned
     by a `ModuleDefinition.scoring_target_providers` callable.
 
     Attributes:

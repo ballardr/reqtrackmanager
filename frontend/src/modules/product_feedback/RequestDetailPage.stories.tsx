@@ -96,7 +96,7 @@ export const LifecycleFollowsTheAllowedMoves: Story = {
     await expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("New");
     await expect(canvas.getByRole("button", { name: "Next step: Under review" })).toBeInTheDocument();
     await expect(await recordActionNames(canvas, "Request")).toEqual([
-      "Promote to Under review", "Arrange sections…", "Decline", "Merge into another request…", "Archive",
+      "Promote to Under review", "Arrange sections…", "Reject", "Merge into another request…", "Archive",
     ]);
   },
 };
@@ -119,7 +119,7 @@ export const PromoteSendsTheMove: Story = {
   },
 };
 
-/** Declining needs a reason: the confirm button stays disabled until one is typed, and the reason is sent. */
+/** Rejecting needs a reason: the confirm button stays disabled until one is typed, and the reason is sent. */
 export const DecliningNeedsAReason: Story = {
   beforeEach: () => {
     mockApis();
@@ -128,11 +128,11 @@ export const DecliningNeedsAReason: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("heading", { name: /Export the list to Excel/ });
-    await chooseRecordAction(canvas, "Request", "Decline");
+    await chooseRecordAction(canvas, "Request", "Reject");
     const dialog = within(within(document.body).getByRole("dialog"));
-    await expect(dialog.getByRole("button", { name: "Decline" })).toBeDisabled();
-    await userEvent.type(dialog.getByLabelText(/Decline reason/), "Out of scope");
-    await userEvent.click(dialog.getByRole("button", { name: "Decline" }));
+    await expect(dialog.getByRole("button", { name: "Reject" })).toBeDisabled();
+    await userEvent.type(dialog.getByLabelText(/Rejection reason/), "Out of scope");
+    await userEvent.click(dialog.getByRole("button", { name: "Reject" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
       expect.stringContaining(`/requests/${REQUEST_ID}/transition`), { status: "declined", comment: "Out of scope" },
     ));

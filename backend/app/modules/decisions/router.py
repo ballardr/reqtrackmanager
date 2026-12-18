@@ -33,7 +33,7 @@ _require_view = require_org_module_enabled("decisions")
 
 def _require_template_manage(db: Session, current_user: User, organization_id: UUID) -> None:
     if OrgRole.ORG_ADMIN not in get_effective_org_roles(db, current_user.id, organization_id):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an organisation admin may manage Decision Templates.")
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an organisation admin may manage Decision templates.")
 
 
 def _get_template_in_org(db: Session, organization_id: UUID, template_id: UUID) -> DecisionTemplateDefinition:

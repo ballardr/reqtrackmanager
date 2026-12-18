@@ -43,7 +43,7 @@ export const SharedWidthColumnWithAlignment: Story = {
   render: () => (
     <div className="stack badge-column" style={{ alignItems: "flex-start" }}>
       <Badge tone="muted">Draft</Badge>
-      <Badge tone="info" align="start">In review</Badge>
+      <Badge tone="info" align="start">Under review</Badge>
       <Badge tone="accent" align="end">Approved</Badge>
       <Badge tone="danger">Rejected</Badge>
     </div>

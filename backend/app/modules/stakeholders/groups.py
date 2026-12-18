@@ -1,7 +1,7 @@
 """
 Module: modules.stakeholders.groups
 
-Business logic for Stakeholder Groups: a tree of org- or project-scoped
+Business logic for Stakeholder groups: a tree of org- or project-scoped
 classification groups with many-to-many membership. Scope rules, cycle and depth
 guards (`MAX_GROUP_DEPTH`), unique sibling names, `exclusive_children`,
 transitive membership (`descendant_ids` + `member_ids`), per-stakeholder reads

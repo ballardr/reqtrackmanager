@@ -20,7 +20,7 @@ Every endpoint is mounted under `/api/v1/...`. Most routes are further scoped by
 | Prefix | Covers |
 | --- | --- |
 | `/api/v1/auth` | Login, signup, password/2FA management, OIDC callback |
-| `/api/v1/me/pats` | The caller's own Personal Access Tokens |
+| `/api/v1/me/pats` | The caller's own Personal access tokens |
 | `/api/v1/orgs/{organization_id}/...` | Organisation-scoped resources — users, groups, branding, SSO/SCIM configuration |
 | `/api/v1/projects/{project_id}/...` | Project-scoped resources — requirements, change requests, reports, files, actions |
 | `/api/v1/system/...` | Server-admin-only deployment-wide settings |

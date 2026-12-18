@@ -65,7 +65,7 @@ The filters a link applies are on the destination page as ordinary controls, so 
 ## Finding a report
 
 - **One project:** the project's **Reports** page. A report is missing from the picker when the module (or the part of it the report needs, such as Open Questions) is turned off for the project, or you aren't a member of it.
-- **Across the organisation:** **Organisation Overview → Reports**. This group appears only if you hold the **Organisation Reports Viewer** role (organisation admins hold it by default), and it lists only the organisation-wide reports. They cover the projects you can already read.
+- **Across the organisation:** **Organisation Overview → Reports**. This group appears only if you hold the **Organisation Context & Strategy Reports Viewer** role (organisation admins hold it by default), and it lists only the organisation-wide reports. They cover the projects you can already read.
 
 | Organisation Overview → Reports |
 | --- |
@@ -152,9 +152,9 @@ The catalogue lists each report's address, formats and options, so a script can 
 | To | You need |
 | --- | --- |
 | Run a project report | Membership of the project, and the module (and the report's part of it) enabled. |
-| Run an organisation report | The **Organisation Reports Viewer** role. It covers only projects you can already read, so it never shows more than your project access does. |
+| Run an organisation report | The **Organisation Context & Strategy Reports Viewer** role. It covers only projects you can already read, so it never shows more than your project access does. |
 | Export | The same access as running it. |
 
 ## Where this fits
 
-See [Report reference](./report-reference.md) for what each report shows and how to act on its gaps, [Pain Point scoring](./pain-point-scoring.md) for the scores behind R1 and R9, and [Reports and export](../../core-features/reports-and-export.md) for the requirements report.
+See [Report reference](./report-reference.md) for what each report shows and how to act on its gaps, [Pain point scoring](./pain-point-scoring.md) for the scores behind R1 and R9, and [Reports and export](../../core-features/reports-and-export.md) for the requirements report.

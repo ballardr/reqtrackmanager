@@ -24,7 +24,7 @@ export const WORKFLOW_HELP = {
   laneActor:
     "The Persona, Stakeholder, Stakeholder Group or architecture element the lane stands for. The workflow is linked to that record, and the link appears in the Links panel of both. A downloaded picture names a Stakeholder only where the organisation's policy and your permissions allow personal data, and otherwise shows the record's code.",
   status:
-    "Draft: still being written.\nIn review: waiting for a decision.\nApproved: approved by an approver and in use. It is read-only until a revision is started.\nArchived: kept for the record and no longer used.\nDraft revision and Revision in review: shown beside Approved while a change to an approved workflow is written or reviewed; the approved version is still in use. The list's status filter counts such a workflow as Approved.",
+    "Draft: still being written.\nUnder review: waiting for a decision.\nApproved: approved by an approver and in use. It is read-only until a revision is started.\nArchived: kept for the record and no longer used.\nDraft revision and Revision under review: shown beside Approved while a change to an approved workflow is written or reviewed; the approved version is still in use. The list's status filter counts such a workflow as Approved.",
   copySource:
     "Approved content: the version that is in use.\nDraft content: the workflow as it stands now, including changes that have not been approved. It is available only for a workflow that belongs to this project or organisation.",
   copyTitle: "The copy's title. Left empty, it is the source's title followed by (copy).",
@@ -138,9 +138,9 @@ export const WORKFLOW_HELP = {
   autosave:
     "On: changes are saved a few seconds after you stop editing. An approved workflow is read-only until a revision is started.\nOff: changes are kept as a draft in this browser until you press Save, and Discard changes puts the saved content back.\nThe setting is yours and applies to every workflow.",
   reviewGuardProject:
-    "What happens when a workflow is changed while it is in review. It stays in review either way, and an approval of a page read before the change is refused. A project with no choice of its own follows its parent project, else the organisation; Use inherited value returns to that.\nNot guarded: the content is approved as changed.\nGuarded: the workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.\nChild projects with no choice of their own follow this one.",
+    "What happens when a workflow is changed while it is under review. It stays under review either way, and an approval of a page read before the change is refused. A project with no choice of its own follows its parent project, else the organisation; Use inherited value returns to that.\nNot guarded: the content is approved as changed.\nGuarded: the workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.\nChild projects with no choice of their own follow this one.",
   reviewGuardOrg:
-    "Guards workflows that are changed while in review: the setting of the organisation's own workflows and the default of every project. A guarded workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.",
+    "Guards workflows that are changed while under review: the setting of the organisation's own workflows and the default of every project. A guarded workflow is marked Changed since submission, and where a separate approver is required, whoever changed it cannot approve it.",
   reviewGuardLock:
     "Projects follow the organisation's review guard and cannot choose their own. Their choices apply again when this is turned off.",
   stepName:

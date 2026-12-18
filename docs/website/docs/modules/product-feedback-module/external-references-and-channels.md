@@ -31,8 +31,8 @@ The channel records the route each requester used, set per requester from the [D
 
 Both lists work the same way as the other type lists:
 
-- The **organisation** owns the shared lists. **External systems** are shared by every record type and are changed by an organisation administrator at **Organisation admin → Projects → External systems**, where each system can also have a link template (an address with `{key}` in it, so a reference that has only a key opens its item). **Request Channels** are at **Organisation admin → Product Feedback → Request Channels** (Organisation admin or the Feedback List Admin role).
-- A **project** adds entries of its own and can **hide** an organisation entry it does not use (and restore it) at **Project admin → Fields & actions → External systems** (project settings authority) and **Project admin → Product Feedback → Request Channels**.
+- The **organisation** owns the shared lists. **External systems** are shared by every record type and are changed by an organisation administrator at **Organisation admin → Projects → External systems**, where each system can also have a link template (an address with `{key}` in it, so a reference that has only a key opens its item). **Request channels** are at **Organisation admin → Product Feedback → Request channels** (Organisation admin or the Feedback List Admin role).
+- A **project** adds entries of its own and can **hide** an organisation entry it does not use (and restore it) at **Project admin → Fields & actions → External systems** (project settings authority) and **Project admin → Product Feedback → Request channels**.
 - A project with none of its own entries shows its nearest ancestor project's list, then the organisation's; its first change copies that list into it.
 - Deleting an entry that requests use asks you to reassign them first.
 

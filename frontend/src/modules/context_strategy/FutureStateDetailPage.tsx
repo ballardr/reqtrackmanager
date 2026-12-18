@@ -252,7 +252,7 @@ export function FutureStateDetailPage() {
         approval={approval.status}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="future_state" artefactId={futureState.id} /> : undefined}
         codeOwner={codeOwner}
-        back={{ to: backLink, label: "Future States" }}
+        back={{ to: backLink, label: "Future states" }}
         badges={
           <>
           <Badge tone={FUTURE_STATE_STATUS_TONE[futureState.status]}>

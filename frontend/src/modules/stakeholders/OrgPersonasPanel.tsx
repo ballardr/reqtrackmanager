@@ -51,7 +51,7 @@ export function OrgPersonasPanel({ orgId }: { orgId: string }) {
   return (
     <PersonaListView
       personas={personas}
-      ariaLabel="Organisation Personas"
+      ariaLabel="Organisation personas"
       sectionKey="stakeholders.orgPersonas.list"
       scopeLabel="organisation"
       emptyText="No organisation-scoped Personas recorded yet."

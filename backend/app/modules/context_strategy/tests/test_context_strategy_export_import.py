@@ -1,6 +1,6 @@
 """Tests for Context & Strategy bundle export/import (`export.py`).
 
-A project's Pain Point types (overrides, local types, hidden defaults, definitions), Strategies, Future
+A project's Pain point types (overrides, local types, hidden defaults, definitions), Strategies, Future
 States, Guiding Principles, Pain Points (with attachments and per-persona scores), Open Questions and the
 links between them survive `GET /projects/{id}/export` + `POST /projects/import`; an organisation's Pain
 Point type vocabulary and organisation-scoped records survive `GET /orgs/{id}/export` + `POST /orgs/import`.

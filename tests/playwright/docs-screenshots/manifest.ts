@@ -87,7 +87,7 @@ const canvasReady = async (ctx: Ctx): Promise<void> => {
   await ctx.page.waitForTimeout(1000);
 };
 
-/** The Workflow Settings page of the Falcon-3 project with exactly the named cards open (a card's state is remembered). */
+/** The Workflow settings page of the Falcon-3 project with exactly the named cards open (a card's state is remembered). */
 const settingsCards = async (ctx: Ctx, open: string[]): Promise<void> => {
   const id = await ctx.idOf("projects", DRONE);
   await ctx.page.goto(`/projects/${id}/admin/workflow-capture-settings`);
@@ -492,7 +492,7 @@ export const SHOTS: Shot[] = [
   adminPage("project-admin-structure", "Structure"),
   adminPage("project-admin-lifecycles", "Lifecycles"),
   adminPage("project-admin-modules", "Modules"),
-  adminPage("pain-point-scoring-project", "Pain Point Scoring", { parent: "Pain Points" }),
+  adminPage("pain-point-scoring-project", "Pain point scoring", { parent: "Pain Points" }),
   adminPage("project-external-systems", "Fields & actions", { after: async (ctx) => ctx.scrollTo("External systems") }),
   adminPage("project-record-codes", "Project settings", { after: async (ctx) => ctx.scrollTo("Record codes") }),
   // Workflow Capture

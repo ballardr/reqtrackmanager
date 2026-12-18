@@ -14,7 +14,7 @@ Content is never locked. Every edit saves a new **version**, and the request pag
 | **External references** | Items in outside tools, by system and role. |
 | **Scoring** | The levels you set and the score under each enabled model. |
 | **Demand** | Requesters, their weight and channel, merged duplicates. |
-| **Close the loop** | Who was told the outcome (delivered or declined requests). |
+| **Close the loop** | Who was told the outcome (delivered or rejected requests). |
 | **Versions** | The full history. |
 | **Evidence** | Attached files. |
 | **Comments** | The discussion. |
@@ -34,21 +34,21 @@ The side panel holds the request's **Links** and **Activity**.
 stateDiagram-v2
     [*] --> New
     New --> UnderReview: Mark under review
-    New --> Declined: Decline (reason)
+    New --> Rejected: Reject (reason)
     UnderReview --> New
     UnderReview --> Accepted
-    UnderReview --> Declined
+    UnderReview --> Rejected
     Accepted --> UnderReview: Return to review
     Accepted --> Delivered: Mark delivered
-    Accepted --> Declined
+    Accepted --> Rejected
     Delivered --> Accepted
-    Declined --> New
+    Rejected --> New
     New --> Duplicate: merge only
     UnderReview --> Duplicate: merge only
     Accepted --> Duplicate: merge only
 ```
 
-- **Declining needs a reason**, which is kept and shown on the request.
+- **Rejecting needs a reason**, which is kept and shown on the request.
 - **Duplicate** is set only by [merging](./demand-and-merging.md#merging-duplicates), never by a status button, and can be undone.
 - **Delivered is your decision.** When every linked Requirement is complete, an accepted request shows a **Ready to deliver?** prompt, but nothing moves it automatically.
 
@@ -58,7 +58,7 @@ The project list (**Enhancement requests** in the navigation) shows code, title 
 
 | Filter | Does |
 | --- | --- |
-| Search, **Status**, Tags, **Show archived** | The usual narrowing. Status opens on **Open statuses** (New, Under review, Accepted); choose All statuses or one status to see Delivered, Declined and Duplicate. |
+| Search, **Status**, Tags, **Show archived** | The usual narrowing. Status opens on **Open statuses** (New, Under review, Accepted); choose All statuses or one status to see Delivered, Rejected and Duplicate. |
 | **Scoring** | **Unscored** or **Scored** under the first chosen model. |
 | **Criteria not rated** | **Any criterion**, or one named criterion, with no level yet. A derived criterion such as Demand never counts as missing. |
 | **Pain Points** | **None linked** or **At least one linked**. Shown only where Pain Points are enabled for the project. |

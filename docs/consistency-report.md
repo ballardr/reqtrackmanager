@@ -77,16 +77,16 @@ Decided on 2026-12-18 (**Decided by: User**, except where marked Agent); the rec
 | --- | --- | --- |
 | F1 Comments | Fix, before Phase 8 | Phase 2c (the shared table gains Markdown and attachments first) |
 | F2 Notifications | Fix, generically (approvals and comments) | Phase 2d |
-| F3 State words | Labels now, stored keys in the status migration | Labels in Phase 2b; `in_review` and `declined` keys in Phase 3c; `submitted` stays (Agent: it names the act in each domain) |
+| F3 State words | Labels now, stored keys in the status migration | Labels done in Phase 2b; `in_review` and `declined` keys in Phase 3c; `submitted` stays (Agent: it names the act in each domain) |
 | F4 End, entry and reversal | Covered; reopening a rejected record added to the 3b table | Phases 3b and 3c |
 | F5 Changing an approved record | Covered; added as a column of the 3b table | Phase 3b |
 | F6 Decision Types | Fix (organisation tier) | Phase 2e |
 | F7 Review dates | Fix for the approved-record types (Decision, Strategy, Future State, Guiding Principle, Workflow) | Phase 2f |
 | F8 Reports | Fix for both Compliance and Traceability | Phase 2g |
-| F9 Role naming | Display names and a naming rule for new roles; stored keys stay | Phase 2b |
-| F10 Navigation labels | Plural for a list, sentence case; addresses stay (Agent: released addresses) | Phase 2b; the grouped pages of Phase 7 take these names |
+| F9 Role naming | Display names and a naming rule for new roles; stored keys stay | Done in Phase 2b |
+| F10 Navigation labels | Plural for a list, sentence case; addresses stay (Agent: released addresses) | Done in Phase 2b; the grouped pages of Phase 7 take these names |
 | F11 Settings location | Accepted: a Standard is perpendicular to projects, so Standard settings are the counterpart of project settings; group names stay. The sentence-case rule still applies to every section label | none |
-| F12 Evidence tag filter | Fix | Phase 2b |
+| F12 Evidence tag filter | Fix | Done in Phase 2b |
 | F13 MCP shapes | Covered | Phase 11 |
 | F14 Documentation depth | Covered; System Architecture gains Known limitations and MCP pages | Phase 16 |
 | F15 Browser specifications | Check, then fill the gaps | Phase 2h |
@@ -105,7 +105,7 @@ Registered modules and how each presents and configures itself.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | compliance | Compliance | on | Compliance (1) | 0 | 3 / 1 | 1 | 85 | 0 | 0 | 4 |
 | decisions | Decision Management | off | Decisions (1) | 0 | 2 / 0 | 1 | 17 | 4 | 0 | 1 |
-| context_strategy | Context & Strategy | off | Strategy (5) | 5 | 9 / 8 | 2 | 75 | 9 | 0 | 5 |
+| context_strategy | Context & Strategy | off | Strategies (5) | 5 | 9 / 8 | 2 | 75 | 9 | 0 | 5 |
 | stakeholders | Stakeholders & Personas | off | People (2) | 4 | 4 / 4 | 2 | 80 | 5 | 0 | 6 |
 | risk_management | Risk Management | off | Risks (1) | 1 | 2 / 1 | 1 | 19 | 4 | 3 | 1 |
 | product_feedback | Product Feedback | off | Enhancement requests (1) | 3 | 1 / 2 | 2 | 32 | 5 | 0 | 1 |
@@ -121,10 +121,10 @@ Rail entries, configuration sections and sub-components as the backend declares 
 | --- | --- | --- | --- |
 | compliance | Compliance | Assigned standards | - |
 | decisions | Decisions | Decision types | - |
-| context_strategy | Strategy; Future State; Pain Point; Guiding Principle; Open Question | Pain Point types; Pain Point submission | Strategy; Future State; Pain Points; Guiding Principles; Open Questions |
-| stakeholders | People; Engagements | Persona types; Stakeholder types | Personas; Stakeholders; Stakeholder Needs; Research extras |
+| context_strategy | Strategies; Future states; Pain points; Guiding principles; Open questions | Pain point types; Pain point submission | Strategies; Future states; Pain points; Guiding principles; Open questions |
+| stakeholders | People; Engagements | Persona types; Stakeholder types | Personas; Stakeholders; Stakeholder needs; Research extras |
 | risk_management | Risks | Risk types | Risks |
-| product_feedback | Enhancement requests | Product Feedback settings; Request channels | Enhancement requests; Organisation-level request inbox; External references |
+| product_feedback | Enhancement requests | Product feedback settings; Request channels | Enhancement requests; Organisation-level request inbox; External references |
 | architecture | System Architecture | Element types; Connection types; Domains | Types and symbols; Elements; Connections; Diagrams; State machine diagrams |
 | traceability | Traceability | Governance profiles; Approval policies; Review policies; Baseline policy | Lifecycle policies; Approval policies; Review policies; Baseline policies; Governance health; Required groups; Traceability rules; Traceability exceptions; Traceability matrices; Cross-project traceability |
 | workflow_capture | Workflows | Workflow flow check; Workflow type rule; Workflow common step types; Workflow types; Workflow review guard | Workflows; Organisation-level workflows |
@@ -136,14 +136,14 @@ Sections each module registers on the frontend, with the settings group they sha
 | Module | Settings group | Project administration | Organisation administration | Organisation resources | Project routes |
 | --- | --- | --- | --- | --- | --- |
 | compliance | none | - | - | - | 2 |
-| decisions | none | Decision Types | - | Decision Templates | 2 |
-| context_strategy | Pain Points | Pain Point Types; Pain Point Submission; Pain Point Scoring | Pain Point Types; Pain Point Submission; Pain Point Scoring | Strategy; Future State; Guiding Principle | 10 |
-| stakeholders | Personas and Stakeholders | Persona Types; Stakeholder Types; Stakeholder Scoring | Persona Types; Stakeholder Types; Stakeholder Scoring | Personas; Stakeholders; Stakeholder Groups | 10 |
-| risk_management | Risk Management | Risk Types; Risk Scoring | Risk Types; Risk Scoring | - | 2 |
-| product_feedback | Product Feedback | Submission policy; Request Scoring; Request Channels | Request Scoring; Request Channels | Request inbox | 2 |
-| architecture | System Architecture | Element Types; Connection Types; Domains; Symbols | Element Types; Connection Types; Domains | Architecture Elements and Collections; Architecture Symbols | 12 |
+| decisions | none | Decision types | - | Decision templates | 2 |
+| context_strategy | Pain points | Pain point types; Pain point submission; Pain point scoring | Pain point types; Pain point submission; Pain point scoring | Strategies; Future states; Guiding principles | 10 |
+| stakeholders | Personas and stakeholders | Persona types; Stakeholder types; Stakeholder scoring | Persona types; Stakeholder types; Stakeholder scoring | Personas; Stakeholders; Stakeholder groups | 10 |
+| risk_management | Risk Management | Risk types; Risk scoring | Risk types; Risk scoring | - | 2 |
+| product_feedback | Product Feedback | Submission policy; Request scoring; Request channels | Request scoring; Request channels | Request inbox | 2 |
+| architecture | System Architecture | Element types; Connection types; Domains; Symbols | Element types; Connection types; Domains | Architecture elements and collections; Architecture symbols | 12 |
 | traceability | Governance | Profiles; Own profiles; Approval policy; Review policy; Baseline policy; Traceability rules; Health | Profiles; Project policies; Required groups; Cross-project traceability; Health | - | 2 |
-| workflow_capture | none | Workflow Settings | Workflow Settings | Workflows | 4 |
+| workflow_capture | none | Workflow settings | Workflow settings | Workflows | 4 |
 
 ### Record types
 
@@ -297,7 +297,7 @@ Every module role.
 | context_strategy | org_future_state_approver | org | Organisation Future State Approver |
 | context_strategy | pain_point_manager | project | Pain Point Manager |
 | context_strategy | pain_point_type_admin | org | Pain Point Type Admin |
-| context_strategy | org_reports_viewer | org | Organisation Reports Viewer |
+| context_strategy | org_reports_viewer | org | Organisation Context & Strategy Reports Viewer |
 | context_strategy | guiding_principle_owner | project | Guiding Principle Owner |
 | context_strategy | guiding_principle_approver | project | Guiding Principle Approver |
 | context_strategy | org_guiding_principle_owner | org | Organisation Guiding Principle Owner |
@@ -320,7 +320,7 @@ Every module role.
 | product_feedback | org_feedback_triager | org | Organisation Feedback Triager |
 | architecture | architect | project | Architect |
 | architecture | architecture_admin | project | Architecture Admin |
-| architecture | architecture_org_admin | org | Architecture Org Admin |
+| architecture | architecture_org_admin | org | Architecture Organisation Admin |
 | traceability | governance_manager | project | Governance Manager |
 | traceability | governance_org_manager | org | Organisation Governance Manager |
 | traceability | traceability_manager | project | Traceability Manager |
@@ -377,7 +377,7 @@ Non-story source files of each module that use a shared piece of the interface.
 | TagField | 1 | 1 | 5 | 6 | 1 | 1 | 3 | 1 | 1 |
 | Quick links | 1 | 1 | 5 | 6 | 1 | 2 | 3 | 0 | 1 |
 | Record tags | 1 | 1 | 5 | 4 | 1 | 1 | 7 | 1 | 2 |
-| Tag filter | 0 | 1 | 5 | 8 | 1 | 1 | 4 | 2 | 1 |
+| Tag filter | 1 | 1 | 5 | 8 | 1 | 1 | 4 | 2 | 1 |
 | Save and activate | 0 | 0 | 0 | 4 | 0 | 0 | 3 | 0 | 0 |
 | Comments | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
 | Created toast | 1 | 1 | 5 | 2 | 1 | 0 | 3 | 1 | 1 |
@@ -390,7 +390,7 @@ Tests, stories, browser specifications and documentation pages of each module.
 
 | Module | Backend tests | Stories | Browser specs | Docs pages | Docs screenshots | Docs diagrams | Known limitations page | MCP page | Reports page |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| compliance | 29 | 35 | 12 | 8 | 3 | 4 | yes | yes | yes |
+| compliance | 29 | 35 | 13 | 8 | 3 | 4 | yes | yes | yes |
 | decisions | 14 | 6 | 8 | 6 | 4 | 5 | yes | yes | yes |
 | context_strategy | 24 | 25 | 19 | 12 | 26 | 13 | yes | yes | yes |
 | stakeholders | 27 | 42 | 16 | 12 | 9 | 12 | yes | yes | yes |

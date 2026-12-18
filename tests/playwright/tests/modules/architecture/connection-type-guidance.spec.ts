@@ -25,7 +25,7 @@ test.describe("System Architecture: soft guidance for connection types", () => {
 
     await test.step("add a hardware element type that suggests UART", async () => {
       await page.goto(`/projects/${project.id}/admin`);
-      await selectProjectAdminGroup(page, "Element Types", "System Architecture");
+      await selectProjectAdminGroup(page, "Element types", "System Architecture");
       await page.getByRole("button", { name: "Add element type", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "Add element type" });
       await dialog.getByLabel("Name", { exact: true }).fill(radio);

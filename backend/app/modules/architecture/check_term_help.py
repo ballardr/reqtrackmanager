@@ -82,7 +82,7 @@ def unused() -> list[str]:
 
 
 def main() -> int:
-    """Prints each finding and exits 1 when there is any."""
+    """Prints each violation and exits 1 when there is any."""
     found = violations() + unused()
     for item in found:
         print(item)

@@ -41,9 +41,9 @@ import { lazyComponent } from "../../utils/lazyComponent";
  * `entityAccentColor`: none of the types is a cross-organisation standalone entity, a project-overview tile or a row
  * in a mixed list of entity kinds.
  *
- * Pain Point scoring configuration (the backend's `pain_point` scoring scheme) is edited through core's
- * `ScoringSchemeEditor` (organisation) and `ProjectScoringSettings` (project) under a "Pain Point Scoring" admin
- * section beside Pain Point Types: scoring configuration sits with the feature it scores and core stays generic.
+ * Pain point scoring configuration (the backend's `pain_point` scoring scheme) is edited through core's
+ * `ScoringSchemeEditor` (organisation) and `ProjectScoringSettings` (project) under a "Pain point scoring" admin
+ * section beside Pain point types: scoring configuration sits with the feature it scores and core stays generic.
  */
 
 const ProjectScoringSettings = lazyComponent(() => import("../../components/ProjectScoringSettings"), "ProjectScoringSettings");
@@ -76,7 +76,7 @@ const StrategyDetailPage = lazyComponent(() => import("./StrategyDetailPage"), "
 const PAIN_POINT_SCORING_SCHEME = "pain_point";
 
 /** The Pain Point settings share one expandable entry in the project and organisation admin menus. */
-const PAIN_POINT_ADMIN_GROUP = { key: "pain-points", label: "Pain Points" };
+const PAIN_POINT_ADMIN_GROUP = { key: "pain-points", label: "Pain points" };
 
 export const moduleDefinition: TierAModuleDefinition = {
   key: "context_strategy",
@@ -175,36 +175,36 @@ export const moduleDefinition: TierAModuleDefinition = {
   orgResourceSections: [
     {
       key: ORG_STRATEGIES_SECTION_KEY,
-      label: "Strategy",
+      label: "Strategies",
       render: ({ orgId }) => createElement(OrgStrategiesPanel, { orgId }),
     },
     {
       key: ORG_FUTURE_STATES_SECTION_KEY,
-      label: "Future State",
+      label: "Future states",
       render: ({ orgId }) => createElement(OrgFutureStatesPanel, { orgId }),
     },
     {
       key: ORG_GUIDING_PRINCIPLES_SECTION_KEY,
-      label: "Guiding Principle",
+      label: "Guiding principles",
       render: ({ orgId }) => createElement(OrgGuidingPrinciplesPanel, { orgId }),
     },
   ],
   orgAdminSections: [
     {
       key: "context-strategy-pain-point-types",
-      label: "Pain Point Types",
+      label: "Pain point types",
       group: PAIN_POINT_ADMIN_GROUP,
       render: ({ orgId }) => createElement(OrgPainPointTypesPanel, { orgId }),
     },
     {
       key: "context-strategy-pain-point-submission",
-      label: "Pain Point Submission",
+      label: "Pain point submission",
       group: PAIN_POINT_ADMIN_GROUP,
       render: ({ orgId }) => createElement(OrgPainPointSubmissionPanel, { orgId }),
     },
     {
       key: "context-strategy-pain-point-scoring",
-      label: "Pain Point Scoring",
+      label: "Pain point scoring",
       group: PAIN_POINT_ADMIN_GROUP,
       render: ({ orgId }) => createElement(ScoringSchemeEditor, { orgId, schemeKey: PAIN_POINT_SCORING_SCHEME }),
     },
@@ -212,19 +212,19 @@ export const moduleDefinition: TierAModuleDefinition = {
   projectAdminSections: [
     {
       key: "context-strategy-pain-point-types",
-      label: "Pain Point Types",
+      label: "Pain point types",
       group: PAIN_POINT_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ProjectPainPointTypesPanel, { projectId }),
     },
     {
       key: "context-strategy-pain-point-submission",
-      label: "Pain Point Submission",
+      label: "Pain point submission",
       group: PAIN_POINT_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ProjectPainPointSubmissionPanel, { projectId }),
     },
     {
       key: "context-strategy-pain-point-scoring",
-      label: "Pain Point Scoring",
+      label: "Pain point scoring",
       group: PAIN_POINT_ADMIN_GROUP,
       render: ({ projectId }) =>
         createElement(ProjectScoringSettings, { projectId, schemeKey: PAIN_POINT_SCORING_SCHEME }),

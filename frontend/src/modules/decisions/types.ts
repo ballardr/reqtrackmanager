@@ -67,7 +67,7 @@ export const DECISION_DECISION_LINK_KIND_LABEL: Record<DecisionDecisionLinkKind,
   conflicts_with: "Conflicts with",
 };
 
-// --- Decision Types (project-scoped) ------------------------------------------
+// --- Decision types (project-scoped) ------------------------------------------
 
 export interface DecisionTypeDefinition {
   id: string;
@@ -76,7 +76,7 @@ export interface DecisionTypeDefinition {
   sort_order: number;
 }
 
-// --- Decision Templates (org-scoped) ------------------------------------------
+// --- Decision templates (org-scoped) ------------------------------------------
 
 export interface DecisionTemplate {
   id: string;

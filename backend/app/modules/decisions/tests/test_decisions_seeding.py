@@ -38,8 +38,8 @@ def _decision_template_names(organization_id: str) -> set[str]:
 def test_creating_a_project_seeds_default_decision_types(client, admin_token):
     # The server admin has no `require_org_role` bypass: only a genuine member
     # of the org can create a project in it (`create_org_admin_in`).
-    org, org_admin_token = create_org_admin_in(client, admin_token, "Decision Types Seeding Test Co")
-    project = create_project(client, org_admin_token, org["id"], "Decision Types Seeding Test Project")
+    org, org_admin_token = create_org_admin_in(client, admin_token, "Decision types Seeding Test Co")
+    project = create_project(client, org_admin_token, org["id"], "Decision types Seeding Test Project")
 
     assert _decision_type_names(project["id"]) == set(DEFAULT_DECISION_TYPES)
 
@@ -47,12 +47,12 @@ def test_creating_a_project_seeds_default_decision_types(client, admin_token):
 def test_creating_a_child_project_seeds_no_decision_types_of_its_own(client, admin_token):
     # A child starts empty so it falls back to its parent's decision types
     # (`test_decisions_hierarchy.py` covers the fallback).
-    org, org_admin_token = create_org_admin_in(client, admin_token, "Decision Types Child Seeding Test Co")
+    org, org_admin_token = create_org_admin_in(client, admin_token, "Decision types Child Seeding Test Co")
     parent = create_project(
-        client, org_admin_token, org["id"], "Decision Types Child Seeding Parent", can_be_parent=True
+        client, org_admin_token, org["id"], "Decision types Child Seeding Parent", can_be_parent=True
     )
     child = create_project(
-        client, org_admin_token, org["id"], "Decision Types Child Seeding Child", parent_project_id=parent["id"]
+        client, org_admin_token, org["id"], "Decision types Child Seeding Child", parent_project_id=parent["id"]
     )
 
     assert _decision_type_names(child["id"]) == set()
@@ -60,7 +60,7 @@ def test_creating_a_child_project_seeds_no_decision_types_of_its_own(client, adm
 
 def test_creating_an_org_with_no_module_choice_keys_field_seeds_every_default_template(client, admin_token):
     resp = client.post(
-        "/api/v1/orgs", json={"name": "Decision Templates Default Seeding Co"}, headers=auth_headers(admin_token)
+        "/api/v1/orgs", json={"name": "Decision templates Default Seeding Co"}, headers=auth_headers(admin_token)
     )
     assert resp.status_code == 201, resp.text
     org_id = resp.json()["id"]
@@ -71,7 +71,7 @@ def test_creating_an_org_with_no_module_choice_keys_field_seeds_every_default_te
 def test_creating_an_org_with_empty_module_choice_keys_seeds_no_templates(client, admin_token):
     resp = client.post(
         "/api/v1/orgs",
-        json={"name": "Decision Templates Opt-Out Co", "module_choice_keys": []},
+        json={"name": "Decision templates Opt-Out Co", "module_choice_keys": []},
         headers=auth_headers(admin_token),
     )
     assert resp.status_code == 201, resp.text
@@ -84,7 +84,7 @@ def test_creating_an_org_with_one_module_choice_key_seeds_only_that_template(cli
     madr_pack = next(pack for pack in DECISION_TEMPLATE_PACKS if "MADR" in pack.name)
     resp = client.post(
         "/api/v1/orgs",
-        json={"name": "Decision Templates Partial Seeding Co", "module_choice_keys": [madr_pack.choice_key]},
+        json={"name": "Decision templates Partial Seeding Co", "module_choice_keys": [madr_pack.choice_key]},
         headers=auth_headers(admin_token),
     )
     assert resp.status_code == 201, resp.text

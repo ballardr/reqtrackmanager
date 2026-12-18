@@ -5,7 +5,7 @@ import {
 } from "../../e2e-workflows/helpers";
 
 /**
- * Workflow types: a project adds a type of its own and hides an organisation default on Workflow Settings; a workflow is
+ * Workflow types: a project adds a type of its own and hides an organisation default on Workflow settings; a workflow is
  * created with a type chosen in the form (the field is required where the rule says so on create), listed with its type in a
  * column, filtered by it and shown with it on its page; and a rule that needs a type before submission names what stops a
  * workflow with none, in the flow check.
@@ -148,7 +148,7 @@ test.describe("Workflow types", () => {
     await page.goto(`${world.base}/${workflow.id}`);
 
     await page.getByRole("button", { name: "Workflow actions" }).click();
-    await page.getByRole("menuitem", { name: "Promote to In review" }).click();
+    await page.getByRole("menuitem", { name: "Promote to Under review" }).click();
     await page.getByRole("dialog", { name: "Submit this workflow for review?" }).getByRole("button", { name: "Submit" }).click();
     const problems = page.getByRole("group", { name: "Problems found" });
     await expect(problems).toContainText("The workflow has no type.");
@@ -162,7 +162,7 @@ test.describe("Workflow types", () => {
     expect(typed.ok(), `PUT workflow: ${typed.status()}`).toBeTruthy();
     await page.reload();
     await page.getByRole("button", { name: "Workflow actions" }).click();
-    await page.getByRole("menuitem", { name: "Promote to In review" }).click();
+    await page.getByRole("menuitem", { name: "Promote to Under review" }).click();
     await page.getByRole("dialog", { name: "Submit this workflow for review?" }).getByRole("button", { name: "Submit" }).click();
     await expect(page.getByText("Workflow submitted for review.")).toBeVisible();
   });

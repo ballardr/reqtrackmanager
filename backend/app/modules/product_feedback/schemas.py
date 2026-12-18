@@ -106,8 +106,8 @@ class RequestUpdate(BaseModel):
 
 
 class RequestTransitionRequest(BaseModel):
-    """A lifecycle move. `comment` is recorded as the new version's change note and, when declining, is the
-    mandatory decline reason."""
+    """A lifecycle move. `comment` is recorded as the new version's change note and, when rejecting, is the
+    mandatory rejection reason."""
 
     status: EnhancementRequestStatus
     comment: str = ""
@@ -207,7 +207,7 @@ class RequestOut(ProjectScopedRow):
     requirement_count: int = Field(default=0, description="Requirements that realise the request.")
     informed_count: int = Field(default=0, description="Requesters recorded as told the outcome.")
     loop_open_count: int = Field(
-        default=0, description="Requesters still to be told; 0 unless the request is delivered or declined."
+        default=0, description="Requesters still to be told; 0 unless the request is delivered or rejected."
     )
 
 
@@ -256,7 +256,7 @@ class RequestCommentOut(BaseModel):
 
 
 class FeedbackSettingsOut(BaseModel):
-    """A project's Product Feedback settings."""
+    """A project's Product feedback settings."""
 
     submission_policy: SubmissionPolicy
     request_page_sections: list[str] | None = Field(
@@ -370,7 +370,7 @@ class PartyRef(BaseModel):
 
 
 class InformedUpdate(BaseModel):
-    """Records (or withdraws) that requesters were told the outcome of a delivered or declined request. Every party
+    """Records (or withdraws) that requesters were told the outcome of a delivered or rejected request. Every party
     must be a current requester (`GET .../demand` lists them)."""
 
     parties: list[PartyRef] = Field(min_length=1, max_length=500)
@@ -419,7 +419,7 @@ class CloseTheLoopOut(BaseModel):
     request_id: UUID
     status: EnhancementRequestStatus
     decline_reason: str
-    can_record: bool = Field(description="True when the request is delivered or declined, so telling requesters can be recorded.")
+    can_record: bool = Field(description="True when the request is delivered or rejected, so telling requesters can be recorded.")
     requesters: list[LoopRequesterOut]
     informed_count: int
     open_count: int
@@ -432,7 +432,7 @@ class CloseTheLoopOut(BaseModel):
 
 
 class OpenLoopOut(BaseModel):
-    """A delivered or declined request with requesters still to be told."""
+    """A delivered or rejected request with requesters still to be told."""
 
     request: RequestRefOut
     status: EnhancementRequestStatus

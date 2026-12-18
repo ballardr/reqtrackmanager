@@ -557,7 +557,7 @@ def collect_persona_validation(db: Session, req: ReportContext) -> ReportResult:
     result = _result(req, "s2", "Persona validation", eligible=len(projects), notes=[
         "Covers Personas the project can see that are not archived or Retired. A Persona's engagements are those that cover "
         "it plus those with an anonymous participant tagged with it, dated today or earlier. A Persona with no linked "
-        "Stakeholder and no engagement is an assumption, and its weight still shapes Pain Point scoring.",
+        "Stakeholder and no engagement is an assumption, and its weight still shapes Pain point scoring.",
     ])
     result.sections = [
         ReportSection("evidence", "Evidence by Persona", columns, [

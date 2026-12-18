@@ -8,7 +8,7 @@
  * Responsibilities:
  * - Read the version the page shows: the chosen kept version, otherwise the newest kept version the current content
  *   continues from.
- * - List the current content (the draft revision, the draft, the version in review) and the kept versions, marking the
+ * - List the current content (the draft revision, the draft, the version under review) and the kept versions, marking the
  *   version in use and the row shown.
  * - Report the choice (`onChoose`): a version's id, or `null` for the current content.
  * - Offer to discard a pending revision (the same move as the header menu's).

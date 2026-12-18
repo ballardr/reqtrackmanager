@@ -101,9 +101,9 @@ test.describe("Stakeholders & Personas: organisation Personas and types", () => 
     const personaName = `Org Persona ${suffix}`;
     const typeName = `Edge case ${suffix}`;
 
-    // --- A new org type, added in Org Management > Persona Types.
+    // --- A new org type, added in Org Management > Persona types.
     await page.goto(`/orgs/${org.id}/admin`);
-    await selectOrgAdminGroup(page, "Persona Types", "Personas and Stakeholders");
+    await selectOrgAdminGroup(page, "Persona types", "Personas and stakeholders");
     await expect(page.locator(`input[value="Primary"]`)).toBeVisible();
     await expect(page.locator(`input[value="Secondary"]`)).toBeVisible();
     await expect(page.locator(`input[value="Negative"]`)).toBeVisible();

@@ -49,7 +49,7 @@ export function DecisionTemplatesPanel({ orgId }: { orgId: string }) {
       setTemplates(await decisionsApi.listDecisionTemplates(orgId));
       setLoadError(null);
     } catch (err) {
-      setLoadError(toErrorMessage(err, "Could not load Decision Templates."));
+      setLoadError(toErrorMessage(err, "Could not load Decision templates."));
     }
   }
 
@@ -93,7 +93,7 @@ export function DecisionTemplatesPanel({ orgId }: { orgId: string }) {
         onSort={table.onSort}
         rowKey={(t) => t.id}
         onRowClick={setEditing}
-        emptyState={<p className="text-muted">No Decision Templates yet.</p>}
+        emptyState={<p className="text-muted">No Decision templates yet.</p>}
       />
       {creating && (
         <DecisionTemplateFormModal

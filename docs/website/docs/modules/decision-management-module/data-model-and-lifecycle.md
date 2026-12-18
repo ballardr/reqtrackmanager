@@ -78,4 +78,4 @@ This means creating the Supersedes link alone does **not** retire the old Decisi
 
 ## Where this fits
 
-See [Overview](./overview.md) for enabling the module, roles, Decision Types, and Decision Templates, and [Relationships and templates](./relationships-and-templates.md) for how a Decision links to Requirements and other Decisions beyond supersession.
+See [Overview](./overview.md) for enabling the module, roles, Decision types, and Decision templates, and [Relationships and templates](./relationships-and-templates.md) for how a Decision links to Requirements and other Decisions beyond supersession.

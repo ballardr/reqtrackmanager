@@ -105,11 +105,11 @@ export const moduleDefinition: TierAModuleDefinition = {
   ],
   projectAdminSections: [
     {
-      key: "architecture-element-types", label: "Element Types", group: ARCHITECTURE_ADMIN_GROUP,
+      key: "architecture-element-types", label: "Element types", group: ARCHITECTURE_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ArchitectureTypesPanel, { scope: { kind: "project", projectId }, kind: "element" }),
     },
     {
-      key: "architecture-connection-types", label: "Connection Types", group: ARCHITECTURE_ADMIN_GROUP,
+      key: "architecture-connection-types", label: "Connection types", group: ARCHITECTURE_ADMIN_GROUP,
       render: ({ projectId }) => createElement(ArchitectureTypesPanel, { scope: { kind: "project", projectId }, kind: "connection" }),
     },
     {
@@ -123,12 +123,12 @@ export const moduleDefinition: TierAModuleDefinition = {
   ],
   orgAdminSections: [
     {
-      key: "architecture-element-types", label: "Element Types", group: ARCHITECTURE_ADMIN_GROUP,
+      key: "architecture-element-types", label: "Element types", group: ARCHITECTURE_ADMIN_GROUP,
       delegates: { moduleRole: "architecture_org_admin" },
       render: ({ orgId }) => createElement(ArchitectureTypesPanel, { scope: { kind: "org", organizationId: orgId }, kind: "element" }),
     },
     {
-      key: "architecture-connection-types", label: "Connection Types", group: ARCHITECTURE_ADMIN_GROUP,
+      key: "architecture-connection-types", label: "Connection types", group: ARCHITECTURE_ADMIN_GROUP,
       delegates: { moduleRole: "architecture_org_admin" },
       render: ({ orgId }) => createElement(ArchitectureTypesPanel, { scope: { kind: "org", organizationId: orgId }, kind: "connection" }),
     },
@@ -140,11 +140,11 @@ export const moduleDefinition: TierAModuleDefinition = {
   ],
   orgResourceSections: [
     {
-      key: "architecture-elements", label: "Architecture Elements and Collections",
+      key: "architecture-elements", label: "Architecture elements and collections",
       render: ({ orgId }) => createElement(OrgElementsPanel, { orgId }),
     },
     {
-      key: "architecture-symbols", label: "Architecture Symbols", subComponent: "architecture_type",
+      key: "architecture-symbols", label: "Architecture symbols", subComponent: "architecture_type",
       render: ({ orgId }) => createElement(SymbolLibraryPanel, { scope: { kind: "org", organizationId: orgId } }),
     },
   ],

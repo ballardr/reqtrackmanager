@@ -14,7 +14,7 @@ const API_BASE_URL = "http://localhost:8000";
  * Mirrors `pain-point-lifecycle.spec.ts` for setup: a disposable org + admin + project created via the API
  * (Context & Strategy is `default_enabled=False`), `Date.now()`-suffixed names, no `seed_e2e_dataset.py`
  * fixtures. Open Question has no organisation scope (§9), so the project-scoped flow is its only flow. Covers
- * both branch points: a happy path (`Open -> Investigating -> Ready for Decision -> Resolved`) and a second
+ * both branch points: a happy path (`Open -> Investigating -> Ready for decision -> Resolved`) and a second
  * question showing `Investigating -> Withdraw` is blocked until a comment is entered.
  */
 test.describe("Context & Strategy: create -> investigate -> mark ready -> resolve an Open Question", () => {
@@ -69,7 +69,7 @@ test.describe("Context & Strategy: create -> investigate -> mark ready -> resolv
     // Navigate into the project's "Open Question" nav entry. `exact: true` disambiguates from the header's user-menu
     // link, whose display name ("E2E Open Question Admin") contains the same substring.
     await page.goto(`/projects/${project.id}`);
-    await page.getByRole("link", { name: "Open Question", exact: true }).click();
+    await page.getByRole("link", { name: "Open questions", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/open-questions(?:\\?.*)?$`));
 
     // --- Create the first Open Question and open its detail page.
@@ -87,14 +87,14 @@ test.describe("Context & Strategy: create -> investigate -> mark ready -> resolv
     await expect(page.getByRole("heading", { name: questionText })).toBeVisible();
     await expectCurrentStep(page, "Open");
 
-    // --- Happy path: Open -> Investigating -> Ready for Decision -> Resolved.
+    // --- Happy path: Open -> Investigating -> Ready for decision -> Resolved.
     await promoteTo(page, "Investigating");
     await expectCurrentStep(page, "Investigating");
 
-    await promoteTo(page, "Ready for Decision");
+    await promoteTo(page, "Ready for decision");
     const markReadyDialog = page.getByRole("dialog", { name: "Mark this Open Question ready for decision?" });
     await markReadyDialog.getByRole("button", { name: "Mark ready for decision" }).click();
-    await expectCurrentStep(page, "Ready for Decision");
+    await expectCurrentStep(page, "Ready for decision");
 
     await promoteTo(page, "Resolved");
     const resolveDialog = page.getByRole("dialog", { name: "Resolve this Open Question?" });
@@ -103,7 +103,7 @@ test.describe("Context & Strategy: create -> investigate -> mark ready -> resolv
     await expectRecordLocked(page);
 
     // --- Back on the list, the first Open Question shows its final status.
-    await page.getByRole("link", { name: "← Open Questions", exact: true }).click();
+    await page.getByRole("link", { name: "← Open questions", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/open-questions(?:\\?.*)?$`));
     // The list opens on unresolved questions only, so the resolved one appears once that filter is cleared.
     await expect(page.getByRole("checkbox", { name: "Open only" })).toBeChecked();

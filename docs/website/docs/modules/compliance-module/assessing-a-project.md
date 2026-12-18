@@ -39,7 +39,7 @@ stateDiagram-v2
     RequiresReassessment --> Assessed: re-assess
 ```
 
-A project can turn off the **Pending approval** step under **Project Admin → Lifecycles**: an assessed requirement is then approved or rejected directly, still only by a person who may approve and, where the organisation requires it, not by the person who assessed it. A reassessment or a material change still returns an approved assessment to Assessed or Requires re-assessment, whatever the project turned off.
+A project can turn off the **Pending approval** step under **Project Admin → Lifecycles**: an assessed requirement is then approved or rejected directly, still only by a person who may approve and, where the organisation requires it, not by the person who assessed it. A reassessment or a material change still returns an approved assessment to Assessed or Requires reassessment, whatever the project turned off.
 
 Every applicability/status/approval change is logged to the same audit trail every other ReqTrackManager mutation goes through, viewable per-requirement as its own compliance history.
 
@@ -47,7 +47,7 @@ Every applicability/status/approval change is logged to the same audit trail eve
 
 For each assignment, the module calculates a compliance percentage (compliant applicable requirements ÷ all applicable requirements), an overall compliance state (Compliant / Non-Compliant / In Progress / Not Applicable), and an overall approval state — kept as two separate figures, since a project can be 100% compliant while still Pending Approval. For example, an assignment with 50 applicable requirements, 42 of them Compliant and the rest In Progress, reports 84% and an overall state of In Progress — its approval state is tracked and shown alongside that, independently, rather than folded into the same number.
 
-A project's own Compliance page shows this per assigned standard, with drill-downs into Non-Compliant requirements, outstanding required actions, expiring/expired evidence, and reviews due. The organisation-wide figures are on the Organisation Overview (the Compliance summary and Compliance attention widgets, including a "standards with the most outstanding issues" summary) and on two tabs of the **Compliance Standards** page, beside the list of standards:
+A project's own Compliance page shows this per assigned standard, with drill-downs into Non-Compliant requirements, outstanding required actions, expiring/expired evidence, and reviews due. The organisation-wide figures are on the Organisation Overview (the Compliance summary and Compliance attention widgets, including a "standards with the most outstanding issues" summary) and on two tabs of the **Compliance standards** page, beside the list of standards:
 
 - **By standard** shows each standard with the projects assigned to it and their states, or each project with its standards.
 - **Outstanding** lists the Non-Compliant requirements, assessments awaiting approval, outstanding required actions, expired or expiring evidence, and reviews due or overdue, across every project.

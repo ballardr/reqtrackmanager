@@ -22,7 +22,7 @@ function client(overrides: Partial<WorkflowTypeSettingsApi> = {}): WorkflowTypeS
   } as WorkflowTypeSettingsApi;
 }
 
-/** The "Workflow type" group of Workflow Settings: whether a workflow needs a type, and from when. */
+/** The "Workflow type" group of Workflow settings: whether a workflow needs a type, and from when. */
 const meta: Meta = {
   title: "Modules/WorkflowCapture/WorkflowTypeRulePanel",
   decorators: [withOpenSettingCards, withToast()],

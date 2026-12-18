@@ -31,10 +31,10 @@ test.describe("System Architecture: the symbol library", () => {
 
     await test.step("Symbols is in Org Resources, and Organisation Settings no longer lists it", async () => {
       await page.goto(`/orgs/${org.id}/admin`);
-      await selectOrgAdminGroup(page, "Element Types", "System Architecture");
+      await selectOrgAdminGroup(page, "Element types", "System Architecture");
       await expect(page.locator("nav.resource-menu-nav").getByRole("link", { name: "Symbols", exact: true })).toHaveCount(0);
       await page.goto(`/orgs/${org.id}/resources`);
-      await selectOrgResourcesGroup(page, "Architecture Symbols");
+      await selectOrgResourcesGroup(page, "Architecture symbols");
       const table = page.getByRole("table", { name: "Symbols" });
       await expect(table.getByText("Server", { exact: true })).toBeVisible();
       await expect(page.getByRole("button", { name: "Upload symbols" })).toBeVisible();

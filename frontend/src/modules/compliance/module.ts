@@ -26,7 +26,7 @@ import { lazyComponent } from "../../utils/lazyComponent";
  *   `t()`: none contains a `{term}` token and this file cannot call `useStrings()`, so the plain call returns the same string.
  * - `orgOverviewWidgets` (`modules/types.ts`): two organisation overview widgets (headline tiles and an attention card,
  *   `OrgComplianceWidgets.tsx`) that an administrator places like any other widget.
- * - `globalNavItems` / `standaloneWorkspaces`: the "Compliance Standards" nav-rail tab and the "Standard" left-nav section, thin
+ * - `globalNavItems` / `standaloneWorkspaces`: the "Compliance standards" nav-rail tab and the "Standard" left-nav section, thin
  *   `createElement` wrappers around `ComplianceGlobalNavLink.tsx` and `StandardNavSection.tsx`; `Layout.tsx` imports neither.
  * - `globalRoutes`: `StandardListPage.tsx` (`/standards`), `ComplianceStatusPage.tsx` (`/standards/by-standard`,
  *   `/standards/outstanding`), `StandardWorkspacePage.tsx` (`/standards/:standardId/:section?/:versionId?`, the trailing param

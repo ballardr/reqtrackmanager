@@ -4,7 +4,7 @@ Module: modules.product_feedback.record_tables
 The `RecordTableProvider` of the enhancement request (the organisation inbox is
 its `OrganizationRecordTable`): list columns exported to CSV, PDF and Word and
 imported from the same CSV. Create/edit use `_shared.stage_request`/
-`stage_request_update`; `status`, decline reason, demand, channels and score are
+`stage_request_update`; `status`, rejection reason, demand, channels and score are
 export-only. Levels are written by name (blank clears); `references`
 (`System:key`) only adds, never edits or removes.
 """
@@ -298,7 +298,7 @@ def _columns(db: Session, owner: Project | Organization) -> list[RecordColumn]:
             "status", "Status", lambda t, r: REQUEST_STATUS_LABEL[t.versions[r.id].status.value], kind="enum",
             tones={REQUEST_STATUS_LABEL[value]: tone for value, tone in REQUEST_STATUS_TONE.items()},
         ),
-        RecordColumn("decline_reason", "Decline reason", lambda t, r: t.versions[r.id].decline_reason or ""),
+        RecordColumn("decline_reason", "Rejection reason", lambda t, r: t.versions[r.id].decline_reason or ""),
     ]
 
 

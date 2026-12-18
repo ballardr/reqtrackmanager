@@ -1,14 +1,14 @@
 /**
  * Module: modules/product_feedback/RequestLoopPanel
  *
- * Closing the loop on a delivered or declined request: each requester, the channel they asked through (to show how to
+ * Closing the loop on a delivered or rejected request: each requester, the channel they asked through (to show how to
  * reach them), a "Told" checkbox, the date it was recorded and an optional note, plus "Mark all told" for the open
  * ones. Nothing is sent: this records that someone told them (the note says how), so the open-loop badge and list show
  * who is still waiting.
  *
  * Requesters come from the request's demand, merged duplicates included, so a person who asked twice is told once. A
  * requester the viewer may not see still gets a row (they are owed an answer) without a name. Telling is recorded
- * only for a delivered or declined request; before then the panel says so.
+ * only for a delivered or rejected request; before then the panel says so.
  */
 import { useState } from "react";
 
@@ -82,7 +82,7 @@ export function RequestLoopPanel({
           </table>
         </>
       )}
-      {!loop.can_record && <p className="text-muted">Telling requesters can be recorded once the request is delivered or declined.</p>}
+      {!loop.can_record && <p className="text-muted">Telling requesters can be recorded once the request is delivered or rejected.</p>}
     </DetailCard>
   );
 }

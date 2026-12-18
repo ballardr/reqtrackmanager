@@ -20,7 +20,7 @@ test.describe("System Architecture: organisation elements", () => {
 
     await test.step("the Elements tab lists an element the organisation owns", async () => {
       await page.goto(`/orgs/${org.id}/resources`);
-      await selectOrgResourcesGroup(page, "Architecture Elements and Collections");
+      await selectOrgResourcesGroup(page, "Architecture elements and collections");
       await expect(page.getByText("The organisation has no elements of its own yet.")).toBeVisible();
       await page.getByRole("button", { name: "New element" }).click();
       const dialog = page.getByRole("dialog", { name: "New element" });

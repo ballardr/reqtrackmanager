@@ -6,12 +6,12 @@ sidebar_position: 19
 
 An **Open Question** records something that still needs deciding before a Strategy, Future State, or Requirement can be considered settled — tracked through investigation to a resolution, rather than left open in a comment thread. Like Pain Point, it's **project-scoped only**. Unlike every other artefact type in this module, the question itself doubles as the title — there is no separate `title` field.
 
-| An Open Question, Ready for Decision |
+| An Open Question, Ready for decision |
 | --- |
 | Falcon-3's battery-vendor Open Question — context and evidence, with the Links panel (its Add link dialog offers the Strategies it can relate to) |
-| ![Detail view of an Open Question for the Falcon-3 project in Ready for Decision status, showing its lifecycle track, context, evidence, owner and the Links panel](../../../static/img/screenshots/open-question-detail.png) |
+| ![Detail view of an Open Question for the Falcon-3 project in Ready for decision status, showing its lifecycle track, context, evidence, owner and the Links panel](../../../static/img/screenshots/open-question-detail.png) |
 
-The list opens on unresolved Open Questions only (Open, Investigating and Ready for Decision): **Open only** is ticked, and clearing it adds the Resolved and Withdrawn ones. A link that names a status opens the list with that status and **Open only** off.
+The list opens on unresolved Open Questions only (Open, Investigating and Ready for decision): **Open only** is ticked, and clearing it adds the Resolved and Withdrawn ones. A link that names a status opens the list with that status and **Open only** off.
 
 ## Fields
 
@@ -38,7 +38,7 @@ stateDiagram-v2
     ReadyForDecision --> Resolved: resolve
 ```
 
-A **branching** lifecycle, the same shape Pain Point's own lifecycle uses. `Open` cannot skip straight to `Withdrawn` — only `Investigating` and `Ready for Decision` can be withdrawn, mirroring Pain Point's own precedent that only a lifecycle's *middle* state(s) branch, not its very first one. There is no rework/"send back" path (unlike Strategy/Future State/Guiding Principle) — this lifecycle is investigatory, not a formal review-and-approval gate.
+A **branching** lifecycle, the same shape Pain Point's own lifecycle uses. `Open` cannot skip straight to `Withdrawn` — only `Investigating` and `Ready for decision` can be withdrawn, mirroring Pain Point's own precedent that only a lifecycle's *middle* state(s) branch, not its very first one. There is no rework/"send back" path (unlike Strategy/Future State/Guiding Principle) — this lifecycle is investigatory, not a formal review-and-approval gate.
 
 **Content lock:** only the two terminal states lock — **Resolved** and **Withdrawn**.
 

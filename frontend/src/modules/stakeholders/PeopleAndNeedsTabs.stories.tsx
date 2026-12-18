@@ -61,7 +61,7 @@ export const TheNeedKindOnPeopleRedirectsToNeeds: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByTestId("where")).toHaveTextContent(NEEDS_PATH));
-    await waitFor(() => expect(canvas.getByRole("table", { name: "Stakeholder Needs" })).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByRole("table", { name: "Stakeholder needs" })).toBeInTheDocument());
   },
 };
 

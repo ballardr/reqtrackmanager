@@ -246,7 +246,7 @@ def _result(req: ReportContext, key: str, title: str, *, eligible: int, notes: l
     )
 
 
-# --- R1 / R9: Pain Point scoring ------------------------------------------------
+# --- R1 / R9: Pain point scoring ------------------------------------------------
 
 
 @dataclass

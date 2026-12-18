@@ -40,7 +40,7 @@ test.describe("System Architecture: one actions menu per page", () => {
     const element = `Gateway ${suffix}`;
 
     await page.goto(`/orgs/${org.id}/resources`);
-    await selectOrgResourcesGroup(page, "Architecture Elements and Collections");
+    await selectOrgResourcesGroup(page, "Architecture elements and collections");
 
     await test.step("the page menu holds the folder action and Export and Import", async () => {
       await page.getByRole("button", { name: "New element" }).click();

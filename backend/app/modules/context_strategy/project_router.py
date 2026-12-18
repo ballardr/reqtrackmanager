@@ -1306,7 +1306,7 @@ def delete_project_pain_point_type_endpoint(
 def list_hidden_project_pain_point_types(
     project_id: UUID, current_user: User = Depends(_require_pain_point_view), db: Session = Depends(get_db),
 ):
-    """The organisation Pain Point types this project has hidden. Needs the manager role."""
+    """The organisation Pain point types this project has hidden. Needs the manager role."""
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
@@ -1319,7 +1319,7 @@ def restore_hidden_project_pain_point_types(
     project_id: UUID, payload: RestoreTypesRequest,
     current_user: User = Depends(_require_pain_point_view), db: Session = Depends(get_db),
 ):
-    """Shows hidden organisation Pain Point types in this project again: every
+    """Shows hidden organisation Pain point types in this project again: every
     one, or only `org_type_ids`. Needs the manager role."""
     project = db.get(Project, project_id)
     if project is None:
@@ -1328,7 +1328,7 @@ def restore_hidden_project_pain_point_types(
     return restore_hidden_types(db, PAIN_POINT_TYPE_HIDING, project, payload, current_user, "project_pain_point_type")
 
 
-# --- Pain Point submission policy ---------------------------------------------------------------------------
+# --- Pain point submission policy ---------------------------------------------------------------------------
 
 
 def _submission_settings_out(db: Session, project: Project, current_user: User) -> PainPointSubmissionSettingsOut:
@@ -1506,7 +1506,7 @@ def unarchive_project_pain_point(
     return pain_point_to_out(db, pain_point)
 
 
-# --- Pain Point scoring ---------------------------------------------
+# --- Pain point scoring ---------------------------------------------
 
 
 def _score_out(score) -> ScoreOut | None:

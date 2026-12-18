@@ -166,7 +166,7 @@ class Workflow(UUIDPKMixin, TimestampMixin, Base):
     @hybrid_property
     def served_status(self) -> str:
         """The status readers see: `approved` while an approved version is still served beside a pending revision (whose
-        own stage, draft or in review, is `status`), otherwise `status`. In a query it is the matching SQL expression."""
+        own stage, draft or under review, is `status`), otherwise `status`. In a query it is the matching SQL expression."""
         return "approved" if self.approved_version_id is not None else self.status
 
     @served_status.inplace.expression

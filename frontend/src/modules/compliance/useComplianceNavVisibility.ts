@@ -1,7 +1,7 @@
 /**
  * Module: modules/compliance/useComplianceNavVisibility
  *
- * Whether the current user sees the top-level "Compliance Standards" nav-rail tab, from the compliance module's own
+ * Whether the current user sees the top-level "Compliance standards" nav-rail tab, from the compliance module's own
  * `GET /api/v1/compliance/nav-visibility`, so the decision stays in this module and not in core `/auth/me/memberships`.
  *
  * A module-level external store (`useSyncExternalStore`), not a Provider: the only reader is a compliance-owned
@@ -94,7 +94,7 @@ function useCachedVisibility(): Snapshot {
   return snapshot.userId === userId ? snapshot : NOT_LOADED;
 }
 
-/** Whether the current user sees the "Compliance Standards" nav entry (and so the page's Standards tab). */
+/** Whether the current user sees the "Compliance standards" nav entry (and so the page's Standards tab). */
 export function useComplianceNavVisibility(): boolean {
   return useCachedVisibility().visible;
 }

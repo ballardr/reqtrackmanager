@@ -95,7 +95,7 @@ test.describe("Organisation Overview page", () => {
     expect(Number(adminProjectCountText)).toBeGreaterThan(memberProjectCount);
   });
 
-  test("nav rail link is always visible, unlike the compliance-gated Compliance Standards tab", async ({ page }) => {
+  test("nav rail link is always visible, unlike the compliance-gated Compliance standards tab", async ({ page }) => {
     await loginAs(page, PERSONAS.stakeholderAlpha.email);
     await expect(page.getByRole("link", { name: "Organisation overview" })).toBeVisible();
   });

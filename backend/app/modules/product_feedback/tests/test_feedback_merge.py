@@ -113,10 +113,10 @@ def test_the_merge_rules_keep_it_one_level_deep(client, admin_token):
     delivered = create_request(client, token, pid, title="Shipped")
     for step in ("under_review", "accepted", "delivered"):
         assert transition(client, token, base, delivered["id"], step).status_code == 200
-    declined = create_request(client, token, pid, title="Declined")
-    assert transition(client, token, base, declined["id"], "declined", "No.").status_code == 200
+    rejected = create_request(client, token, pid, title="Rejected")
+    assert transition(client, token, base, rejected["id"], "declined", "No.").status_code == 200
     assert _merge(client, token, base, delivered["id"], c["id"]).status_code == 409
-    assert _merge(client, token, base, declined["id"], c["id"]).status_code == 409
+    assert _merge(client, token, base, rejected["id"], c["id"]).status_code == 409
 
     archived = create_request(client, token, pid, title="Archived")
     client.post(f"{base}/requests/{archived['id']}/archive", headers=auth_headers(token))

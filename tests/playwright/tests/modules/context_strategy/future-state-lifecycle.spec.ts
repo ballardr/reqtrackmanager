@@ -67,7 +67,7 @@ test.describe("Context & Strategy: create -> propose -> approve -> activate a Fu
     // Navigate into the project's "Future State" nav entry. `exact: true` disambiguates from the header's user-menu
     // link, whose display name ("E2E Context Strategy FS Admin") contains the same substring.
     await page.goto(`/projects/${project.id}`);
-    await page.getByRole("link", { name: "Future State", exact: true }).click();
+    await page.getByRole("link", { name: "Future states", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/future-states(?:\\?.*)?$`));
 
     // --- Create the Future State and open its detail page.
@@ -104,7 +104,7 @@ test.describe("Context & Strategy: create -> propose -> approve -> activate a Fu
     await expectCurrentStep(page, "Active");
 
     // --- Back on the list, the Future State shows its final status.
-    await page.getByRole("link", { name: "← Future States", exact: true }).click();
+    await page.getByRole("link", { name: "← Future states", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/future-states(?:\\?.*)?$`));
     const row = page.locator("tr", { hasText: futureStateTitle });
     await expect(row.getByText("Active", { exact: true })).toBeVisible();

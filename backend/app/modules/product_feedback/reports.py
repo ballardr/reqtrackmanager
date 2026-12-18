@@ -360,7 +360,7 @@ def collect_unlinked(db: Session, ctx: ReportContext) -> ReportResult:
 
     Args:
         db: Database session.
-        ctx: The request (`include_closed` also lists delivered and declined requests).
+        ctx: The request (`include_closed` also lists delivered and rejected requests).
 
     Returns:
         The report; `data` is `{"items": [{id, project_id, code, title}]}`.
@@ -402,7 +402,7 @@ def collect_unlinked(db: Session, ctx: ReportContext) -> ReportResult:
 
 
 def _open_loops(db: Session, ctx: ReportContext) -> list[tuple[RequestRow, int, int, str]]:
-    """Delivered or declined requests with a requester not yet told: `(row, to tell, told, channel mix)`.
+    """Delivered or rejected requests with a requester not yet told: `(row, to tell, told, channel mix)`.
 
     The test is `loop.open_loop_requests`' (a requester is anyone `compute_demand` reports; informed rows are matched
     to the current requesters), applied to every in-scope project at once.
@@ -430,7 +430,7 @@ def _open_loops(db: Session, ctx: ReportContext) -> list[tuple[RequestRow, int, 
 
 
 def collect_close_the_loop(db: Session, ctx: ReportContext) -> ReportResult:
-    """F3 — delivered or declined requests whose requesters have not all been told.
+    """F3 — delivered or rejected requests whose requesters have not all been told.
 
     Args:
         db: Database session.
@@ -446,12 +446,12 @@ def collect_close_the_loop(db: Session, ctx: ReportContext) -> ReportResult:
         group=lambda entry: entry[0].project_name,
     )
     result = _result(ctx, "f3", "Close the loop", eligible=len(projects), notes=[
-        "Delivered or declined requests with at least one requester not marked as told. Nothing is sent to anyone: "
+        "Delivered or rejected requests with at least one requester not marked as told. Nothing is sent to anyone: "
         "a triager tells the person and ticks them off on the request page.",
         "Requesters are not named here (their names are personal data); open the request to see who to tell. "
         "The organisation inbox is left out: an inbox request has no requesters.",
     ])
-    columns = ["Code", "Request", "Project", "Outcome", "To tell", "Told", "Still to tell, by channel", "Decline reason", "Owner", "Tags"]
+    columns = ["Code", "Request", "Project", "Outcome", "To tell", "Told", "Still to tell, by channel", "Rejection reason", "Owner", "Tags"]
     table = [
         [
             _code(ctx, row), row.version.title, row.project_name, _status_text(row), str(pending), str(told), mix,
@@ -464,7 +464,7 @@ def collect_close_the_loop(db: Session, ctx: ReportContext) -> ReportResult:
         ReportMetric("Requests with an open loop", len(loops), gap=True),
         ReportMetric("Requesters still to tell", sum(pending for _, pending, _, _ in loops), gap=True),
         ReportMetric("Delivered", sum(row.version.status == _S.DELIVERED for row, *_ in loops)),
-        ReportMetric("Declined", sum(row.version.status == _S.DECLINED for row, *_ in loops)),
+        ReportMetric("Rejected", sum(row.version.status == _S.DECLINED for row, *_ in loops)),
     ]
     result.data = _items(ctx, [row for row, *_ in loops])
     return result
@@ -634,7 +634,7 @@ def collect_problem_demand(db: Session, ctx: ReportContext) -> ReportResult:
         ])
         tones.append([None, None, None, None, None, None, None if has_requirement else "warning", None])
     notes = [
-        "Pain Points that at least one request addresses (declined and merged-duplicate requests are not counted). "
+        "Pain Points that at least one request addresses (rejected and merged-duplicate requests are not counted). "
         "Requesters are counted once across the requests, so the same person asking twice is one. A Pain Point has a "
         "Requirement when one is linked to it or realises a request that addresses it.",
     ]
@@ -672,7 +672,7 @@ _INCLUDE_INBOX = ReportParamDefinition(
 )
 _INCLUDE_CLOSED = ReportParamDefinition(
     "include_closed", "boolean", default=False, label="Include delivered and declined",
-    description="Also list delivered and declined requests with no Pain Point.",
+    description="Also list delivered and rejected requests with no Pain Point.",
 )
 _OLDER_THAN = ReportParamDefinition(
     "older_than_days", "integer", default=14, minimum=0, maximum=3650, label="Waiting longer than (days)",
@@ -706,7 +706,7 @@ _REPORTS: tuple[ReportDefinition, ...] = (
     ),
     ReportDefinition(
         "f3", "close-the-loop", "Close the loop",
-        "Delivered or declined requests with requesters who have not been told the outcome.",
+        "Delivered or rejected requests with requesters who have not been told the outcome.",
         collect_close_the_loop, subcomponent=REQUEST_SUBCOMPONENT_KEY, org_level=True, org_role_key=_ORG_ROLE,
         parts=(ReportPartDefinition("open_loops", "Requests with requesters still to tell"),),
         record_types=(REQUEST_ARTEFACT_TYPE,),

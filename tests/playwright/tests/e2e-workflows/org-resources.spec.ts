@@ -78,7 +78,7 @@ test.describe("Org Resources page", () => {
     await expect(page.getByRole("button", { name: "New element" })).toBeVisible();
 
     await page.goto(`/orgs/${org.id}/admin`);
-    await selectOrgAdminGroup(page, "Element Types", "System Architecture");
+    await selectOrgAdminGroup(page, "Element types", "System Architecture");
     await expect(page.locator("nav.resource-menu-nav").getByRole("link", { name: "Elements and Collections" })).toHaveCount(0);
   });
 });

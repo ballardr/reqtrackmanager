@@ -101,7 +101,7 @@ def seed_records(ctx: SeedContext) -> None:
     risk_types = list_effective_risk_types(h_pm, drone["id"])
     risk_levels = get_risk_levels(h_pm, drone["id"])
     # Falcon-3 is an airframe project: the organisation's "Environmental" Risk type is hidden here (Project admin ->
-    # Risk Types shows "Add organisation defaults (1)"); other projects still see it and no risk below uses it.
+    # Risk types shows "Add organisation defaults (1)"); other projects still see it and no risk below uses it.
     r = web.delete(
         f"{BASE}/projects/{drone['id']}/modules/risk_management/risk-types/{risk_types['Environmental']['id']}",
         headers=h_pm, timeout=30,

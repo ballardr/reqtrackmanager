@@ -2,7 +2,7 @@
  * Module: modules/decisions/DecisionTypesPanel
  *
  * The project's Decision Type vocabulary: a plain, ordered, flat definition list, so it reuses `DefinitionList` as
- * `modules/compliance/ActionTypesPanel.tsx` does (style guide "one component per pattern"). Decision Types are
+ * `modules/compliance/ActionTypesPanel.tsx` does (style guide "one component per pattern"). Decision types are
  * project-scoped like `ActionTypeDefinition`, including the nested-project fallback: `listDecisionTypes` returns the
  * effective, possibly inherited set and the panel displays it.
  *
@@ -29,7 +29,7 @@ export function DecisionTypesPanel({ projectId }: { projectId: string }) {
       setItems(await decisionsApi.listDecisionTypes(projectId));
       setLoadError(null);
     } catch (err) {
-      setLoadError(toErrorMessage(err, "Could not load Decision Types."));
+      setLoadError(toErrorMessage(err, "Could not load Decision types."));
     }
   }
 

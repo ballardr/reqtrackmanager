@@ -280,7 +280,7 @@ export function ProjectPainPointsPage() {
   return (
     <div className="container stack">
       <ListPageLayout
-        title="Pain Point"
+        title="Pain points"
         records={{ projectId, recordType: "pain_point", filters: filterParams().toString(), onImported: reloadPainPoints }}
         columnChooser={canScore && viewMode === "grid" ? null : shown.chooser}
         actions={
@@ -349,7 +349,7 @@ export function ProjectPainPointsPage() {
             />
           ) : (
           <DirectoryTable
-            ariaLabel="Pain Points"
+            ariaLabel="Pain points"
             columns={shown.columns}
             rows={rows}
             sort={listSort.sort}

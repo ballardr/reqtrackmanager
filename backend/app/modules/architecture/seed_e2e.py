@@ -68,7 +68,7 @@ def seed_architecture(headers: dict, org_id: str, project_id: str) -> None:
             json={"name": name, "shape": shape, "domain_ids": [domains[domain]], "symbol_id": symbols.get(symbol)},
         )
         r.raise_for_status()
-    # A symbol in a folder of the organisation's library (Org Resources, Architecture Symbols), for the library page.
+    # A symbol in a folder of the organisation's library (Org Resources, Architecture symbols), for the library page.
     folder = web.post(f"{org_base}/symbol-folders", headers=headers, timeout=30, json={"name": "E2E network"})
     folder.raise_for_status()
     router = b'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="4"/></svg>'

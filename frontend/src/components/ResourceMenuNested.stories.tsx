@@ -14,8 +14,8 @@ const NESTED_GROUPS: ResourceMenuGroupDef<NestedKey>[] = [
     label: "Risk Management",
     href: "/nested/risk/risk-types",
     children: [
-      { key: "risk-types", label: "Risk Types", href: "/nested/risk/risk-types" },
-      { key: "risk-scoring", label: "Risk Scoring", href: "/nested/risk/risk-scoring" },
+      { key: "risk-types", label: "Risk types", href: "/nested/risk/risk-types" },
+      { key: "risk-scoring", label: "Risk scoring", href: "/nested/risk/risk-scoring" },
     ],
   },
   {
@@ -23,8 +23,8 @@ const NESTED_GROUPS: ResourceMenuGroupDef<NestedKey>[] = [
     label: "Product Feedback",
     href: "/nested/feedback/feedback-scoring",
     children: [
-      { key: "feedback-scoring", label: "Request Scoring", href: "/nested/feedback/feedback-scoring" },
-      { key: "feedback-channels", label: "Request Channels", href: "/nested/feedback/feedback-channels" },
+      { key: "feedback-scoring", label: "Request scoring", href: "/nested/feedback/feedback-scoring" },
+      { key: "feedback-channels", label: "Request channels", href: "/nested/feedback/feedback-channels" },
     ],
   },
 ];
@@ -60,10 +60,10 @@ export const NestedGroupOpensWithActivePage: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "Risk Management" })).toHaveAttribute("aria-expanded", "true");
-    await expect(canvas.getByRole("link", { name: "Risk Types" })).toHaveAttribute("aria-current", "page");
-    await expect(canvas.getByRole("link", { name: "Risk Scoring" })).not.toHaveAttribute("aria-current");
+    await expect(canvas.getByRole("link", { name: "Risk types" })).toHaveAttribute("aria-current", "page");
+    await expect(canvas.getByRole("link", { name: "Risk scoring" })).not.toHaveAttribute("aria-current");
     await expect(canvas.getByRole("button", { name: "Product Feedback" })).toHaveAttribute("aria-expanded", "false");
-    await expect(canvas.queryByRole("link", { name: "Request Scoring" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("link", { name: "Request scoring" })).not.toBeInTheDocument();
   },
 };
 
@@ -73,17 +73,17 @@ export const NestedHeaderExpandsAndCollapsesWithoutNavigating: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("button", { name: "Product Feedback" }));
     await expect(canvas.getByRole("button", { name: "Product Feedback" })).toHaveAttribute("aria-expanded", "true");
-    await expect(canvas.getByRole("link", { name: "Request Channels" })).toBeInTheDocument();
+    await expect(canvas.getByRole("link", { name: "Request channels" })).toBeInTheDocument();
     // Expanding another group leaves the page unchanged.
     await expect(canvas.getByText("Panel: risk-types")).toBeInTheDocument();
 
     // The active page's group can be collapsed too.
     await userEvent.click(canvas.getByRole("button", { name: "Risk Management" }));
-    await expect(canvas.queryByRole("link", { name: "Risk Types" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("link", { name: "Risk types" })).not.toBeInTheDocument();
 
-    await userEvent.click(canvas.getByRole("link", { name: "Request Channels" }));
+    await userEvent.click(canvas.getByRole("link", { name: "Request channels" }));
     await expect(canvas.getByText("Panel: feedback-channels")).toBeInTheDocument();
-    await expect(canvas.getByRole("link", { name: "Request Channels" })).toHaveAttribute("aria-current", "page");
+    await expect(canvas.getByRole("link", { name: "Request channels" })).toHaveAttribute("aria-current", "page");
   },
 };
 
@@ -99,7 +99,7 @@ export const NestedArrowKeysSkipClosedGroups: Story = {
     // Moving onto a header does not navigate.
     await expect(canvas.getByText("Panel: risk-types")).toBeInTheDocument();
     await userEvent.keyboard("{ArrowDown}");
-    await expect(canvas.getByRole("link", { name: "Risk Types" })).toHaveFocus();
+    await expect(canvas.getByRole("link", { name: "Risk types" })).toHaveFocus();
     await userEvent.keyboard("{ArrowDown}{ArrowDown}");
     await expect(canvas.getByRole("button", { name: "Product Feedback" })).toHaveFocus();
     // The closed group has no sub-pages to visit; the next row wraps to the first.

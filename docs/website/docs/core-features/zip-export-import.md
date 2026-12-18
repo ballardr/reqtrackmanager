@@ -26,13 +26,13 @@ Every module's records travel with the project, and its organisation-level recor
 
 | Module | In a project bundle | In an organisation bundle |
 | --- | --- | --- |
-| Context & Strategy | Strategies, Future States, Guiding Principles, Pain Points (with attachments and per-persona scores), Open Questions, Pain Point types (overrides, project-only types, hidden defaults, definitions) and the links between them and to requirements | Pain Point types, and organisation-level Strategies, Future States and Guiding Principles |
+| Context & Strategy | Strategies, Future States, Guiding Principles, Pain Points (with attachments and per-persona scores), Open Questions, Pain point types (overrides, project-only types, hidden defaults, definitions) and the links between them and to requirements | Pain point types, and organisation-level Strategies, Future States and Guiding Principles |
 | Decisions | Decision types, Decisions (with attachments and tags) and their links | Decision templates |
 | Compliance | Assignments, assessments, evidence, reviews, requirement links and the standards the project is excepted from | Standards, vocabularies, mappings and the default compliance managers group |
 | Risk Management | [Risks, reviews and treatment links](../modules/risk-management-module/export-and-import.md) and risk types | Risk types |
 | Stakeholders & Personas | Personas, stakeholders, needs, groups, relationships and engagements with their findings | Organisation-level personas, stakeholders, groups and type vocabularies |
 | Product Feedback | [Enhancement requests](../modules/product-feedback-module/enhancement-request.md) with their evidence, external references, requesters, Pain Point and Requirement links, who was told, active merges, the submission policy and section order, plus the project's scoring criteria, external systems and request channels (with defaults it hid) | The organisation's inbox requests and merges, scoring criteria, external systems and request channels |
-| Workflow Capture | Workflows with their diagrams, lanes, stages, steps and connections, calls between diagrams, versions, the project's Workflow Settings choices, attachments, comments and tags | The organisation's own workflows, with the same content, and its Workflow Settings defaults |
+| Workflow Capture | Workflows with their diagrams, lanes, stages, steps and connections, calls between diagrams, versions, the project's Workflow settings choices, attachments, comments and tags | The organisation's own workflows, with the same content, and its Workflow settings defaults |
 
 Requirement actions keep their codes (`ACT-003`) and every comment and attachment. A bundle exported before actions were carried imports with the default action types and no actions.
 

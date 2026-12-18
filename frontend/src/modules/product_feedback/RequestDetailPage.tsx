@@ -8,7 +8,7 @@
  * `/orgs/:organizationId/modules/product_feedback/requests/:requestId`, the latter an always-mounted global route).
  *
  * - **Lifecycle**: the next forward step is the track's Promote and every other move the server's
- *   `allowed_next_statuses` allows is a row of the actions menu; declining needs a reason (a required comment). Delivered is set manually: when every Requirement realising an accepted request is complete the page
+ *   `allowed_next_statuses` allows is a row of the actions menu; rejecting needs a reason (a required comment). Delivered is set manually: when every Requirement realising an accepted request is complete the page
  *   prompts "Ready to deliver?" and never moves the status itself.
  * - **Controls follow `GET .../access`**: someone who may not triage sees no edit, merge or archive
  *   controls and cannot promote (the server refuses them regardless).
@@ -85,7 +85,7 @@ const REQUESTER_PAGE = 25;
 
 /** What a lifecycle button is called, by where the request is and where it goes. */
 function transitionLabel(from: RequestStatus, to: RequestStatus): string {
-  if (to === "declined") return "Decline";
+  if (to === "declined") return "Reject";
   if (to === "delivered") return "Mark delivered";
   if (to === "under_review") return from === "new" ? "Mark under review" : "Return to review";
   if (to === "accepted") return from === "delivered" ? "Reopen" : "Accept";
@@ -381,7 +381,7 @@ export function RequestDetailPage() {
       <>
           <DetailCard>
             {request.description ? <RecordField markdown math label="Description" value={request.description} /> : <p className="text-muted">No description.</p>}
-            {request.status === "declined" && request.decline_reason && <RecordField markdown label="Decline reason" value={request.decline_reason} />}
+            {request.status === "declined" && request.decline_reason && <RecordField markdown label="Rejection reason" value={request.decline_reason} />}
             <RecordPrincipalField
               label="Owner" ariaLabel="Request owner" principal={request.owner} orgUsers={orgUsers}
               organizationId={organization} projectId={projectId} readOnly={!canTriage} onChange={(o) => void setOwner(o)}
@@ -638,13 +638,13 @@ export function RequestDetailPage() {
 
       {pending && (
         <CommentConfirmDialog
-          title={pending.to === "declined" ? "Decline this request?" : `${transitionLabel(request.status, pending.to)}?`}
+          title={pending.to === "declined" ? "Reject this request?" : `${transitionLabel(request.status, pending.to)}?`}
           intro={
             pending.to === "declined" ? "A reason is required. It is kept with the request and shown to anyone told the outcome."
               : delivering ? "This records that the request has shipped, so the requesters can be informed. A comment is optional."
               : "A comment is optional."
           }
-          commentLabel={pending.to === "declined" ? "Decline reason" : "Comment"}
+          commentLabel={pending.to === "declined" ? "Rejection reason" : "Comment"}
           commentRequired={pending.to === "declined"}
           confirmLabel={transitionLabel(request.status, pending.to)}
           onConfirm={async (comment) => {

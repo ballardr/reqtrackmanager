@@ -481,7 +481,7 @@ def _add_merges(db: Session, requests: list[EnhancementRequest], entries: list[d
 
 
 def reset_for_template(data: dict[str, Any]) -> None:
-    """`ModuleProjectBundleHooks.template_reset`: starter requests become new, with no decline reason, merge,
+    """`ModuleProjectBundleHooks.template_reset`: starter requests become new, with no rejection reason, merge,
     requesters, informed parties or external references (people and systems of the template's own history)."""
     fresh_drafts(
         data.get("enhancement_requests", []), status=EnhancementRequestStatus.NEW.value, clear=("decline_reason", "merged_into"),

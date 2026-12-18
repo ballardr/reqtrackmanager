@@ -26,7 +26,7 @@ flowchart LR
     P -. "a person decides" .-> DL["Delivered"]
     R -- "Requested by" --> RE["Requesters"]
     DL --> CL["Close the loop"]
-    DEC["Declined"] --> CL
+    DEC["Rejected"] --> CL
     RE --> CL
 ```
 
@@ -36,14 +36,14 @@ When an accepted request's linked Requirements are all complete, the request sho
 
 ## Closing the loop
 
-People who asked should hear the outcome. Once a request is **Delivered** or **Declined**, its **Close the loop** section lists every requester, including those from merged duplicates, with a checkbox, a date and a note for each. A triager tells each person by the usual means (an email, a conversation) and ticks them off. **Mark all told** ticks everyone at once, and unticking withdraws it.
+People who asked should hear the outcome. Once a request is **Delivered** or **Rejected**, its **Close the loop** section lists every requester, including those from merged duplicates, with a checkbox, a date and a note for each. A triager tells each person by the usual means (an email, a conversation) and ticks them off. **Mark all told** ticks everyone at once, and unticking withdraws it.
 
 - **Nothing is sent.** The module does not email requesters, and external people never receive anything from it; this records that someone told them.
 - A requester added after the request was closed shows as still to tell.
 - The list badge shows how many are still to tell, and the [Close the loop](./reports.md#close-the-loop-f3) report lists every request with someone outstanding.
 - Requester names appear only to people allowed to see that Stakeholder or Persona.
 
-Recording who was told needs the Feedback Triager role, and is refused until the request is delivered or declined.
+Recording who was told needs the Feedback Triager role, and is refused until the request is delivered or rejected.
 
 ## Where this fits
 

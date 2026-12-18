@@ -16,7 +16,7 @@ flowchart LR
 ## Set up
 
 1. **Create the project** in ReqTrackManager for the product, and give the account that will connect a role that can edit requirements (stakeholder, administrator or manager).
-2. **Create a personal access token** (Preferences → Personal Access Tokens) scoped to that one organisation. See [Authenticating](../authenticating.md). Export it as `REQTRACK_TOKEN` in the shell that starts the agent. Never write it into a file.
+2. **Create a personal access token** (Preferences → Personal access tokens) scoped to that one organisation. See [Authenticating](../authenticating.md). Export it as `REQTRACK_TOKEN` in the shell that starts the agent. Never write it into a file.
 3. **Connect the agent** with a `.mcp.json` in the product repository. The server must be reachable over HTTPS; see [Deploying for remote clients](./deploying-for-remote-clients.md).
 
    ```json

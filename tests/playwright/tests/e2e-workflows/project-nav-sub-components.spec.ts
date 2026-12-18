@@ -74,37 +74,37 @@ test.describe("project nav: sub-components, order and scrolling", () => {
     const { project } = await setupProject(page);
     await page.goto(`/projects/${project.id}/admin`);
     await selectProjectAdminGroup(page, "Modules");
-    await expect(navLink(page, "Pain Point")).toBeVisible();
+    await expect(navLink(page, "Pain points")).toBeVisible();
 
     const moduleRow = page.locator(".module-settings-row", { has: page.getByText("Context & Strategy", { exact: true }) });
     await moduleRow.getByRole("button", { name: /components? ·/ }).click();
-    const painPoints = page.getByRole("switch", { name: "Enable Pain Points (Context & Strategy) for this project" });
+    const painPoints = page.getByRole("switch", { name: "Enable Pain points (Context & Strategy) for this project" });
 
     await painPoints.click();
     await expect(painPoints).toHaveAttribute("aria-checked", "false");
-    await expect(navLink(page, "Pain Point")).toHaveCount(0);
-    await expect(navLink(page, "Strategy")).toBeVisible();
+    await expect(navLink(page, "Pain points")).toHaveCount(0);
+    await expect(navLink(page, "Strategies")).toBeVisible();
 
     await painPoints.click();
     await expect(painPoints).toHaveAttribute("aria-checked", "true");
-    await expect(navLink(page, "Pain Point")).toBeVisible();
+    await expect(navLink(page, "Pain points")).toBeVisible();
   });
 
   test("module entries come before Project history and Project admin, which close the Project section", async ({ page }) => {
     const { project } = await setupProject(page);
     await page.goto(`/projects/${project.id}`);
-    await expect(navLink(page, "Open Question")).toBeVisible();
+    await expect(navLink(page, "Open questions")).toBeVisible();
     const names = await navLinkNames(page);
     expect(names.slice(-2)).toEqual(["Project history", "Project admin"]);
-    expect(names.indexOf("Open Question")).toBeLessThan(names.indexOf("Project history"));
-    expect(names.indexOf("Requirements due for review")).toBeLessThan(names.indexOf("Strategy"));
+    expect(names.indexOf("Open questions")).toBeLessThan(names.indexOf("Project history"));
+    expect(names.indexOf("Requirements due for review")).toBeLessThan(names.indexOf("Strategies"));
   });
 
   test("the rail list scrolls on its own and keeps clear of the collapse toggle, expanded and collapsed", async ({ page }) => {
     const { project } = await setupProject(page);
     await page.setViewportSize({ width: 1280, height: 420 });
     await page.goto(`/projects/${project.id}`);
-    await expect(navLink(page, "Open Question")).toBeVisible();
+    await expect(navLink(page, "Open questions")).toBeVisible();
 
     for (const state of ["expanded", "collapsed"]) {
       if (state === "collapsed") await page.getByRole("button", { name: "Collapse navigation" }).click();

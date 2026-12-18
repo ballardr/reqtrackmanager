@@ -204,7 +204,7 @@ export function StandardWorkspacePage() {
     <div className="stack">
       <RecordHeader
         recordLabel="Standard"
-        back={{ to: "/standards", label: "Compliance Standards" }}
+        back={{ to: "/standards", label: "Compliance standards" }}
         title={`${standard.reference} — ${standard.name}`}
         titleAddon={<EntitySwitcher label="Switch standard" currentId={standard.id} loadOptions={loadStandardSwitcherOptions} />}
         badges={standard.is_archived ? <Badge>Archived</Badge> : undefined}

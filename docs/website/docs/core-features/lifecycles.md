@@ -94,12 +94,12 @@ An organisation administrator can select **Required for every project** under **
 
 ## Workflows: Approved is read-only
 
-A workflow (Workflow Capture) is Draft, In review, Approved or Archived. Approved always needs an approver. **In review** is optional: a project can turn the step off under its lifecycle settings, and a workflow then moves from Draft straight to Approved.
+A workflow (Workflow Capture) is Draft, Under review, Approved or Archived. Approved always needs an approver. **Under review** is optional: a project can turn the step off under its lifecycle settings, and a workflow then moves from Draft straight to Approved.
 
 ```mermaid
 flowchart LR
-    D["Draft"] -->|"submit"| R["In review"] -->|"approver"| A["Approved<br/>(read-only)"]
-    D -->|"In review turned off, approver"| A
+    D["Draft"] -->|"submit"| R["Under review"] -->|"approver"| A["Approved<br/>(read-only)"]
+    D -->|"Under review turned off, approver"| A
     R -->|"edit"| R
     A -->|"Start revision"| V["Draft revision<br/>(approved version still in use)"]
     V -->|"discard revision"| A
@@ -109,11 +109,11 @@ flowchart LR
 - Starting a revision returns the workflow to Draft while the approved version stays in use, and approving the revision replaces it. **Restore** and **Publish to organisation** into an Approved workflow start a revision themselves.
 - A workflow can call only a workflow that has been approved.
 
-- Submitting and approving run the **flow check** and are refused while it reports an error. Each activity needs a failure connection, or the workflow needs a **default failure mode**; a connected process needs one start event, an end event and no unreachable or unfinished step. The **Flow check** button in the page toolbar counts the errors (else the warnings) and, with **Check workflow**, lists the problems at any time; choosing a problem opens its step. The button is offered only while the content can change (Draft, In review, Archived or a revision), so an Approved workflow and a kept version show none. A refused submission or approval opens the list. Editing is never refused.
-- **Content needed to approve**, in the **Approval** card of **Workflow Settings** (open it by its heading; it is closed until opened), decides whether a workflow with no steps is a warning (**Not required**) or an error (**Steps required**).
+- Submitting and approving run the **flow check** and are refused while it reports an error. Each activity needs a failure connection, or the workflow needs a **default failure mode**; a connected process needs one start event, an end event and no unreachable or unfinished step. The **Flow check** button in the page toolbar counts the errors (else the warnings) and, with **Check workflow**, lists the problems at any time; choosing a problem opens its step. The button is offered only while the content can change (Draft, Under review, Archived or a revision), so an Approved workflow and a kept version show none. A refused submission or approval opens the list. Editing is never refused.
+- **Content needed to approve**, in the **Approval** card of **Workflow settings** (open it by its heading; it is closed until opened), decides whether a workflow with no steps is a warning (**Not required**) or an error (**Steps required**).
 - An Approved workflow that a later rule refuses (a called workflow archived since, for example) stays Approved and is marked **No longer valid**. The mark opens the list of problems, whose rows open the step; start a revision to correct them.
-- A workflow that is In review can still be changed and stays In review, so it is approved as it then stands. An approval made from a page opened before the change is refused until the page is reloaded.
-- **Changes during review**, in the **Review** card of **Workflow Settings**, can guard this. With the guard, a changed workflow shows **Changed since submission**, and where a separate approver is required, nobody who changed it during the review may approve it. The copy made at submission is in the version list. A project with no choice of its own follows its parent project, then the organisation, which may stop projects choosing; the guard is off until chosen. On the project's page each open card names where its value comes from (**Set on this project**, **Inherited from parent project**, **Inherited from organisation** or **Module default**), and **Use inherited value** returns a project's own choice to the inherited one. Where the organisation has stopped projects choosing, the value is shown as text with the reason.
+- A workflow that is Under review can still be changed and stays Under review, so it is approved as it then stands. An approval made from a page opened before the change is refused until the page is reloaded.
+- **Changes during review**, in the **Review** card of **Workflow settings**, can guard this. With the guard, a changed workflow shows **Changed since submission**, and where a separate approver is required, nobody who changed it during the review may approve it. The copy made at submission is in the version list. A project with no choice of its own follows its parent project, then the organisation, which may stop projects choosing; the guard is off until chosen. On the project's page each open card names where its value comes from (**Set on this project**, **Inherited from parent project**, **Inherited from organisation** or **Module default**), and **Use inherited value** returns a project's own choice to the inherited one. Where the organisation has stopped projects choosing, the value is shown as text with the reason.
 - An imported workflow always arrives as Draft.
 - **Publish to organisation** copies a project's workflow into an organisation workflow, which arrives as Draft, so the organisation's flow check and approval apply to it. Where a separate approver is required, the person who published it may not approve it.
 - A step can call another workflow. A called workflow cannot be archived or deleted until the calls are removed.

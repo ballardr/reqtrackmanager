@@ -512,7 +512,7 @@ export interface PainPointFieldValues {
   scores?: PainPointScoreInput[];
 }
 
-// --- Pain Point scoring --------------------------------------------
+// --- Pain point scoring --------------------------------------------
 
 /** How per-persona scores combine into one (`pain_point_scores.RollupMethod`). */
 export type PainPointRollup = "weighted_average" | "worst_case" | "average";
@@ -762,7 +762,7 @@ export type OpenQuestionStatus = "open" | "investigating" | "ready_for_decision"
 export const OPEN_QUESTION_STATUS_LABEL: Record<OpenQuestionStatus, string> = {
   open: "Open",
   investigating: "Investigating",
-  ready_for_decision: "Ready for Decision",
+  ready_for_decision: "Ready for decision",
   resolved: "Resolved",
   withdrawn: "Withdrawn",
 };

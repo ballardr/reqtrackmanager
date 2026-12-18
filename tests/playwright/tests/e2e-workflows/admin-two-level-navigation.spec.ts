@@ -21,22 +21,22 @@ test.describe("admin menus: two-level navigation", () => {
     const header = page.getByRole("button", { name: "Product Feedback", exact: true });
     await test.step("the group starts closed and lists no sub-pages", async () => {
       await expect(header).toHaveAttribute("aria-expanded", "false");
-      await expect(page.getByRole("link", { name: "Request Scoring", exact: true })).toHaveCount(0);
+      await expect(page.getByRole("link", { name: "Request scoring", exact: true })).toHaveCount(0);
     });
 
     await test.step("opening the group does not leave the page, and a sub-page has a two-level address", async () => {
       await header.click();
       await expect(header).toHaveAttribute("aria-expanded", "true");
       await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/admin/?$`));
-      await page.getByRole("link", { name: "Request Scoring", exact: true }).click();
+      await page.getByRole("link", { name: "Request scoring", exact: true }).click();
       await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/admin/product-feedback/product-feedback-scoring$`));
-      await expect(page.getByRole("link", { name: "Request Scoring", exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(page.getByRole("link", { name: "Request scoring", exact: true })).toHaveAttribute("aria-current", "page");
     });
 
     await test.step("a reload keeps the group open on the same sub-page", async () => {
       await page.reload();
       await expect(header).toHaveAttribute("aria-expanded", "true");
-      await expect(page.getByRole("link", { name: "Request Scoring", exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(page.getByRole("link", { name: "Request scoring", exact: true })).toHaveAttribute("aria-current", "page");
     });
 
     await test.step("the group can be closed and the keyboard moves between rows", async () => {
@@ -51,7 +51,7 @@ test.describe("admin menus: two-level navigation", () => {
 
     await test.step("the helper reaches a sub-page of a closed group", async () => {
       await page.goto(`/projects/${project.id}/admin/overview`);
-      await selectProjectAdminGroup(page, "Request Channels", "Product Feedback");
+      await selectProjectAdminGroup(page, "Request channels", "Product Feedback");
       await expect(page).toHaveURL(/\/admin\/product-feedback\/product-feedback-request-channels$/);
     });
   });
@@ -62,7 +62,7 @@ test.describe("admin menus: two-level navigation", () => {
     await test.step("a project: the earlier one-level address", async () => {
       await page.goto(`/projects/${project.id}/admin/product-feedback-request-channels`);
       await expect(page).toHaveURL(/\/admin\/product-feedback\/product-feedback-request-channels$/);
-      await expect(page.getByRole("link", { name: "Request Channels", exact: true })).toHaveAttribute("aria-current", "page");
+      await expect(page.getByRole("link", { name: "Request channels", exact: true })).toHaveAttribute("aria-current", "page");
     });
 
     await test.step("a project: the group address opens its first page", async () => {

@@ -200,7 +200,7 @@ class BoundaryPosition(str, enum.Enum):
 
 
 WORKFLOW_STATUS_LABEL: dict[str, str] = {
-    "draft": "Draft", "in_review": "In review", "approved": "Approved", "archived": "Archived",
+    "draft": "Draft", "in_review": "Under review", "approved": "Approved", "archived": "Archived",
 }
 LANE_LABEL_LABEL: dict[str, str] = {"name": "Lane name", "name_and_actor": "Lane name and actor", "actor": "Actor"}
 LINE_NAMES_LABEL: dict[str, str] = {"header": "Header column", "right": "Right edge", "hidden": "Hidden"}

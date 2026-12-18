@@ -1,7 +1,7 @@
 /**
  * Module: modules/workflow_capture/WorkflowSettingsCard
  *
- * One group of the Workflow Settings pages (Project Administration and Organisation Administration) drawn as a card whose
+ * One group of the Workflow settings pages (Project Administration and Organisation Administration) drawn as a card whose
  * heading closes, the shape every other settings page uses (docs/ux-style-guide.md, "Pattern: settings hierarchy").
  *
  * Responsibilities: a `CollapsibleSection` whose open or closed state is remembered per person, separately for the

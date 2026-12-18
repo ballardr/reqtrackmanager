@@ -5,7 +5,7 @@ import { apiHeaders, deleteOrgOnCleanup, ensureExpanded, installCleanupHook, log
 /**
  * Workflow step types: the Type field lists the common types first, each with its symbol and meaning, and the rest under
  * More types; an Event takes a trigger (message or input, timer, condition) and the words it waits for, which the outline
- * shows in a column; a project chooses which types are common on Workflow Settings, and the BPMN Add step menu follows it.
+ * shows in a column; a project chooses which types are common on Workflow settings, and the BPMN Add step menu follows it.
  * Each test builds its own organisation through the API and deletes it afterwards, so it runs alone, repeated or in any order.
  */
 const API = "http://localhost:8000/api/v1";
@@ -136,7 +136,7 @@ test.describe("Workflow step types", () => {
     await expect(editor.getByRole("textbox", { name: /^Waits for/ })).toHaveCount(0);
   });
 
-  test("a project chooses its common types on Workflow Settings and the Add step menu follows", async ({ page, request }) => {
+  test("a project chooses its common types on Workflow settings and the Add step menu follows", async ({ page, request }) => {
     const world = await buildWorld(request);
     await loginAs(page, world.email);
     await page.goto(`/projects/${world.projectId}/admin/workflow-capture-settings`);

@@ -149,7 +149,7 @@ export function ProjectOpenQuestionsPage() {
   return (
     <div className="container stack">
       <ListPageLayout
-        title="Open Question"
+        title="Open questions"
         columnChooser={shown.chooser}
         records={{ projectId, recordType: "open_question", filters: filterParams().toString(), onImported: reloadOpenQuestions }}
         actions={
@@ -187,7 +187,7 @@ export function ProjectOpenQuestionsPage() {
         }
       >
         <DirectoryTable
-          ariaLabel="Open Questions"
+          ariaLabel="Open questions"
           columns={shown.columns}
           rows={sortRows(filtered, listSort.sort, OPEN_QUESTION_SORT_VALUES)}
           sort={listSort.sort}
