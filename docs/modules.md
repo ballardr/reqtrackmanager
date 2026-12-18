@@ -4606,6 +4606,27 @@ flowchart LR
 - **Approval policies.** The list is the record sub-type source (`subtype_of`): a type an approval policy names cannot be renamed, deleted or hidden.
 - **Bundles and templates.** The project bundle's `decision_types` carries the project's rows and its hidden defaults, the organisation bundle carries the organisation list, and a list-shaped `decision_types` from an older bundle is imported as project-only types. A template project classifies `decision_types` as configuration, so a project created from it copies them.
 
+### 4l31. Review dates on approved records
+
+A record type that is reviewed on a schedule declares `ModuleDefinition.review_dates[type] = ReviewDateSchedule(closed_statuses=...)` and gets the date, the reviewer, reminders and the Review policy tab with no per-type column or code. Decisions, Strategies, Future States, Guiding Principles and Workflows declare it.
+
+```mermaid
+flowchart LR
+    D["record_reviews<br/>type, id, review_date, reviewer, reminder stamps"] --> A["adapter_for(type, schedule)<br/>(ReviewAdapter)"]
+    A --> E["services.review_engine<br/>daily sweep, due lists"]
+    A --> P["Review policy tab<br/>(get_review_adapters)"]
+    E --> N["record_review_due and<br/>record_review_overdue notices"]
+    D --> X["record table column, project and<br/>organisation bundle, report field"]
+```
+
+- **Table.** One `record_reviews` row per record, keyed by type string and record id (the pattern of tags and placements); the owner is exactly one of `project_id` or `organization_id`; the reviewer is a principal (user or group); `due_notified_for` and `overdue_notified_for` hold the date each reminder was sent for, so a reschedule re-arms both.
+- **Routes.** `GET`, `PUT` and `POST .../record` under `/projects/{id}/artefacts/{type}/{id}/review`, and the same under `/orgs/{id}/artefacts/{type}/{id}/review` for a record the organisation owns; `GET /projects/{id}/review-types` lists the types a project can give a date. A type without a review date answers `supported: false` to a read and 404 to a write.
+- **Who may.** Changing the date and reviewer needs the authority to tag the type (`services.tags.can_tag`; an organisation administrator on an organisation page). Recording a review also admits the record's reviewer (a user, or a member of a reviewer group) and, for a record with no reviewer, the review policy's default owner. Each change is one audit event (`review_scheduled`, `review_cleared`, `review_recorded`) with the dates and reviewer kind and never the note.
+- **Time shape.** The date is a calendar date, the person's own day: it is stored as a `date`, judged against `effective_today()` (the `X-Client-Date` header) when set or recorded, and the sweep compares it with the UTC date. A review policy's interval limits how far ahead the date may be. A recorded review stores when and by whom (a UTC instant) and a note of up to 500 characters.
+- **Reminders.** `record_reviews.adapter_for` builds the `ReviewAdapter`; `services.review_engine` sends one "due" and one "overdue" notice per date to the reviewer, or, with none, the review policy's default owner, then the project managers (the organisation administrators for an organisation-owned record). A record in a `closed_statuses` state, or archived, is not reminded and is not on the due list. The notices name the record by its qualified code.
+- **Surfaces.** The record header's tag row shows `RecordReviewChip` (date, Overdue badge, Record review, Change); an organisation page uses `RecordReviewControl`; a create form shows `ReviewField` inside `TagField` and `useCommitTags` sets the date once the record exists. The shared `review_date` column of `RecordTableProvider` exports and imports the date (a person or group reviewer travels in the project and organisation bundles, `record_review_entry` and `restore_record_review`), and the shared `review_date` report field prints and groups it.
+- **Search.** The date is not a searchable text field, so no `SearchField` is declared. A deleted record removes its row (`forget_record_review`) and deleting a reviewer group clears the reviewer (`PrincipalReference` "record reviewers").
+
 ---
 
 ## Where to go next

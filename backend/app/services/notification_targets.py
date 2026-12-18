@@ -57,6 +57,7 @@ _STAGE_TYPES = (
 _RECORD_TYPES = (
     "change_request_submitted", "stakeholder_input_requested", "change_request_approved", "change_request_rejected",
     "requirements_updated", "comment_added", "requirement_review_due", "record_approval_requested", "record_decided",
+    "record_review_due", "record_review_overdue",
 )
 
 #: Ordered target kinds per core notification type (module-owned types are declared by their module).

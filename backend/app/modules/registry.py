@@ -51,6 +51,7 @@ from app.modules.seams import (
     RecordListFilter,
     RecordSubtypeResolver,
     ReviewAdapter,
+    ReviewDateSchedule,
     RuleConditionField,
     SetupFileDefinition,
 )
@@ -2955,6 +2956,10 @@ class ModuleDefinition:
             type whose projects can add to its vocabulary registers it, so a rule offers the project's own sub-types
             (`get_record_subtype_options`); without it a rule is offered `subtype_providers`' organisation-wide names.
         review_adapters: Maps an artefact type to the `ReviewAdapter` the review engine reads its schedule through.
+        review_dates: Maps an artefact type to a `ReviewDateSchedule`: the type can be given a review date and a reviewer in
+            the shared `record_reviews` table. The registry builds the type's `ReviewAdapter` from it
+            (`services.record_reviews.adapter_for`), so the type needs no column, query or reminder code of its own;
+            a type is declared here or in `review_adapters`, never both.
         lifecycles / no_lifecycle: `LifecycleDefinition`s for the record types that move through states, or `{type: reason}`
             for a registered type that does not (it has no status path, or the path is a part of another record). A backend
             test fails for a registered type with neither.
@@ -3090,6 +3095,7 @@ class ModuleDefinition:
         default_factory=dict
     )
     review_adapters: dict[str, ReviewAdapter] = field(default_factory=dict)
+    review_dates: dict[str, ReviewDateSchedule] = field(default_factory=dict)
     approval_gates: dict[str, ApprovalGateDefinition] = field(default_factory=dict)
     no_lifecycle: dict[str, str] = field(default_factory=dict)
     baseline_check_providers: tuple[BaselineCheckProvider, ...] = field(default=())
@@ -5581,14 +5587,28 @@ def get_record_subtype_options(
 
 def get_review_adapters() -> dict[str, tuple[str, ReviewAdapter]]:
     """`{artefact type: (module key, ReviewAdapter)}` for every type with a review schedule: the core types' (module key
-    `""`, `services.reviews`) and each module's `review_adapters`. A type claimed twice keeps the first."""
+    `""`, `services.reviews`), each module's `review_adapters` and the adapter built for each module `review_dates`
+    entry. A type claimed twice keeps the first."""
+    from app.services.record_reviews import adapter_for
     from app.services.reviews import CORE_REVIEW_ADAPTERS
 
     merged: dict[str, tuple[str, ReviewAdapter]] = {t: ("", a) for t, a in CORE_REVIEW_ADAPTERS.items()}
     for key, definition in get_module_registry().items():
         for artefact_type, adapter in definition.review_adapters.items():
             merged.setdefault(artefact_type, (key, adapter))
+        for artefact_type, schedule in definition.review_dates.items():
+            merged.setdefault(artefact_type, (key, adapter_for(artefact_type, schedule)))
     return merged
+
+
+def get_review_date_schedules() -> dict[str, tuple[str, ReviewDateSchedule]]:
+    """`{artefact type: (module key, ReviewDateSchedule)}` for every type that keeps its review date in the shared
+    `record_reviews` table."""
+    return {
+        artefact_type: (key, schedule)
+        for key, definition in get_module_registry().items()
+        for artefact_type, schedule in definition.review_dates.items()
+    }
 
 
 def get_baseline_check_providers() -> list[tuple[str, BaselineCheckProvider]]:

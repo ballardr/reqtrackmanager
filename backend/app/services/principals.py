@@ -48,6 +48,7 @@ from app.models.org_dashboard import OrganizationDashboardViewer
 from app.models.organization import OrgGroup
 from app.models.policy import PolicyAudience
 from app.models.project import Project, ProjectGroup, ProjectStage
+from app.models.record_review import RecordReview
 from app.models.requirement import RequirementVersion
 from app.models.requirement_action import RequirementAction
 from app.models.service_user import ServiceUserProfile
@@ -117,6 +118,11 @@ CORE_PRINCIPAL_REFERENCES: tuple[PrincipalReference, ...] = (
     PrincipalReference(
         model=PolicyAudience, field="audience", label="policy audiences", audit_entity_type="policy",
         mandatory=True, multi_valued=True, record_id_field="policy_id",
+    ),
+    # Optional: deleting a group clears a record's reviewer (the reminder then falls back to the review policy's owner).
+    PrincipalReference(
+        model=RecordReview, field="reviewer", label="record reviewers", audit_entity_type="record_review",
+        record_id_field="artefact_id",
     ),
     # Optional: deleting a group clears the responsible party (the access review then flags the service user).
     PrincipalReference(

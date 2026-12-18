@@ -535,7 +535,9 @@ export type CoreNotificationType =
   | "compliance_standard_update_review_needed"
   | "compliance_assignment_created"
   | "record_approval_requested"
-  | "record_decided";
+  | "record_decided"
+  | "record_review_due"
+  | "record_review_overdue";
 
 /** A core type or a key a module registered (`ModuleDefinition.notification_types`);
  * the latter is labelled by the backend (`NotificationPreference.label`). */

@@ -66,6 +66,8 @@ const en = {
       compliance_assignment_created: "New compliance assignment",
       record_approval_requested: "A record awaits your approval",
       record_decided: "Your record was approved or refused",
+      record_review_due: "A record is due for review",
+      record_review_overdue: "A record review is overdue",
     },
   },
   login: {
@@ -3752,6 +3754,37 @@ const en = {
     },
     column: "External references",
   },
+  /** The review date of a record: the chip in its header, the dialogs and the create form's field. */
+  recordReviews: {
+    label: "Review",
+    /** Tooltip of the review chip. */
+    kind: "Review date",
+    chipLabel: (date: string) => `Review due ${date}`,
+    noDate: "Review date not set",
+    overdue: "Overdue",
+    lastReview: (when: string, who: string | null) => (who ? `Last reviewed on ${when} by ${who}.` : `Last reviewed on ${when}.`),
+    lastNote: (note: string) => `Review note: ${note}`,
+    /** The button that adds a first review date, and the dialog it opens. */
+    addLabel: "Add review date",
+    scheduleTitle: "Review date",
+    editLabel: "Change the review date",
+    recordLabel: "Record review",
+    recordTitle: "Record a review",
+    reviewDate: "Review date",
+    reviewer: "Reviewer",
+    reviewerEmpty: "No reviewer",
+    reviewerAria: "Reviewer",
+    note: "Review note",
+    nextReviewDate: "Next review date",
+    intervalHint: (days: number) => `The review policy allows at most ${days} days until the next review.`,
+    saved: "Review date saved.",
+    recorded: "Review recorded.",
+    saveFailed: (message: string) => `Could not save the review date: ${message}`,
+    recordFailed: (message: string) => `Could not record the review: ${message}`,
+    create: {
+      failed: (message: string) => `The record was saved, but its review date was not set: ${message} Set it from the record.`,
+    },
+  },
   lifecycleSettings: {
     heading: "Lifecycles",
     loadFailed: "The lifecycle settings could not be loaded.",
@@ -4196,6 +4229,11 @@ const en = {
     recordComponentsFilter: "Shows records placed in any chosen component or category.\nA component chosen alone matches the record whatever its category.",
     // External references on any record
     recordReferences: "Items in outside systems, such as a Jira issue or a DOORS requirement, that this record relates to. Each has a system and a key, and opens the item when a link is available. Every list can be filtered by them.",
+    // The review date of a record
+    recordReviewDate: "When this record is next due for review. Reminders are sent ahead of the date, and again once it has passed. A review policy can limit how far ahead it may be.",
+    recordReviewer: "The person or group that reviews this record and is reminded. When none is named, the review policy's default owner is reminded, else the project managers.",
+    recordReviewNote: "What the review found, in a sentence. It is kept as the last review of the record.",
+    recordNextReviewDate: "When the next review is due. It must be after today, and a review policy can limit how far ahead it may be. Leave it empty when no further review is planned.",
     referenceSystem: "The outside system the item is in, chosen from the list set up for your organisation and this project.",
     referenceKey: "The item's identifier in that system, for example PROJ-123. Lists and searches find the record by it.",
     referenceLink: "A web address (http or https) that opens the item. Without one, the link is built from the system's link template and the key, where the system has one.",

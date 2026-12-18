@@ -76,6 +76,7 @@ from app.models.project_status import ProjectStatusDefinition
 from app.models.rate_limit import RateLimitBucket
 from app.models.record_comment import RecordComment, RecordCommentFile, RecordCommentPin, RecordCommentReaction
 from app.models.record_policy import OrganizationRecordSensitivityOverride, ServerRecordSensitivityDefault
+from app.models.record_review import RecordReview
 from app.models.relationship import ArtefactLink
 from app.models.report_folder import ReportFolder
 from app.models.report_font import ServerReportFont
@@ -135,6 +136,7 @@ __all__ = [
     "RecordCommentFile",
     "RecordCommentReaction",
     "RecordCommentPin",
+    "RecordReview",
     "ArtefactTag",
     "Tag",
     "Announcement",

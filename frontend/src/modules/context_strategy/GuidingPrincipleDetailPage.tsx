@@ -29,6 +29,7 @@ import { api } from "../../api/client";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { RecordActivity } from "../../components/RecordActivity";
 import { recordActivityKey } from "../../components/recordActivityKey";
+import { RecordReviewControl } from "../../components/RecordReviewChip";
 import { RecordTags } from "../../components/RecordTags";
 import { PrincipalBadge } from "../../components/PrincipalBadge";
 import { ArtefactCommentsSection } from "../../components/ArtefactCommentsSection";
@@ -293,7 +294,7 @@ export function GuidingPrincipleDetailPage() {
         title={guidingPrinciple.name}
         code={guidingPrinciple.unique_code}
         approval={approval.status}
-        tags={projectId ? <RecordTags projectId={projectId} artefactType="guiding_principle" artefactId={guidingPrinciple.id} /> : undefined}
+        tags={projectId ? <RecordTags projectId={projectId} artefactType="guiding_principle" artefactId={guidingPrinciple.id} /> : organizationId ? <RecordReviewControl scope={{ organizationId }} artefactType="guiding_principle" artefactId={guidingPrinciple.id} /> : undefined}
         codeOwner={codeOwner}
         back={{ to: backLink, label: "Guiding principles" }}
         badges={

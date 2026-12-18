@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1, 2, 2b, 2c, 2d and 2d.2 are done (2026-12-18); the triage of Phase 2 added Phases 2c to 2i. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e and 2f are done; the triage of Phase 2 added Phases 2c to 2i. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-8 / 32 phases complete. Next: Phase 2f (review dates for the approved-record types).
+9 / 32 phases complete. Next: Phase 2g (Compliance and Traceability reports).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -18,7 +18,7 @@
 | 2d | Consistency fixes: approval and comment notifications for module records | 4, 16 | [x] |
 | 2d.2 | Consistency fixes: subscribers on every record; a first comment subscribes the commenter | 4, 16 | [x] |
 | 2e | Consistency fixes: Decision Types get an organisation tier | 4, 16 | [x] |
-| 2f | Consistency fixes: review dates for the approved-record types | 4, 16 | [ ] |
+| 2f | Consistency fixes: review dates for the approved-record types | 4, 16 | [x] |
 | 2g | Consistency fixes: Compliance and Traceability reports in the report designer | 4, 16 | [ ] |
 | 2h | Consistency fixes: module route coverage check and the missing browser specifications | 4, 16 | [ ] |
 | 2i | Consistency fixes: behaviour parity of editors and record actions (survey, triage, fixes) | 4, 16 | [ ] |
@@ -244,6 +244,7 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Risk:** a per-type sweep or reminder; a new column on released tables.
 - **Outcome:** a review date and a `ReviewAdapter` for Decision, Strategy, Future State, Guiding Principle and Workflow, reminders by `services.review_engine`, the Review policy tab listing them, the review date in each create and edit form, export, import, bundles, search and reports. The date is a calendar date (a person's own day, `effective_today()`).
 - **Tests:** per type: adapter, reminders at the boundary hours, bundle round trip, the policy tab; Storybook and Playwright.
+- **Done 2026-12-19:** see `docs/decisions.md` ("Phase 2f, review dates for approved records") and `docs/modules.md` section 4l31. One shared table `record_reviews` (migration 0233) and `ModuleDefinition.review_dates` instead of a column per type; the date is edited from the record header and chosen on the create form.
 
 ### Phase 2g. Consistency fixes: Compliance and Traceability reports
 

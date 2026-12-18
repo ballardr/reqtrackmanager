@@ -25,6 +25,7 @@ from app.seeding.demo_api import (
     attach_picture,
     create_artefact_link,
     enable_module,
+    set_review_date,
     tag_record,
     web,
 )
@@ -229,6 +230,13 @@ def seed_records(ctx: SeedContext) -> None:
         decision_maker_id=demo_admin["user_id"],
     )
     advance_decision_to_review(h_pm, drone["id"], gimbal_decision["id"], submit_for_review=False)
+
+    print("  Giving the dual-controller Decision a review date and the modem Decision one that is due today...")
+    set_review_date(
+        h_pm, f"projects/{drone['id']}", "decision", dual_fc_decision["id"], (date.today() + timedelta(days=60)).isoformat(),
+        {"type": "user", "id": demo_admin["user_id"]},
+    )
+    set_review_date(h_pm, f"projects/{drone['id']}", "decision", modem_decision["id"], date.today().isoformat())
 
     ctx.drone_decision_types = drone_decision_types
     ctx.dual_fc_decision = dual_fc_decision

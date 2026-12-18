@@ -547,6 +547,22 @@ class ReviewAdapter:
 
 
 @dataclass(frozen=True)
+class ReviewDateSchedule:
+    """A record type that can be given a review date, kept in the shared `record_reviews` table
+    (`services.record_reviews`), with the review engine's adapter built for it.
+
+    Attributes:
+        closed_statuses: The record's statuses in which no review is due and no reminder is sent (an end state); an
+            archived record is never reminded either.
+
+    The sub-component that serves the type (`registry.subcomponent_serving`) must also be effective in a project for the
+    review date to apply.
+    """
+
+    closed_statuses: frozenset[str] = frozenset()
+
+
+@dataclass(frozen=True)
 class BaselinePolicy:
     """What governance policy asks of a project's baselines and approvals: the answer of `GovernanceSeam.BASELINE`
     (`services.baseline` reads it before a baseline is written or a record is approved).

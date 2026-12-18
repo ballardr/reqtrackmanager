@@ -89,6 +89,9 @@ class NotificationType(str, enum.Enum):
     RECORD_APPROVAL_REQUESTED = "record_approval_requested"
     # A record of any type was approved or refused (services/record_notices.py).
     RECORD_DECIDED = "record_decided"
+    # A record of any type with a review date is due for review, or the review is overdue (services/record_reviews.py).
+    RECORD_REVIEW_DUE = "record_review_due"
+    RECORD_REVIEW_OVERDUE = "record_review_overdue"
 
 
 class DigestMode(str, enum.Enum):

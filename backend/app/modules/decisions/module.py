@@ -58,6 +58,7 @@ from app.modules.registry import (
     PrincipalReference,
     SeedHook,
 )
+from app.modules.seams import ReviewDateSchedule
 from app.services.report_framework import report_mcp_tools
 
 DECISIONS_MODULE_KEY = "decisions"
@@ -257,6 +258,7 @@ MODULE_DEFINITION = ModuleDefinition(
     },
     activity_link_ends={_activity_links.LINK_EVENT_TYPE: _activity_links.link_ends},
     search_providers=SEARCH_PROVIDERS,
+    review_dates={DECISION_ARTEFACT_TYPE: ReviewDateSchedule(closed_statuses=frozenset({"rejected", "superseded"}))},
     markdown_fields=MARKDOWN_FIELDS,
     plain_text_fields=PLAIN_TEXT_FIELDS,
     report_fields=REPORT_FIELDS,

@@ -23,6 +23,7 @@ import type { FileAsset } from "../../api/types";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { RecordActivity } from "../../components/RecordActivity";
 import { recordActivityKey } from "../../components/recordActivityKey";
+import { RecordReviewControl } from "../../components/RecordReviewChip";
 import { RecordTags } from "../../components/RecordTags";
 import { ArtefactCommentsSection } from "../../components/ArtefactCommentsSection";
 import { toggledReaction } from "../../components/commentReactions";
@@ -256,7 +257,7 @@ export function StrategyDetailPage() {
         title={strategy.title}
         code={strategy.unique_code}
         approval={approval.status}
-        tags={projectId ? <RecordTags projectId={projectId} artefactType="strategy" artefactId={strategy.id} /> : undefined}
+        tags={projectId ? <RecordTags projectId={projectId} artefactType="strategy" artefactId={strategy.id} /> : organizationId ? <RecordReviewControl scope={{ organizationId }} artefactType="strategy" artefactId={strategy.id} /> : undefined}
         codeOwner={codeOwner}
         back={{ to: backLink, label: "Strategies" }}
         badges={

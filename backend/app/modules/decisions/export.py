@@ -33,6 +33,7 @@ from app.services.bundle_record_links import link_key, restored_record
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
 from app.services.principals import principal_columns_from_bundle, principal_to_bundle
+from app.services.record_reviews import prime_record_reviews, record_review_entry, restore_record_review
 from app.services.sequences import generate_unique_code
 from app.services.tags import prime_record_tag_names, record_tag_names, restore_record_tags
 from app.services.template_reset import fresh_drafts
@@ -110,6 +111,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     emails = {u.id: u.email for u in db.scalars(select(User).where(User.id.in_({u for u in user_ids if u})))} if decisions else {}
     prime_record_tag_names(db, DECISION_ARTEFACT_TYPE, [d.id for d in decisions])
     prime_record_placements(db, DECISION_ARTEFACT_TYPE, [d.id for d in decisions])
+    prime_record_reviews(db, DECISION_ARTEFACT_TYPE, [d.id for d in decisions])
     prime_record_references(db, DECISION_ARTEFACT_TYPE, [d.id for d in decisions])
     prime_file_links(db, DecisionFile, "decision_id", [d.id for d in decisions])
     entries = [
@@ -123,6 +125,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
             "link_key": link_key(DECISION_ARTEFACT_TYPE, d.id),
             "tags": record_tag_names(db, DECISION_ARTEFACT_TYPE, d.id),
             "placements": record_placements(db, DECISION_ARTEFACT_TYPE, d.id),
+            "review": record_review_entry(db, DECISION_ARTEFACT_TYPE, d.id),
             "external_references": record_references(db, DECISION_ARTEFACT_TYPE, d.id),
             "attachments": export_file_links(db, DecisionFile, "decision_id", d.id, assets),
         }
@@ -191,6 +194,10 @@ def import_project_data(
         restore_record_placements(
             db, project_id=project.id, actor_id=creator_id,
             artefact_type=DECISION_ARTEFACT_TYPE, artefact_id=decision.id, entries=entry.get("placements"),
+        )
+        restore_record_review(
+            db, organization_id=organization_id, project_id=project.id, actor_id=creator_id,
+            artefact_type=DECISION_ARTEFACT_TYPE, artefact_id=decision.id, entry=entry.get("review"),
         )
         restore_record_references(
             db, organization_id=organization_id, record_project_id=project.id, actor_id=creator_id,

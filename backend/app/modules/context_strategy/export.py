@@ -117,6 +117,7 @@ from app.services.current_versions import prime_current_versions, primed_current
 from app.services.external_references import prime_record_references, record_references, restore_record_references
 from app.services.placements import prime_record_placements, record_placements, restore_record_placements
 from app.services.principals import principal_columns_from_bundle, principal_to_bundle
+from app.services.record_reviews import prime_record_reviews, record_review_entry, restore_record_review
 from app.services.scoring import list_levels, seed_missing_scoring_levels
 from app.services.scoring_custom import export_definitions, import_definitions
 from app.services.sequences import generate_unique_code
@@ -252,6 +253,7 @@ def _versioned_json(
         "link_key": link_key(spec.artefact_type, record.id),
         "tags": record_tag_names(db, spec.artefact_type, record.id),
         "placements": record_placements(db, spec.artefact_type, record.id),
+        "review": record_review_entry(db, spec.artefact_type, record.id),
         "external_references": record_references(db, spec.artefact_type, record.id),
     }
     if spec.owner:
@@ -300,6 +302,10 @@ def _create_versioned(
         db, project_id=project_id, actor_id=creator_id,
         artefact_type=spec.artefact_type, artefact_id=record.id, entries=entry.get("placements"),
     )
+    restore_record_review(
+        db, organization_id=organization_id, project_id=project_id, actor_id=creator_id,
+        artefact_type=spec.artefact_type, artefact_id=record.id, entry=entry.get("review"),
+    )
     restore_record_references(
         db, organization_id=organization_id, record_project_id=project_id, actor_id=creator_id,
         artefact_type=spec.artefact_type, artefact_id=record.id, entries=entry.get("external_references"),
@@ -341,6 +347,7 @@ def export_org_files(db: Session, org: Organization, assets: dict[uuid.UUID, Fil
         emails = _emails(db, {r.creator_id for r in records} | {r.archived_by for r in records})
         prime_record_tag_names(db, spec.artefact_type, [r.id for r in records])
         prime_record_placements(db, spec.artefact_type, [r.id for r in records])
+        prime_record_reviews(db, spec.artefact_type, [r.id for r in records])
         prime_record_references(db, spec.artefact_type, [r.id for r in records])
         prime_file_links(db, spec.file_model, spec.file_fk, [r.id for r in records])
         out[spec.key] = [
@@ -534,6 +541,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
         prime_current_versions(db, spec.version, spec.fk, [r.id for r in records])
         prime_record_tag_names(db, spec.artefact_type, [r.id for r in records])
         prime_record_placements(db, spec.artefact_type, [r.id for r in records])
+        prime_record_reviews(db, spec.artefact_type, [r.id for r in records])
         prime_record_references(db, spec.artefact_type, [r.id for r in records])
         prime_file_links(db, spec.file_model, spec.file_fk, [r.id for r in records])
         out[spec.key] = [

@@ -123,6 +123,27 @@ def reference_record(
     return r.json()
 
 
+def set_review_date(
+    headers: dict, owner_path: str, artefact_type: str, artefact_id: str, review_date: str, reviewer: dict | None = None,
+) -> dict:
+    """Gives a record a review date (`YYYY-MM-DD`) and optionally a reviewer (`{"type", "id"}`).
+
+    Args:
+        headers: The caller's headers (a manager of the record).
+        owner_path: `projects/<id>` for a project record, `orgs/<id>` for an organisation-owned one.
+        artefact_type: The record's registered type, which must have a review date.
+        artefact_id: The record's id.
+        review_date: The next review date.
+        reviewer: The person or group that reviews it, or `None`.
+    """
+    r = web.put(
+        f"{BASE}/{owner_path}/artefacts/{artefact_type}/{artefact_id}/review",
+        json={"review_date": review_date, "reviewer": reviewer}, headers=headers, timeout=30,
+    )
+    r.raise_for_status()
+    return r.json()
+
+
 def place_record(
     headers: dict, project_id: str, artefact_type: str, artefact_id: str, places: list[tuple[dict, dict | None]],
 ) -> dict:

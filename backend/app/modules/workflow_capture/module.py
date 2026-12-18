@@ -49,7 +49,7 @@ from app.modules.registry import (
     PrincipalReference,
     SeedHook,
 )
-from app.modules.seams import RuleConditionField
+from app.modules.seams import ReviewDateSchedule, RuleConditionField
 from app.modules.workflow_capture import actors, workflow_types
 from app.modules.workflow_capture import export as workflow_export
 from app.modules.workflow_capture.attachments import (
@@ -198,6 +198,7 @@ MODULE_DEFINITION = ModuleDefinition(
         WORKFLOW_ARTEFACT_TYPE: WORKFLOW_SUMMARY_PROVIDER, STEP_ARTEFACT_TYPE: STEP_SUMMARY_PROVIDER,
     },
     search_providers=SEARCH_PROVIDERS,
+    review_dates={WORKFLOW_ARTEFACT_TYPE: ReviewDateSchedule()},
     markdown_fields=MARKDOWN_FIELDS,
     plain_text_fields=PLAIN_TEXT_FIELDS,
     report_fields=REPORT_FIELDS,

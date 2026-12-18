@@ -80,6 +80,7 @@ from app.services.principals import group_ref_from_text, principal_labels, princ
 from app.services.project_scope import ProjectScope, gate_open
 from app.services.rbac import can_manage_project_settings, get_effective_org_roles, get_effective_permissions, permission_satisfied
 from app.services.record_policy import REASON_PERMISSION, tag_decisions
+from app.services.record_reviews import REVIEW_COLUMN_KEY, ReviewCells, apply_imported_review, review_column
 from app.services.tags import TagFilter, can_tag
 
 logger = logging.getLogger(__name__)
@@ -557,6 +558,15 @@ def sorted_records(
     )
 
 
+def _shared_review(
+    artefact_type: str, own_columns: Sequence[RecordColumn], *, may_set: bool, id_of: Callable[[Any], Any], db: Session,
+) -> tuple[RecordColumn, ReviewCells] | None:
+    """The shared `review_date` column, `None` for a type with no review date or one whose table already has the column."""
+    if any(c.key == REVIEW_COLUMN_KEY for c in own_columns):
+        return None
+    return review_column(db, artefact_type, may_set=may_set, id_of=id_of)
+
+
 def build_table(
     db: Session, user: User, project: Project, artefact_type: str, provider: RecordTableProvider, *,
     filters: RecordFilters, tag_filter: TagFilter, project_scope: ProjectScope, sort: ListSort | None = None,
@@ -583,8 +593,13 @@ def build_table(
     shared = placement_column(db, project, artefact_type, may_place=False, id_of=provider.id_of)
     organization = get_or_404(db, Organization, project.organization_id, "Organisation")
     refs_shared = reference_column(db, organization, project, artefact_type, may_edit=False, id_of=provider.id_of)
+    own_columns = provider.columns(db, project)
+    review_shared = _shared_review(artefact_type, own_columns, may_set=False, id_of=provider.id_of, db=db)
     columns, omitted = resolve_export_columns(
-        db, user, [*provider.columns(db, project), *([shared[0]] if shared else []), *([refs_shared[0]] if refs_shared else [])],
+        db, user, [
+            *own_columns, *([shared[0]] if shared else []), *([refs_shared[0]] if refs_shared else []),
+            *([review_shared[0]] if review_shared else []),
+        ],
         organization_id=project.organization_id, project_id=project.id, purpose="export",
     )
 
@@ -601,6 +616,8 @@ def build_table(
         shared[1].expect(provider.id_of(record) for record in records)
     if refs_shared:
         refs_shared[1].expect(provider.id_of(record) for record in records)
+    if review_shared:
+        review_shared[1].expect(provider.id_of(record) for record in records)
     owners: dict[uuid.UUID, Project] = {project.id: project}
     header = [(CODE_COLUMN, "Code"), *((c.key, c.label) for c in columns)]
     if project_scope.widened:
@@ -690,8 +707,10 @@ def build_org_table(
     """
     tier = org_tier(provider)
     refs_shared = reference_column(db, organization, None, artefact_type, may_edit=False, id_of=provider.id_of)
+    own_columns = tier.columns(db, organization)
+    review_shared = _shared_review(artefact_type, own_columns, may_set=False, id_of=provider.id_of, db=db)
     columns, omitted = resolve_export_columns(
-        db, user, [*tier.columns(db, organization), *([refs_shared[0]] if refs_shared else [])],
+        db, user, [*own_columns, *([refs_shared[0]] if refs_shared else []), *([review_shared[0]] if review_shared else [])],
         organization_id=organization.id, purpose="export",
     )
     records = tier.list_records(db, user, organization, filters)
@@ -699,6 +718,8 @@ def build_org_table(
     records = sorted_records(provider, columns, prepared, records, sort)
     if refs_shared:
         refs_shared[1].expect(provider.id_of(record) for record in records)
+    if review_shared:
+        review_shared[1].expect(provider.id_of(record) for record in records)
     header = [(CODE_COLUMN, "Code"), *((c.key, c.label) for c in columns)]
     rows = [
         [display_code(provider.code_of(record), organization.code, organization_owned=True), *(c.get(prepared, record) for c in columns)]
@@ -1130,6 +1151,7 @@ class _ImportTarget:
         code_of / id_of: Read a record's code and id.
         place: How the tier reads in a message ("project" / "organisation").
         references: The shared external references column's reader, or `None` while the type has none.
+        reviews: The shared review date column's reader, or `None` while the type has none.
     """
 
     organization: Organization
@@ -1144,6 +1166,7 @@ class _ImportTarget:
     id_of: Callable[[Any], Any]
     place: str
     references: ReferenceCells | None = None
+    reviews: ReviewCells | None = None
 
     @property
     def owner(self) -> Project | Organization:
@@ -1193,25 +1216,32 @@ def run_import(
         db, organization, project, artefact_type, id_of=provider.id_of,
         may_edit=can_tag(ArtefactResolver(db, project, user.id), artefact_type),
     )
+    own_columns = provider.columns(db, project)
+    review_shared = _shared_review(
+        artefact_type, own_columns, id_of=provider.id_of, db=db,
+        may_set=can_tag(ArtefactResolver(db, project, user.id), artefact_type),
+    )
 
     def prepare(records: list[Any]) -> Any:
-        """The provider's lookups, with the shared placement and reference cells of the same records loaded together."""
+        """The provider's lookups, with the shared placement, reference and review cells of the same records loaded together."""
         if shared:
             shared[1].expect(provider.id_of(record) for record in records)
         if refs_shared:
             refs_shared[1].expect(provider.id_of(record) for record in records)
+        if review_shared:
+            review_shared[1].expect(provider.id_of(record) for record in records)
         return provider_prepare(db, project, records) if provider_prepare is not None else None
 
     target = _ImportTarget(
         organization=organization, project=project,
         columns=[
-            *provider.columns(db, project), *([shared[0]] if shared else []), *([refs_shared[0]] if refs_shared else []),
-            *record_extensions.import_columns(db, project, artefact_type),
+            *own_columns, *([shared[0]] if shared else []), *([refs_shared[0]] if refs_shared else []),
+            *([review_shared[0]] if review_shared else []), *record_extensions.import_columns(db, project, artefact_type),
         ],
         find=lambda code: _find_record(db, project, provider, code),
         find_many=(lambda codes: _find_many_exported(provider_find_many, db, project, codes)) if provider_find_many is not None else None,
-        prepare=prepare if shared or refs_shared or provider_prepare is not None else None,
-        references=refs_shared[1] if refs_shared else None,
+        prepare=prepare if shared or refs_shared or review_shared or provider_prepare is not None else None,
+        references=refs_shared[1] if refs_shared else None, reviews=review_shared[1] if review_shared else None,
         create=provider.create if may_create else None, update=provider.update if may_update else None,
         code_of=provider.code_of, id_of=provider.id_of, place="project",
     )
@@ -1241,22 +1271,26 @@ def run_org_import(
     tier_prepare = tier.prepare
     # Whoever may create or update the organisation's records of this type may also change their references.
     refs_shared = reference_column(db, organization, None, artefact_type, id_of=provider.id_of, may_edit=may_create or may_update)
+    own_columns = tier.columns(db, organization)
+    review_shared = _shared_review(artefact_type, own_columns, id_of=provider.id_of, db=db, may_set=may_create or may_update)
 
     def prepare(records: list[Any]) -> Any:
-        """The tier's lookups, with the shared reference cells of the same records loaded together."""
+        """The tier's lookups, with the shared reference and review cells of the same records loaded together."""
         if refs_shared:
             refs_shared[1].expect(provider.id_of(record) for record in records)
+        if review_shared:
+            review_shared[1].expect(provider.id_of(record) for record in records)
         return tier_prepare(db, organization, records) if tier_prepare is not None else None
 
     target = _ImportTarget(
         organization=organization, project=None,
-        columns=[*tier.columns(db, organization), *([refs_shared[0]] if refs_shared else [])],
+        columns=[*own_columns, *([refs_shared[0]] if refs_shared else []), *([review_shared[0]] if review_shared else [])],
         find=lambda code: _find_org_record(db, organization, tier, code),
         find_many=(lambda codes: _find_many_exported(tier_find_many, db, organization, codes)) if tier_find_many is not None else None,
-        prepare=prepare if refs_shared or tier_prepare is not None else None,
+        prepare=prepare if refs_shared or review_shared or tier_prepare is not None else None,
         create=tier.create if may_create else None, update=tier.update if may_update else None,
         code_of=provider.code_of, id_of=provider.id_of, place="organisation",
-        references=refs_shared[1] if refs_shared else None,
+        references=refs_shared[1] if refs_shared else None, reviews=review_shared[1] if review_shared else None,
     )
     return _import_rows(db, user, target, artefact_type, data, apply=apply)
 
@@ -1357,6 +1391,7 @@ def _import_rows(
                 values = {key: parse(ctx, cells[key]) for key, parse in parsers.items()}
                 placed = values.pop(PLACEMENT_COLUMN_KEY, None)
                 referenced = values.pop(REFERENCES_COLUMN_KEY, None)
+                reviewed = values.pop(REVIEW_COLUMN_KEY, None) if target.reviews is not None else None
                 with db.begin_nested():
                     created = create_fn(ctx, values)
                     db.flush()
@@ -1364,6 +1399,8 @@ def _import_rows(
                         apply_imported_placements(ctx, artefact_type, created, placed)
                     if referenced and target.references is not None:
                         apply_imported_references(ctx, artefact_type, created, referenced, target.references)
+                    if reviewed is not None and reviewed.review_date is not None:
+                        apply_imported_review(ctx, artefact_type, created, reviewed)
                 result.action = "create"
                 result.code = ""
             else:
@@ -1381,6 +1418,7 @@ def _import_rows(
                     values = {c.column: parsers[c.column](ctx, c.after) for c in changes}
                     placed = values.pop(PLACEMENT_COLUMN_KEY, None)
                     referenced = values.pop(REFERENCES_COLUMN_KEY, None)
+                    reviewed = values.pop(REVIEW_COLUMN_KEY, None) if target.reviews is not None else None
                     with db.begin_nested():
                         if values:
                             update_fn(ctx, record, values)
@@ -1388,6 +1426,8 @@ def _import_rows(
                             apply_imported_placements(ctx, artefact_type, record, placed)
                         if referenced is not None and target.references is not None:
                             apply_imported_references(ctx, artefact_type, record, referenced, target.references)
+                        if reviewed is not None:
+                            apply_imported_review(ctx, artefact_type, record, reviewed)
                         db.flush()
                     result.action = "update"
                     result.changes = changes

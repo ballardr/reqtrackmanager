@@ -110,6 +110,7 @@ from app.services.audit import change_detail, log_event
 from app.services.external_references import forget_record_references
 from app.services.files import delete_file
 from app.services.principals import principal_columns, validate_principal
+from app.services.record_reviews import forget_record_review
 from app.services.relationships import delete_link, get_all_links, get_links_touching_many
 from app.services.sequences import generate_unique_code
 
@@ -554,12 +555,13 @@ def steps_in_use(db: Session, steps: Sequence[WorkflowStep]) -> list[tuple[uuid.
 
 
 def forget_record(db: Session, artefact_type: str, record_id: uuid.UUID) -> None:
-    """Removes the links, tags, places, external references and comments that refer to a record being deleted."""
+    """Removes the links, tags, places, external references, review date and comments that refer to a record being deleted."""
     for link in get_all_links(db, artefact_type, record_id, include_cross_project=True):
         delete_link(db, link)
     tag_service.forget_record_tags(db, artefact_type, record_id)
     placement_service.forget_record_placements(db, artefact_type, record_id)
     forget_record_references(db, artefact_type, record_id)
+    forget_record_review(db, artefact_type, record_id)
     comment_service.forget_record_comments(db, artefact_type, record_id)
 
 

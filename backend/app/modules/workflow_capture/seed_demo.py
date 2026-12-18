@@ -16,6 +16,8 @@ External dependencies: `app.seeding.demo_api`, `app.seeding.context`.
 
 from __future__ import annotations
 
+from datetime import date, timedelta
+
 from app.seeding.context import SeedContext
 from app.seeding.demo_api import (
     BASE,
@@ -25,6 +27,7 @@ from app.seeding.demo_api import (
     h,
     login,
     require_separate_approver,
+    set_review_date,
     tag_record,
     web,
 )
@@ -123,6 +126,7 @@ def seed_workflows(
         "default_failure_description": "Stop the work, make the aircraft safe and **plan the flight again**.",
         "lane_label": "name_and_actor",
     })
+    set_review_date(headers, f"projects/{project_id}", "workflow", current["id"], (date.today() + timedelta(days=120)).isoformat())
     steps = outline(
         base, current["id"], ("Pilot", "Analyst"),
         (

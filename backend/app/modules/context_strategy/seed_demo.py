@@ -31,6 +31,7 @@ from app.seeding.demo_api import (
     reference_record,
     score_entry,
     set_pain_point_scores,
+    set_review_date,
     tag_record,
     triage_pain_point,
     web,
@@ -404,6 +405,9 @@ def seed_records(ctx: SeedContext) -> None:
     propose_and_approve_org_strategy(
         h_pm, org["id"], org_strategy["id"],
         approval_comment="Approved at the organisation's strategy review; supersedes no prior strategy.",
+    )
+    set_review_date(
+        h_pm, f"orgs/{org['id']}", "strategy", org_strategy["id"], (date.today() + timedelta(days=180)).isoformat(),
     )
     drone_strategy = create_project_strategy(
         h_pm, drone["id"], title="Falcon-3: win the populated-corridor inspection contract",

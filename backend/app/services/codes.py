@@ -38,6 +38,7 @@ from app.code_rules import (
     candidate_codes,
     code_error,
     default_code_for_name,
+    leading_code,
     normalise_code,
     policy_error,
     split_record_label,
@@ -246,6 +247,20 @@ def organization_code_for(name: str) -> str:
 def qualify(project_code: str, unique_code: str) -> str:
     """`ACME`, `REQ-001` -> `ACME-REQ-001`."""
     return f"{project_code}-{unique_code}"
+
+
+def qualified_label(label: str, owner_code: str) -> str:
+    """A summary label with the owner's code in front of the record's own code (`ACME-DEC-003 Title`); a label with
+    no code is returned as it is.
+
+    Args:
+        label: The record's summary label.
+        owner_code: The code of the project, or of the organisation for a record it owns.
+    """
+    code = leading_code(label)
+    if code is None:
+        return label
+    return f"{qualify(owner_code, code)} {label[len(code):].strip()}".strip()
 
 
 def display_code(

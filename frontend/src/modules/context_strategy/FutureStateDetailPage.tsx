@@ -21,6 +21,7 @@ import type { FileAsset } from "../../api/types";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { RecordActivity } from "../../components/RecordActivity";
 import { recordActivityKey } from "../../components/recordActivityKey";
+import { RecordReviewControl } from "../../components/RecordReviewChip";
 import { RecordTags } from "../../components/RecordTags";
 import { ArtefactCommentsSection } from "../../components/ArtefactCommentsSection";
 import { toggledReaction } from "../../components/commentReactions";
@@ -252,7 +253,7 @@ export function FutureStateDetailPage() {
         title={futureState.title}
         code={futureState.unique_code}
         approval={approval.status}
-        tags={projectId ? <RecordTags projectId={projectId} artefactType="future_state" artefactId={futureState.id} /> : undefined}
+        tags={projectId ? <RecordTags projectId={projectId} artefactType="future_state" artefactId={futureState.id} /> : organizationId ? <RecordReviewControl scope={{ organizationId }} artefactType="future_state" artefactId={futureState.id} /> : undefined}
         codeOwner={codeOwner}
         back={{ to: backLink, label: "Future states" }}
         badges={

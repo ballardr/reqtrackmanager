@@ -197,8 +197,19 @@ def test_the_policy_lists_the_types_with_a_review_schedule(client, admin_token):
         "compliance_review", "requirement", "stage_phase", "stage_review", "traceability_exception",
     ]
     # A type with no review schedule is not found; a risk is listed only where Risk Management is on.
-    _set_profile(client, token, org["id"], profile["id"], "decision", {"interval_days": 5}, status=404)
+    _set_profile(client, token, org["id"], profile["id"], "pain_point", {"interval_days": 5}, status=404)
     _set_project(client, token, project["id"], "no_such_type", {}, status=404)
+
+
+def test_the_approved_record_types_are_listed_once_their_modules_are_on(client, admin_token):
+    org, project, token = _world(client, admin_token, "Review Dates Types Org")
+    for module_key in ("decisions", "context_strategy", "workflow_capture"):
+        resp = client.put(f"/api/v1/orgs/{org['id']}/modules/{module_key}", json={"enabled": True}, headers=auth_headers(token))
+        assert resp.status_code == 200, resp.text
+    listed = {t["artefact_type"] for t in _policy(client, token, project["id"])["types"]}
+    assert {"decision", "strategy", "future_state", "guiding_principle", "workflow"} <= listed
+    _set_project(client, token, project["id"], "decision", {"interval_days": 90})
+    assert _entry(_policy(client, token, project["id"]), "decision")["effective"]["interval_days"] == 90
 
 
 def test_values_are_validated_and_a_default_owner_must_belong_to_the_organisation(client, admin_token):

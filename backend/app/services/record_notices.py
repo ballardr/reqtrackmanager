@@ -46,7 +46,6 @@ from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.code_rules import leading_code
 from app.database import SessionLocal
 from app.models.enums import OrgRole
 from app.models.notification import NotificationType
@@ -63,7 +62,7 @@ from app.modules.registry import (
 from app.schemas.principal import PrincipalRef
 from app.services import after_commit, approval_separation, engagement, notifications
 from app.services.acting_user import acting_user_id
-from app.services.codes import qualify
+from app.services.codes import qualified_label
 from app.services.link_graph import ArtefactResolver
 from app.services.principals import (
     all_principal_references,
@@ -272,14 +271,6 @@ def _readable(
     return get_organization_artefact_summary(db, place.organization_id, artefact_type, record_id)
 
 
-def _qualified(label: str, owner_code: str) -> str:
-    """A summary label with the owner's code in front of the record's own code (`ACME-DEC-003 Title`)."""
-    code = leading_code(label)
-    if code is None:
-        return label
-    return f"{qualify(owner_code, code)} {label[len(code):].strip()}".strip()
-
-
 def _active_users(db: Session, user_ids: Iterable[uuid.UUID]) -> list[User]:
     """The active, unarchived, unbanned users among `user_ids`, by id."""
     ids = set(user_ids)
@@ -391,7 +382,7 @@ def send_move_notice(
         for user, summary in recipients:
             notifications.notify(
                 db, user, notification_type=notification_type,
-                title=f"{title_prefix}: {_qualified(summary.label, place.owner_code)}"[:255], body=body,
+                title=f"{title_prefix}: {qualified_label(summary.label, place.owner_code)}"[:255], body=body,
                 project_id=place.project.id if place.project is not None else None,
                 organization_id=None if place.project is not None else place.organization_id,
                 entity_type=artefact_type, entity_id=str(record_id), actor_id=actor_id,
@@ -427,7 +418,7 @@ def send_comment_notice(comment_id: uuid.UUID) -> None:
                 continue
             notifications.notify(
                 db, user, notification_type=NotificationType.COMMENT_ADDED,
-                title=f"New comment on {_qualified(summary.label, place.owner_code)}"[:255], body=excerpt,
+                title=f"New comment on {qualified_label(summary.label, place.owner_code)}"[:255], body=excerpt,
                 project_id=place.project.id if place.project is not None else None,
                 organization_id=None if place.project is not None else place.organization_id,
                 entity_type=comment.artefact_type, entity_id=str(comment.record_id),

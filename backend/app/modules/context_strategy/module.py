@@ -78,6 +78,7 @@ from app.modules.registry import (
     PrincipalReference,
     SeedHook,
 )
+from app.modules.seams import ReviewDateSchedule
 from app.services.report_framework import report_mcp_tools
 
 CONTEXT_STRATEGY_MODULE_KEY = "context_strategy"
@@ -709,6 +710,12 @@ def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUI
 # Hand-written agent usage guidance, embedded in the MCP skill (see ModuleDefinition.mcp_guidance).
 _MCP_GUIDANCE = (Path(__file__).parent / "mcp_guidance.md").read_text(encoding="utf-8")
 
+#: The approved-record types that carry a review date; a superseded or retired one is no longer reviewed.
+REVIEW_DATES = {
+    artefact_type: ReviewDateSchedule(closed_statuses=frozenset({"superseded", "retired"}))
+    for artefact_type in (STRATEGY_ARTEFACT_TYPE, FUTURE_STATE_ARTEFACT_TYPE, GUIDING_PRINCIPLE_ARTEFACT_TYPE)
+}
+
 
 MODULE_DEFINITION = ModuleDefinition(
     key=CONTEXT_STRATEGY_MODULE_KEY,
@@ -797,6 +804,7 @@ MODULE_DEFINITION = ModuleDefinition(
     artefact_summary_providers=ARTEFACT_SUMMARY_PROVIDERS,
     activity_link_ends={_activity_links.LINK_EVENT_TYPE: _activity_links.link_ends},
     search_providers=SEARCH_PROVIDERS,
+    review_dates=REVIEW_DATES,
     markdown_fields=MARKDOWN_FIELDS,
     plain_text_fields=PLAIN_TEXT_FIELDS,
     report_fields=REPORT_FIELDS,
