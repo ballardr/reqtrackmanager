@@ -17,7 +17,6 @@ from app.modules.risk_management.enums import RiskReviewOutcome, RiskStatus, Tre
 from app.modules.risk_management.models import (
     ProjectRiskType,
     Risk,
-    RiskComment,
     RiskReview,
     RiskTreatmentAssessment,
     RiskTypeDefinition,
@@ -32,7 +31,7 @@ from app.services.perf_dataset.context import PerfProjectContext, insert_rows, u
 from app.services.perf_dataset.core import extra_versions
 from app.services.perf_dataset.records import (
     RecordBatch,
-    add_comments,
+    add_record_comments,
     add_tags,
     at_between,
     created_at,
@@ -147,7 +146,7 @@ def generate_risks(ctx: PerfProjectContext) -> dict[str, int]:
     ctx.add_count("artefact_links", insert_rows(db, ArtefactLink, links))
     ctx.add_count("risk_treatment_assessments", insert_rows(db, RiskTreatmentAssessment, assessments))
     ctx.add_count("risk_reviews", insert_rows(db, RiskReview, reviews))
-    add_comments(ctx, batch, RiskComment, "risk_id")
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(ctx, batch, [("requirement_action", 0.3), ("change_request", 0.1)])
     return {table: ctx.counts.get(table, 0) - start.get(table, 0) for table in ctx.counts}

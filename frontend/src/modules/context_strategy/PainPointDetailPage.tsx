@@ -33,6 +33,7 @@ import { recordActivityKey } from "../../components/recordActivityKey";
 import { RecordTags } from "../../components/RecordTags";
 import { RecordField, RecordPrincipalField } from "../../components/RecordDetailParts";
 import { ArtefactCommentsSection } from "../../components/ArtefactCommentsSection";
+import { toggledReaction } from "../../components/commentReactions";
 import { CommentConfirmDialog } from "../../components/CommentConfirmDialog";
 import { DetailLayout } from "../../components/DetailLayout";
 import { FileAttachmentList } from "../../components/FileAttachmentList";
@@ -345,6 +346,14 @@ export function PainPointDetailPage() {
           onEdit={async (commentId, body) => {
             const updated = await projectPainPointApi.editComment(projectId, painPoint.id, commentId, body);
             setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? updated : c)));
+          }}
+          onDelete={async (commentId) => {
+            await projectPainPointApi.deleteComment(projectId, painPoint.id, commentId);
+            setComments((prev) => (prev ?? []).filter((c) => c.id !== commentId));
+          }}
+          onToggleReaction={async (commentId, reacted) => {
+            await projectPainPointApi.reactToComment(projectId, painPoint.id, commentId, reacted);
+            setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? toggledReaction(c, reacted) : c)));
           }}
           onUploadAttachment={async (commentId, file) => {
             const asset = await projectPainPointApi.uploadCommentAttachment(projectId, painPoint.id, commentId, file);

@@ -13,6 +13,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
 
+from app.schemas.file import FileAssetOut
 from app.services.record_comments import MAX_ANCHOR_KEY_LENGTH, MAX_COMMENT_LENGTH
 
 AnchorKind = Literal["none", "node", "edge"]
@@ -78,6 +79,9 @@ class RecordCommentOut(BaseModel):
     edited_at: datetime | None
     can_edit: bool
     can_delete: bool
+    attachments: list[FileAssetOut] = Field(default_factory=list)
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 class RecordCommentPinOut(BaseModel):

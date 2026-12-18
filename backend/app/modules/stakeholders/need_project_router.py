@@ -51,6 +51,7 @@ from app.modules.stakeholders.service import (
 )
 from app.schemas.file import FileAssetOut
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_subcomponent_enabled
@@ -292,7 +293,7 @@ def add_need_comment(
 @router.get("/needs/{need_id}/comments", response_model=list[NeedCommentOut])
 def list_need_comments(project_id: UUID, need_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
     _project(db, project_id)
-    return nd.list_comments(db, _get(db, project_id, need_id))
+    return nd.list_comments(db, _get(db, project_id, need_id), current_user)
 
 
 @router.patch("/needs/{need_id}/comments/{comment_id}", response_model=NeedCommentOut)
@@ -302,6 +303,22 @@ def edit_need_comment(
 ):
     _project(db, project_id)
     return nd.edit_comment(db, _get(db, project_id, need_id), comment_id, current_user, payload.body, project_id=project_id)
+
+
+@router.delete("/needs/{need_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_need_comment(
+    project_id: UUID, need_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """The comment's author, or a person with `manage` on the type; its files are deleted with it."""
+    _project(db, project_id)
+    nd.delete_comment(db, _get(db, project_id, need_id), comment_id, current_user, project_id=project_id)
+
+
+add_reaction_routes(
+    router, nd.NEED_ATTACHMENTS, collection="/needs", record_param="need_id", view=_require_view,
+    get_record=lambda db, ids, user: (_project(db, ids["project_id"]), _get(db, ids["project_id"], ids["need_id"]))[1],
+)
 
 
 @router.post("/needs/{need_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)

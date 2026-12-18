@@ -2,7 +2,7 @@
  * Module: components/FileAttachmentList
  *
  * Shared "list of files + upload/remove controls" block for requirement and action attachments (C-M-02). It is
- * fully prop-driven, like `CommentThread`: it knows neither the entity nor the API path; the caller supplies
+ * fully prop-driven, like `ArtefactCommentsSection`: it knows neither the entity nor the API path; the caller supplies
  * `onUpload`/`onRemove`.
  *
  * `disabled` covers the requirement lock "approved, use a change request instead" (C-G-12). When `disabled` and

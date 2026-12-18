@@ -30,21 +30,16 @@ from app.modules.context_strategy.enums import (
 )
 from app.modules.context_strategy.models import (
     FutureState,
-    FutureStateComment,
     FutureStateVersion,
     GuidingPrinciple,
-    GuidingPrincipleComment,
     GuidingPrincipleVersion,
     OpenQuestion,
-    OpenQuestionComment,
     PainPoint,
-    PainPointComment,
     PainPointScore,
     PainPointScoreAxis,
     PainPointTypeDefinition,
     ProjectPainPointType,
     Strategy,
-    StrategyComment,
     StrategyVersion,
 )
 from app.modules.context_strategy.scoring import PAIN_POINT_SCORING_SCHEME_KEY
@@ -60,7 +55,7 @@ from app.services.perf_dataset.context import PerfProjectContext, uuid_from
 from app.services.perf_dataset.core import extra_versions
 from app.services.perf_dataset.records import (
     RecordBatch,
-    add_comments,
+    add_record_comments,
     add_tags,
     at_between,
     created_at,
@@ -97,7 +92,7 @@ def _delta(ctx: PerfProjectContext, start: dict[str, int]) -> dict[str, int]:
 
 def _versioned(
     ctx: PerfProjectContext, *, artefact_type: str, prefix: str, identity: Any, version_model: Any, fk: str,
-    comment_model: Any, scope: Any, status_mix: Any, status_enum: Any, content: Any, partners: Any,
+    scope: Any, status_mix: Any, status_enum: Any, content: Any, partners: Any,
 ) -> dict[str, int]:
     """Shared body of the three versioned types.
 
@@ -138,7 +133,7 @@ def _versioned(
             })
             valid_from = next_from
     batch.write()
-    add_comments(ctx, batch, comment_model, fk)
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(ctx, batch, partners)
     return _delta(ctx, start)
@@ -162,7 +157,7 @@ def generate_strategies(ctx: PerfProjectContext) -> dict[str, int]:
     """Writes the project's strategies (see the module docstring)."""
     return _versioned(
         ctx, artefact_type=STRATEGY, prefix=STRATEGY_CODE_PREFIX, identity=Strategy, version_model=StrategyVersion,
-        fk="strategy_id", comment_model=StrategyComment, scope=StrategyScope.PROJECT, status_mix=_LIFECYCLE_MIX,
+        fk="strategy_id", scope=StrategyScope.PROJECT, status_mix=_LIFECYCLE_MIX,
         status_enum=StrategyStatus, content=_strategy_content,
         partners=[("decision", 0.4), ("risk", 0.3), (PAIN_POINT, 0.3)],
     )
@@ -185,7 +180,7 @@ def generate_future_states(ctx: PerfProjectContext) -> dict[str, int]:
     """Writes the project's future states."""
     return _versioned(
         ctx, artefact_type=FUTURE_STATE, prefix=FUTURE_STATE_CODE_PREFIX, identity=FutureState, version_model=FutureStateVersion,
-        fk="future_state_id", comment_model=FutureStateComment, scope=FutureStateScope.PROJECT, status_mix=_LIFECYCLE_MIX,
+        fk="future_state_id", scope=FutureStateScope.PROJECT, status_mix=_LIFECYCLE_MIX,
         status_enum=FutureStateStatus, content=_future_state_content, partners=[(STRATEGY, 0.6), ("requirement", 0.4)],
     )
 
@@ -207,7 +202,7 @@ def generate_guiding_principles(ctx: PerfProjectContext) -> dict[str, int]:
     """Writes the project's guiding principles."""
     return _versioned(
         ctx, artefact_type=GUIDING_PRINCIPLE, prefix=GUIDING_PRINCIPLE_CODE_PREFIX, identity=GuidingPrinciple,
-        version_model=GuidingPrincipleVersion, fk="guiding_principle_id", comment_model=GuidingPrincipleComment,
+        version_model=GuidingPrincipleVersion, fk="guiding_principle_id",
         scope=GuidingPrincipleScope.PROJECT, status_mix=_PRINCIPLE_MIX, status_enum=GuidingPrincipleStatus,
         content=_principle_content_factory(ctx), partners=[("decision", 0.5), (STRATEGY, 0.5)],
     )
@@ -261,7 +256,7 @@ def generate_pain_points(ctx: PerfProjectContext) -> dict[str, int]:
                             "id": uuid_from(rng), "score_id": score_id, "axis_key": axis, "level_id": rng.choice(levels[axis]),
                         })
     batch.write()
-    add_comments(ctx, batch, PainPointComment, "pain_point_id")
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(ctx, batch, [("requirement", 0.5), ("persona", 0.2), ("stakeholder_need", 0.2), ("risk", 0.1)])
     return _delta(ctx, start)
@@ -293,7 +288,7 @@ def generate_open_questions(ctx: PerfProjectContext) -> dict[str, int]:
             creator=creator, at=created, title=question,
         )
     batch.write()
-    add_comments(ctx, batch, OpenQuestionComment, "open_question_id")
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(ctx, batch, [("decision", 0.5), ("requirement", 0.3), ("risk", 0.2)])
     return _delta(ctx, start)

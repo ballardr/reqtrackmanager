@@ -35,10 +35,11 @@ from sqlalchemy.orm import Session
 from sqlalchemy.sql import Select
 
 from app.models.audit import AuditEvent
-from app.models.change_request import ChangeRequest, ChangeRequestVersion, ReviewComment
-from app.models.enums import PrincipalType, ReviewTargetType
+from app.models.change_request import ChangeRequest, ChangeRequestVersion
+from app.models.enums import ArtefactType, PrincipalType
 from app.models.organization import OrgGroup
 from app.models.project import Project, ProjectGroup
+from app.models.record_comment import RecordComment
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.user import User
 from app.modules.registry import get_all_registered_artefact_types
@@ -273,36 +274,38 @@ def _comment_source(project_id: UUID, flt: ChangeFilter) -> _Source | None:
     wants_comments = flt.include_comments or COMMENTS in flt.kinds
     if not wants_comments or (flt.kinds and COMMENTS not in flt.kinds):
         return None
-    commentable = [t for t in (ReviewTargetType.REQUIREMENT, ReviewTargetType.CHANGE_REQUEST) if flt.allows_type(t.value)]
+    commentable = [
+        t.value for t in (ArtefactType.REQUIREMENT, ArtefactType.CHANGE_REQUEST) if flt.allows_type(t.value)
+    ]
     if not commentable:
         return None
     in_project = or_(
         and_(
-            ReviewComment.target_type == ReviewTargetType.REQUIREMENT,
-            ReviewComment.target_id.in_(select(Requirement.id).where(Requirement.project_id == project_id)),
+            RecordComment.artefact_type == ArtefactType.REQUIREMENT.value,
+            RecordComment.record_id.in_(select(Requirement.id).where(Requirement.project_id == project_id)),
         ),
         and_(
-            ReviewComment.target_type == ReviewTargetType.CHANGE_REQUEST,
-            ReviewComment.target_id.in_(select(ChangeRequest.id).where(ChangeRequest.project_id == project_id)),
+            RecordComment.artefact_type == ArtefactType.CHANGE_REQUEST.value,
+            RecordComment.record_id.in_(select(ChangeRequest.id).where(ChangeRequest.project_id == project_id)),
         ),
     )
-    query = select(ReviewComment).where(in_project, ReviewComment.target_type.in_(commentable))
+    query = select(RecordComment).where(in_project, RecordComment.artefact_type.in_(commentable))
     if flt.entity_id is not None:
-        query = query.where(ReviewComment.target_id == flt.entity_id)
+        query = query.where(RecordComment.record_id == flt.entity_id)
     if flt.since is not None:
-        query = query.where(ReviewComment.created_at >= flt.since)
+        query = query.where(RecordComment.created_at >= flt.since)
     if flt.until is not None:
-        query = query.where(ReviewComment.created_at <= flt.until)
+        query = query.where(RecordComment.created_at <= flt.until)
     if flt.actor_ids is not None:
-        query = query.where(ReviewComment.author_id.in_(flt.actor_ids))
+        query = query.where(RecordComment.author_id.in_(flt.actor_ids))
 
-    def build(comment: ReviewComment) -> ChangeEntryOut:
+    def build(comment: RecordComment) -> ChangeEntryOut:
         return ChangeEntryOut(
-            timestamp=comment.created_at, entity_type=comment.target_type.value, entity_id=str(comment.target_id),
+            timestamp=comment.created_at, entity_type=comment.artefact_type, entity_id=str(comment.record_id),
             action="comment_added", actor_id=comment.author_id, detail={"body": comment.body},
         )
 
-    return _Source(3, query, ReviewComment.created_at, ReviewComment.id, build)
+    return _Source(3, query, RecordComment.created_at, RecordComment.id, build)
 
 
 def _sources(project_id: UUID, flt: ChangeFilter) -> list[_Source]:

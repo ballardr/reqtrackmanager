@@ -60,6 +60,7 @@ export const FileUploadTrigger = forwardRef<
     <input
       ref={ref}
       id={id}
+      aria-label={ariaLabel}
       type="file"
       multiple={onSelectMany !== undefined}
       accept={accept}
@@ -91,7 +92,6 @@ export const FileUploadTrigger = forwardRef<
       className={`btn${className ? ` ${className}` : ""}`}
       style={{ cursor: disabled ? "wait" : "pointer" }}
       title={title}
-      aria-label={ariaLabel}
     >
       {children}
       {input}

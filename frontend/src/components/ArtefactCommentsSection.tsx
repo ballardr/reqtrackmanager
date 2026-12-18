@@ -1,31 +1,38 @@
 /**
  * Module: components/ArtefactCommentsSection
  *
- * The shared comment thread for module artefacts whose comments have no reaction mechanism (Strategy, Future
- * State, Pain Point, Decision, Persona ...). Not `CommentThread`, whose mandatory `onToggleReaction` assumes
- * heart reactions these tables lack.
+ * The one comment thread for every record type (Requirement, Change Request, Action, Strategy, Decision, Persona ...).
  *
- * Generic over the comment shape: any row structurally satisfying `ArtefactComment` works. Attachment upload,
- * remove and edit are opt-in through callbacks; edit only on the current user's own comments. `renderMeta` adds a
- * caller line under a comment's header; `onPost` may resolve to nothing when the caller reloads its own list.
+ * Generic over the comment shape: any row structurally satisfying `ArtefactComment` works. Attachments (added while
+ * composing or editing, removed while editing), edit, delete and the heart reaction are opt-in through callbacks;
+ * edit only on the current user's own comments, delete where `canDelete` allows (the author, or a manager, by default)
+ * after a plain confirmation, and a reaction counts once per person. A failed post or save keeps the text in its box and
+ * shows an error toast. `renderMeta` adds a caller line under a comment's header; `onPost` may resolve to nothing when
+ * the caller reloads its own list.
  *
  * It is one `DetailCard` ("Comments"); each comment is a flat row (`.comment-row`), because cards never nest. A host that
  * already is a card (the diagram editors' Selection card, whose Comments tab shows the thread) passes `bare` and receives
  * the same rows with no card around them.
  */
-import { Paperclip, Pencil } from "lucide-react";
+import { Heart, Paperclip, Pencil, Trash2 } from "lucide-react";
 import { useState, type ReactNode } from "react";
 
 import { FileDetailsToggle } from "./FileDetailsPanel";
 import { fileUrl } from "../api/client";
 import type { FileAsset } from "../api/types";
+import { toErrorMessage, useToast } from "../context/ToastContext";
+import { t } from "../i18n/strings";
+import { ConfirmDialog } from "./ConfirmDialog";
 import { DetailCard } from "./DetailCard";
+import { IconAction } from "./IconAction";
 import { FileUploadTrigger } from "./FileUploadTrigger";
 import { ItemRow } from "./ItemRow";
 import { MarkdownEditor } from "./MarkdownEditor";
 import { MarkdownView } from "./MarkdownView";
 import { RemovableChip } from "./RemovableChip";
 import { withDetailRank } from "./detailCardOrder";
+
+const strings = t();
 
 /** The structural shape of a comment this thread can render. */
 export interface ArtefactComment {
@@ -36,6 +43,11 @@ export interface ArtefactComment {
   created_at: string;
   edited_at: string | null;
   attachments: FileAsset[];
+  /** Whether the viewer may delete it (its author, or a manager); the author only when the server does not say. */
+  can_delete?: boolean;
+  /** How many people reacted, and whether the viewer did; absent where the host offers no reactions. */
+  reaction_count?: number;
+  reacted_by_me?: boolean;
 }
 
 export function ArtefactCommentsSection<T extends ArtefactComment>({
@@ -44,6 +56,9 @@ export function ArtefactCommentsSection<T extends ArtefactComment>({
   onUploadAttachment,
   onRemoveAttachment,
   onEdit,
+  onDelete,
+  onToggleReaction,
+  canDelete,
   currentUserId,
   renderMeta,
   bare = false,
@@ -53,6 +68,12 @@ export function ArtefactCommentsSection<T extends ArtefactComment>({
   onUploadAttachment?: (commentId: string, file: File) => Promise<void>;
   onRemoveAttachment?: (commentId: string, fileId: string) => Promise<void>;
   onEdit?: (commentId: string, body: string) => Promise<void>;
+  /** Deletes a comment with its files, after the person confirms; Delete is offered where `canDelete` allows. */
+  onDelete?: (commentId: string) => Promise<void>;
+  /** Adds or removes the viewer's heart on a comment (`reacted`: whether they had reacted); the heart is offered where given. */
+  onToggleReaction?: (commentId: string, reacted: boolean) => Promise<void>;
+  /** Narrows who is offered Delete beyond the comment's own `can_delete` (a diagram's pinned comments are removed from the drawing). */
+  canDelete?: (comment: T) => boolean;
   currentUserId?: string;
   /** Extra content under each comment's header (chips, actions); nothing by default. */
   renderMeta?: (comment: T) => ReactNode;
@@ -62,9 +83,12 @@ export function ArtefactCommentsSection<T extends ArtefactComment>({
   const [newComment, setNewComment] = useState("");
   const [pendingFiles, setPendingFiles] = useState<File[]>([]);
   const [posting, setPosting] = useState(false);
+  const { showToast } = useToast();
+  const [editPendingFiles, setEditPendingFiles] = useState<File[]>([]);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editBody, setEditBody] = useState("");
   const [savingEdit, setSavingEdit] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
 
   async function submit() {
     if (!newComment.trim()) return;
@@ -76,6 +100,8 @@ export function ArtefactCommentsSection<T extends ArtefactComment>({
       }
       setNewComment("");
       setPendingFiles([]);
+    } catch (err) {
+      showToast(toErrorMessage(err, strings.common.error), "error");
     } finally {
       setPosting(false);
     }
@@ -84,6 +110,13 @@ export function ArtefactCommentsSection<T extends ArtefactComment>({
   function startEdit(comment: T) {
     setEditingId(comment.id);
     setEditBody(comment.body);
+    setEditPendingFiles([]);
+  }
+
+  function cancelEdit() {
+    setEditingId(null);
+    setEditBody("");
+    setEditPendingFiles([]);
   }
 
   async function saveEdit(commentId: string) {
@@ -91,12 +124,20 @@ export function ArtefactCommentsSection<T extends ArtefactComment>({
     setSavingEdit(true);
     try {
       if (onEdit) await onEdit(commentId, editBody);
-      setEditingId(null);
-      setEditBody("");
+      for (const file of editPendingFiles) {
+        if (onUploadAttachment) await onUploadAttachment(commentId, file);
+      }
+      cancelEdit();
+    } catch (err) {
+      showToast(toErrorMessage(err, strings.common.error), "error");
     } finally {
       setSavingEdit(false);
     }
   }
+
+  const mayEdit = (c: T) => Boolean(onEdit) && currentUserId !== undefined && currentUserId === c.author_id;
+  const mayDelete = (c: T) =>
+    Boolean(onDelete) && (c.can_delete ?? (currentUserId !== undefined && currentUserId === c.author_id)) && (canDelete?.(c) ?? true);
 
   const content = (
     <>
@@ -123,11 +164,27 @@ export function ArtefactCommentsSection<T extends ArtefactComment>({
                     ))}
                   </div>
                 )}
+                {editPendingFiles.length > 0 && (
+                  <div className="row" style={{ gap: "0.6rem", flexWrap: "wrap" }}>
+                    {editPendingFiles.map((f, idx) => (
+                      <RemovableChip key={idx} label={f.name} removeLabel={`Remove ${f.name}`} onRemove={() => setEditPendingFiles((files) => files.filter((_, i) => i !== idx))} />
+                    ))}
+                  </div>
+                )}
                 <div className="row">
+                  {onUploadAttachment && (
+                    <FileUploadTrigger
+                      title="Attach a file"
+                      aria-label="Attach a file"
+                      onSelect={(file) => setEditPendingFiles((files) => [...files, file])}
+                    >
+                      <Paperclip size={14} />
+                    </FileUploadTrigger>
+                  )}
                   <button className="btn btn-primary" disabled={savingEdit || !editBody.trim()} onClick={() => saveEdit(c.id)}>
                     Save
                   </button>
-                  <button className="btn" onClick={() => setEditingId(null)}>Cancel</button>
+                  <button className="btn" onClick={cancelEdit}>Cancel</button>
                 </div>
               </div>
             ) : (
@@ -145,10 +202,21 @@ export function ArtefactCommentsSection<T extends ArtefactComment>({
                     ))}
                   </div>
                 )}
-                {onEdit && currentUserId === c.author_id && (
-                  <button className="btn" style={{ alignSelf: "flex-start" }} title="Edit comment" aria-label="Edit comment" onClick={() => startEdit(c)}>
-                    <Pencil />
-                  </button>
+                {(onToggleReaction || mayEdit(c) || mayDelete(c)) && (
+                  <div className="row" style={{ gap: "var(--space-1)", alignSelf: "flex-start" }}>
+                    {onToggleReaction && (
+                      <button
+                        type="button" className="btn btn-sm" aria-label="Like this comment" title="Like this comment"
+                        aria-pressed={c.reacted_by_me ?? false}
+                        onClick={() => void onToggleReaction(c.id, c.reacted_by_me ?? false)}
+                      >
+                        <Heart fill={c.reacted_by_me ? "currentColor" : "none"} />
+                        {(c.reaction_count ?? 0) > 0 ? c.reaction_count : ""}
+                      </button>
+                    )}
+                    {mayEdit(c) && <IconAction label="Edit comment" onClick={() => startEdit(c)}><Pencil /></IconAction>}
+                    {mayDelete(c) && <IconAction label="Delete comment" danger onClick={() => setDeleting(c.id)}><Trash2 /></IconAction>}
+                  </div>
                 )}
               </>
             )}
@@ -185,6 +253,17 @@ export function ArtefactCommentsSection<T extends ArtefactComment>({
           </div>
         )}
       </div>
+      {deleting && (
+        <ConfirmDialog
+          title="Delete comment" message="This comment and its attachments will be deleted." confirmLabel="Delete comment"
+          onCancel={() => setDeleting(null)}
+          onConfirm={() => {
+            const id = deleting;
+            setDeleting(null);
+            void onDelete?.(id);
+          }}
+        />
+      )}
     </>
   );
   return bare ? <div className="stack">{content}</div> : <DetailCard heading="Comments">{content}</DetailCard>;

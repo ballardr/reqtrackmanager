@@ -45,7 +45,6 @@ from app.models.change_request import (
     ChangeRequestTask,
     ChangeRequestVersion,
     ChangeRequestVote,
-    ReviewComment,
 )
 from app.models.custom_field import CustomFieldDefinition, CustomFieldEntityKind, CustomFieldType
 from app.models.custom_role import CustomRoleDefinition, ProjectGroupCustomRoleGrant
@@ -60,9 +59,8 @@ from app.models.enums import (
     RequirementLevel,
     RequirementReviewOutcome,
     RequirementStatus,
-    ReviewTargetType,
 )
-from app.models.file import CommentFile, FileAsset, RequirementFile
+from app.models.file import FileAsset, RequirementFile
 from app.models.group_manager import GroupManager
 from app.models.module_role import ProjectGroupModuleRole
 from app.models.organization import Organization, OrgGroup
@@ -76,6 +74,7 @@ from app.models.project import (
     ProjectStage,
     UserProjectRole,
 )
+from app.models.record_comment import RecordComment, RecordCommentFile
 from app.models.relationship import ArtefactLink
 from app.models.requirement import (
     Baseline,
@@ -301,24 +300,24 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
             })
 
     requirement_comments_raw = list(
-        db.scalars(select(ReviewComment).where(ReviewComment.target_type == ReviewTargetType.REQUIREMENT, ReviewComment.target_id.in_(req_ids))
-            .order_by(ReviewComment.created_at, ReviewComment.id))
+        db.scalars(select(RecordComment).where(RecordComment.artefact_type == ArtefactType.REQUIREMENT.value, RecordComment.record_id.in_(req_ids))
+            .order_by(RecordComment.created_at, RecordComment.id))
         if req_ids else []
     )
     cr_comments_raw = list(
-        db.scalars(select(ReviewComment).where(ReviewComment.target_type == ReviewTargetType.CHANGE_REQUEST, ReviewComment.target_id.in_(cr_ids))
-            .order_by(ReviewComment.created_at, ReviewComment.id))
+        db.scalars(select(RecordComment).where(RecordComment.artefact_type == ArtefactType.CHANGE_REQUEST.value, RecordComment.record_id.in_(cr_ids))
+            .order_by(RecordComment.created_at, RecordComment.id))
         if cr_ids else []
     )
     comment_ids = [c.id for c in requirement_comments_raw + cr_comments_raw]
     comment_attachments_by_comment: dict[UUID, list[dict]] = {}
     if comment_ids:
         for comment_file, asset, uploader in db.execute(
-            select(CommentFile, FileAsset, User)
-            .join(FileAsset, FileAsset.id == CommentFile.file_id)
-            .join(User, User.id == CommentFile.uploaded_by)
-            .where(CommentFile.comment_id.in_(comment_ids))
-            .order_by(CommentFile.created_at, CommentFile.id)
+            select(RecordCommentFile, FileAsset, User)
+            .join(FileAsset, FileAsset.id == RecordCommentFile.file_id)
+            .join(User, User.id == RecordCommentFile.uploaded_by)
+            .where(RecordCommentFile.comment_id.in_(comment_ids))
+            .order_by(RecordCommentFile.created_at, RecordCommentFile.id)
         ).all():
             file_assets_by_id[asset.id] = asset
             comment_attachments_by_comment.setdefault(comment_file.comment_id, []).append({
@@ -346,9 +345,9 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
     for cr_vote in cr_votes:
         cr_votes_by_cr.setdefault(cr_vote.change_request_id, []).append(cr_vote)
 
-    cr_comments_by_cr: dict[UUID, list[ReviewComment]] = {}
+    cr_comments_by_cr: dict[UUID, list[RecordComment]] = {}
     for c in cr_comments_raw:
-        cr_comments_by_cr.setdefault(c.target_id, []).append(c)
+        cr_comments_by_cr.setdefault(c.record_id, []).append(c)
 
     baseline_ids = [b.id for b in baselines]
     baseline_items = list(db.scalars(select(BaselineItem).where(BaselineItem.baseline_id.in_(baseline_ids))
@@ -389,7 +388,8 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
     for cr_vote in cr_votes:
         user_ids.add(cr_vote.user_id)
     for c in requirement_comments_raw + cr_comments_raw:
-        user_ids.add(c.author_id)
+        if c.author_id is not None:
+            user_ids.add(c.author_id)
     for b in baselines:
         user_ids.add(b.created_by)
     for rr in requirement_reviews:
@@ -444,7 +444,7 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
             "created_by_email": email(v.created_by), "created_at": _j(v.created_at),
         }
 
-    def serialize_comment(c: ReviewComment) -> dict:
+    def serialize_comment(c: RecordComment) -> dict:
         return {
             "author_email": email(c.author_id), "body": c.body, "created_at": _j(c.created_at), "edited_at": _j(c.edited_at),
             "attachments": comment_attachments_by_comment.get(c.id, []),
@@ -488,8 +488,8 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
     ]
 
     requirement_comments_json = [
-        {"requirement_unique_code": req_code_by_id[c.target_id], **serialize_comment(c)}
-        for c in requirement_comments_raw if c.target_id in req_code_by_id
+        {"requirement_unique_code": req_code_by_id[c.record_id], **serialize_comment(c)}
+        for c in requirement_comments_raw if c.record_id in req_code_by_id
     ]
 
     prime_record_tag_names(db, CHANGE_REQUEST_ARTEFACT_TYPE, [cr.id for cr in change_requests])
@@ -1052,10 +1052,10 @@ def _apply_project_data(
                 "target project and was skipped."
             )
 
-    def import_comment(c: dict, target_type: ReviewTargetType, target_id: UUID, uploaded_by_key: str) -> None:
-        comment = ReviewComment(
-            target_type=target_type, target_id=target_id,
-            author_id=users.resolve(c.get("author_email"), required=True, context="Comment author"),
+    def import_comment(c: dict, artefact_type: str, record_id: UUID, uploaded_by_key: str) -> None:
+        comment = RecordComment(
+            project_id=project.id, artefact_type=artefact_type, record_id=record_id,
+            author_id=users.resolve(c.get("author_email"), required=False, context="Comment author"),
             body=c["body"], edited_at=_dt(c.get("edited_at")),
         )
         db.add(comment)
@@ -1063,7 +1063,7 @@ def _apply_project_data(
         for att in c.get("attachments", []):
             asset = import_file_ref(att, uploaded_by_key)
             if asset:
-                db.add(CommentFile(
+                db.add(RecordCommentFile(
                     comment_id=comment.id, file_id=asset.id,
                     uploaded_by=users.resolve(att.get(uploaded_by_key), required=False, context="Comment attachment uploader") or current_user.id,
                 ))
@@ -1071,7 +1071,7 @@ def _apply_project_data(
     for c in data.get("requirement_comments", []):
         req_id = requirement_id_by_code.get(c["requirement_unique_code"])
         if req_id:
-            import_comment(c, ReviewTargetType.REQUIREMENT, req_id, "uploaded_by_email")
+            import_comment(c, ArtefactType.REQUIREMENT.value, req_id, "uploaded_by_email")
 
     import_project_actions(db, project, data, file_bytes_by_ref, current_user, users, warnings)
 
@@ -1148,7 +1148,7 @@ def _apply_project_data(
                 vote=ChangeRequestVoteChoice(v["vote"]), comment=v.get("comment"), voted_at=_dt(v["voted_at"]) or datetime.now(UTC),
             ))
         for c in cr.get("comments", []):
-            import_comment(c, ReviewTargetType.CHANGE_REQUEST, change_request.id, "uploaded_by_email")
+            import_comment(c, ArtefactType.CHANGE_REQUEST.value, change_request.id, "uploaded_by_email")
 
     # Second pass: relink RequirementVersion.change_request_id now that
     # change requests exist (a version can reference a CR created later in

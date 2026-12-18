@@ -23,6 +23,7 @@ import { RecordActivity } from "../../components/RecordActivity";
 import { recordActivityKey } from "../../components/recordActivityKey";
 import { RecordTags } from "../../components/RecordTags";
 import { ArtefactCommentsSection } from "../../components/ArtefactCommentsSection";
+import { toggledReaction } from "../../components/commentReactions";
 import { CommentConfirmDialog } from "../../components/CommentConfirmDialog";
 import { DetailLayout } from "../../components/DetailLayout";
 import { FileAttachmentList } from "../../components/FileAttachmentList";
@@ -338,6 +339,14 @@ export function FutureStateDetailPage() {
           onEdit={async (commentId, body) => {
             const updated = await scopedApi.editComment(scopeId, futureState.id, commentId, body);
             setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? updated : c)));
+          }}
+          onDelete={async (commentId) => {
+            await scopedApi.deleteComment(scopeId, futureState.id, commentId);
+            setComments((prev) => (prev ?? []).filter((c) => c.id !== commentId));
+          }}
+          onToggleReaction={async (commentId, reacted) => {
+            await scopedApi.reactToComment(scopeId, futureState.id, commentId, reacted);
+            setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? toggledReaction(c, reacted) : c)));
           }}
           onUploadAttachment={async (commentId, file) => {
             const asset = await scopedApi.uploadCommentAttachment(scopeId, futureState.id, commentId, file);

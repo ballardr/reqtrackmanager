@@ -53,7 +53,7 @@ test.describe("Markdown for every long-text field", () => {
     });
 
     await test.step("a comment is written in Write and Preview and shown formatted", async () => {
-      await page.getByPlaceholder("Add comment").fill("Please **recheck** the margin:\n\n- upper\n- lower");
+      await page.getByRole("textbox", { name: "Add a comment" }).fill("Please **recheck** the margin:\n\n- upper\n- lower");
       await page.getByRole("button", { name: "Add comment", exact: true }).click();
       const row = page.locator(".comment-row", { hasText: "recheck" });
       await expect(row.locator("strong", { hasText: "recheck" })).toBeVisible();

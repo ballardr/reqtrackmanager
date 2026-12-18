@@ -54,8 +54,6 @@ from app.modules.stakeholders.models import (
     ProjectStakeholderType,
     ProjectStakeholderVisibility,
     Stakeholder,
-    StakeholderComment,
-    StakeholderCommentFile,
     StakeholderFile,
     StakeholderGroupMember,
     StakeholderNeed,
@@ -74,6 +72,7 @@ from app.services.link_types import ensure_org_link_type
 from app.services.lookups import get_or_404
 from app.services.placements import forget_record_placements
 from app.services.project_hierarchy import get_ancestor_chain
+from app.services.record_comments import forget_record_comments
 from app.services.relationships import create_link, delete_link, get_all_links, get_link_between
 from app.services.sequences import code_owner, generate_unique_code
 from app.services.tags import forget_record_tags
@@ -975,11 +974,10 @@ def erase_stakeholder(db: Session, stakeholder: Stakeholder, actor: User) -> Non
     is off and the routers log no names), so none need scrubbing.
     """
     file_ids = set(db.scalars(select(StakeholderFile.file_id).where(StakeholderFile.stakeholder_id == stakeholder.id)))
-    comment_ids = select(StakeholderComment.id).where(StakeholderComment.stakeholder_id == stakeholder.id)
-    file_ids |= set(db.scalars(select(StakeholderCommentFile.file_id).where(StakeholderCommentFile.comment_id.in_(comment_ids))))
     for link in get_all_links(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id, include_cross_project=True):
         delete_link(db, link)
     forget_record_tags(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id)
+    forget_record_comments(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id)
     forget_record_placements(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id)
     forget_record_references(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id)
     notify_record_deleted(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id, actor.id)

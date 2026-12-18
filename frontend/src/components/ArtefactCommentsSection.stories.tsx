@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
+import { buildFileAsset } from "../testing/storybook-helpers";
 import { type ArtefactComment, ArtefactCommentsSection } from "./ArtefactCommentsSection";
 
 /** A generic comment fixture; any module comment type with these fields renders identically. */
@@ -60,6 +61,100 @@ export const AuthorCanEdit: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(canvas.getByRole("button", { name: "Edit comment" })).toBeInTheDocument();
+  },
+};
+
+/** Delete is offered to the comment's author (or where the server says so) and asks for confirmation first. */
+export const AuthorCanDelete: Story = {
+  args: {
+    comments: [comment(), comment({ id: "comment-2", author_id: "user-2", author_display_name: "Jordan Lee", body: "Someone else's note." })],
+    currentUserId: "user-1", onDelete: fn(async () => undefined),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getAllByRole("button", { name: "Delete comment" })).toHaveLength(1);
+    await userEvent.click(canvas.getByRole("button", { name: "Delete comment" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Delete comment" }));
+    await expect(args.onDelete).not.toHaveBeenCalled();
+    await userEvent.click(dialog.getByRole("button", { name: "Delete comment" }));
+    await waitFor(() => expect(args.onDelete).toHaveBeenCalledWith("comment-1"));
+  },
+};
+
+/** A manager is offered Delete on another person's comment: the server marks it with `can_delete`. */
+export const ManagerCanDeleteOthers: Story = {
+  args: {
+    comments: [comment({ id: "comment-2", author_id: "user-2", author_display_name: "Jordan Lee", can_delete: true })],
+    currentUserId: "user-1", onDelete: fn(async () => undefined),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByRole("button", { name: "Delete comment" })).toBeInTheDocument();
+  },
+};
+
+/** A cancelled confirmation deletes nothing. */
+export const CancelledDeleteKeepsTheComment: Story = {
+  args: { comments: [comment()], currentUserId: "user-1", onDelete: fn(async () => undefined) },
+  play: async ({ args, canvasElement }) => {
+    await userEvent.click(within(canvasElement).getByRole("button", { name: "Delete comment" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Delete comment" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Cancel" }));
+    await expect(args.onDelete).not.toHaveBeenCalled();
+  },
+};
+
+/** A comment shows its files, and its author may add or remove them. */
+export const WithAttachments: Story = {
+  args: {
+    comments: [comment({ attachments: [buildFileAsset({ id: "f1", filename: "trace.txt" })] })],
+    currentUserId: "user-1", onEdit: fn(), onUploadAttachment: fn(async () => undefined), onRemoveAttachment: fn(async () => undefined),
+  },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).getByText("trace.txt")).toBeInTheDocument();
+  },
+};
+
+/** A heart toggles the viewer's reaction and shows how many people reacted. */
+export const Reactions: Story = {
+  args: {
+    comments: [comment({ reaction_count: 2, reacted_by_me: true }), comment({ id: "comment-2", reaction_count: 0 })],
+    onToggleReaction: fn(async () => undefined),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    const hearts = canvas.getAllByRole("button", { name: "Like this comment" });
+    await expect(hearts[0]).toHaveAttribute("aria-pressed", "true");
+    await expect(hearts[0]).toHaveTextContent("2");
+    await expect(hearts[1]).toHaveAttribute("aria-pressed", "false");
+    await userEvent.click(hearts[1]);
+    await waitFor(() => expect(args.onToggleReaction).toHaveBeenCalledWith("comment-2", false));
+  },
+};
+
+/** No heart is drawn where the host passes no `onToggleReaction`. */
+export const NoReactionsWhereNotOffered: Story = {
+  args: { comments: [comment()] },
+  play: async ({ canvasElement }) => {
+    await expect(within(canvasElement).queryByRole("button", { name: "Like this comment" })).toBeNull();
+  },
+};
+
+/** Editing saves the new text and uploads the files staged while editing. */
+export const EditAddsAttachments: Story = {
+  args: {
+    comments: [comment()], currentUserId: "user-1",
+    onEdit: fn(async () => undefined), onUploadAttachment: fn(async () => undefined), onRemoveAttachment: fn(async () => undefined),
+  },
+  play: async ({ args, canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Edit comment" }));
+    const row = canvasElement.querySelector(".comment-row") as HTMLElement;
+    const file = new File(["proof"], "second.txt", { type: "text/plain" });
+    await userEvent.upload(row.querySelector('input[type="file"]') as HTMLInputElement, file);
+    await expect(within(row).getByText("second.txt")).toBeInTheDocument();
+    await userEvent.click(within(row).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(args.onUploadAttachment).toHaveBeenCalledWith("comment-1", file));
+    await expect(args.onEdit).toHaveBeenCalled();
   },
 };
 

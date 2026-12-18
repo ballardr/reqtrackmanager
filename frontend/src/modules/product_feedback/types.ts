@@ -334,12 +334,17 @@ export interface RequestVersion {
 export interface RequestComment {
   id: string;
   request_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 /** A delivered or rejected request with requesters still to be informed (`GET .../close-the-loop`). */

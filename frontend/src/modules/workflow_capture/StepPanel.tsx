@@ -12,6 +12,7 @@
  */
 import type { ReactNode } from "react";
 
+import type { RecordComment } from "../../api/recordComments";
 import { ArtefactCommentsSection } from "../../components/ArtefactCommentsSection";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { HeadedSection } from "../../components/HeadedSection";
@@ -34,12 +35,16 @@ function StepComments({ projectId, stepId }: { projectId: string; stepId: string
   return (
     <HeadedSection title="Comments">
       {comments.error && <p role="alert" style={{ color: "var(--color-danger)" }}>{comments.error}</p>}
-      <ArtefactCommentsSection
+      <ArtefactCommentsSection<RecordComment>
         bare
         comments={(comments.thread?.comments ?? []).filter((c) => c.pin_id === null)}
         currentUserId={user?.id}
-        onPost={async (body) => { await comments.add({ body }); }}
+        onPost={async (body) => (await comments.post({ body })) ?? undefined}
         onEdit={async (commentId, body) => { await comments.edit(commentId, body); }}
+        onDelete={async (commentId) => { await comments.remove(commentId); }}
+        onToggleReaction={async (commentId, reacted) => { await comments.react(commentId, reacted); }}
+        onUploadAttachment={async (commentId, file) => { await comments.attach(commentId, file); }}
+        onRemoveAttachment={async (commentId, fileId) => { await comments.removeFile(commentId, fileId); }}
       />
     </HeadedSection>
   );

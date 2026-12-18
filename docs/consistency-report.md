@@ -28,7 +28,7 @@ Rank follows user-visible impact first, then how much later work the difference 
 
 | # | Finding | Evidence | Effort | Covered by |
 | --- | --- | --- | --- | --- |
-| F1 | **Two comment systems.** Thirteen module record types keep their own comment table (each with its own comment-attachment table); Architecture and Workflow Capture (six types) use the shared `record_comments` table. Pinned threads, comment search, bundle handling and any later improvement exist twice. The shared table is plain text with no attachments, while the per-type comments are Markdown with attached files, so the shared table must gain both before any type moves. | Matrix "Own tables for shared concerns": 13 own comment tables in six modules; `docs/modules.md` §4l (record comments) | L (released data) | none |
+| F1 | **Two comment systems (moved onto one in Phase 2c).** Thirteen module record types kept their own comment table (each with its own comment-attachment table); Architecture and Workflow Capture (six types) use the shared `record_comments` table. Pinned threads, comment search, bundle handling and any later improvement exist twice. The shared table is plain text with no attachments, while the per-type comments are Markdown with attached files, so the shared table must gain both before any type moves. | Matrix "Own tables for shared concerns": 13 own comment tables in six modules; `docs/modules.md` §4l (record comments) | L (released data) | none |
 | F2 | **Approvals and comments notify nobody on module records.** Requirement, change request, compliance assessment and traceability exception notify approvers; a Decision, Strategy, Future State, Guiding Principle or Workflow moved into an approval state sends no notification, and a comment on any module record sends none (`comment_added` fires for requirements and change requests only). | `notify(` calls: none in `decisions`, `context_strategy`, `workflow_capture`, `stakeholders`, `product_feedback`; notification types are registered by Risk (3) and Traceability (5) only | M | none |
 | F3 | **State words differ for one idea.** `in_review` (change request, Workflow) against `under_review` (Decision, Strategy, Future State, Enhancement Request), labelled "In review" and "Under review"; `declined` (Enhancement Request) against `rejected` (ten types); `submitted` means "awaiting approval" on a change request and "first state" on a Pain Point; `withdrawn` has three meanings (change request, Open Question, traceability exception); labels "Ready for Decision" and "Requires re-assessment" break sentence case and the spelling used elsewhere (`reassessment`). | Matrix "Lifecycle vocabulary"; state-key census of the lifecycle registry | S labels; M stored keys | Part: D13 renames the change request and Open Question `withdrawn`; 3b and 3c cover end states. Not covered: `in_review`, `declined`, `submitted`, label case |
 | F4 | **End, entry and reversal differ by type.** Out of force is `archived`, `retired`, `superseded`, `revoked` or a flag (24 models carry `is_archived`); an approved record is `approved` alone (Decision, Workflow, Requirement), `approved` then `active` (Strategy family) or `active` with no approval (Persona, Stakeholder, Need, Architecture); `retired` returns to `active` for Persona, Stakeholder, Need and Architecture but is final for the Strategy family; a rejected record reopens for Architecture, Enhancement Request and exceptions but is final for Decisions and Pain Points. | Matrix "Lifecycle vocabulary" (transitions read from the registry) | L | Covered: 3b and 3c (end states, C6, C10, D16). Not covered: reopening a rejected record, add it to the 3b table |
@@ -75,7 +75,7 @@ Decided on 2026-12-18 (**Decided by: User**, except where marked Agent); the rec
 
 | # | Verdict | Where it is done |
 | --- | --- | --- |
-| F1 Comments | Fix, before Phase 8 | Phase 2c (the shared table gains Markdown and attachments first) |
+| F1 Comments | Fix, before Phase 8 | Done in Phase 2c (the shared table gained attachments and Markdown; thirteen types moved onto it; Delete added for every moved type) |
 | F2 Notifications | Fix, generically (approvals and comments) | Phase 2d |
 | F3 State words | Labels now, stored keys in the status migration | Labels done in Phase 2b; `in_review` and `declined` keys in Phase 3c; `submitted` stays (Agent: it names the act in each domain) |
 | F4 End, entry and reversal | Covered; reopening a rejected record added to the 3b table | Phases 3b and 3c |
@@ -266,13 +266,13 @@ Tables a module keeps for comments, attachments, versions and archiving, counted
 | Module | Own comment tables | Types on shared comments | Own file-link tables | Own version tables | Archive flags |
 | --- | --- | --- | --- | --- | --- |
 | compliance | 0 | 0 | 1 | 1 | 4 |
-| decisions | 1 | 0 | 1 | 0 | 1 |
-| context_strategy | 5 | 0 | 5 | 3 | 5 |
-| stakeholders | 4 | 0 | 4 | 3 | 3 |
-| risk_management | 1 | 0 | 1 | 1 | 1 |
-| product_feedback | 1 | 0 | 1 | 1 | 1 |
+| decisions | 0 | 0 | 1 | 0 | 1 |
+| context_strategy | 0 | 0 | 5 | 3 | 5 |
+| stakeholders | 0 | 0 | 4 | 3 | 3 |
+| risk_management | 0 | 0 | 1 | 1 | 1 |
+| product_feedback | 0 | 0 | 1 | 1 | 1 |
 | architecture | 0 | 4 | 0 | 0 | 4 |
-| traceability | 1 | 0 | 1 | 0 | 1 |
+| traceability | 0 | 0 | 1 | 0 | 1 |
 | workflow_capture | 0 | 2 | 1 | 1 | 0 |
 
 ### Roles
@@ -353,13 +353,13 @@ Registrations a module makes to travel in a bundle, seed demonstration data and 
 | Module | Project bundle | Organisation bundle | Seed targets | Scaling probes | Perf generators | Markdown fields | Plain-text fields |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | compliance | hooks | hooks | demo, e2e, repo_demo | 1 | 4 | 16 | 1 |
-| decisions | hooks | hooks | demo, repo_demo | 1 | 1 | 17 | 1 |
-| context_strategy | hooks | hooks | demo, e2e, repo_demo | 5 | 5 | 27 | 5 |
-| stakeholders | hooks | hooks | demo, e2e | 6 | 6 | 30 | 3 |
-| risk_management | hooks | hooks | demo, repo_demo | 1 | 1 | 9 | 1 |
-| product_feedback | hooks | hooks | demo | 1 | 1 | 5 | 1 |
+| decisions | hooks | hooks | demo, repo_demo | 1 | 1 | 16 | 1 |
+| context_strategy | hooks | hooks | demo, e2e, repo_demo | 5 | 5 | 22 | 5 |
+| stakeholders | hooks | hooks | demo, e2e | 6 | 6 | 26 | 3 |
+| risk_management | hooks | hooks | demo, repo_demo | 1 | 1 | 8 | 1 |
+| product_feedback | hooks | hooks | demo | 1 | 1 | 4 | 1 |
 | architecture | hooks | hooks | demo, e2e | 5 | 5 | 7 | 4 |
-| traceability | hooks | hooks | demo | 1 | 1 | 3 | 0 |
+| traceability | hooks | hooks | demo | 1 | 1 | 2 | 0 |
 | workflow_capture | hooks | hooks | demo | 2 | 2 | 4 | 3 |
 
 ### Shared interface pieces
@@ -391,7 +391,7 @@ Tests, stories, browser specifications and documentation pages of each module.
 | Module | Backend tests | Stories | Browser specs | Docs pages | Docs screenshots | Docs diagrams | Known limitations page | MCP page | Reports page |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | compliance | 29 | 35 | 13 | 8 | 3 | 4 | yes | yes | yes |
-| decisions | 14 | 6 | 8 | 6 | 4 | 5 | yes | yes | yes |
+| decisions | 14 | 6 | 9 | 6 | 4 | 5 | yes | yes | yes |
 | context_strategy | 24 | 25 | 19 | 12 | 26 | 13 | yes | yes | yes |
 | stakeholders | 27 | 42 | 16 | 12 | 9 | 12 | yes | yes | yes |
 | risk_management | 13 | 10 | 4 | 9 | 7 | 6 | yes | yes | yes |

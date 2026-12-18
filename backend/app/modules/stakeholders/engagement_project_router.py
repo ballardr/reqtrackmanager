@@ -48,6 +48,7 @@ from app.modules.stakeholders.schemas import (
 )
 from app.modules.stakeholders.service import STAKEHOLDERS_MODULE_KEY
 from app.schemas.file import FileAssetOut
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_module_enabled
@@ -345,7 +346,7 @@ def list_engagement_comments(
     project_id: UUID, engagement_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)
 ):
     _project(db, project_id)
-    return es.list_comments(db, _get(db, project_id, engagement_id))
+    return es.list_comments(db, _get(db, project_id, engagement_id), current_user)
 
 
 @router.patch("/engagements/{engagement_id}/comments/{comment_id}", response_model=EngagementCommentOut)
@@ -357,6 +358,22 @@ def edit_engagement_comment(
     return es.edit_comment(
         db, _get(db, project_id, engagement_id), comment_id, current_user, payload.body, project_id=project_id
     )
+
+
+@router.delete("/engagements/{engagement_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_engagement_comment(
+    project_id: UUID, engagement_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """The comment's author, or a person with `manage` on the type; its files are deleted with it."""
+    _project(db, project_id)
+    es.delete_comment(db, _get(db, project_id, engagement_id), comment_id, current_user, project_id=project_id)
+
+
+add_reaction_routes(
+    router, es.ENGAGEMENT_ATTACHMENTS, collection="/engagements", record_param="engagement_id", view=_require_view,
+    get_record=lambda db, ids, user: (_project(db, ids["project_id"]), _get(db, ids["project_id"], ids["engagement_id"]))[1],
+)
 
 
 @router.post(

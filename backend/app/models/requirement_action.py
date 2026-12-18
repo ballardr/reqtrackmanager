@@ -9,10 +9,8 @@ its own `unique_code` (mirroring `Requirement.unique_code`) — so a single
 action can be linked from multiple requirements via an untyped
 `ArtefactLink` row (`models.relationship`, `source_type=
 ArtefactType.REQUIREMENT_ACTION`) instead of being owned by exactly one.
-Comments on an action reuse the existing generic `ReviewComment`/
-`CommentFile` machinery unchanged (`ReviewTargetType.ACTION`), the same way
-requirements and change requests already share one discussion-thread model
-instead of each having their own.
+Comments on an action are `RecordComment` rows of artefact type `requirement_action`, the same shared comment
+tables requirements, change requests and every module record use.
 
 An action is never hard-deleted, only archived (`is_archived`, mirroring
 `Requirement.is_archived`, C-A-06) — the same "preserve history, hide from

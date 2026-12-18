@@ -167,12 +167,15 @@ class RiskCommentOut(BaseModel):
     """A comment with its author's display name and attachments."""
     id: UUID
     risk_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 class TreatmentAssessmentRequest(BaseModel):

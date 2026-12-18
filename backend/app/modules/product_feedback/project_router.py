@@ -73,6 +73,7 @@ from app.schemas.scoring import ScoringSchemeOut
 from app.services import module_attachments as att
 from app.services import scoring
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_manage, require_project_subcomponent_enabled
 from app.services.tags import TagFilter
@@ -468,7 +469,7 @@ def list_request_comments(
     project_id: UUID, request_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """A request's comments, oldest first, with attachments."""
-    return att.list_comments(db, sh.REQUEST_ATTACHMENTS, _get(db, _holder(db, project_id), request_id))
+    return att.list_comments(db, sh.REQUEST_ATTACHMENTS, _get(db, _holder(db, project_id), request_id), current_user)
 
 
 @router.patch("/requests/{request_id}/comments/{comment_id}", response_model=RequestCommentOut)
@@ -507,6 +508,21 @@ def remove_request_comment_attachment(
     att.remove_comment_attachment(
         db, sh.REQUEST_ATTACHMENTS, request, comment_id, file_id, current_user, project_id=project_id,
     )
+
+
+@router.delete("/requests/{request_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_request_comment(
+    project_id: UUID, request_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """Deletes a comment with its attachments. Its author or a manager of the project."""
+    sh.delete_comment(db, _get(db, _holder(db, project_id), request_id), comment_id, current_user, project_id=project_id)
+
+
+add_reaction_routes(
+    router, sh.REQUEST_ATTACHMENTS, collection="/requests", record_param="request_id", view=_require_view,
+    get_record=lambda db, ids, user: _get(db, _holder(db, ids["project_id"]), ids["request_id"]),
+)
 
 
 # --- Direct files (evidence) -------------------------------------------------

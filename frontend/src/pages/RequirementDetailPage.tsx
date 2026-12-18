@@ -44,7 +44,7 @@ import { useWatchingTab } from "../hooks/useWatchingTab";
 import { RequirementFields } from "../components/RequirementFields";
 import { EMPTY_REQUIREMENT_FIELDS, requirementTypeSelection, type RequirementFieldValues } from "../components/requirementFieldValues";
 import type { EffectiveTypeRow } from "../components/TypeVocabularyPanels";
-import { CommentThread } from "../components/CommentThread";
+import { ArtefactCommentsSection } from "../components/ArtefactCommentsSection";
 import { CommentConfirmDialog } from "../components/CommentConfirmDialog";
 import { ConfirmDialog } from "../components/ConfirmDialog";
 import { CustomFieldsForm } from "../components/CustomFieldsForm";
@@ -539,6 +539,11 @@ export function RequirementDetailPage() {
     reload();
   }
 
+  async function deleteComment(commentId: string) {
+    if (!(await run(() => api.delete(`/api/v1/projects/${projectId}/requirements/${requirementId}/comments/${commentId}`), "delete", "comment"))) return;
+    reload();
+  }
+
   async function removeCommentAttachment(commentId: string, fileId: string) {
     if (!(await run(() => api.delete(`/api/v1/projects/${projectId}/requirements/${requirementId}/comments/${commentId}/files/${fileId}`), "remove", "comment attachment"))) return;
     reload();
@@ -1011,17 +1016,16 @@ export function RequirementDetailPage() {
         )}
       </DetailCard>
 
-      <DetailCard heading={strings.requirements.discussion} rank="discussion">
-        <CommentThread
-          comments={comments}
-          onPost={postComment}
-          onToggleReaction={toggleReaction}
-          onUploadAttachment={uploadCommentAttachment}
-          onRemoveAttachment={removeCommentAttachment}
-          onEdit={editComment}
-          currentUserId={user?.id}
-        />
-      </DetailCard>
+      <ArtefactCommentsSection
+        comments={comments}
+        onPost={postComment}
+        onToggleReaction={toggleReaction}
+        onUploadAttachment={uploadCommentAttachment}
+        onRemoveAttachment={removeCommentAttachment}
+        onEdit={editComment}
+        onDelete={deleteComment}
+        currentUserId={user?.id}
+      />
     </DetailLayout>
   );
 }

@@ -8,6 +8,7 @@
  * {@link RecordCommentsApi} is injectable so stories stay off the network.
  */
 import { api } from "./client";
+import type { FileAsset } from "./types";
 
 /** How a pin is attached: a free spot, a box (`node`) or a line (`edge`). */
 export type PinAnchorKind = "none" | "node" | "edge";
@@ -32,8 +33,11 @@ export interface RecordComment {
   edited_at: string | null;
   can_edit: boolean;
   can_delete: boolean;
-  /** Always empty: these comments take no files. The server does not send it; `withAttachments` adds it so the shared comment card renders them. */
-  attachments: never[];
+  /** How many people reacted with a heart, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
+  /** The files attached to the comment (its author adds and removes them). */
+  attachments: FileAsset[];
 }
 
 /** One pinned thread: its place, its state and what the viewer may do with it. */
@@ -93,6 +97,12 @@ export interface RecordCommentsApi {
   add(projectId: string, type: string, id: string, comment: NewComment): Promise<RecordThread>;
   edit(projectId: string, type: string, id: string, commentId: string, body: string): Promise<RecordThread>;
   remove(projectId: string, type: string, id: string, commentId: string): Promise<RecordThread>;
+  /** Adds (`reacted` false) or removes (`reacted` true) the caller's heart on a comment. */
+  react(projectId: string, type: string, id: string, commentId: string, reacted: boolean): Promise<RecordThread>;
+  /** Attaches a file to one of the caller's own comments. */
+  attach(projectId: string, type: string, id: string, commentId: string, file: File): Promise<RecordThread>;
+  /** Removes (and deletes) a file from one of the caller's own comments. */
+  removeFile(projectId: string, type: string, id: string, commentId: string, fileId: string): Promise<RecordThread>;
   /** Places an ordinary comment on the record's drawing. */
   pin(projectId: string, type: string, id: string, commentId: string, place: PlaceInput): Promise<RecordThread>;
   /** Moves or re-anchors a pin and/or resolves or reopens its thread. */
@@ -103,33 +113,32 @@ export interface RecordCommentsApi {
   anchored(projectId: string, type: string, id: string): Promise<AnchoredThread[]>;
 }
 
-/** The thread as the shared comment card needs it: each comment with an (always empty) attachments list the server does not send. */
-function withAttachments(thread: Omit<RecordThread, "comments"> & { comments: Omit<RecordComment, "attachments">[] }): RecordThread {
-  return { ...thread, comments: thread.comments.map((c) => ({ ...c, attachments: [] })) };
-}
-
 function base(projectId: string, type: string, id: string): string {
   return `/api/v1/projects/${projectId}/artefacts/${encodeURIComponent(type)}/${id}`;
 }
 
 /** The live implementation of {@link RecordCommentsApi}. */
-type WireThread = Parameters<typeof withAttachments>[0];
-
 export const recordCommentsApi: RecordCommentsApi = {
-  get: async (projectId, type, id) => withAttachments(await api.get<WireThread>(`${base(projectId, type, id)}/comments`)),
-  add: async (projectId, type, id, comment) =>
-    withAttachments(await api.post<WireThread>(`${base(projectId, type, id)}/comments`, comment)),
-  edit: async (projectId, type, id, commentId, body) =>
-    withAttachments(await api.patch<WireThread>(`${base(projectId, type, id)}/comments/${commentId}`, { body })),
-  remove: async (projectId, type, id, commentId) =>
-    withAttachments(await api.delete<WireThread>(`${base(projectId, type, id)}/comments/${commentId}`)),
-  pin: async (projectId, type, id, commentId, place) =>
-    withAttachments(await api.post<WireThread>(`${base(projectId, type, id)}/comments/${commentId}/pin`, { pin: place })),
-  updatePin: async (projectId, type, id, pinId, change) =>
-    withAttachments(await api.patch<WireThread>(`${base(projectId, type, id)}/comment-pins/${pinId}`, { pin: change.place, resolved: change.resolved })),
-  removePin: async (projectId, type, id, pinId) =>
-    withAttachments(await api.delete<WireThread>(`${base(projectId, type, id)}/comment-pins/${pinId}`)),
+  get: (projectId, type, id) => api.get<RecordThread>(`${base(projectId, type, id)}/comments`),
+  add: (projectId, type, id, comment) => api.post<RecordThread>(`${base(projectId, type, id)}/comments`, comment),
+  edit: (projectId, type, id, commentId, body) =>
+    api.patch<RecordThread>(`${base(projectId, type, id)}/comments/${commentId}`, { body }),
+  remove: (projectId, type, id, commentId) =>
+    api.delete<RecordThread>(`${base(projectId, type, id)}/comments/${commentId}`),
+  react: (projectId, type, id, commentId, reacted) =>
+    reacted
+      ? api.delete<RecordThread>(`${base(projectId, type, id)}/comments/${commentId}/reaction`)
+      : api.put<RecordThread>(`${base(projectId, type, id)}/comments/${commentId}/reaction`),
+  attach: (projectId, type, id, commentId, file) =>
+    api.postFile<RecordThread>(`${base(projectId, type, id)}/comments/${commentId}/files`, file),
+  removeFile: (projectId, type, id, commentId, fileId) =>
+    api.delete<RecordThread>(`${base(projectId, type, id)}/comments/${commentId}/files/${fileId}`),
+  pin: (projectId, type, id, commentId, place) =>
+    api.post<RecordThread>(`${base(projectId, type, id)}/comments/${commentId}/pin`, { pin: place }),
+  updatePin: (projectId, type, id, pinId, change) =>
+    api.patch<RecordThread>(`${base(projectId, type, id)}/comment-pins/${pinId}`, { pin: change.place, resolved: change.resolved }),
+  removePin: (projectId, type, id, pinId) =>
+    api.delete<RecordThread>(`${base(projectId, type, id)}/comment-pins/${pinId}`),
   anchored: async (projectId, type, id) =>
-    (await api.get<{ threads: (Omit<AnchoredThread, "comments"> & { comments: Omit<RecordComment, "attachments">[] })[] }>(`${base(projectId, type, id)}/anchored-comments`))
-      .threads.map((t) => ({ ...t, comments: t.comments.map((c) => ({ ...c, attachments: [] })) })),
+    (await api.get<{ threads: AnchoredThread[] }>(`${base(projectId, type, id)}/anchored-comments`)).threads,
 };

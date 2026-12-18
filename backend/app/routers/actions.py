@@ -6,8 +6,7 @@ review, test) with its own project-scoped identity, independent of any one
 requirement (see `models.requirement_action`'s module docstring). Also
 carries the action's own discussion thread and direct file attachments,
 each a close mirror of the equivalent requirement endpoints in
-`routers.requirements` (comments/reactions reuse the same generic
-`ReviewComment`/`CommentFile` machinery via `ReviewTargetType.ACTION`).
+`routers.requirements` (comments, files and reactions are the shared comment kit of `services.core_comments`).
 
 Requirement<->action linking itself (create-and-link, list-for-requirement,
 unlink) lives in `routers.requirements` instead, alongside the requirement
@@ -26,9 +25,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.deps import get_current_user
-from app.models.change_request import ReviewComment
-from app.models.enums import ArtefactType, ProjectRole, RequirementActionOutcome, ReviewTargetType
-from app.models.file import CommentFile, FileAsset, RequirementActionFile
+from app.models.enums import ArtefactType, ProjectRole, RequirementActionOutcome
+from app.models.file import FileAsset, RequirementActionFile
 from app.models.project import Project
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.user import User
@@ -36,6 +34,7 @@ from app.schemas.action import LinkedRequirementOut, RequirementActionCreate, Re
 from app.schemas.file import FileAssetOut
 from app.schemas.requirement import CommentCreate, CommentOut, CommentUpdate
 from app.services import engagement
+from app.services import module_attachments as att
 from app.services.actions import (
     action_to_out,
     assignee_labels,
@@ -47,6 +46,8 @@ from app.services.actions import (
     create_action as create_action_record,
 )
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
+from app.services.core_comments import ACTION_COMMENTS as COMMENTS
 from app.services.files import delete_file, upload_file
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
@@ -103,7 +104,7 @@ def list_actions(
             db, pid, outcome_status=outcome_status, action_type_id=action_type_id, include_archived=include_archived,
         )
         actions = tag_filter.keep(db, pid, "requirement_action", actions)
-        counts = engagement.get_comment_counts(db, ReviewTargetType.ACTION, [a.id for a in actions])
+        counts = engagement.get_comment_counts(db, ArtefactType.REQUIREMENT_ACTION.value, [a.id for a in actions])
         labels = assignee_labels(db, actions)
         return [action_to_out(db, a, counts.get(a.id, 0), labels) for a in actions]
 
@@ -222,7 +223,7 @@ def unarchive_action(
     return action_to_out(db, action)
 
 
-# --- Discussion thread (C-R-01) — direct mirror of the requirement's own ----
+# --- Discussion thread (C-R-01), the shared comment kit ------------------------------------------
 
 
 @router.post("/{action_id}/comments", response_model=CommentOut, status_code=status.HTTP_201_CREATED)
@@ -230,20 +231,10 @@ def add_comment(
     project_id: UUID, action_id: UUID, payload: CommentCreate,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Adds a discussion thread comment to an action (C-R-01). Unlike the
-    requirement equivalent, this doesn't notify subscribers: actions have
-    no subscription mechanism of their own (no `PUT .../subscription`
-    endpoint exists for them)."""
-    get_requirement_action_in_project(db, project_id, action_id)
-    comment = ReviewComment(
-        target_type=ReviewTargetType.ACTION, target_id=action_id, author_id=current_user.id, body=payload.body,
-    )
-    db.add(comment)
-    db.flush()
-    engagement.audit_comment(db, comment, action="comment_added", actor_id=current_user.id, project_id=project_id)
-    db.commit()
-    db.refresh(comment)
-    return engagement.comment_to_out(db, comment, current_user.id)
+    """Adds a discussion thread comment to an action (C-R-01). Unlike the requirement equivalent, this notifies no one:
+    actions have no subscription mechanism of their own."""
+    action = get_requirement_action_in_project(db, project_id, action_id)
+    return att.add_comment(db, COMMENTS, action, current_user, payload.body, project_id=project_id)
 
 
 @router.get("/{action_id}/comments", response_model=list[CommentOut])
@@ -251,13 +242,7 @@ def list_comments(
     project_id: UUID, action_id: UUID,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    get_requirement_action_in_project(db, project_id, action_id)
-    comments = db.scalars(
-        select(ReviewComment)
-        .where(ReviewComment.target_type == ReviewTargetType.ACTION, ReviewComment.target_id == action_id)
-        .order_by(ReviewComment.created_at)
-    ).all()
-    return engagement.comments_to_out(db, list(comments), current_user.id)
+    return att.list_comments(db, COMMENTS, get_requirement_action_in_project(db, project_id, action_id), current_user)
 
 
 @router.patch("/{action_id}/comments/{comment_id}", response_model=CommentOut)
@@ -265,46 +250,25 @@ def edit_comment(
     project_id: UUID, action_id: UUID, comment_id: UUID, payload: CommentUpdate,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Edits a comment's body — author-only, same reasoning as
-    `routers.requirements::edit_comment`."""
-    get_requirement_action_in_project(db, project_id, action_id)
-    comment = db.get(ReviewComment, comment_id)
-    if comment is None or comment.target_type != ReviewTargetType.ACTION or comment.target_id != action_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may edit it.")
-    comment.body = payload.body
-    comment.edited_at = datetime.now(UTC)
-    engagement.audit_comment(db, comment, action="comment_edited", actor_id=current_user.id, project_id=project_id)
-    db.commit()
-    db.refresh(comment)
-    return engagement.comment_to_out(db, comment, current_user.id)
+    """Edits a comment's body: author-only, same reasoning as `routers.requirements::edit_comment`."""
+    action = get_requirement_action_in_project(db, project_id, action_id)
+    return att.edit_comment(db, COMMENTS, action, comment_id, current_user, payload.body, project_id=project_id)
 
 
-@router.put("/{action_id}/comments/{comment_id}/reaction", status_code=status.HTTP_204_NO_CONTENT)
-def react_to_comment(
+@router.delete("/{action_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_comment(
     project_id: UUID, action_id: UUID, comment_id: UUID,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    get_requirement_action_in_project(db, project_id, action_id)
-    comment = db.get(ReviewComment, comment_id)
-    if comment is None or comment.target_id != action_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    engagement.audit_comment(db, comment, action="comment_reacted", actor_id=current_user.id, project_id=project_id)
-    engagement.add_reaction(db, comment_id, current_user.id)
+    """The comment's author, or a manager of the project; its files are deleted with it."""
+    action = get_requirement_action_in_project(db, project_id, action_id)
+    att.delete_comment(db, COMMENTS, action, comment_id, current_user, project_id=project_id)
 
 
-@router.delete("/{action_id}/comments/{comment_id}/reaction", status_code=status.HTTP_204_NO_CONTENT)
-def unreact_to_comment(
-    project_id: UUID, action_id: UUID, comment_id: UUID,
-    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
-):
-    get_requirement_action_in_project(db, project_id, action_id)
-    comment = db.get(ReviewComment, comment_id)
-    if comment is None or comment.target_id != action_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    engagement.audit_comment(db, comment, action="comment_reaction_removed", actor_id=current_user.id, project_id=project_id)
-    engagement.remove_reaction(db, comment_id, current_user.id)
+add_reaction_routes(
+    router, COMMENTS, record_param="action_id", view=require_project_view,
+    get_record=lambda db, ids, _user: get_requirement_action_in_project(db, ids["project_id"], ids["action_id"]),
+)
 
 
 @router.post("/{action_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)
@@ -312,27 +276,14 @@ async def upload_comment_attachment(
     project_id: UUID, action_id: UUID, comment_id: UUID, file: UploadFile = File(...),
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Uploads a file attached to a discussion comment — author-only, same
-    reasoning as `routers.requirements::upload_comment_attachment`."""
-    get_requirement_action_in_project(db, project_id, action_id)
-    comment = db.get(ReviewComment, comment_id)
-    if comment is None or comment.target_type != ReviewTargetType.ACTION or comment.target_id != action_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may attach a file to it.")
+    """Uploads a file attached to a discussion comment: author-only, same reasoning as
+    `routers.requirements::upload_comment_attachment`."""
     project = project_or_404(db, project_id)
-    data = await file.read()
-    asset = upload_file(
-        db, organization_id=project.organization_id, uploaded_by=current_user.id,
-        filename=file.filename or "file", content_type=file.content_type or "application/octet-stream", data=data,
+    action = get_requirement_action_in_project(db, project_id, action_id)
+    return await att.attach_to_comment(
+        db, COMMENTS, action, comment_id, current_user, file, organization_id=project.organization_id,
+        project_id=project_id,
     )
-    db.flush()
-    db.add(CommentFile(comment_id=comment.id, file_id=asset.id, uploaded_by=current_user.id))
-    log_event(db, entity_type="requirement_action", entity_id=action_id, action="comment_file_attached",
-              actor_id=current_user.id, project_id=project_id, detail={"filename": asset.filename})
-    db.commit()
-    db.refresh(asset)
-    return asset
 
 
 @router.delete("/{action_id}/comments/{comment_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -340,21 +291,8 @@ def remove_comment_attachment(
     project_id: UUID, action_id: UUID, comment_id: UUID, file_id: UUID,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    get_requirement_action_in_project(db, project_id, action_id)
-    comment = db.get(ReviewComment, comment_id)
-    if comment is None or comment.target_type != ReviewTargetType.ACTION or comment.target_id != action_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may remove its attachments.")
-    link = db.scalar(select(CommentFile).where(CommentFile.comment_id == comment.id, CommentFile.file_id == file_id))
-    if link is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "File not attached to this comment.")
-    asset = db.get(FileAsset, file_id)
-    db.delete(link)
-    if asset is not None:
-        delete_file(db, asset)  # the stored object goes too, not only the row
-    engagement.audit_comment(db, comment, action="comment_attachment_removed", actor_id=current_user.id, project_id=project_id)
-    db.commit()
+    action = get_requirement_action_in_project(db, project_id, action_id)
+    att.remove_comment_attachment(db, COMMENTS, action, comment_id, file_id, current_user, project_id=project_id)
 
 
 # --- Direct file attachments (separate from comment attachments) -----------

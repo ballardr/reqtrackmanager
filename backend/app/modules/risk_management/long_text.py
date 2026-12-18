@@ -12,7 +12,6 @@ from __future__ import annotations
 
 from app.modules.registry import MarkdownField, markdown_columns
 from app.modules.risk_management.models import (
-    RiskComment,
     RiskReview,
     RiskTreatmentAssessment,
     RiskVersion,
@@ -21,7 +20,6 @@ from app.services.long_text_core import _CHANGE_NOTE, NOTE_LIMIT
 
 MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
     *markdown_columns(RiskVersion, "statement", "cause", "risk_event", "consequence", "acceptance_criteria"),
-    *markdown_columns(RiskComment, "body", limit=NOTE_LIMIT),
     *markdown_columns(RiskReview, "notes", limit=NOTE_LIMIT),
     *markdown_columns(RiskTreatmentAssessment, "rationale", "reassessment_reason", limit=NOTE_LIMIT),
 )

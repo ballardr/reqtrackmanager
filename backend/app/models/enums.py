@@ -209,18 +209,6 @@ class ChangeRequestStatus(str, enum.Enum):
     WITHDRAWN = "withdrawn"
 
 
-class ReviewTargetType(str, enum.Enum):
-    """What a discussion thread comment is attached to (C-R-01).
-
-    ACTION: a `RequirementAction`'s discussion thread, sharing the `ReviewComment`/`CommentFile`
-    machinery of requirements and change requests (see `models.requirement_action`).
-    """
-
-    REQUIREMENT = "requirement"
-    CHANGE_REQUEST = "change_request"
-    ACTION = "action"
-
-
 class ArtefactType(str, enum.Enum):
     """The three built-in values a polymorphic `ArtefactLink` (`models.relationship`) may hold on either end.
 

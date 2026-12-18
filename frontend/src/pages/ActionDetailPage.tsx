@@ -17,7 +17,7 @@ import { ArtefactLinksPanel } from "../components/ArtefactLinksPanel";
 import { RecordActivity } from "../components/RecordActivity";
 import { recordActivityKey } from "../components/recordActivityKey";
 import { RecordTags } from "../components/RecordTags";
-import { CommentThread } from "../components/CommentThread";
+import { ArtefactCommentsSection } from "../components/ArtefactCommentsSection";
 import { DetailLayout } from "../components/DetailLayout";
 import { FileAttachmentList } from "../components/FileAttachmentList";
 import { PrincipalBadge } from "../components/PrincipalBadge";
@@ -37,7 +37,7 @@ import { DetailCard } from "../components/DetailCard";
  * Detail view for a single requirement action: an editable outcome-status control (a transition away from "pending"
  * stamps `completed_at` / `completed_by` server-side, see `RequirementActionUpdate`), the requirements this action is
  * linked to (the reverse of `RequirementDetailPage.tsx`'s Actions card), its file attachments (`FileAttachmentList`,
- * always enabled: actions have no lock concept) and a reused `CommentThread`.
+ * always enabled: actions have no lock concept) and the shared `ArtefactCommentsSection`.
  */
 export function ActionDetailPage() {
   const run = useMutation();
@@ -201,6 +201,11 @@ export function ActionDetailPage() {
     reload();
   }
 
+  async function deleteComment(commentId: string) {
+    if (!(await run(() => api.delete(`/api/v1/projects/${projectId}/actions/${actionId}/comments/${commentId}`), "delete", "comment"))) return;
+    reload();
+  }
+
   async function toggleReaction(commentId: string, reacted: boolean) {
     const url = `/api/v1/projects/${projectId}/actions/${actionId}/comments/${commentId}/reaction`;
     if (!(await run(() => (reacted ? api.delete(url) : api.put(url)), { failure: "Could not update the reaction." }))) return;
@@ -294,17 +299,16 @@ export function ActionDetailPage() {
             <FileAttachmentList files={files} onUpload={uploadFile} onRemove={removeFile} />
           </DetailCard>
 
-          <DetailCard heading={strings.requirements.discussion} rank="discussion">
-            <CommentThread
-              comments={comments}
-              onPost={postComment}
-              onToggleReaction={toggleReaction}
-              onUploadAttachment={uploadCommentAttachment}
-              onRemoveAttachment={removeCommentAttachment}
-              onEdit={editComment}
-              currentUserId={user?.id}
-            />
-          </DetailCard>
+          <ArtefactCommentsSection
+            comments={comments}
+            onPost={postComment}
+            onToggleReaction={toggleReaction}
+            onUploadAttachment={uploadCommentAttachment}
+            onRemoveAttachment={removeCommentAttachment}
+            onEdit={editComment}
+            onDelete={deleteComment}
+            currentUserId={user?.id}
+          />
     </DetailLayout>
   );
 }

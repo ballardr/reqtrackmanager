@@ -19,19 +19,20 @@ from fastapi import HTTPException, status
 from sqlalchemy import ColumnElement, String, and_, case, cast, exists, func, or_, select
 from sqlalchemy.orm import Session
 
-from app.models.change_request import ChangeRequest, ReviewComment
+from app.models.change_request import ChangeRequest
 from app.models.custom_field import CustomFieldEntityKind
 from app.models.engagement import Subscription
 from app.models.enums import (
+    ArtefactType,
     ChangeRequestStatus,
     PrincipalType,
     ProjectRole,
     RequirementLevel,
     RequirementStatus,
-    ReviewTargetType,
 )
 from app.models.organization import Organization
 from app.models.project import Project, ProjectCategory, ProjectComponent, ProjectStage
+from app.models.record_comment import RecordComment
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_type import ProjectRequirementType, RequirementTypeDefinition
@@ -504,7 +505,7 @@ def prefetch_for_list(db: Session, requirement_ids: list[UUID], current_user_id:
         Subscription.entity_type == "requirement",
         Subscription.entity_id.in_(requirement_ids),
     )).all())
-    prefetch.comment_counts = engagement.get_comment_counts(db, ReviewTargetType.REQUIREMENT, requirement_ids)
+    prefetch.comment_counts = engagement.get_comment_counts(db, ArtefactType.REQUIREMENT.value, requirement_ids)
     prefetch.open_change_request = set(present(db.scalars(select(ChangeRequest.requirement_id).where(  # query-order-ok: collected into a set
         ChangeRequest.requirement_id.in_(requirement_ids), ChangeRequest.status.in_(OPEN_CR_STATUSES),
     )).all()))
@@ -816,7 +817,7 @@ def filter_requirement_rows(
         ))
     if filters.has_comments:
         conditions.append(exists().where(
-            ReviewComment.target_type == ReviewTargetType.REQUIREMENT, ReviewComment.target_id == Requirement.id,
+            RecordComment.artefact_type == ArtefactType.REQUIREMENT.value, RecordComment.record_id == Requirement.id,
         ))
     if filters.only_watched:
         conditions.append(exists().where(

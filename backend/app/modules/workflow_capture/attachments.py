@@ -25,7 +25,7 @@ from app.modules.workflow_capture.models import Workflow, WorkflowFile
 from app.services.module_attachments import AttachmentKit, resolve_file_project_id
 
 WORKFLOW_ATTACHMENTS = AttachmentKit(
-    artefact_type=WORKFLOW_ARTEFACT_TYPE, label="Workflow", comment_model=None, comment_file_model=None,
+    artefact_type=WORKFLOW_ARTEFACT_TYPE, label="Workflow",
     file_model=WorkflowFile, fk="workflow_id", comment_out=None, log_filenames=False,
 )
 

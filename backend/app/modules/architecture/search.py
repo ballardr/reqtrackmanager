@@ -26,7 +26,6 @@ from __future__ import annotations
 
 from sqlalchemy import case, exists, func, select
 
-from app.models.record_comment import RecordComment
 from app.modules.architecture.labels import RECORD_STATUS_LABEL
 from app.modules.architecture.models import (
     ArchitectureConnection,
@@ -43,16 +42,8 @@ from app.modules.architecture.service import (
     STATE_ARTEFACT_TYPE,
     STATE_MACHINE_ARTEFACT_TYPE,
 )
-from app.modules.registry import ArtefactSearchProvider, SearchColumns, SearchComments, SearchField
-
-
-def _comments(artefact_type: str) -> SearchComments:
-    """The shared record comments of one architecture type, matched only when a person asks for comments."""
-    return SearchComments(
-        RecordComment, RecordComment.record_id, RecordComment.body, RecordComment.created_at,
-        where=(RecordComment.artefact_type == artefact_type,),
-    )
-
+from app.modules.registry import ArtefactSearchProvider, SearchColumns, SearchField
+from app.services.search_core import record_comments_of
 
 #: A state machine diagram (and so its states) is searchable only when it describes an element of its own project: the
 #: search has no person to apply the sharing rules, so another owner's element must not be disclosed. A diagram of a
@@ -80,7 +71,7 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
         ),
         status_labels=RECORD_STATUS_LABEL,
         organization_owned=True,
-        comments=_comments(ELEMENT_ARTEFACT_TYPE),
+        comments=record_comments_of(ELEMENT_ARTEFACT_TYPE),
     ),
     CONNECTION_ARTEFACT_TYPE: ArtefactSearchProvider(
         from_clause=ArchitectureConnection.__table__,
@@ -96,7 +87,7 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
             SearchField("protocol", "Protocol", ArchitectureConnection.protocol),
         ),
         status_labels=RECORD_STATUS_LABEL,
-        comments=_comments(CONNECTION_ARTEFACT_TYPE),
+        comments=record_comments_of(CONNECTION_ARTEFACT_TYPE),
     ),
     DIAGRAM_ARTEFACT_TYPE: ArtefactSearchProvider(
         from_clause=ArchitectureDiagram.__table__,
@@ -107,7 +98,7 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
         ),
         fields=(SearchField("description", "Description", ArchitectureDiagram.purpose, markdown=True),),
         status_labels=RECORD_STATUS_LABEL,
-        comments=_comments(DIAGRAM_ARTEFACT_TYPE),
+        comments=record_comments_of(DIAGRAM_ARTEFACT_TYPE),
     ),
     STATE_MACHINE_ARTEFACT_TYPE: ArtefactSearchProvider(
         from_clause=ArchitectureStateMachineDiagram.__table__,
@@ -120,7 +111,7 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
         fields=(SearchField("description", "Description", ArchitectureStateMachineDiagram.description, markdown=True),),
         where=(_OWN_ELEMENT,),
         status_labels=RECORD_STATUS_LABEL,
-        comments=_comments(STATE_MACHINE_ARTEFACT_TYPE),
+        comments=record_comments_of(STATE_MACHINE_ARTEFACT_TYPE),
     ),
     # A state has no status or archive flag of its own: it follows its diagram, which a subquery reads, and a result opens
     # the diagram with the state selected.

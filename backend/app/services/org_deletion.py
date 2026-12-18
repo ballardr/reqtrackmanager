@@ -11,7 +11,8 @@ Application-level cleanup required before an organisation row is hard-deleted
   (`services.imported_people`).
 - Descope or revoke every Personal Access Token that reaches the organisation
   (`allowed_organization_ids` is a JSONB list, not a foreign key).
-- Delete `ReviewComment`/`Subscription` rows that reference records polymorphically (no FK), and
+- Delete `Subscription` rows that reference records polymorphically (no FK); comments go with their project or
+  organisation by foreign-key cascade, and
   `ArtefactLink` rows that touch the organisation's artefacts (core and every module's, via
   `artefact_ids_in_organization`) or use its link types.
 - Delete link rules and their entries before the link types (the entry FK has no cascade), and the
@@ -31,7 +32,7 @@ from uuid import UUID
 from sqlalchemy import delete, or_, select, update
 from sqlalchemy.orm import Session
 
-from app.models.change_request import ChangeRequest, ReviewComment
+from app.models.change_request import ChangeRequest
 from app.models.engagement import Subscription
 from app.models.file import FileAsset
 from app.models.generated_report import GeneratedReport
@@ -56,8 +57,8 @@ from app.services.imported_people import release_stand_ins
 def delete_organization_cascade(db: Session, organization_id: UUID) -> list[UUID]:
     """Runs every cleanup step above, then flushes. Must be called (and its
     work flushed) before the caller deletes the `Organization` row —
-    `ReviewComment`/`Subscription` in particular have no FK relationship to
-    lean on, so this is the only place they ever get cleaned up.
+    `Subscription` in particular has no FK relationship to
+    lean on, so this is the only place it ever gets cleaned up.
 
     Returns:
         The ids of the organisation's imported people, now detached; pass them to
@@ -80,7 +81,6 @@ def delete_organization_cascade(db: Session, organization_id: UUID) -> list[UUID
         artefact_ids.update(requirement_ids, action_ids)
         entity_ids = [*requirement_ids, *change_request_ids, *action_ids, *module_artefact_ids]
         if entity_ids:
-            db.execute(delete(ReviewComment).where(ReviewComment.target_id.in_(entity_ids)))
             db.execute(delete(Subscription).where(Subscription.entity_id.in_(entity_ids)))
 
     link_type_ids = select(RequirementLinkTypeDefinition.id).where(

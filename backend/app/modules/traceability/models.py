@@ -7,7 +7,7 @@ rows a profile owns (the states it requires and whether it forbids skipping step
 profile or a project owns (the roles that may also approve a record type) and the review policy rows a profile or a
 project owns (the review interval, reminder lead and default owner of a record type) and the baseline policy rows a
 profile or a project owns (which checks run before a baseline, and which fields a record must have filled), and the
-traceability exceptions a project records against a rule, with their comments and evidence files, and the groups a
+traceability exceptions a project records against a rule, with their evidence files, and the groups a
 profile requires projects to hold, with their roles.
 
 Design decisions:
@@ -784,38 +784,6 @@ class TraceabilityException(UUIDPKMixin, TimestampMixin, Base):
     org_approved: Mapped[bool] = mapped_column(Boolean, default=False)
     review_due_notified_for: Mapped[date | None] = mapped_column(Date, nullable=True)
     review_overdue_notified_for: Mapped[date | None] = mapped_column(Date, nullable=True)
-
-
-class TraceabilityExceptionComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion comment on a `TraceabilityException`.
-
-    Attributes:
-        exception_id: The commented-on exception.
-        author_id: Who wrote it.
-        body: Comment text.
-        edited_at: Set only when the body changed after creation.
-    """
-
-    __tablename__ = "traceability_exception_comments"
-
-    exception_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("traceability_exceptions.id", ondelete="CASCADE"), index=True
-    )
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class TraceabilityExceptionCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to a `TraceabilityExceptionComment`."""
-
-    __tablename__ = "traceability_exception_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("traceability_exception_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
 
 class TraceabilityExceptionFile(UUIDPKMixin, Base):

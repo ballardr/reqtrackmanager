@@ -15,7 +15,7 @@
  */
 import { useCallback, useEffect, useState } from "react";
 
-import { recordCommentsApi, type NewComment, type PinChange, type PlaceInput, type RecordCommentsApi, type RecordThread } from "../api/recordComments";
+import { recordCommentsApi, type NewComment, type PinChange, type PlaceInput, type RecordComment, type RecordCommentsApi, type RecordThread } from "../api/recordComments";
 import { useLoadOnChange } from "./useLoadOnChange";
 
 /** The actions on a record's comments; each resolves to true when the change was stored. */
@@ -26,6 +26,12 @@ export interface RecordCommentsState {
   add: (comment: NewComment) => Promise<boolean>;
   edit: (commentId: string, body: string) => Promise<boolean>;
   remove: (commentId: string) => Promise<boolean>;
+  /** Adds (`reacted` false) or removes (`reacted` true) the viewer's heart on a comment. */
+  react: (commentId: string, reacted: boolean) => Promise<boolean>;
+  /** Adds a comment and resolves to it (or null when the change failed), so a caller can attach files to it. */
+  post: (comment: NewComment) => Promise<RecordComment | null>;
+  attach: (commentId: string, file: File) => Promise<boolean>;
+  removeFile: (commentId: string, fileId: string) => Promise<boolean>;
   pin: (commentId: string, place: PlaceInput) => Promise<boolean>;
   updatePin: (pinId: string, change: PinChange) => Promise<boolean>;
   removePin: (pinId: string) => Promise<boolean>;
@@ -79,6 +85,21 @@ export function useRecordComments(
     add: (comment) => run(() => client.add(projectId, artefactType, recordId, comment)),
     edit: (commentId, body) => run(() => client.edit(projectId, artefactType, recordId, commentId, body)),
     remove: (commentId) => run(() => client.remove(projectId, artefactType, recordId, commentId)),
+    react: (commentId, reacted) => run(() => client.react(projectId, artefactType, recordId, commentId, reacted)),
+    post: async (comment) => {
+      const known = new Set((thread?.comments ?? []).map((c) => c.id));
+      try {
+        const next = await client.add(projectId, artefactType, recordId, comment);
+        setThread(next);
+        setError(null);
+        return next.comments.find((c) => !known.has(c.id)) ?? null;
+      } catch (e) {
+        setError(e instanceof Error ? e.message : "The change could not be saved.");
+        return null;
+      }
+    },
+    attach: (commentId, file) => run(() => client.attach(projectId, artefactType, recordId, commentId, file)),
+    removeFile: (commentId, fileId) => run(() => client.removeFile(projectId, artefactType, recordId, commentId, fileId)),
     pin: (commentId, place) => run(() => client.pin(projectId, artefactType, recordId, commentId, place)),
     updatePin: (pinId, change) => run(() => client.updatePin(projectId, artefactType, recordId, pinId, change)),
     removePin: (pinId) => run(() => client.removePin(projectId, artefactType, recordId, pinId)),

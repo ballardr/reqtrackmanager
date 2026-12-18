@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1, 2 and 2b are done (2026-12-18); the triage of Phase 2 added Phases 2c to 2i. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1, 2, 2b and 2c are done (2026-12-18); the triage of Phase 2 added Phases 2c to 2i. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-4 / 31 phases complete. Next: Phase 2c (one comment system).
+5 / 31 phases complete. Next: Phase 2d (notifications for module records).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -14,7 +14,7 @@
 | 1 | Module file ownership: inventory, moves, ownership check | 6 | [x] |
 | 2 | Consistency review of every part of the app, core and modules (report) and your triage | 4, 16 | [x] |
 | 2b | Consistency fixes: state labels, plural and sentence-case names, role display names, Evidence tag filter | 4, 16 | [x] |
-| 2c | Consistency fixes: one comment system (Markdown and attachments in the shared table, 13 types moved) | 4, 16 | [ ] |
+| 2c | Consistency fixes: one comment system (Markdown and attachments in the shared table, 13 types moved) | 4, 16 | [x] |
 | 2d | Consistency fixes: approval and comment notifications for module records | 4, 16 | [ ] |
 | 2e | Consistency fixes: Decision Types get an organisation tier | 4, 16 | [ ] |
 | 2f | Consistency fixes: review dates for the approved-record types | 4, 16 | [ ] |
@@ -185,7 +185,7 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Why:** the module system exists so a module's code, tests, stories, specs and seed data can be moved or removed with its directory.
 - **Risk:** a module test left in core hides module behaviour from the module's own run and breaks when the module changes; a core test that names a module's table couples core to it.
 - **Outcome:** an inventory (generated, committed under `docs/`) classifying every file outside `backend/app/modules/<key>/` and `frontend/src/modules/<key>/` whose subject is one module (backend tests, Playwright specs, scripts, seeds, perf data, stories); each moved into the module (`backend/app/modules/<key>/tests/`, `tests/playwright/tests/modules/<key>/`, a module seed hook). A test that exercises a core mechanism with a module as one fixture stays, and the inventory says why. Seed data moves behind a generic `ModuleDefinition` seed hook (consumed by `seed_demo_data.py` and `seed_e2e_dataset.py`), never a per-module edit of those scripts.
-- **Done 2026-12-18:** see `docs/decisions.md` ("Phase 1, module file ownership") and `docs/modules.md` §4l26.
+- **Done 2026-12-18:** see `docs/decisions.md` ("Phase 2c, one comment system") and `docs/modules.md` §4l8. The shared table gained attachments (`record_comment_files`) and reactions (`record_comment_reactions`); sixteen types moved through migrations 0223 to 0230 (Requirement, Change Request and Action in 0230, after a review that found their own tables had no reason to stay apart); every type gained Delete (author or manager) and file attachments; one `ArtefactCommentsSection` replaced the two thread components.
 - **Check:** `scripts/check_module_ownership.py` fails a file in a core location whose imports or name make exactly one module its subject, with a short named exemption list; it runs in `.githooks/pre-commit` and CI.
 - **Tests:** the check's own test; the full backend suite and Playwright shards still discover every moved file (`check_playwright_shards.py`).
 
@@ -195,7 +195,7 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Risk:** an open-ended review that produces opinion and no decision.
 - **Outcome:** a consistency report, created in the `docs/` folder by this phase: a matrix of modules against fixed dimensions with a verdict per cell, and a ranked list of differences, each with an effort estimate and the plan phase (if any) that already covers it. Dimensions: lifecycle vocabulary (state names, which state means approved, which take a record out of force, label wording); rail entries and their count; administration layout and names; sub-component naming; role naming (`*_owner`/`*_approver` against `*_manager`); lifecycle shape and labels; code prefixes; list, detail, create and edit patterns from the style guide; export, import, tags, placements and search coverage; report coverage; MCP naming, count and guidance; seed and demo data; documentation page and screenshot coverage; settings location (module panel, project, organisation). The phase makes no code change; it ends with your triage (fix, defer with a reason, or accept as intended), recorded in `docs/decisions.md`.
 - **Tests:** none (report); the matrix is generated where a dimension can be read from the registry, so it can be re-run.
-- **Done 2026-12-18:** `docs/consistency-report.md` (sixteen findings, generated matrices re-run with `python scripts/generate_consistency_report.py` from `backend/`); triage recorded in `docs/decisions.md` ("Phase 2, consistency review") and in the report.
+- **Done 2026-12-18:** see `docs/decisions.md` ("Phase 2c, one comment system") and `docs/modules.md` §4l8. The shared table gained attachments (`record_comment_files`) and reactions (`record_comment_reactions`); sixteen types moved through migrations 0223 to 0230 (Requirement, Change Request and Action in 0230, after a review that found their own tables had no reason to stay apart); every type gained Delete (author or manager) and file attachments; one `ArtefactCommentsSection` replaced the two thread components.
 
 ### Phase 2b. Consistency fixes: names and labels
 
@@ -208,8 +208,9 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 
 - **Why:** thirteen record types keep their own comment table and comment-attachment table while Architecture and Workflow Capture use the shared `record_comments` table (F1); every comment improvement is built twice and Future State and Strategy (Phase 9) would migrate two comment tables.
 - **Risk:** the shared table is plain text with no attachments, so a move that does not extend it first loses Markdown and files from released comments; a migration of comment rows must keep authors, times and edit stamps.
-- **Outcome:** `record_comments` carries a Markdown body and attachments through a shared comment-file link, with `ModuleDefinition.record_comments` unchanged for a module that opts in; the thirteen types (Decision, Strategy, Future State, Pain Point, Guiding Principle, Open Question, Persona, Stakeholder, Stakeholder Need, Engagement, Risk, Enhancement Request, Traceability exception) are moved with one migration that copies rows and files and drops the per-type tables; their comment routes, MCP tools, bundle sections and search fields keep their shape and read the shared table; Markdown declarations move to the shared columns. The Requirement and change request comments keep their own tables (core, with notification and review semantics; reason recorded).
+- **Outcome:** `record_comments` carries a Markdown body and attachments through a shared comment-file link, with `ModuleDefinition.record_comments` unchanged for a module that opts in; the thirteen types (Decision, Strategy, Future State, Pain Point, Guiding Principle, Open Question, Persona, Stakeholder, Stakeholder Need, Engagement, Risk, Enhancement Request, Traceability exception) are moved with one migration that copies rows and files and drops the per-type tables; their comment routes, MCP tools, bundle sections and search fields keep their shape and read the shared table; Markdown declarations move to the shared columns. The Requirement, change request and action comments move too, and every comment gains a heart reaction (`record_comment_reactions`) and Delete (author or manager).
 - **Tests:** a migration test on populated data (counts, authors, edit stamps, files); a bundle round trip; the comment, search and MCP tests of every moved type; the registry check that no module declares a comment table of its own.
+- **Done 2026-12-18:** see `docs/decisions.md` ("Phase 2c, one comment system") and `docs/modules.md` §4l8. The shared table gained attachments (`record_comment_files`) and reactions (`record_comment_reactions`); sixteen types moved through migrations 0223 to 0230 (Requirement, Change Request and Action in 0230, after a review that found their own tables had no reason to stay apart); every type gained Delete (author or manager) and file attachments; one `ArtefactCommentsSection` replaced the two thread components.
 
 ### Phase 2d. Consistency fixes: notifications for module records
 

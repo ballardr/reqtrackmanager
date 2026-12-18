@@ -39,11 +39,11 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.metrics import requirements_created_total
-from app.models.change_request import ReviewComment
-from app.models.enums import LinkFlow, PrincipalType, ReviewTargetType
+from app.models.enums import ArtefactType, LinkFlow, PrincipalType
 from app.models.file import FileAsset, RequirementFile
 from app.models.organization import Organization
 from app.models.project import Project, ProjectCategory, ProjectComponent
+from app.models.record_comment import RecordComment
 from app.models.requirement import Requirement
 from app.models.requirement_alias import RequirementAlias
 from app.models.user import User
@@ -524,13 +524,17 @@ def _copy_links(
 def _copy_comments(db: Session, *, original: Requirement, copy: Requirement, original_code: str, result: IndependentResult) -> None:
     """Copies the original's discussion as new comments that keep their author and time and say where they came from."""
     comments = db.scalars(
-        select(ReviewComment)
-        .where(ReviewComment.target_type == ReviewTargetType.REQUIREMENT, ReviewComment.target_id == original.id)
-        .order_by(ReviewComment.created_at)
+        select(RecordComment)
+        .where(
+            RecordComment.artefact_type == ArtefactType.REQUIREMENT.value, RecordComment.record_id == original.id,
+            RecordComment.pin_id.is_(None),
+        )
+        .order_by(RecordComment.created_at, RecordComment.id)
     ).all()
     for comment in comments:
-        db.add(ReviewComment(
-            target_type=ReviewTargetType.REQUIREMENT, target_id=copy.id, author_id=comment.author_id,
+        db.add(RecordComment(
+            project_id=copy.project_id, artefact_type=ArtefactType.REQUIREMENT.value, record_id=copy.id,
+            author_id=comment.author_id,
             body=f"*Copied from {original_code}.*\n\n{comment.body}", created_at=comment.created_at,
             updated_at=comment.updated_at, edited_at=comment.edited_at,
         ))

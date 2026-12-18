@@ -46,6 +46,7 @@ from sqlalchemy.orm import Session
 from app.models.enums import OrgRole, PrincipalType
 from app.models.organization import UserOrgRole
 from app.models.project import Project
+from app.models.record_comment import RecordComment
 from app.models.user import User
 from app.modules.registry import NotificationTypeDefinition
 from app.modules.traceability import exception_cover, rules
@@ -60,7 +61,6 @@ from app.modules.traceability.enums import ExceptionStatus
 from app.modules.traceability.models import (
     EXCEPTION_TITLE_MAX_LENGTH,
     TraceabilityException,
-    TraceabilityExceptionComment,
 )
 from app.schemas.principal import PrincipalRef
 from app.services import approval_policy, approval_separation, notifications, record_summaries, review_engine
@@ -543,7 +543,10 @@ def record_exception_review(
         raise _unprocessable(str(exc)) from exc
     exception.review_date = next_review_date
     if notes.strip():
-        db.add(TraceabilityExceptionComment(exception_id=exception.id, author_id=actor.id, body=notes.strip()))
+        db.add(RecordComment(
+            project_id=project.id, artefact_type=EXCEPTION_ARTEFACT_TYPE, record_id=exception.id,
+            author_id=actor.id, body=notes.strip(),
+        ))
     db.flush()
     _log(db, exception, "reviewed", actor.id, {
         "next_review_date": None if next_review_date is None else next_review_date.isoformat(),

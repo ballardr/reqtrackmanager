@@ -47,6 +47,7 @@ from app.schemas.file import FileAssetOut
 from app.schemas.project import MoveDirection
 from app.schemas.type_vocabulary import OrgTypeCreate, OrgTypeOut, OrgTypeUpdate
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.ordering import move_ordered
 from app.services.rbac import require_org_subcomponent_enabled
 
@@ -270,7 +271,7 @@ def add_org_persona_comment(
 def list_org_persona_comments(
     organization_id: UUID, persona_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    return sh.list_comments(db, _get(db, organization_id, persona_id))
+    return sh.list_comments(db, _get(db, organization_id, persona_id), current_user)
 
 
 @router.patch("/personas/{persona_id}/comments/{comment_id}", response_model=PersonaCommentOut)
@@ -281,6 +282,22 @@ def edit_org_persona_comment(
     return sh.edit_comment(
         db, _get(db, organization_id, persona_id), comment_id, current_user, payload.body, organization_id=organization_id,
     )
+
+
+@router.delete("/personas/{persona_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_org_persona_comment(
+    organization_id: UUID, persona_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """The comment's author, or a person with `manage` on the type; its files are deleted with it."""
+    persona = _get(db, organization_id, persona_id)
+    sh.delete_comment(db, persona, comment_id, current_user, organization_id=organization_id)
+
+
+add_reaction_routes(
+    router, sh.PERSONA_ATTACHMENTS, collection="/personas", record_param="persona_id", view=_require_view,
+    get_record=lambda db, ids, user: _get(db, ids["organization_id"], ids["persona_id"]),
+)
 
 
 @router.post("/personas/{persona_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)

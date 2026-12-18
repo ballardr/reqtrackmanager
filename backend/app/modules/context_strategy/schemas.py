@@ -164,16 +164,19 @@ class StrategyCommentUpdate(BaseModel):
 
 class StrategyCommentOut(BaseModel):
     """Built explicitly by the router (`_comment_to_out`) — the author's
-    display name isn't a column on `StrategyComment` itself."""
+    display name isn't a column of the shared comment row itself."""
 
     id: UUID
     strategy_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 # --- Future State -------------------------------------------------
@@ -281,12 +284,15 @@ class FutureStateCommentOut(BaseModel):
 
     id: UUID
     future_state_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 # --- Pain Points ---------------------------------------------------
@@ -480,12 +486,15 @@ class PainPointCommentOut(BaseModel):
 
     id: UUID
     pain_point_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 # --- Pain point scoring -------------------------------------------
@@ -676,12 +685,15 @@ class GuidingPrincipleCommentOut(BaseModel):
 
     id: UUID
     guiding_principle_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 # --- Open Questions -------------------------------------------------
@@ -756,11 +768,15 @@ class OpenQuestionCommentOut(BaseModel):
 
     id: UUID
     open_question_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
+    attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 # --- cross-artefact relationships -----------------------------------

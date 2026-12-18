@@ -34,6 +34,7 @@ import { recordActivityKey } from "../../components/recordActivityKey";
 import { RecordTags } from "../../components/RecordTags";
 import { RecordField, RecordPrincipalField } from "../../components/RecordDetailParts";
 import { ArtefactCommentsSection } from "../../components/ArtefactCommentsSection";
+import { toggledReaction } from "../../components/commentReactions";
 import { CommentConfirmDialog } from "../../components/CommentConfirmDialog";
 import { DetailLayout } from "../../components/DetailLayout";
 import { FileAttachmentList } from "../../components/FileAttachmentList";
@@ -319,6 +320,14 @@ export function OpenQuestionDetailPage() {
           onEdit={async (commentId, body) => {
             const updated = await projectOpenQuestionApi.editComment(projectId, openQuestion.id, commentId, body);
             setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? updated : c)));
+          }}
+          onDelete={async (commentId) => {
+            await projectOpenQuestionApi.deleteComment(projectId, openQuestion.id, commentId);
+            setComments((prev) => (prev ?? []).filter((c) => c.id !== commentId));
+          }}
+          onToggleReaction={async (commentId, reacted) => {
+            await projectOpenQuestionApi.reactToComment(projectId, openQuestion.id, commentId, reacted);
+            setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? toggledReaction(c, reacted) : c)));
           }}
           onUploadAttachment={async (commentId, file) => {
             const asset = await projectOpenQuestionApi.uploadCommentAttachment(projectId, openQuestion.id, commentId, file);

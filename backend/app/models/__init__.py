@@ -14,7 +14,6 @@ from app.models.change_request import (
     ChangeRequestTask,
     ChangeRequestVersion,
     ChangeRequestVote,
-    ReviewComment,
 )
 from app.models.code_prefix import OrganizationCodePrefix, ProjectCodePrefix
 from app.models.credential_reset import CredentialResetToken
@@ -27,13 +26,13 @@ from app.models.custom_role import (
     UserCustomRoleGrant,
 )
 from app.models.definition_suppression import ProjectDefinitionSuppression
-from app.models.engagement import CommentReaction, Subscription
+from app.models.engagement import Subscription
 from app.models.external_reference import (
     ExternalReference,
     ExternalSystemDefinition,
     ProjectExternalSystem,
 )
-from app.models.file import CommentFile, FileAsset, RequirementActionFile, RequirementFile
+from app.models.file import FileAsset, RequirementActionFile, RequirementFile
 from app.models.generated_report import GeneratedReport
 from app.models.group_manager import GroupManager
 from app.models.handle import OrganizationHandle
@@ -75,7 +74,7 @@ from app.models.project import (
 from app.models.project_definition import ProjectDefinitionWithheld
 from app.models.project_status import ProjectStatusDefinition
 from app.models.rate_limit import RateLimitBucket
-from app.models.record_comment import RecordComment, RecordCommentPin
+from app.models.record_comment import RecordComment, RecordCommentFile, RecordCommentPin, RecordCommentReaction
 from app.models.record_policy import OrganizationRecordSensitivityOverride, ServerRecordSensitivityDefault
 from app.models.relationship import ArtefactLink
 from app.models.report_folder import ReportFolder
@@ -133,6 +132,8 @@ __all__ = [
     "RequirementTypeDefinition",
     "ArtefactPlacement",
     "RecordComment",
+    "RecordCommentFile",
+    "RecordCommentReaction",
     "RecordCommentPin",
     "ArtefactTag",
     "Tag",
@@ -149,7 +150,6 @@ __all__ = [
     "ChangeRequestProposedLink",
     "ChangeRequestVersion",
     "ChangeRequestVote",
-    "ReviewComment",
     "CredentialResetToken",
     "CustomFieldDefinition",
     "CustomRoleDefinition",
@@ -157,7 +157,6 @@ __all__ = [
     "GroupCustomRoleGrant",
     "ProjectGroupCustomRoleGrant",
     "UserCustomRoleGrant",
-    "CommentReaction",
     "Subscription",
     "FileAsset",
     "GeneratedReport",
@@ -166,7 +165,6 @@ __all__ = [
     "RequirementAlias",
     "RequirementFile",
     "RequirementActionFile",
-    "CommentFile",
     "Notification",
     "NotificationPreference",
     "Organization",

@@ -380,8 +380,6 @@ const en = {
     // The requirement's own version ledger (a body section); what happened to it is the aside's
     // Activity tab (`strings.recordActivity`).
     versions: "Versions",
-    discussion: "Discussion",
-    addComment: "Add comment",
     actionsSection: "Actions",
     linkExistingAction: "Link existing action",
     selectAnActionToLink: "Select an action…",
@@ -400,13 +398,6 @@ const en = {
     subscribe: "Subscribe",
     unsubscribe: "Unsubscribe",
     subscribed: "Subscribed",
-    reactionToggle: "Like this comment",
-    editedLabel: "(edited)",
-    editComment: "Edit",
-    saveComment: "Save",
-    cancelEdit: "Cancel",
-    attachFile: "Attach a file",
-    removeAttachment: "Remove attachment",
     approve: "Approve",
     approved: "{Requirement} approved",
     approveDialogTitle: "Approve this {requirement}?",

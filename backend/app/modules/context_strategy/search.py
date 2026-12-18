@@ -15,21 +15,23 @@ from sqlalchemy import func
 from app.modules.context_strategy.labels import LIFECYCLE_STATUS_LABEL, OPEN_QUESTION_STATUS_LABEL, PAIN_POINT_STATUS_LABEL
 from app.modules.context_strategy.models import (
     FutureState,
-    FutureStateComment,
     FutureStateVersion,
     GuidingPrinciple,
-    GuidingPrincipleComment,
     GuidingPrincipleVersion,
     OpenQuestion,
-    OpenQuestionComment,
     PainPoint,
-    PainPointComment,
     Strategy,
-    StrategyComment,
     StrategyVersion,
 )
+from app.modules.context_strategy.service import (
+    FUTURE_STATE_ARTEFACT_TYPE,
+    GUIDING_PRINCIPLE_ARTEFACT_TYPE,
+    OPEN_QUESTION_ARTEFACT_TYPE,
+    PAIN_POINT_ARTEFACT_TYPE,
+    STRATEGY_ARTEFACT_TYPE,
+)
 from app.modules.registry import ArtefactSearchProvider, SearchColumns, SearchField
-from app.services.search_core import comments_of, versioned_provider
+from app.services.search_core import record_comments_of, versioned_provider
 
 _QUESTION_TITLE_CHARS = 120
 
@@ -51,7 +53,7 @@ def _simple_provider(model, title, status_labels, fields, comments) -> ArtefactS
 SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
     "strategy": versioned_provider(
         Strategy, StrategyVersion, "strategy_id", title=StrategyVersion.title, organization_subcomponent="strategy",
-        comments=comments_of(StrategyComment, StrategyComment.strategy_id),
+        comments=record_comments_of(STRATEGY_ARTEFACT_TYPE),
         status_labels=LIFECYCLE_STATUS_LABEL,
         fields=(
             SearchField("objective", "Objective", StrategyVersion.objective, markdown=True),
@@ -66,7 +68,7 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
     "future_state": versioned_provider(
         FutureState, FutureStateVersion, "future_state_id", title=FutureStateVersion.title,
         organization_subcomponent="future_state",
-        comments=comments_of(FutureStateComment, FutureStateComment.future_state_id),
+        comments=record_comments_of(FUTURE_STATE_ARTEFACT_TYPE),
         status_labels=LIFECYCLE_STATUS_LABEL,
         fields=(
             SearchField("current_state", "Current state", FutureStateVersion.current_state, markdown=True),
@@ -80,7 +82,7 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
     "guiding_principle": versioned_provider(
         GuidingPrinciple, GuidingPrincipleVersion, "guiding_principle_id", title=GuidingPrincipleVersion.name,
         organization_subcomponent="guiding_principle",
-        comments=comments_of(GuidingPrincipleComment, GuidingPrincipleComment.guiding_principle_id),
+        comments=record_comments_of(GUIDING_PRINCIPLE_ARTEFACT_TYPE),
         status_labels=LIFECYCLE_STATUS_LABEL,
         fields=(
             SearchField("principle_statement", "Principle statement", GuidingPrincipleVersion.principle_statement, markdown=True),
@@ -95,7 +97,7 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
             SearchField("impact", "Impact", PainPoint.impact, markdown=True),
             SearchField("evidence", "Evidence", PainPoint.evidence, markdown=True),
         ),
-        comments_of(PainPointComment, PainPointComment.pain_point_id),
+        record_comments_of(PAIN_POINT_ARTEFACT_TYPE),
     ),
     "open_question": _simple_provider(
         OpenQuestion, func.left(OpenQuestion.question, _QUESTION_TITLE_CHARS), OPEN_QUESTION_STATUS_LABEL,
@@ -104,6 +106,6 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
             SearchField("context", "Context", OpenQuestion.context, markdown=True),
             SearchField("evidence", "Evidence", OpenQuestion.evidence, markdown=True),
         ),
-        comments_of(OpenQuestionComment, OpenQuestionComment.open_question_id),
+        record_comments_of(OPEN_QUESTION_ARTEFACT_TYPE),
     ),
 }

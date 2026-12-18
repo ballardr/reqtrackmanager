@@ -176,6 +176,16 @@ export function removeDecisionCommentAttachment(projectId: string, decisionId: s
   return api.delete<void>(`${projectBase(projectId)}/${decisionId}/comments/${commentId}/files/${fileId}`);
 }
 
+export function deleteDecisionComment(projectId: string, decisionId: string, commentId: string) {
+  return api.delete<void>(`${projectBase(projectId)}/${decisionId}/comments/${commentId}`);
+}
+
+/** Adds (`reacted` false) or removes (`reacted` true) the viewer's heart on a comment. */
+export function reactToDecisionComment(projectId: string, decisionId: string, commentId: string, reacted: boolean) {
+  const url = `${projectBase(projectId)}/${decisionId}/comments/${commentId}/reaction`;
+  return reacted ? api.put<void>(url) : api.delete<void>(url);
+}
+
 // --- Direct file attachments -----------------------------------------------------
 
 export function listDecisionFiles(projectId: string, decisionId: string) {

@@ -1001,7 +1001,7 @@ class OrgOverviewStatsOut(BaseModel):
     directory (`GET /{organization_id}/users`).
 
     Known gap (see `get_org_overview_stats`): a scoped (non-admin) caller's `total_file_size_bytes` excludes
-    discussion-comment attachments (`CommentFile`), an undercount, never an over-exposure. For the full total
+    discussion-comment attachments (`RecordCommentFile`), an undercount, never an over-exposure. For the full total
     the figure is `services.storage_usage.used_bytes` (stored files plus stored report-run outputs), the one
     measure a storage limit applies to.
     """

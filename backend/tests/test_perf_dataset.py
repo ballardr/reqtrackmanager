@@ -201,8 +201,8 @@ def test_generated_dataset_is_consistent_and_sized(client):
     assert rows["requirement_versions"] >= 60  # at least one version each, more where edited
     assert rows["requirement_actions"] == 2 * round(30 * 0.3)
     assert rows["audit_events"] > rows["requirements"]
-    # Requirement comments plus the change requests' threads (they share one table).
-    assert rows["review_comments"] >= 2 * round(30 * 1.5)
+    # Requirement comments plus the change requests' threads (they share the record comment table).
+    assert rows["record_comments"] >= 2 * round(30 * 1.5)
     assert rows["change_requests"] == 2 * round(30 * 0.3)
     assert manifest["link_degree_histogram"]["links"] > 0
     db = SessionLocal()
@@ -556,8 +556,8 @@ def test_generator_populates_every_column_the_api_create_path_populates(client, 
                 {"p": uuid.UUID(generated)},
             ),
             (
-                "review_comments",
-                "target_id IN (SELECT id FROM requirements WHERE project_id = :p)",
+                "record_comments",
+                "artefact_type = 'requirement' AND record_id IN (SELECT id FROM requirements WHERE project_id = :p)",
                 {"p": uuid.UUID(project["id"])},
                 {"p": uuid.UUID(generated)},
             ),
@@ -603,7 +603,7 @@ def test_generator_populates_every_column_the_api_create_path_populates(client, 
 #: Tables the module-type parity test leaves to the requirement test or that have no API-created counterpart.
 _PARITY_SKIPPED = frozenset({
     "requirements", "requirement_versions", "requirement_actions", "audit_events", "tags", "artefact_tags", "artefact_links",
-    "project_sequence_counters", "review_comments",
+    "project_sequence_counters",
 })
 
 

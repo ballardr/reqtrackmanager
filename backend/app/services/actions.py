@@ -20,7 +20,7 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
-from app.models.enums import RequirementActionOutcome, ReviewTargetType
+from app.models.enums import ArtefactType, RequirementActionOutcome
 from app.models.project import Project
 from app.models.requirement_action import RequirementAction
 from app.models.user import User
@@ -138,7 +138,7 @@ def action_to_out(
         created_at=action.created_at, updated_at=action.updated_at,
         comment_count=(
             comment_count if comment_count is not None
-            else engagement.get_comment_count(db, ReviewTargetType.ACTION, action.id)
+            else engagement.get_comment_count(db, ArtefactType.REQUIREMENT_ACTION.value, action.id)
         ),
     )
 

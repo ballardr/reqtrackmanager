@@ -1668,7 +1668,7 @@
   {
    "key": "db88eb",
    "title": "Discussion threads are not the change log (C-A-09 clarification)",
-   "statement": "`ReviewComment` (discussion, C-R-01) and `RequirementVersion`/`ChangeRequestVersion` (change log) are separate tables from the start, so the UI's change-log view never needs to filter comments out after the fact.",
+   "statement": "`RecordComment` (discussion, C-R-01) and `RequirementVersion`/`ChangeRequestVersion` (change log) are separate tables from the start, so the UI's change-log view never needs to filter comments out after the fact.",
    "rationale": "",
    "type": "Engineering",
    "section": "Requirement lifecycle and change management",
@@ -1866,7 +1866,7 @@
   {
    "key": "16d2a6",
    "title": "The project changes-over-time view (C-A-10) excludes discussion comments by default",
-   "statement": "`get_project_changes()` merges audit events, requirement version history, and change-request version history into one timeline; `ReviewComment` rows are only included when the caller explicitly passes `include_comments=true`, consistent with the Ossa v1 decision that discussion threads are not the change log.",
+   "statement": "`get_project_changes()` merges audit events, requirement version history, and change-request version history into one timeline; comment rows are only included when the caller explicitly passes `include_comments=true`, consistent with the Ossa v1 decision that discussion threads are not the change log.",
    "rationale": "",
    "type": "Engineering",
    "section": "Pelion (v2)",
@@ -1956,7 +1956,7 @@
   {
    "key": "85668d",
    "title": "New backend models are additive, not repurposed existing tables",
-   "statement": "`CommentReaction` and `Subscription` (`backend/app/models/engagement.py`) are new join tables rather than columns bolted onto `ReviewComment`/`Requirement`/`ChangeRequest`, since reactions and subscriptions are per-user state on entities that already have their own versioned lifecycle — mixing user-specific toggle state into a versioned row would be a design smell.",
+   "statement": "`RecordCommentReaction` and `Subscription` are join tables rather than columns bolted onto `RecordComment`/`Requirement`/`ChangeRequest`, since reactions and subscriptions are per-user state on entities that already have their own versioned lifecycle — mixing user-specific toggle state into a versioned row would be a design smell.",
    "rationale": "",
    "type": "Architecture",
    "section": "Pelion (v2)",

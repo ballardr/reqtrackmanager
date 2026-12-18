@@ -41,28 +41,18 @@ from app.modules.context_strategy.enums import (
 )
 from app.modules.context_strategy.models import (
     FutureState,
-    FutureStateComment,
-    FutureStateCommentFile,
     FutureStateFile,
     FutureStateVersion,
     GuidingPrinciple,
-    GuidingPrincipleComment,
-    GuidingPrincipleCommentFile,
     GuidingPrincipleFile,
     GuidingPrincipleVersion,
     OpenQuestion,
-    OpenQuestionComment,
-    OpenQuestionCommentFile,
     OpenQuestionFile,
     PainPoint,
-    PainPointComment,
-    PainPointCommentFile,
     PainPointFile,
     PainPointTypeDefinition,
     ProjectPainPointType,
     Strategy,
-    StrategyComment,
-    StrategyCommentFile,
     StrategyFile,
     StrategyVersion,
 )
@@ -357,9 +347,8 @@ def retire_strategy(
 
 def resolve_strategy_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UUID | None:
     """Resolves a `FileAsset` id to the project of the **project-scoped**
-    Strategy it is attached to, directly (`StrategyFile`) or through a
-    `StrategyComment` (`StrategyCommentFile`): this module's
-    `ModuleDefinition.resolve_file_owner_project_id` hook. Organisation-scoped
+    Strategy it is attached to directly (`StrategyFile`): this module's
+    `ModuleDefinition.resolve_file_owner_project_id` hook (a comment's files are resolved by the download endpoint). Organisation-scoped
     files are `is_org_resource` uploads authorised by membership, never
     resolved here.
 
@@ -370,13 +359,6 @@ def resolve_strategy_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UU
     if direct_link is not None:
         strategy = db.get(Strategy, direct_link.strategy_id)
         return strategy.project_id if strategy is not None else None
-
-    comment_link = db.scalar(select(StrategyCommentFile).where(StrategyCommentFile.file_id == file_id))
-    if comment_link is not None:
-        comment = db.get(StrategyComment, comment_link.comment_id)
-        if comment is not None:
-            strategy = db.get(Strategy, comment.strategy_id)
-            return strategy.project_id if strategy is not None else None
 
     return None
 
@@ -665,26 +647,18 @@ def retire_future_state(
 def resolve_future_state_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UUID | None:
     """Resolves a `FileAsset` id to the project it belongs to, if it is
     attached to a **project-scoped** Future State directly
-    (`FutureStateFile`) or via a `FutureStateComment`
-    (`FutureStateCommentFile`) — exact mirror of `resolve_strategy_file_
+    (`FutureStateFile`) — exact mirror of `resolve_strategy_file_
     project_id`. An org-scoped Future State's files are never resolved
     here — see that function's own docstring for why.
 
     Returns:
         The owning project's id, or `None` if `file_id` isn't attached to
-        a project-scoped Future State or its comment.
+        a project-scoped Future State.
     """
     direct_link = db.scalar(select(FutureStateFile).where(FutureStateFile.file_id == file_id))
     if direct_link is not None:
         future_state = db.get(FutureState, direct_link.future_state_id)
         return future_state.project_id if future_state is not None else None
-
-    comment_link = db.scalar(select(FutureStateCommentFile).where(FutureStateCommentFile.file_id == file_id))
-    if comment_link is not None:
-        comment = db.get(FutureStateComment, comment_link.comment_id)
-        if comment is not None:
-            future_state = db.get(FutureState, comment.future_state_id)
-            return future_state.project_id if future_state is not None else None
 
     return None
 
@@ -1283,27 +1257,19 @@ def close_pain_point(db: Session, pain_point: PainPoint, actor: User, *, comment
 
 def resolve_pain_point_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UUID | None:
     """Resolves a `FileAsset` id to the project it belongs to, if it is
-    attached to a Pain Point directly (`PainPointFile`) or via a
-    `PainPointComment` (`PainPointCommentFile`) — exact mirror of
+    attached to a Pain Point directly (`PainPointFile`) — exact mirror of
     `resolve_strategy_file_project_id`, simpler than that function since
     Pain Point is project-scoped only (no org-resource branch to not
     resolve here).
 
     Returns:
         The owning project's id, or `None` if `file_id` isn't attached to
-        a Pain Point or its comment.
+        a Pain Point.
     """
     direct_link = db.scalar(select(PainPointFile).where(PainPointFile.file_id == file_id))
     if direct_link is not None:
         pain_point = db.get(PainPoint, direct_link.pain_point_id)
         return pain_point.project_id if pain_point is not None else None
-
-    comment_link = db.scalar(select(PainPointCommentFile).where(PainPointCommentFile.file_id == file_id))
-    if comment_link is not None:
-        comment = db.get(PainPointComment, comment_link.comment_id)
-        if comment is not None:
-            pain_point = db.get(PainPoint, comment.pain_point_id)
-            return pain_point.project_id if pain_point is not None else None
 
     return None
 
@@ -1599,27 +1565,19 @@ def retire_guiding_principle(
 def resolve_guiding_principle_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UUID | None:
     """Resolves a `FileAsset` id to the project it belongs to, if it is
     attached to a **project-scoped** Guiding Principle directly
-    (`GuidingPrincipleFile`) or via a `GuidingPrincipleComment`
-    (`GuidingPrincipleCommentFile`) — exact mirror of `resolve_strategy_
+    (`GuidingPrincipleFile`) — exact mirror of `resolve_strategy_
     file_project_id`/`resolve_future_state_file_project_id`. An org-scoped
     Guiding Principle's files are never resolved here — see those
     functions' own docstrings for why.
 
     Returns:
         The owning project's id, or `None` if `file_id` isn't attached to
-        a project-scoped Guiding Principle or its comment.
+        a project-scoped Guiding Principle.
     """
     direct_link = db.scalar(select(GuidingPrincipleFile).where(GuidingPrincipleFile.file_id == file_id))
     if direct_link is not None:
         guiding_principle = db.get(GuidingPrinciple, direct_link.guiding_principle_id)
         return guiding_principle.project_id if guiding_principle is not None else None
-
-    comment_link = db.scalar(select(GuidingPrincipleCommentFile).where(GuidingPrincipleCommentFile.file_id == file_id))
-    if comment_link is not None:
-        comment = db.get(GuidingPrincipleComment, comment_link.comment_id)
-        if comment is not None:
-            guiding_principle = db.get(GuidingPrinciple, comment.guiding_principle_id)
-            return guiding_principle.project_id if guiding_principle is not None else None
 
     return None
 
@@ -1797,26 +1755,18 @@ def resolve_open_question(db: Session, open_question: OpenQuestion, actor: User,
 
 def resolve_open_question_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UUID | None:
     """Resolves a `FileAsset` id to the project it belongs to, if it is
-    attached to an Open Question directly (`OpenQuestionFile`) or via an
-    `OpenQuestionComment` (`OpenQuestionCommentFile`) — exact mirror of
+    attached to an Open Question directly (`OpenQuestionFile`) — exact mirror of
     `resolve_pain_point_file_project_id` (Open Question is project-scoped
     only, like Pain Point — no org-resource branch to not resolve here).
 
     Returns:
         The owning project's id, or `None` if `file_id` isn't attached to
-        an Open Question or its comment.
+        an Open Question.
     """
     direct_link = db.scalar(select(OpenQuestionFile).where(OpenQuestionFile.file_id == file_id))
     if direct_link is not None:
         open_question = db.get(OpenQuestion, direct_link.open_question_id)
         return open_question.project_id if open_question is not None else None
-
-    comment_link = db.scalar(select(OpenQuestionCommentFile).where(OpenQuestionCommentFile.file_id == file_id))
-    if comment_link is not None:
-        comment = db.get(OpenQuestionComment, comment_link.comment_id)
-        if comment is not None:
-            open_question = db.get(OpenQuestion, comment.open_question_id)
-            return open_question.project_id if open_question is not None else None
 
     return None
 

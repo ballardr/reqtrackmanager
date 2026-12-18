@@ -77,6 +77,7 @@ from app.schemas.type_vocabulary import (
     RestoreTypesRequest,
 )
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_subcomponent_enabled
@@ -519,7 +520,7 @@ def add_project_stakeholder_comment(
 def list_project_stakeholder_comments(
     project_id: UUID, stakeholder_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    return sh.list_comments(db, get_visible_stakeholder(db, _project(db, project_id), stakeholder_id))
+    return sh.list_comments(db, get_visible_stakeholder(db, _project(db, project_id), stakeholder_id), current_user)
 
 
 @router.patch("/stakeholders/{stakeholder_id}/comments/{comment_id}", response_model=StakeholderCommentOut)
@@ -529,6 +530,22 @@ def edit_project_stakeholder_comment(
 ):
     stakeholder = get_visible_stakeholder(db, _project(db, project_id), stakeholder_id)
     return sh.edit_comment(db, stakeholder, comment_id, current_user, payload.body, project_id=project_id)
+
+
+@router.delete("/stakeholders/{stakeholder_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project_stakeholder_comment(
+    project_id: UUID, stakeholder_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """The comment's author, or a person with `manage` on the type; its files are deleted with it."""
+    stakeholder = get_visible_stakeholder(db, _project(db, project_id), stakeholder_id)
+    sh.delete_comment(db, stakeholder, comment_id, current_user, project_id=project_id)
+
+
+add_reaction_routes(
+    router, sh.STAKEHOLDER_ATTACHMENTS, collection="/stakeholders", record_param="stakeholder_id", view=_require_view,
+    get_record=lambda db, ids, user: get_visible_stakeholder(db, _project(db, ids["project_id"]), ids["stakeholder_id"]),
+)
 
 
 @router.post("/stakeholders/{stakeholder_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)

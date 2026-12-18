@@ -62,7 +62,6 @@ from app.modules.traceability.enums import ExceptionStatus
 from app.modules.traceability.labels import EXCEPTION_STATUS_LABEL, EXCEPTION_STATUS_TONE
 from app.modules.traceability.models import (
     TraceabilityException,
-    TraceabilityExceptionComment,
     TraceabilityExceptionFile,
 )
 from app.services import record_summaries
@@ -82,7 +81,7 @@ from app.services.record_tables_core import (
     uuid_filter,
 )
 from app.services.report_fields import date_field, from_search, principal_field, text_field
-from app.services.search_core import comments_of
+from app.services.search_core import record_comments_of
 from app.services.summary_facets import status_facet
 
 # --- summary and search -----------------------------------------------------------------------------
@@ -137,7 +136,7 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
         ),
         fields=(SearchField("reason", "Reason", TraceabilityException.reason, markdown=True),),
         status_labels=EXCEPTION_STATUS_LABEL,
-        comments=comments_of(TraceabilityExceptionComment, TraceabilityExceptionComment.exception_id),
+        comments=record_comments_of(EXCEPTION_ARTEFACT_TYPE),
     ),
 }
 
@@ -159,7 +158,6 @@ RECORD_ATTACHMENTS: dict[str, RecordAttachmentProvider] = {
 
 MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
     *markdown_columns(TraceabilityException, "reason", "decision_comment", limit=NOTE_LIMIT),
-    *markdown_columns(TraceabilityExceptionComment, "body", limit=NOTE_LIMIT),
 )
 
 

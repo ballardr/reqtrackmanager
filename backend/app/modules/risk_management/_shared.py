@@ -24,8 +24,6 @@ from app.models.user import User
 from app.modules.risk_management.enums import RiskStatus
 from app.modules.risk_management.models import (
     Risk,
-    RiskComment,
-    RiskCommentFile,
     RiskFile,
     RiskTypeDefinition,
     RiskVersion,
@@ -360,8 +358,7 @@ def transition_risk_from_payload(
 # --- Comments and files (shared kit, see `services.module_attachments`) ------
 
 RISK_ATTACHMENTS = att.AttachmentKit(
-    artefact_type=RISK_ARTEFACT_TYPE, label="Risk", comment_model=RiskComment, comment_file_model=RiskCommentFile,
-    file_model=RiskFile, fk="risk_id", comment_out=RiskCommentOut,
+    artefact_type=RISK_ARTEFACT_TYPE, label="Risk", file_model=RiskFile, fk="risk_id", comment_out=RiskCommentOut,
 )
 
 
@@ -370,14 +367,19 @@ def add_comment(db: Session, risk: Risk, user: User, body: str, **scope_ids) -> 
     return att.add_comment(db, RISK_ATTACHMENTS, risk, user, body, **scope_ids)
 
 
-def list_comments(db: Session, risk: Risk) -> list[RiskCommentOut]:
+def list_comments(db: Session, risk: Risk, user: User) -> list[RiskCommentOut]:
     """Comments on a risk, oldest first."""
-    return att.list_comments(db, RISK_ATTACHMENTS, risk)
+    return att.list_comments(db, RISK_ATTACHMENTS, risk, user)
 
 
 def edit_comment(db: Session, risk: Risk, comment_id: uuid.UUID, user: User, body: str, **scope_ids) -> RiskCommentOut:
     """Author-only edit; audit-logged."""
     return att.edit_comment(db, RISK_ATTACHMENTS, risk, comment_id, user, body, **scope_ids)
+
+
+def delete_comment(db: Session, risk: Risk, comment_id: uuid.UUID, user: User, **scope_ids) -> None:
+    """Deletes a comment and its files (its author, or a person holding `manage` on the type); audit-logged."""
+    att.delete_comment(db, RISK_ATTACHMENTS, risk, comment_id, user, **scope_ids)
 
 
 async def attach_to_comment(

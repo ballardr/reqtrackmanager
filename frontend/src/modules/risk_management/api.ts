@@ -76,6 +76,10 @@ export const riskApi = {
     api.postFile<FileAsset>(`${riskUrl(projectId, riskId)}/comments/${commentId}/files`, file),
   removeCommentAttachment: (projectId: string, riskId: string, commentId: string, fileId: string) =>
     api.delete<void>(`${riskUrl(projectId, riskId)}/comments/${commentId}/files/${fileId}`),
+  deleteComment: (projectId: string, riskId: string, commentId: string) =>
+    api.delete<void>(`${riskUrl(projectId, riskId)}/comments/${commentId}`),
+  reactToComment: (projectId: string, riskId: string, commentId: string, reacted: boolean) =>
+    (reacted ? api.put<void>(`${riskUrl(projectId, riskId)}/comments/${commentId}/reaction`) : api.delete<void>(`${riskUrl(projectId, riskId)}/comments/${commentId}/reaction`)),
   listFiles: (projectId: string, riskId: string) => api.get<FileAsset[]>(`${riskUrl(projectId, riskId)}/files`),
   uploadFile: (projectId: string, riskId: string, file: File) =>
     api.postFile<FileAsset>(`${riskUrl(projectId, riskId)}/files`, file),

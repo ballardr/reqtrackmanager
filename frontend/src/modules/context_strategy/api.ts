@@ -133,6 +133,13 @@ function buildStrategyApi(base: (id: string) => string) {
     removeCommentAttachment(id: string, strategyId: string, commentId: string, fileId: string) {
       return api.delete<void>(`${base(id)}/strategies/${strategyId}/comments/${commentId}/files/${fileId}`);
     },
+    deleteComment(id: string, strategyId: string, commentId: string) {
+      return api.delete<void>(`${base(id)}/strategies/${strategyId}/comments/${commentId}`);
+    },
+    reactToComment(id: string, strategyId: string, commentId: string, reacted: boolean) {
+      const url = `${base(id)}/strategies/${strategyId}/comments/${commentId}/reaction`;
+      return reacted ? api.put<void>(url) : api.delete<void>(url);
+    },
 
     // --- Direct file attachments -------------------------------------------
     listFiles(id: string, strategyId: string) {
@@ -252,6 +259,13 @@ function buildFutureStateApi(base: (id: string) => string) {
     },
     removeCommentAttachment(id: string, futureStateId: string, commentId: string, fileId: string) {
       return api.delete<void>(`${base(id)}/future-states/${futureStateId}/comments/${commentId}/files/${fileId}`);
+    },
+    deleteComment(id: string, futureStateId: string, commentId: string) {
+      return api.delete<void>(`${base(id)}/future-states/${futureStateId}/comments/${commentId}`);
+    },
+    reactToComment(id: string, futureStateId: string, commentId: string, reacted: boolean) {
+      const url = `${base(id)}/future-states/${futureStateId}/comments/${commentId}/reaction`;
+      return reacted ? api.put<void>(url) : api.delete<void>(url);
     },
 
     // --- Direct file attachments -------------------------------------------
@@ -459,6 +473,13 @@ export const projectPainPointApi = {
   removeCommentAttachment(projectId: string, painPointId: string, commentId: string, fileId: string) {
     return api.delete<void>(`${projectBase(projectId)}/pain-points/${painPointId}/comments/${commentId}/files/${fileId}`);
   },
+  deleteComment(projectId: string, painPointId: string, commentId: string) {
+    return api.delete<void>(`${projectBase(projectId)}/pain-points/${painPointId}/comments/${commentId}`);
+  },
+  reactToComment(projectId: string, painPointId: string, commentId: string, reacted: boolean) {
+    const url = `${projectBase(projectId)}/pain-points/${painPointId}/comments/${commentId}/reaction`;
+    return reacted ? api.put<void>(url) : api.delete<void>(url);
+  },
 
   // --- Direct file attachments ("evidence") ----------------------------------
   listFiles(projectId: string, painPointId: string) {
@@ -556,6 +577,13 @@ function buildGuidingPrincipleApi(base: (id: string) => string) {
     },
     removeCommentAttachment(id: string, guidingPrincipleId: string, commentId: string, fileId: string) {
       return api.delete<void>(`${base(id)}/guiding-principles/${guidingPrincipleId}/comments/${commentId}/files/${fileId}`);
+    },
+    deleteComment(id: string, guidingPrincipleId: string, commentId: string) {
+      return api.delete<void>(`${base(id)}/guiding-principles/${guidingPrincipleId}/comments/${commentId}`);
+    },
+    reactToComment(id: string, guidingPrincipleId: string, commentId: string, reacted: boolean) {
+      const url = `${base(id)}/guiding-principles/${guidingPrincipleId}/comments/${commentId}/reaction`;
+      return reacted ? api.put<void>(url) : api.delete<void>(url);
     },
 
     // --- Direct file attachments -------------------------------------------
@@ -657,6 +685,13 @@ export const projectOpenQuestionApi = {
   },
   removeCommentAttachment(projectId: string, openQuestionId: string, commentId: string, fileId: string) {
     return api.delete<void>(`${projectBase(projectId)}/open-questions/${openQuestionId}/comments/${commentId}/files/${fileId}`);
+  },
+  deleteComment(projectId: string, openQuestionId: string, commentId: string) {
+    return api.delete<void>(`${projectBase(projectId)}/open-questions/${openQuestionId}/comments/${commentId}`);
+  },
+  reactToComment(projectId: string, openQuestionId: string, commentId: string, reacted: boolean) {
+    const url = `${projectBase(projectId)}/open-questions/${openQuestionId}/comments/${commentId}/reaction`;
+    return reacted ? api.put<void>(url) : api.delete<void>(url);
   },
 
   // --- Direct file attachments ("evidence") ----------------------------------

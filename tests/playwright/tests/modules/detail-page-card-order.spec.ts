@@ -45,7 +45,7 @@ test("a detail page draws its cards in the default order with the comments last"
     expect(headings.indexOf("Details")).toBeGreaterThanOrEqual(0);
     expect(headings.indexOf("Details")).toBeLessThan(headings.indexOf("Components and codes"));
     expect(headings.indexOf("Components and codes")).toBeLessThan(headings.indexOf("Versions"));
-    expect(headings[headings.length - 1]).toBe("Discussion");
+    expect(headings[headings.length - 1]).toBe("Comments");
   });
 
   for (const [type, path] of [["Decision", `${base}/modules/decisions/${decision.id}`], ["Stakeholder", `${base}/modules/stakeholders/stakeholders/${stakeholder.id}`]]) {

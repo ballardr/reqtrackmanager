@@ -31,6 +31,21 @@ depends_on: str | Sequence[str] | None = None
 
 
 def upgrade() -> None:
+    # The baseline builds the schema from the current models, which no longer include `review_comments` (migration
+    # 0230 retires it), so a new database needs the table here for this migration and 0005 and 0107 to run.
+    op.execute(
+        """
+        CREATE TABLE IF NOT EXISTS review_comments (
+            id UUID PRIMARY KEY,
+            created_at TIMESTAMPTZ NOT NULL,
+            updated_at TIMESTAMPTZ NOT NULL,
+            target_type VARCHAR(20) NOT NULL,
+            target_id UUID NOT NULL,
+            author_id UUID NOT NULL REFERENCES users(id),
+            body TEXT NOT NULL
+        )
+        """
+    )
     op.execute(
         """
         UPDATE requirement_versions rv

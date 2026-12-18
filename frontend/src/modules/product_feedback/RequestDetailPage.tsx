@@ -25,6 +25,7 @@ import { api } from "../../api/client";
 import { orgScoringApi, projectScoringApi, type ScoringScheme } from "../../api/scoring";
 import type { FileAsset, OrgUser, Project } from "../../api/types";
 import { ArtefactCommentsSection } from "../../components/ArtefactCommentsSection";
+import { toggledReaction } from "../../components/commentReactions";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { Badge } from "../../components/Badge";
 import { CommentConfirmDialog } from "../../components/CommentConfirmDialog";
@@ -476,6 +477,14 @@ export function RequestDetailPage() {
             onEdit={async (commentId, body) => {
               const updated = await scopedApi.editComment(scopeId, request.id, commentId, body);
               setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? updated : c)));
+            }}
+            onDelete={async (commentId) => {
+              await scopedApi.deleteComment(scopeId, request.id, commentId);
+              setComments((prev) => (prev ?? []).filter((c) => c.id !== commentId));
+            }}
+            onToggleReaction={async (commentId, reacted) => {
+              await scopedApi.reactToComment(scopeId, request.id, commentId, reacted);
+              setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? toggledReaction(c, reacted) : c)));
             }}
             onUploadAttachment={async (commentId, file) => {
               const asset = await scopedApi.uploadCommentAttachment(scopeId, request.id, commentId, file);

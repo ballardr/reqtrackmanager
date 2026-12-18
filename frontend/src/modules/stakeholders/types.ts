@@ -133,12 +133,17 @@ export interface PersonaFieldValues {
 export interface PersonaComment {
   id: string;
   persona_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 /** An org-scoped `PersonaTypeDefinition` row. */
@@ -340,12 +345,17 @@ export interface StakeholderFieldValues {
 export interface StakeholderComment {
   id: string;
   stakeholder_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 /** One "represents" link seen from either end: the other record's id and
@@ -432,12 +442,17 @@ export interface NeedFieldValues {
 export interface NeedComment {
   id: string;
   need_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 /** Which kind of record has a need. */
@@ -661,12 +676,17 @@ export interface OutcomeTarget {
 export interface EngagementComment {
   id: string;
   engagement_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 /** Research extras: one ordered session prompt with the notes taken against it. */

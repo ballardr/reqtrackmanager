@@ -41,8 +41,6 @@ from app.modules.stakeholders.models import (
     Persona,
     Stakeholder,
     StakeholderNeed,
-    StakeholderNeedComment,
-    StakeholderNeedCommentFile,
     StakeholderNeedFile,
     StakeholderNeedVersion,
 )
@@ -80,8 +78,7 @@ NEED_MANAGE_PERMISSION = encode_permission(NEED_ARTEFACT_TYPE, PermissionLevel.M
 _TEXT_FIELDS = ("description", "rationale")
 
 NEED_ATTACHMENTS = att.AttachmentKit(
-    artefact_type=NEED_ARTEFACT_TYPE, label="Stakeholder Need", comment_model=StakeholderNeedComment,
-    comment_file_model=StakeholderNeedCommentFile, file_model=StakeholderNeedFile, fk="need_id",
+    artefact_type=NEED_ARTEFACT_TYPE, label="Stakeholder Need", file_model=StakeholderNeedFile, fk="need_id",
     comment_out=NeedCommentOut,
 )
 
@@ -329,9 +326,9 @@ def add_comment(db: Session, need: StakeholderNeed, user: User, body: str, **sco
     return att.add_comment(db, NEED_ATTACHMENTS, need, user, body, **scope_ids)
 
 
-def list_comments(db: Session, need: StakeholderNeed) -> list[NeedCommentOut]:
+def list_comments(db: Session, need: StakeholderNeed, user: User) -> list[NeedCommentOut]:
     """Comments on a need, oldest first."""
-    return att.list_comments(db, NEED_ATTACHMENTS, need)
+    return att.list_comments(db, NEED_ATTACHMENTS, need, user)
 
 
 def edit_comment(
@@ -339,6 +336,11 @@ def edit_comment(
 ) -> NeedCommentOut:
     """Author-only edit; audit-logged."""
     return att.edit_comment(db, NEED_ATTACHMENTS, need, comment_id, user, body, **scope_ids)
+
+
+def delete_comment(db: Session, need: StakeholderNeed, comment_id: uuid.UUID, user: User, **scope_ids) -> None:
+    """Deletes a comment and its files (its author, or a person holding `manage` on the type); audit-logged."""
+    att.delete_comment(db, NEED_ATTACHMENTS, need, comment_id, user, **scope_ids)
 
 
 async def attach_to_comment(

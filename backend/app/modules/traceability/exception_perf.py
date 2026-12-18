@@ -23,13 +23,12 @@ from app.modules.traceability.enums import ExceptionStatus, RuleLevel
 from app.modules.traceability.models import (
     GovernanceTraceabilityRule,
     TraceabilityException,
-    TraceabilityExceptionComment,
 )
 from app.services.perf_dataset import textgen
 from app.services.perf_dataset.context import ANCHOR, PerfProjectContext, insert_rows
 from app.services.perf_dataset.records import (
     RecordBatch,
-    add_comments,
+    add_record_comments,
     add_tags,
     created_at,
     pick_weighted,
@@ -99,6 +98,6 @@ def generate_exceptions(ctx: PerfProjectContext) -> dict[str, int]:
             creator=creator, at=created, title=title,
         )
     batch.write()
-    add_comments(ctx, batch, TraceabilityExceptionComment, "exception_id")
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     return {table: ctx.counts.get(table, 0) - start.get(table, 0) for table in ctx.counts}

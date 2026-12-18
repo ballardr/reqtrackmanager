@@ -40,10 +40,10 @@ from typing import Literal
 from sqlalchemy import ColumnElement, and_, not_, or_, select
 from sqlalchemy.orm import Session
 
-from app.models.change_request import ReviewComment
-from app.models.enums import ReviewTargetType
-from app.models.file import CommentFile, FileAsset, RequirementActionFile, RequirementFile
+from app.models.enums import ArtefactType
+from app.models.file import FileAsset, RequirementActionFile, RequirementFile
 from app.models.project import Project
+from app.models.record_comment import RecordComment, RecordCommentFile
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_action import RequirementAction
 from app.models.user import User
@@ -181,14 +181,15 @@ def file_rows(
     if filters.wants("comment_attachment"):
         for asset, uploaded_at, project_id, comment_id, req_id, req_code, req_name in db.execute(  # query-order-ok: entries are sorted below
             select(
-                FileAsset, CommentFile.created_at, Requirement.project_id, ReviewComment.id, Requirement.id,
+                FileAsset, RecordCommentFile.created_at, Requirement.project_id, RecordComment.id, Requirement.id,
                 Requirement.unique_code, RequirementVersion.name,
             )
-            .join(CommentFile, CommentFile.file_id == FileAsset.id)
-            .join(ReviewComment, ReviewComment.id == CommentFile.comment_id)
+            .join(RecordCommentFile, RecordCommentFile.file_id == FileAsset.id)
+            .join(RecordComment, RecordComment.id == RecordCommentFile.comment_id)
             .join(
                 Requirement,
-                (Requirement.id == ReviewComment.target_id) & (ReviewComment.target_type == ReviewTargetType.REQUIREMENT),
+                (Requirement.id == RecordComment.record_id)
+                & (RecordComment.artefact_type == ArtefactType.REQUIREMENT.value),
             )
             .join(
                 RequirementVersion,

@@ -146,17 +146,22 @@ export interface DecisionFieldValues {
   document: string | null;
 }
 
-// --- Comments (no reaction mechanism — see DecisionCommentOut's own docstring) -
+// --- Comments ---
 
 export interface DecisionComment {
   id: string;
   decision_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 // --- Relationships ---------------------------------------------------------

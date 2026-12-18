@@ -164,9 +164,8 @@ def test_delete_rejects_a_nonexistent_org(client, admin_token):
 
 def test_delete_cascades_through_everything_including_non_fk_references(client, admin_token):
     """The comprehensive cascade proof: creates one of everything an
-    organisation can own (including the two things with no real foreign
-    key at all — ReviewComment/Subscription's polymorphic target_id/
-    entity_id — and real file storage bytes), deletes the organisation,
+    organisation can own (including a thing with no real foreign
+    key at all — Subscription's polymorphic entity_id — and real file storage bytes), deletes the organisation,
     and verifies each is actually gone, while users and audit history
     survive."""
     org, org_admin_token = create_org_admin_in(client, admin_token, "Full Cascade Org")
@@ -273,7 +272,7 @@ def test_delete_cascades_through_everything_including_non_fk_references(client, 
     assert _row_count("projects", "id", project["id"]) == 0
     assert _row_count("requirements", "id", requirement["id"]) == 0
     assert _row_count("change_requests", "id", cr["id"]) == 0
-    assert _row_count("review_comments", "id", comment["id"]) == 0
+    assert _row_count("record_comments", "id", comment["id"]) == 0
     assert _row_count("file_assets", "id", file_id) == 0
 
     # The file's actual bytes are gone from storage, not just its DB row.
@@ -501,7 +500,7 @@ def test_delete_succeeds_with_typed_requirement_links_and_action_comments(client
     for artefact_id in (source["id"], target["id"], action_id):
         assert _row_count("artefact_links", "source_id", artefact_id) == 0
         assert _row_count("artefact_links", "target_id", artefact_id) == 0
-    assert _row_count("review_comments", "target_id", action_id) == 0
+    assert _row_count("record_comments", "record_id", action_id) == 0
 
 
 def test_delete_succeeds_with_artefact_type_link_rules(client, admin_token):

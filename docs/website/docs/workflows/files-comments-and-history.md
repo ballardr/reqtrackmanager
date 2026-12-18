@@ -10,7 +10,14 @@ Use the file picker at the bottom of a requirement's (or action's) Attachments c
 
 ## Commenting and editing comments
 
-Add a comment to a requirement's or change request's discussion thread for informal back-and-forth, distinct from the formal change log. Attach a file with the paperclip icon while writing a comment, or while editing your own existing one — there's no way to attach a file to someone else's comment, or to an already-posted comment you're not editing. Edit your own comment with **Edit**; an edited comment shows "(edited)" next to its timestamp.
+Every record, whatever its type (Requirements, Change requests, Actions, Decisions, Strategies, Future states, Pain points, Guiding principles, Open questions, Personas, Stakeholders, Stakeholder needs, Engagements, Risks, Enhancement requests, Traceability exceptions, and the System Architecture and Workflow Capture records), has the same **Comments** card for informal back-and-forth, distinct from the formal change log. Comments are Markdown.
+
+- **Attach a file** with the paperclip icon while writing a comment, or while editing your own comment; there is no way to attach a file to someone else's comment.
+- **Edit comment** changes your own comment; an edited comment shows "(edited)" next to its timestamp.
+- **Like this comment** adds your heart, and pressing it again removes it; the number beside the heart counts the people who reacted.
+- **Delete comment** removes a comment and its attachments after a confirmation. It is offered to the comment's author and to anyone who manages that type of record (a project manager, for Requirements, Change requests and Actions).
+
+Commenting on a requirement notifies the people subscribed to it; this works even on a locked requirement, since a comment is not part of the governed content.
 
 ## Archiving, deleting and subscribing to a record
 

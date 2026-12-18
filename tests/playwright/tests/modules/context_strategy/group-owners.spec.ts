@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 
 import { installCleanupHook, openOrgGroupPage, selectOrgAdminGroup, chooseDeleteOrgGroup } from "../../e2e-workflows/helpers";
 import { API_BASE_URL, setUpOrg } from "../stakeholders/helpers";
@@ -13,20 +13,23 @@ installCleanupHook();
  * group that still owns them lets the admin hand them to someone else.
  *
  * Disposable org, admin and project via `setUpOrg` (Context & Strategy switched
- * on); the groups and records are created through the API, the assignments and
- * the group deletion through the UI.
+ * on); the groups and records are created through the API. The assignments are made
+ * through the UI in one test; the register and the group deletion are separate tests
+ * that give the records their owners through the API, so each journey fits its own
+ * 30-second limit.
  */
 test.describe("Context & Strategy: groups as owners", () => {
-  test("a group owns a Pain Point, Guiding Principle and Open Question, and deleting it hands them to someone else", async ({ page }) => {
+  /** Creates the disposable organisation, both groups and one record of each type, all unowned except the Guiding Principle. */
+  async function arrange(page: Page) {
     const { suffix, org, project, adminHeaders } = await setUpOrg(page, "ContextGroups", false, "Context & Strategy");
     const teamName = `Strategy Board ${suffix}`;
     const squadName = `Field Squad ${suffix}`;
     const base = `${API_BASE_URL}/api/v1/projects/${project.id}/modules/context_strategy`;
 
     const team = await (await page.request.post(`${API_BASE_URL}/api/v1/orgs/${org.id}/groups`, { headers: adminHeaders, data: { name: teamName } })).json();
-    expect(
-      (await page.request.post(`${API_BASE_URL}/api/v1/projects/${project.id}/groups`, { headers: adminHeaders, data: { name: squadName } })).ok(),
-    ).toBeTruthy();
+    const squad = await (
+      await page.request.post(`${API_BASE_URL}/api/v1/projects/${project.id}/groups`, { headers: adminHeaders, data: { name: squadName } })
+    ).json();
 
     const types = await (await page.request.get(`${base}/pain-point-types`, { headers: adminHeaders })).json();
     const painPoint = await (
@@ -43,6 +46,29 @@ test.describe("Context & Strategy: groups as owners", () => {
     const question = await (
       await page.request.post(`${base}/open-questions`, { headers: adminHeaders, data: { question: `One vendor ${suffix}?`, priority: "medium" } })
     ).json();
+
+    return { suffix, org, project, adminHeaders, base, team, squad, teamName, squadName, types, painPoint, principle, question };
+  }
+
+  /** Makes the project group the Open Question's owner, and the organisation group the Pain Point's, through the API. */
+  async function ownByApi(page: Page, a: Awaited<ReturnType<typeof arrange>>) {
+    const { suffix, adminHeaders, base, team, squad, types, painPoint, question } = a;
+    expect(
+      (await page.request.put(`${base}/pain-points/${painPoint.id}`, {
+        headers: adminHeaders,
+        data: { pain_point_type_id: types[0].id, title: `Reports arrive late ${suffix}`, priority: "high", owner: { type: "org_group", id: team.id } },
+      })).ok(),
+    ).toBeTruthy();
+    expect(
+      (await page.request.put(`${base}/open-questions/${question.id}`, {
+        headers: adminHeaders,
+        data: { question: `One vendor ${suffix}?`, priority: "medium", owner: { type: "project_group", id: squad.id } },
+      })).ok(),
+    ).toBeTruthy();
+  }
+
+  test("a group is assigned as an owner and is named with its kind", async ({ page }) => {
+    const { suffix, project, painPoint, question, principle, teamName, squadName } = await arrange(page);
 
     // --- Assign the org group to the Pain Point and the project group to the Open Question.
     await page.goto(`/projects/${project.id}/modules/context_strategy/pain-points/${painPoint.id}`);
@@ -70,10 +96,22 @@ test.describe("Context & Strategy: groups as owners", () => {
     // The Guiding Principle created with a group owner shows it too.
     await page.goto(`/projects/${project.id}/modules/context_strategy/guiding-principles/${principle.id}`);
     await expect(page.getByText(teamName).first()).toBeVisible();
+  });
+
+  test("the Open Question register prints a group owner with its kind", async ({ page }) => {
+    const arranged = await arrange(page);
+    await ownByApi(page, arranged);
+    const { project, squadName } = arranged;
 
     // --- The Open Question register prints the group with its kind, rather than a person's name.
     await page.goto(`/projects/${project.id}?reports=choose&report=open-question-register`);
     await expect(page.getByText(`${squadName} (Project group)`).first()).toBeVisible();
+  });
+
+  test("deleting an organisation group that owns records hands them to someone else", async ({ page }) => {
+    const arranged = await arrange(page);
+    const { org, project, teamName, squadName, painPoint, question } = arranged;
+    await ownByApi(page, arranged);
 
     // --- Deleting the org group is blocked while it owns records; hand them to the admin.
     await page.goto(`/orgs/${org.id}/admin`);

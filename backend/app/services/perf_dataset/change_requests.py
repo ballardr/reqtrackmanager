@@ -5,7 +5,7 @@ The dataset generator for the core `change_request` type: requests (with their f
 ones that were decided, and a discussion thread) against the project's requirements.
 
 Responsibilities:
-- Write `change_requests`, `change_request_versions`, `review_comments` on them, tags and audit events, and the
+- Write `change_requests`, `change_request_versions`, `record_comments` on them, tags and audit events, and the
   project's `change_request` sequence counter, in the proportions the dataset spec states.
 
 Design decisions:
@@ -21,12 +21,12 @@ from __future__ import annotations
 import uuid
 from datetime import timedelta
 
-from app.models.change_request import ChangeRequest, ChangeRequestProposedLink, ChangeRequestVersion, ReviewComment
-from app.models.enums import ChangeRequestKind, ChangeRequestStatus, ProposedLinkOutcome, ReviewTargetType
+from app.models.change_request import ChangeRequest, ChangeRequestProposedLink, ChangeRequestVersion
+from app.models.enums import ChangeRequestKind, ChangeRequestStatus, ProposedLinkOutcome
 from app.services.change_request_summary import CHANGE_REQUEST_CODE_PREFIX
 from app.services.perf_dataset import textgen
 from app.services.perf_dataset.context import PerfProjectContext
-from app.services.perf_dataset.records import RecordBatch, add_comments, add_tags, created_at, link_types_between, pick_weighted
+from app.services.perf_dataset.records import RecordBatch, add_record_comments, add_tags, created_at, link_types_between, pick_weighted
 
 _STATUS_MIX = (
     (ChangeRequestStatus.DRAFT, 0.2), (ChangeRequestStatus.SUBMITTED, 0.15), (ChangeRequestStatus.IN_REVIEW, 0.1),
@@ -121,6 +121,6 @@ def generate_change_requests(ctx: PerfProjectContext) -> dict[str, int]:
         if decided:
             batch.audit_event(record_id, status.value, rng.choice(ctx.user_ids), created + timedelta(days=4))
     batch.write()
-    add_comments(ctx, batch, ReviewComment, "target_id", extra={"target_type": ReviewTargetType.CHANGE_REQUEST})
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     return {table: ctx.counts.get(table, 0) - start.get(table, 0) for table in ctx.counts}

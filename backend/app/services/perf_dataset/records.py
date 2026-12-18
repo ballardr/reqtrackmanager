@@ -208,6 +208,22 @@ def add_comments(
     ctx.add_count(model.__tablename__, insert_rows(ctx.db, model, rows))
 
 
+def add_record_comments(ctx: PerfProjectContext, batch: RecordBatch, *, mean: float | None = None) -> None:
+    """Writes ordinary comments on a batch's project-owned records in the shared `record_comments` table.
+
+    Args:
+        ctx: The project's context.
+        batch: The records that were added.
+        mean: Comments per record; defaults to the spec's requirement comment ratio.
+    """
+    from app.models.record_comment import RecordComment
+
+    add_comments(
+        ctx, batch, RecordComment, "record_id", mean=mean,
+        extra={"project_id": ctx.project_uuid, "organization_id": None, "artefact_type": batch.artefact_type, "pin_id": None},
+    )
+
+
 def add_placements(ctx: PerfProjectContext, batch: RecordBatch) -> None:
     """Places a batch's records in the project's components and categories (a few distinct places each), with the
     "placed" audit events the application writes. Does nothing for a type that keeps its own component (a

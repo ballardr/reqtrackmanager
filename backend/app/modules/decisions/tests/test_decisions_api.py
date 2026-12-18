@@ -16,6 +16,7 @@ import uuid
 from app.database import SessionLocal
 from app.models.custom_role import CustomRoleDefinition, CustomRolePermission, UserCustomRoleGrant
 from app.models.enums import PermissionLevel
+from app.models.file import FileAsset
 from app.modules.decisions.models import Decision
 from app.services.permissions import encode_permission
 from tests.conftest import auth_headers, create_component_and_category, create_org_admin_in, create_project
@@ -663,6 +664,40 @@ def test_comments_and_comment_files(client, admin_token):
         headers=auth_headers(member_token),
     )
     assert removed.status_code == 204
+
+
+def test_a_comment_is_deleted_by_its_author_or_a_manager_with_its_files(client, admin_token):
+    org, project, org_admin_token = _setup(client, admin_token, "Decision API Comment Delete Co")
+    decision_type_id = _first_decision_type_id(client, org_admin_token, project["id"])
+    decision = _create_decision(client, org_admin_token, project["id"], decision_type_id)
+    _id_a, author_token = _add_plain_member(client, org_admin_token, org["id"], project["id"], "dec_cmt_author@example.com")
+    _id_b, other_token = _add_plain_member(client, org_admin_token, org["id"], project["id"], "dec_cmt_other@example.com")
+    base = f"{_base(project['id'])}/{decision['id']}/comments"
+
+    def _comment_with_file(text: str) -> tuple[str, str]:
+        made = client.post(base, json={"body": text}, headers=auth_headers(author_token)).json()
+        uploaded = client.post(
+            f"{base}/{made['id']}/files", files={"file": ("n.txt", b"x", "text/plain")}, headers=auth_headers(author_token),
+        )
+        assert uploaded.status_code == 201, uploaded.text
+        return made["id"], uploaded.json()["id"]
+
+    first, first_file = _comment_with_file("Author removes this")
+    flags = {
+        who: client.get(base, headers=auth_headers(token)).json()[0]["can_delete"]
+        for who, token in (("author", author_token), ("other", other_token), ("manager", org_admin_token))
+    }
+    assert flags == {"author": True, "other": False, "manager": True}
+    assert client.get(f"/api/v1/files/{first_file}", headers=auth_headers(other_token)).status_code == 200
+    assert client.delete(f"{base}/{first}", headers=auth_headers(other_token)).status_code == 403
+    assert client.delete(f"{base}/{first}", headers=auth_headers(author_token)).status_code == 204
+    assert client.delete(f"{base}/{first}", headers=auth_headers(author_token)).status_code == 404
+
+    second, second_file = _comment_with_file("A manager removes this")
+    assert client.delete(f"{base}/{second}", headers=auth_headers(org_admin_token)).status_code == 204
+    assert client.get(base, headers=auth_headers(org_admin_token)).json() == []
+    with SessionLocal() as db:
+        assert db.get(FileAsset, uuid.UUID(first_file)) is None and db.get(FileAsset, uuid.UUID(second_file)) is None
 
 
 def test_decision_file_attachment_and_lock(client, admin_token):

@@ -36,8 +36,6 @@ from app.modules.stakeholders.enums import StakeholderScope, StakeholderStatus
 from app.modules.stakeholders.models import (
     Persona,
     Stakeholder,
-    StakeholderComment,
-    StakeholderCommentFile,
     StakeholderFile,
     StakeholderVersion,
 )
@@ -83,8 +81,7 @@ _TEXT_FIELDS = (
 )
 
 STAKEHOLDER_ATTACHMENTS = att.AttachmentKit(
-    artefact_type=STAKEHOLDER_ARTEFACT_TYPE, label="Stakeholder", comment_model=StakeholderComment,
-    comment_file_model=StakeholderCommentFile, file_model=StakeholderFile, fk="stakeholder_id",
+    artefact_type=STAKEHOLDER_ARTEFACT_TYPE, label="Stakeholder", file_model=StakeholderFile, fk="stakeholder_id",
     comment_out=StakeholderCommentOut, log_filenames=False,
 )
 
@@ -427,9 +424,9 @@ def add_comment(db: Session, stakeholder: Stakeholder, user: User, body: str, **
     return att.add_comment(db, STAKEHOLDER_ATTACHMENTS, stakeholder, user, body, **scope_ids)
 
 
-def list_comments(db: Session, stakeholder: Stakeholder) -> list[StakeholderCommentOut]:
+def list_comments(db: Session, stakeholder: Stakeholder, user: User) -> list[StakeholderCommentOut]:
     """Comments on a stakeholder, oldest first."""
-    return att.list_comments(db, STAKEHOLDER_ATTACHMENTS, stakeholder)
+    return att.list_comments(db, STAKEHOLDER_ATTACHMENTS, stakeholder, user)
 
 
 def edit_comment(
@@ -437,6 +434,11 @@ def edit_comment(
 ) -> StakeholderCommentOut:
     """Author-only edit; audit-logged."""
     return att.edit_comment(db, STAKEHOLDER_ATTACHMENTS, stakeholder, comment_id, user, body, **scope_ids)
+
+
+def delete_comment(db: Session, stakeholder: Stakeholder, comment_id: uuid.UUID, user: User, **scope_ids) -> None:
+    """Deletes a comment and its files (its author, or a person holding `manage` on the type); audit-logged."""
+    att.delete_comment(db, STAKEHOLDER_ATTACHMENTS, stakeholder, comment_id, user, **scope_ids)
 
 
 async def attach_to_comment(

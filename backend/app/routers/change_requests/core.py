@@ -24,7 +24,7 @@ from app.database import get_db
 from app.models.action_type import ActionTypeDefinition
 from app.models.change_request import ChangeRequest, ChangeRequestProposedLink, ChangeRequestVersion
 from app.models.custom_field import CustomFieldEntityKind
-from app.models.enums import ArtefactType, ChangeRequestKind, ChangeRequestStatus, ProjectRole, RequirementLevel, ReviewTargetType
+from app.models.enums import ArtefactType, ChangeRequestKind, ChangeRequestStatus, ProjectRole, RequirementLevel
 from app.models.file import FileAsset
 from app.models.project import Project, ProjectCategory, ProjectComponent, ProjectStage
 from app.models.relationship import ArtefactLink
@@ -91,7 +91,7 @@ def _list_facts(db: Session, crs: list[ChangeRequest], current_user_id: UUID) ->
     ids = [cr.id for cr in crs]
     return _ListFacts(
         subscribed=engagement.subscribed_ids(db, current_user_id, "change_request", ids),
-        comment_counts=engagement.get_comment_counts(db, ReviewTargetType.CHANGE_REQUEST, ids),
+        comment_counts=engagement.get_comment_counts(db, ArtefactType.CHANGE_REQUEST.value, ids),
     )
 
 
@@ -130,7 +130,7 @@ def _to_out(
         ),
         comment_count=(
             facts.comment_counts.get(cr.id, 0) if facts
-            else engagement.get_comment_count(db, ReviewTargetType.CHANGE_REQUEST, cr.id)
+            else engagement.get_comment_count(db, ArtefactType.CHANGE_REQUEST.value, cr.id)
         ),
         requires_approval=cr.status in OPEN_CR_STATUSES,
         proposed_review_date=version.proposed_review_date,

@@ -17,6 +17,7 @@ why it stays core; the second refers to several modules, so it tests a core mech
 | `backend/tests/test_markdown_images.py` | decisions | Markdown pictures are a core mechanism; a Decision is the sample record with attachments of its own |
 | `backend/tests/test_module_mcp_tools.py` | compliance | the module tool manifest is a core mechanism; Compliance supplies the sample tools |
 | `backend/tests/test_nav_labels.py` | decisions | navigation names are a core mechanism; a Decisions entry is the sample module key |
+| `backend/tests/test_one_comment_system.py` | decisions | the comment store is a core mechanism for every record type; a Decision is the sample module record |
 | `backend/tests/test_org_scoped_record_codes.py` | stakeholders | organisation-owned record codes are a core mechanism; the organisation-owned types of two modules are the samples |
 | `backend/tests/test_people_lookup.py` | decisions | people lookups are a core mechanism; a Decision is the sample record that accepts users and groups |
 | `backend/tests/test_project_definition_suppression.py` | stakeholders | hiding organisation defaults is a core mechanism; the Stakeholders vocabularies are the samples |

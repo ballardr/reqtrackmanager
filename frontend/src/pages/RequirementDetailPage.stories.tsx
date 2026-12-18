@@ -173,7 +173,7 @@ export const ListsTheCodesOfTheComponentsARequirementSitsIn: Story = {
 };
 
 /** Components and codes sits below the requirement's own details and above the discussion, which is last. */
-export const ComponentsAndCodesSitsBelowTheDetailsAndAboveTheDiscussion: Story = {
+export const ComponentsAndCodesSitsBelowTheDetailsAndAboveTheComments: Story = {
   beforeEach: ListsTheCodesOfTheComponentsARequirementSitsIn.beforeEach,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -181,7 +181,7 @@ export const ComponentsAndCodesSitsBelowTheDetailsAndAboveTheDiscussion: Story =
     const headings = canvas.getAllByRole("heading", { level: 2 }).map((h) => h.textContent);
     await expect(headings.indexOf("Details")).toBeLessThan(headings.indexOf("Components and codes"));
     await expect(headings.indexOf("Components and codes")).toBeLessThan(headings.indexOf("Versions"));
-    await expect(headings[headings.length - 1]).toBe("Discussion");
+    await expect(headings[headings.length - 1]).toBe("Comments");
   },
 };
 
@@ -459,7 +459,7 @@ export const PostComment: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText(/Jamie Lee/)).toBeInTheDocument());
-    await userEvent.type(canvas.getByPlaceholderText("Add comment"), "Looks correct to me.");
+    await userEvent.type(canvas.getByLabelText("Add a comment"), "Looks correct to me.");
     await userEvent.click(canvas.getByRole("button", { name: "Add comment" }));
     await waitFor(() => expect(api.post).toHaveBeenCalled());
   },

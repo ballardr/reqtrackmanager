@@ -39,8 +39,6 @@ from app.modules.product_feedback.loop import (
 )
 from app.modules.product_feedback.models import (
     EnhancementRequest,
-    EnhancementRequestComment,
-    EnhancementRequestCommentFile,
     EnhancementRequestFile,
     EnhancementRequestMerge,
     EnhancementRequestVersion,
@@ -988,7 +986,11 @@ def set_channel_from_payload(
 # --- Comments and files (shared kit, see `services.module_attachments`) ------
 
 REQUEST_ATTACHMENTS = att.AttachmentKit(
-    artefact_type=REQUEST_ARTEFACT_TYPE, label="Enhancement request", comment_model=EnhancementRequestComment,
-    comment_file_model=EnhancementRequestCommentFile, file_model=EnhancementRequestFile, fk="request_id",
+    artefact_type=REQUEST_ARTEFACT_TYPE, label="Enhancement request", file_model=EnhancementRequestFile, fk="request_id",
     comment_out=RequestCommentOut,
 )
+
+
+def delete_comment(db: Session, request: EnhancementRequest, comment_id: uuid.UUID, user: User, **scope_ids) -> None:
+    """Deletes a request comment (its author, or a manager of the holder), with its attachments."""
+    att.delete_comment(db, REQUEST_ATTACHMENTS, request, comment_id, user, **scope_ids)

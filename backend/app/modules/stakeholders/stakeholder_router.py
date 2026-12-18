@@ -61,6 +61,7 @@ from app.schemas.file import FileAssetOut
 from app.schemas.project import MoveDirection
 from app.schemas.type_vocabulary import OrgTypeCreate, OrgTypeOut, OrgTypeUpdate
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.ordering import move_ordered
 from app.services.rbac import require_org_subcomponent_enabled
 
@@ -416,7 +417,7 @@ def add_org_stakeholder_comment(
 def list_org_stakeholder_comments(
     organization_id: UUID, stakeholder_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    return sh.list_comments(db, _get(db, organization_id, stakeholder_id))
+    return sh.list_comments(db, _get(db, organization_id, stakeholder_id), current_user)
 
 
 @router.patch("/stakeholders/{stakeholder_id}/comments/{comment_id}", response_model=StakeholderCommentOut)
@@ -426,6 +427,22 @@ def edit_org_stakeholder_comment(
 ):
     stakeholder = _get(db, organization_id, stakeholder_id)
     return sh.edit_comment(db, stakeholder, comment_id, current_user, payload.body, organization_id=organization_id)
+
+
+@router.delete("/stakeholders/{stakeholder_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_org_stakeholder_comment(
+    organization_id: UUID, stakeholder_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """The comment's author, or a person with `manage` on the type; its files are deleted with it."""
+    stakeholder = _get(db, organization_id, stakeholder_id)
+    sh.delete_comment(db, stakeholder, comment_id, current_user, organization_id=organization_id)
+
+
+add_reaction_routes(
+    router, sh.STAKEHOLDER_ATTACHMENTS, collection="/stakeholders", record_param="stakeholder_id", view=_require_view,
+    get_record=lambda db, ids, user: _get(db, ids["organization_id"], ids["stakeholder_id"]),
+)
 
 
 @router.post("/stakeholders/{stakeholder_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)

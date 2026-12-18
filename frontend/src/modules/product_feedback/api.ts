@@ -97,6 +97,10 @@ function buildRequestApi(base: (id: string) => string) {
       api.postFile<FileAsset>(`${url(id, requestId)}/comments/${commentId}/files`, file),
     removeCommentAttachment: (id: string, requestId: string, commentId: string, fileId: string) =>
       api.delete<void>(`${url(id, requestId)}/comments/${commentId}/files/${fileId}`),
+    deleteComment: (id: string, requestId: string, commentId: string) =>
+      api.delete<void>(`${url(id, requestId)}/comments/${commentId}`),
+    reactToComment: (id: string, requestId: string, commentId: string, reacted: boolean) =>
+      (reacted ? api.put<void>(`${url(id, requestId)}/comments/${commentId}/reaction`) : api.delete<void>(`${url(id, requestId)}/comments/${commentId}/reaction`)),
 
     listReferences: (id: string, requestId: string) => api.get<ExternalRef[]>(`${url(id, requestId)}/references`),
     addReference: (id: string, requestId: string, body: ExternalRefInput) =>

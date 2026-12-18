@@ -176,12 +176,15 @@ class PersonaCommentUpdate(BaseModel):
 class PersonaCommentOut(BaseModel):
     id: UUID
     persona_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 # --- Stakeholder --------------------------------------------------
@@ -349,12 +352,15 @@ class StakeholderVersionOut(BaseModel):
 class StakeholderCommentOut(BaseModel):
     id: UUID
     stakeholder_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 class CadenceHintOut(BaseModel):
@@ -456,12 +462,15 @@ class NeedVersionOut(BaseModel):
 class NeedCommentOut(BaseModel):
     id: UUID
     need_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 class NeedHolderOut(BaseModel):
@@ -810,12 +819,15 @@ class OutcomeCreate(BaseModel):
 class EngagementCommentOut(BaseModel):
     id: UUID
     engagement_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 EngagementCommentCreate = PersonaCommentCreate

@@ -194,18 +194,20 @@ class DecisionCommentUpdate(BaseModel):
 
 
 class DecisionCommentOut(BaseModel):
-    """Built explicitly by the router (`_comment_to_out`) — the author's
-    display name isn't a column on `DecisionComment` itself, same reason
-    `CommentOut`/`engagement.comment_to_out` build theirs explicitly."""
+    """A comment on a Decision, built by `services.module_attachments.comments_out` (the author's display name and files
+    are not columns of the shared comment row). `author_id` is empty for a removed user."""
 
     id: UUID
     decision_id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
     attachments: list[FileAssetOut] = []
+    can_delete: bool = False
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 # --- Relationships ---------------------------------------------------------

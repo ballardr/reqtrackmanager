@@ -42,8 +42,6 @@ from app.modules.traceability.exception_schemas import (
 )
 from app.modules.traceability.models import (
     TraceabilityException,
-    TraceabilityExceptionComment,
-    TraceabilityExceptionCommentFile,
     TraceabilityExceptionFile,
 )
 from app.services import module_attachments as att
@@ -52,9 +50,8 @@ from app.services.client_date import effective_today
 from app.services.principals import label_of, principal_labels, principal_ref
 
 ATTACHMENTS = att.AttachmentKit(
-    artefact_type=EXCEPTION_ARTEFACT_TYPE, label="Traceability exception", comment_model=TraceabilityExceptionComment,
-    comment_file_model=TraceabilityExceptionCommentFile, file_model=TraceabilityExceptionFile, fk="exception_id",
-    comment_out=ExceptionCommentOut,
+    artefact_type=EXCEPTION_ARTEFACT_TYPE, label="Traceability exception",
+    file_model=TraceabilityExceptionFile, fk="exception_id", comment_out=ExceptionCommentOut,
 )
 
 

@@ -1,13 +1,16 @@
 """
 Module: services.record_comments
 
-Generic comments and pinned drawing threads for any artefact type that opts in through
-`ModuleDefinition.record_comments`.
+The one comment service of the product's module records: ordinary comments with attached files for every type, and
+pinned drawing threads for a type that opts in through `ModuleDefinition.record_comments`.
 
 Responsibilities:
-- Read a record's comments and pins in a fixed number of statements (`read_thread`).
+- Read a record's comments, files and pins in a fixed number of statements (`read_thread`, `files_of`).
 - Add, reply, edit, delete, resolve, move and re-anchor comments and pins; validate a pin against the type's provider.
-- Clear a record's comments when the record is deleted (`forget_record_comments`).
+- Attach a file to a comment and remove it (`attach_file`, `remove_file`); a file goes with its comment.
+- Count a comment's reactions and set or clear the viewer's reaction (`reaction_state`, `set_reaction`).
+- Clear a record's comments and their files when the record is deleted (`forget_record_comments`).
+- `owner_columns`: the owner columns of a record's comment rows (its project, else its organisation).
 
 Design decisions:
 - Access follows the record's visibility and the project view right; editing is the author only; deleting and moving
@@ -22,26 +25,36 @@ from __future__ import annotations
 
 import math
 import uuid
-from dataclasses import dataclass
+from collections.abc import Sequence
+from dataclasses import dataclass, field
 from datetime import UTC, datetime
 
-from fastapi import HTTPException, status
+from fastapi import HTTPException, UploadFile, status
 from sqlalchemy import delete, func, select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
+from app.models.file import FileAsset
 from app.models.project import Project
-from app.models.record_comment import PIN_ANCHOR_KINDS, RecordComment, RecordCommentPin
+from app.models.record_comment import (
+    PIN_ANCHOR_KINDS,
+    RecordComment,
+    RecordCommentFile,
+    RecordCommentPin,
+    RecordCommentReaction,
+)
 from app.models.user import User
 from app.modules.registry import RecordCommentProvider, get_record_comment_providers
 from app.services.audit import log_event
+from app.services.files import delete_file, upload_file
 from app.services.link_graph import ArtefactResolver
 from app.services.permissions import encode_permission
 from app.services.rbac import get_effective_permissions, permission_satisfied
 
 #: Most comments one record may hold, a guard against a runaway client rather than a working limit.
 MAX_COMMENTS_PER_RECORD = 5000
-#: Longest comment body.
-MAX_COMMENT_LENGTH = 5000
+#: Longest comment body (the declared Markdown limit of the column, `services.long_text_core.NOTE_LIMIT`).
+MAX_COMMENT_LENGTH = 20_000
 #: Longest anchor key (the column's width).
 MAX_ANCHOR_KEY_LENGTH = 80
 
@@ -64,6 +77,9 @@ class CommentRow:
     author_display_name: str
     can_edit: bool
     can_delete: bool
+    attachments: list[FileAsset] = field(default_factory=list)
+    reaction_count: int = 0
+    reacted_by_me: bool = False
 
 
 @dataclass(frozen=True)
@@ -160,7 +176,7 @@ def _allows_pins(provider: RecordCommentProvider) -> bool:
 def read_thread(
     db: Session, artefact_type: str, record_id: uuid.UUID, *, viewer_id: uuid.UUID, manager: bool,
 ) -> Thread:
-    """The record's comments and pins with names and the viewer's rights, in three statements however many rows.
+    """The record's comments, files and pins with names and the viewer's rights, in four statements however many rows.
 
     Args:
         db: Active session (read only).
@@ -190,6 +206,8 @@ def read_thread(
     for comment in comments:
         if comment.pin_id is not None:
             counts[comment.pin_id] = counts.get(comment.pin_id, 0) + 1
+    files = files_of(db, [c.id for c in comments])
+    reaction_counts, reacted = reaction_state(db, [c.id for c in comments], viewer_id)
     return Thread(
         comments=[
             CommentRow(
@@ -197,6 +215,9 @@ def read_thread(
                 author_display_name=names.get(c.author_id, "Unknown user") if c.author_id else "Unknown user",
                 can_edit=c.author_id == viewer_id,
                 can_delete=manager or c.author_id == viewer_id,
+                attachments=files.get(c.id, []),
+                reaction_count=reaction_counts.get(c.id, 0),
+                reacted_by_me=c.id in reacted,
             )
             for c in comments
         ],
@@ -209,6 +230,155 @@ def read_thread(
             for p in pins
         ],
     )
+
+
+def reaction_state(
+    db: Session, comment_ids: Sequence[uuid.UUID], viewer_id: uuid.UUID | None,
+) -> tuple[dict[uuid.UUID, int], set[uuid.UUID]]:
+    """How many reactions each comment has and which of them the viewer made, in two statements however many comments.
+
+    Args:
+        db: Active session (read only).
+        comment_ids: The comments.
+        viewer_id: The person reading, or `None` when no one reacts (no comment is then marked as reacted).
+
+    Returns:
+        The reaction count of each comment that has any, and the ids the viewer reacted to.
+    """
+    if not comment_ids:
+        return {}, set()
+    counts = {
+        comment_id: total for comment_id, total in db.execute(
+            select(RecordCommentReaction.comment_id, func.count(RecordCommentReaction.id))
+            .where(RecordCommentReaction.comment_id.in_(comment_ids)).group_by(RecordCommentReaction.comment_id)
+        ).all()
+    }
+    reacted = set(db.scalars(
+        select(RecordCommentReaction.comment_id)
+        .where(RecordCommentReaction.comment_id.in_(comment_ids), RecordCommentReaction.user_id == viewer_id)
+    )) if viewer_id is not None else set()
+    return counts, reacted
+
+
+def set_reaction(db: Session, comment_id: uuid.UUID, user_id: uuid.UUID, *, reacted: bool) -> None:
+    """Sets or clears a user's reaction to a comment; repeating either is harmless. Flushes, and the caller commits."""
+    if reacted:
+        db.execute(
+            pg_insert(RecordCommentReaction).values(id=uuid.uuid4(), comment_id=comment_id, user_id=user_id)
+            .on_conflict_do_nothing(constraint="uq_record_comment_reactions_comment_user")
+        )
+    else:
+        db.execute(delete(RecordCommentReaction).where(
+            RecordCommentReaction.comment_id == comment_id, RecordCommentReaction.user_id == user_id,
+        ))
+
+
+def owner_columns(artefact: object) -> dict[str, uuid.UUID | None]:
+    """The owner columns of a record's comment rows: its project, else its organisation (an organisation-owned record).
+
+    Args:
+        artefact: A record with `project_id` and, for a type an organisation can own, `organization_id`.
+    """
+    project_id = getattr(artefact, "project_id", None)
+    if project_id is not None:
+        return {"project_id": project_id, "organization_id": None}
+    return {"project_id": None, "organization_id": getattr(artefact, "organization_id", None)}
+
+
+def files_of(db: Session, comment_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, list[FileAsset]]:
+    """The files attached to several comments, `{comment id: files in attach order}`, in one statement.
+
+    Args:
+        db: Active session (read only).
+        comment_ids: The comments; one without files is absent from the result.
+    """
+    found: dict[uuid.UUID, list[FileAsset]] = {}
+    if not comment_ids:
+        return found
+    for comment_id, asset in db.execute(
+        select(RecordCommentFile.comment_id, FileAsset).join(FileAsset, RecordCommentFile.file_id == FileAsset.id)
+        .where(RecordCommentFile.comment_id.in_(list(comment_ids)))
+        .order_by(FileAsset.created_at, FileAsset.id)
+    ).all():
+        found.setdefault(comment_id, []).append(asset)
+    return found
+
+
+def drop_files(db: Session, comment_ids: Sequence[uuid.UUID]) -> int:
+    """Deletes the stored files attached to the comments (their links go with the comments); returns how many."""
+    if not comment_ids:
+        return 0
+    assets = list(db.scalars(
+        select(FileAsset).join(RecordCommentFile, RecordCommentFile.file_id == FileAsset.id)
+        .where(RecordCommentFile.comment_id.in_(list(comment_ids))).order_by(FileAsset.id)
+    ))
+    for asset in assets:
+        delete_file(db, asset)
+    return len(assets)
+
+
+async def attach_file(
+    db: Session, *, project: Project, owner_project_id: uuid.UUID | None, user: User, artefact_type: str,
+    record_id: uuid.UUID, comment_id: uuid.UUID, file: UploadFile, log_filename: bool = True,
+) -> FileAsset:
+    """Attaches an uploaded file to the user's own comment. The caller commits.
+
+    The file is stored in the record's organisation; an organisation-owned record's file is an organisation shared
+    resource, so any member of the organisation may read it.
+
+    Args:
+        db: Active session.
+        project: The request project (decides the organisation that owns the stored file).
+        owner_project_id: The record's project, or `None` for an organisation-owned record.
+        user: The uploader; must be the comment's author.
+        artefact_type: The commented type.
+        record_id: The commented record.
+        comment_id: The comment.
+        file: The upload.
+        log_filename: Whether the audit event carries the filename (off for a record about identifiable people).
+
+    Raises:
+        HTTPException: 404 for an unknown comment, 403 when someone else wrote it.
+    """
+    comment = _comment_in(db, artefact_type, record_id, comment_id)
+    if comment.author_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may attach a file to it.")
+    data = await file.read()
+    asset = upload_file(
+        db, organization_id=project.organization_id, uploaded_by=user.id, filename=file.filename or "file",
+        content_type=file.content_type or "application/octet-stream", data=data,
+        is_org_resource=owner_project_id is None,
+    )
+    db.flush()
+    db.add(RecordCommentFile(comment_id=comment.id, file_id=asset.id, uploaded_by=user.id))
+    _audit(db, project, user.id, artefact_type, record_id, "comment_file_attached", (
+        {"filename": asset.filename} if log_filename else {"file_id": str(asset.id)}
+    ))
+    return asset
+
+
+def remove_file(
+    db: Session, *, project: Project, user: User, artefact_type: str, record_id: uuid.UUID, comment_id: uuid.UUID,
+    file_id: uuid.UUID,
+) -> None:
+    """Removes a file from the user's own comment and deletes it. The caller commits.
+
+    Raises:
+        HTTPException: 404 for an unknown comment or a file not attached to it, 403 when someone else wrote the comment."""
+    comment = _comment_in(db, artefact_type, record_id, comment_id)
+    if comment.author_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may remove its attachments.")
+    link = db.scalar(
+        select(RecordCommentFile).where(RecordCommentFile.comment_id == comment.id, RecordCommentFile.file_id == file_id)
+    )
+    if link is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "File not attached to this comment.")
+    asset = db.get(FileAsset, file_id)
+    db.delete(link)
+    db.flush()
+    if asset is not None:
+        delete_file(db, asset)
+    _audit(db, project, user.id, artefact_type, record_id, "comment_file_removed", {"file_id": str(file_id)})
 
 
 def _audit(
@@ -315,6 +485,7 @@ def delete_comment(
     if not (manager or comment.author_id == user.id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author or a manager may delete it.")
     pin_id = comment.pin_id
+    drop_files(db, [comment.id])
     db.delete(comment)
     db.flush()
     emptied = False
@@ -323,6 +494,22 @@ def delete_comment(
         emptied = True
     _audit(db, project, user.id, artefact_type, record_id, "comment_deleted", {
         "comment_id": str(comment_id), "thread_removed": emptied,
+    })
+
+
+def react(
+    db: Session, *, project: Project, user: User, artefact_type: str, record_id: uuid.UUID, comment_id: uuid.UUID,
+    reacted: bool,
+) -> None:
+    """Sets or clears the user's reaction to a comment of the record and audits it (ids only). The caller commits.
+
+    Raises:
+        HTTPException: 404 for an unknown comment."""
+    provider_or_404(artefact_type)
+    comment = _comment_in(db, artefact_type, record_id, comment_id)
+    set_reaction(db, comment.id, user.id, reacted=reacted)
+    _audit(db, project, user.id, artefact_type, record_id, "comment_reacted" if reacted else "comment_reaction_removed", {
+        "comment_id": str(comment.id),
     })
 
 
@@ -338,7 +525,9 @@ def delete_pin(
     pin = _pin_in(db, artefact_type, record_id, pin_id)
     if not (manager or pin.created_by == user.id):
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the thread's author or a manager may delete it.")
-    removed = db.scalar(select(func.count()).select_from(RecordComment).where(RecordComment.pin_id == pin_id)) or 0
+    thread = list(db.scalars(select(RecordComment.id).where(RecordComment.pin_id == pin_id).order_by(RecordComment.id)))
+    removed = len(thread)
+    drop_files(db, thread)
     db.delete(pin)
     _audit(db, project, user.id, artefact_type, record_id, "comment_thread_deleted", {
         "pin_id": str(pin_id), "comments": removed,
@@ -479,7 +668,11 @@ def anchored_threads(
 
 def forget_record_comments(db: Session, artefact_type: str, record_id: uuid.UUID) -> None:
     """Removes every comment and pin of a record being deleted (no foreign key reaches a record, so a delete path
-    calls this beside `forget_record_placements`). Does not commit."""
+    calls this beside `forget_record_placements`), with the files attached to them. Does not commit."""
+    drop_files(db, list(db.scalars(
+        select(RecordComment.id).where(RecordComment.artefact_type == artefact_type, RecordComment.record_id == record_id)
+        .order_by(RecordComment.id)
+    )))
     db.execute(delete(RecordComment).where(RecordComment.artefact_type == artefact_type, RecordComment.record_id == record_id))
     db.execute(
         delete(RecordCommentPin).where(RecordCommentPin.artefact_type == artefact_type, RecordCommentPin.record_id == record_id)

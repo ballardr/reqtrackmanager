@@ -74,7 +74,7 @@ test("mockup engagement: reactions, subscriptions, admin tabs, dashboard charts"
   });
 
   await test.step("post a comment and react to it", async () => {
-    await page.getByPlaceholder("Add comment").fill("This looks ready for review.");
+    await page.getByRole("textbox", { name: "Add a comment" }).fill("This looks ready for review.");
     await page.getByRole("button", { name: "Add comment", exact: true }).click();
     // Scoped to the posted comment's own row: an exact "Server Administrator" text match is ambiguous against
     // the nav rail link and the requirement's Change log "Changed by" column.
@@ -115,7 +115,7 @@ test("mockup engagement: reactions, subscriptions, admin tabs, dashboard charts"
     await chooseRecordAction(page, "Change request", "Subscribe");
     await expect(page.getByText("Subscribed", { exact: true })).toBeVisible();
 
-    await page.getByPlaceholder("Add comment").fill("Let's default to CSV.");
+    await page.getByRole("textbox", { name: "Add a comment" }).fill("Let's default to CSV.");
     await page.getByRole("button", { name: "Add comment", exact: true }).click();
     await expect(page.getByText("Let's default to CSV.")).toBeVisible();
   });

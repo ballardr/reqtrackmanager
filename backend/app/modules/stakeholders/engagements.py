@@ -29,8 +29,6 @@ from app.modules.stakeholders.groups import GROUP_ARTEFACT_TYPE
 from app.modules.stakeholders.models import (
     Engagement,
     EngagementAnonymousParticipant,
-    EngagementComment,
-    EngagementCommentFile,
     EngagementFacilitator,
     EngagementFile,
     EngagementPrompt,
@@ -50,6 +48,7 @@ from app.services.client_date import effective_today
 from app.services.external_references import forget_record_references
 from app.services.files import delete_file
 from app.services.placements import forget_record_placements
+from app.services.record_comments import forget_record_comments
 from app.services.relationships import create_link, delete_link, get_all_links, get_link_between
 from app.services.sequences import generate_unique_code
 from app.services.tags import forget_record_tags
@@ -476,8 +475,6 @@ def erase_engagement(db: Session, engagement: Engagement, actor: User) -> None:
     `ENGAGEMENT_ATTACHMENTS.log_filenames` is off), so none need scrubbing.
     """
     file_ids = set(db.scalars(select(EngagementFile.file_id).where(EngagementFile.engagement_id == engagement.id)))
-    comment_ids = select(EngagementComment.id).where(EngagementComment.engagement_id == engagement.id)
-    file_ids |= set(db.scalars(select(EngagementCommentFile.file_id).where(EngagementCommentFile.comment_id.in_(comment_ids))))
     findings = select(ResearchFinding.id).where(ResearchFinding.engagement_id == engagement.id)
     for finding_id in db.scalars(findings).all():  # query-order-ok: deletes every link of every finding
         for link in get_all_links(db, FINDING_ARTEFACT_TYPE, finding_id, include_cross_project=True):
@@ -485,6 +482,7 @@ def erase_engagement(db: Session, engagement: Engagement, actor: User) -> None:
     for link in get_all_links(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id, include_cross_project=True):
         delete_link(db, link)
     forget_record_tags(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id)
+    forget_record_comments(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id)
     forget_record_placements(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id)
     forget_record_references(db, ENGAGEMENT_ARTEFACT_TYPE, engagement.id)
     # The attachment rows cascade from the engagement; the bytes must be removed explicitly, so delete the assets.

@@ -40,21 +40,17 @@ from app.modules.stakeholders.enums import (
 from app.modules.stakeholders.groups import GROUP_ARTEFACT_TYPE, GROUP_CODE_PREFIX
 from app.modules.stakeholders.models import (
     Engagement,
-    EngagementComment,
     EngagementFacilitator,
     Persona,
-    PersonaComment,
     PersonaTypeDefinition,
     PersonaVersion,
     ProjectPersonaType,
     ProjectStakeholderType,
     ResearchFinding,
     Stakeholder,
-    StakeholderComment,
     StakeholderGroup,
     StakeholderGroupMember,
     StakeholderNeed,
-    StakeholderNeedComment,
     StakeholderNeedVersion,
     StakeholderTypeDefinition,
     StakeholderVersion,
@@ -76,7 +72,7 @@ from app.services.perf_dataset.core import extra_versions
 from app.services.perf_dataset.records import (
     Partner,
     RecordBatch,
-    add_comments,
+    add_record_comments,
     add_tags,
     at_between,
     created_at,
@@ -95,7 +91,7 @@ def _delta(ctx: PerfProjectContext, start: dict[str, int]) -> dict[str, int]:
 
 def _versioned(
     ctx: PerfProjectContext, *, artefact_type: str, prefix: str, identity: Any, version_model: Any, fk: str,
-    comment_model: Any, status_enum: Any, project_scope: bool, content: Any, partners: Any,
+    status_enum: Any, project_scope: bool, content: Any, partners: Any,
 ) -> dict[str, int]:
     """Shared body of the versioned types (persona, stakeholder, need). `content(rng, n)` returns the version's
     columns and a display title."""
@@ -132,7 +128,7 @@ def _versioned(
             })
             valid_from = next_from
     batch.write()
-    add_comments(ctx, batch, comment_model, fk)
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(ctx, batch, partners)
     return _delta(ctx, start)
@@ -159,7 +155,7 @@ def generate_personas(ctx: PerfProjectContext) -> dict[str, int]:
 
     return _versioned(
         ctx, artefact_type=PERSONA_ARTEFACT_TYPE, prefix=PERSONA_CODE_PREFIX, identity=Persona, version_model=PersonaVersion,
-        fk="persona_id", comment_model=PersonaComment, status_enum=PersonaStatus, project_scope=True, content=content,
+        fk="persona_id", status_enum=PersonaStatus, project_scope=True, content=content,
         partners=[("requirement", 0.6), ("decision", 0.4)],
     )
 
@@ -192,7 +188,7 @@ def generate_stakeholders(ctx: PerfProjectContext) -> dict[str, int]:
 
     return _versioned(
         ctx, artefact_type=STAKEHOLDER_ARTEFACT_TYPE, prefix=STAKEHOLDER_CODE_PREFIX, identity=Stakeholder,
-        version_model=StakeholderVersion, fk="stakeholder_id", comment_model=StakeholderComment,
+        version_model=StakeholderVersion, fk="stakeholder_id",
         status_enum=StakeholderStatus, project_scope=True, content=content,
         partners=[Partner(PERSONA_ARTEFACT_TYPE, 0.5, forward_name=REPRESENTS_FORWARD), ("requirement", 0.5)],
     )
@@ -212,7 +208,7 @@ def generate_needs(ctx: PerfProjectContext) -> dict[str, int]:
 
     return _versioned(
         ctx, artefact_type=NEED_ARTEFACT_TYPE, prefix=NEED_CODE_PREFIX, identity=StakeholderNeed,
-        version_model=StakeholderNeedVersion, fk="need_id", comment_model=StakeholderNeedComment, status_enum=NeedStatus,
+        version_model=StakeholderNeedVersion, fk="need_id", status_enum=NeedStatus,
         project_scope=False, content=content,
         partners=[
             Partner(STAKEHOLDER_ARTEFACT_TYPE, 0.35, forward_name=HAS_NEED_FORWARD, record_is_target=True),
@@ -287,7 +283,7 @@ def generate_engagements(ctx: PerfProjectContext) -> dict[str, int]:
             })
     batch.write()
     ctx.add_count("engagement_facilitators", insert_rows(ctx.db, EngagementFacilitator, facilitators))
-    add_comments(ctx, batch, EngagementComment, "engagement_id")
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(
         ctx, batch,

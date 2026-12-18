@@ -4,8 +4,8 @@ Module: modules.decisions.models
 Decision Management's data model: `DecisionTypeDefinition` (project-scoped,
 seeded), `DecisionTemplateDefinition` (org-scoped creation-time guidance
 preset), `Decision` (`unique_code` uses the registered `"decision"` type) and
-the module-local `DecisionComment`/`DecisionCommentFile`/`DecisionFile`, which
-only ever target a `Decision`.
+the module-local `DecisionFile`, which only ever targets a `Decision`. A decision's comments are the
+shared `record_comments` rows (`services.record_comments`).
 """
 
 from __future__ import annotations
@@ -138,43 +138,10 @@ class Decision(UUIDPKMixin, TimestampMixin, Base):
     archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
 
 
-class DecisionComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion-thread comment on a `Decision`, with a direct `decision_id`
-    FK instead of a polymorphic target.
-
-    Attributes:
-        decision_id: The commented-on Decision.
-        author_id: Who wrote the comment.
-        body: Comment text.
-        edited_at: Set only when the body changes after creation; `None` for a
-            never-edited comment.
-    """
-
-    __tablename__ = "decision_comments"
-
-    decision_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("decisions.id", ondelete="CASCADE"))
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class DecisionCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to a `DecisionComment` — module-local analogue of
-    `CommentFile`."""
-
-    __tablename__ = "decision_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("decision_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-
-
 class DecisionFile(UUIDPKMixin, Base):
     """Links a directly-uploaded file to a `Decision` — module-local
-    analogue of `RequirementFile` (direct attachment, as opposed to a
-    `DecisionCommentFile` attached to one discussion comment)."""
+    analogue of `RequirementFile` (a direct attachment, as opposed to a
+    file attached to one discussion comment)."""
 
     __tablename__ = "decision_files"
     __table_args__ = (UniqueConstraint("decision_id", "file_id"),)

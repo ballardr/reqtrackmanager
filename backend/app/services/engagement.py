@@ -1,14 +1,13 @@
 """
 Module: services.engagement
 
-Shared helpers for comment reactions and per-entity subscriptions, used by
-both the requirements and change-requests routers (comments/subscriptions
-work identically for both entity types).
+Shared helpers for per-entity subscriptions (used by the requirements and change-requests routers; they work
+identically for both entity types) and for the comment counts of the records that list one. A comment, its files and
+its reactions are the shared `record_comments` rows (`services.module_attachments`, `services.record_comments`).
 """
 
 from __future__ import annotations
 
-import hashlib
 from collections.abc import Collection
 from uuid import UUID
 
@@ -16,145 +15,43 @@ from fastapi import HTTPException, status
 from sqlalchemy import delete, func, select
 from sqlalchemy.orm import Session
 
-from app.models.change_request import ChangeRequest, ReviewComment
-from app.models.engagement import CommentReaction, Subscription
-from app.models.enums import PrincipalType, ReviewTargetType
-from app.models.file import CommentFile, FileAsset
+from app.models.change_request import ChangeRequest
+from app.models.engagement import Subscription
+from app.models.enums import PrincipalType
 from app.models.project import FavoriteProject, Project
+from app.models.record_comment import RecordComment
 from app.models.requirement import Requirement
 from app.models.user import User
-from app.schemas.file import FileAssetOut
 from app.schemas.principal import PrincipalOut, PrincipalRef
-from app.schemas.requirement import CommentOut
 from app.services.audit import log_event
 from app.services.principals import principal_labels, principal_recipients, validate_principal
 from app.services.rbac import get_project_member_user_ids
 
 
-def comments_to_out(db: Session, comments: list[ReviewComment], current_user_id: UUID) -> list[CommentOut]:
-    """`CommentOut`s for several comments, each with the author's display name, this user's reaction state and
-    attached files (none of which are columns on `ReviewComment`), loaded in a fixed number of statements so a
-    thread of 200 comments costs the same as one of 2.
-
-    Args:
-        db: Active session (read only).
-        comments: The comments, in the order to return.
-        current_user_id: The viewer (for `reacted_by_me`).
-    """
-    if not comments:
-        return []
-    ids = [c.id for c in comments]
-    authors = {u.id: u for u in db.scalars(select(User).where(User.id.in_({c.author_id for c in comments})))}
-    reaction_counts = {comment_id: total for comment_id, total in db.execute(
-        select(CommentReaction.comment_id, func.count(CommentReaction.id))
-        .where(CommentReaction.comment_id.in_(ids)).group_by(CommentReaction.comment_id)
-    ).all()}
-    reacted = set(db.scalars(select(CommentReaction.comment_id).where(
-        CommentReaction.comment_id.in_(ids), CommentReaction.user_id == current_user_id,
-    )).all())
-    attachments: dict[UUID, list[FileAsset]] = {}
-    for comment_id, asset in db.execute(
-        select(CommentFile.comment_id, FileAsset).join(FileAsset, CommentFile.file_id == FileAsset.id)
-        .where(CommentFile.comment_id.in_(ids)).order_by(FileAsset.created_at, FileAsset.id)
-    ).all():
-        attachments.setdefault(comment_id, []).append(asset)
-    out = []
-    for comment in comments:
-        author = authors.get(comment.author_id)
-        out.append(CommentOut(
-            id=comment.id,
-            author_id=comment.author_id,
-            author_display_name=author.display_name if author is not None else "Unknown user",
-            body=comment.body,
-            created_at=comment.created_at,
-            edited_at=comment.edited_at,
-            reaction_count=reaction_counts.get(comment.id, 0),
-            reacted_by_me=comment.id in reacted,
-            attachments=[FileAssetOut.model_validate(a) for a in attachments.get(comment.id, [])],
-        ))
-    return out
-
-
-def comment_to_out(db: Session, comment: ReviewComment, current_user_id: UUID) -> CommentOut:
-    """`comments_to_out` for one comment."""
-    return comments_to_out(db, [comment], current_user_id)[0]
-
-
-_COMMENT_ENTITY_TYPE = {
-    ReviewTargetType.REQUIREMENT: "requirement",
-    ReviewTargetType.CHANGE_REQUEST: "change_request",
-    ReviewTargetType.ACTION: "requirement_action",
-}
-
-
-def audit_comment(db: Session, comment: ReviewComment, *, action: str, actor_id: UUID, project_id: UUID) -> None:
-    """Records a comment being added, edited, reacted to or having an attachment removed, against the record it is on.
-
-    The event carries the comment id and, for an add or edit, a short digest of the body so a change is provable
-    without storing the text again; the body itself is never written to the audit trail. Added to the session, not
-    committed.
-
-    Args:
-        db: Active session.
-        comment: The comment the action concerns.
-        action: `comment_added`, `comment_edited`, `comment_reacted`, `comment_reaction_removed` or
-            `comment_attachment_removed`.
-        actor_id: The person acting.
-        project_id: The project the record belongs to.
-    """
-    detail: dict[str, str] = {"comment_id": str(comment.id)}
-    if action in ("comment_added", "comment_edited"):
-        detail["body_sha256"] = hashlib.sha256(comment.body.encode("utf-8")).hexdigest()[:16]
-    log_event(
-        db, entity_type=_COMMENT_ENTITY_TYPE[comment.target_type], entity_id=comment.target_id, action=action,
-        actor_id=actor_id, project_id=project_id, detail=detail,
-    )
-
-
-def add_reaction(db: Session, comment_id: UUID, user_id: UUID) -> None:
-    """Adds the current user's reaction to a comment (idempotent)."""
-    existing = db.scalar(
-        select(CommentReaction).where(CommentReaction.comment_id == comment_id, CommentReaction.user_id == user_id)
-    )
-    if existing is None:
-        db.add(CommentReaction(comment_id=comment_id, user_id=user_id))
-        db.commit()
-
-
-def remove_reaction(db: Session, comment_id: UUID, user_id: UUID) -> None:
-    """Removes the current user's reaction from a comment (idempotent)."""
-    existing = db.scalar(
-        select(CommentReaction).where(CommentReaction.comment_id == comment_id, CommentReaction.user_id == user_id)
-    )
-    if existing is not None:
-        db.delete(existing)
-        db.commit()
-
-
-def get_comment_count(db: Session, target_type: ReviewTargetType, target_id: UUID) -> int:
-    """Returns how many discussion comments exist on a requirement/change request.
+def get_comment_count(db: Session, artefact_type: str, record_id: UUID) -> int:
+    """Returns how many discussion comments exist on a record (a requirement, change request or action).
 
     Backs the list-view "has comments" badge (mock's discussion indicator).
     """
     return db.scalar(
-        select(func.count(ReviewComment.id)).where(
-            ReviewComment.target_type == target_type, ReviewComment.target_id == target_id
+        select(func.count(RecordComment.id)).where(
+            RecordComment.artefact_type == artefact_type, RecordComment.record_id == record_id
         )
     ) or 0
 
 
-def get_comment_counts(db: Session, target_type: ReviewTargetType, target_ids: Collection[UUID]) -> dict[UUID, int]:
-    """`get_comment_count` for many targets in one query, for list views.
+def get_comment_counts(db: Session, artefact_type: str, record_ids: Collection[UUID]) -> dict[UUID, int]:
+    """`get_comment_count` for many records in one query, for list views.
 
     Returns:
-        Comment count per target id; targets with no comments are absent.
+        Comment count per record id; records with no comments are absent.
     """
-    if not target_ids:
+    if not record_ids:
         return {}
     return dict(db.execute(
-        select(ReviewComment.target_id, func.count(ReviewComment.id)).where(
-            ReviewComment.target_type == target_type, ReviewComment.target_id.in_(set(target_ids)),
-        ).group_by(ReviewComment.target_id)
+        select(RecordComment.record_id, func.count(RecordComment.id)).where(
+            RecordComment.artefact_type == artefact_type, RecordComment.record_id.in_(set(record_ids)),
+        ).group_by(RecordComment.record_id)
     ).tuples().all())
 
 

@@ -736,12 +736,17 @@ export interface ExceptionDetail extends TraceabilityException {
 export interface ExceptionComment {
   id: string;
   exception_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 /** Whether an exception covers its record, in words: "Covering", or why it does not. */

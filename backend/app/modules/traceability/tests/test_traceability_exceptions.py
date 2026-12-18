@@ -517,7 +517,12 @@ def test_exceptions_travel_in_the_project_bundle(client, admin_token):
     s = Scenario(client, admin_token, "Tex Bundle Org")
     made = s.request(expires_on=_day(30))
     s.act(made, "approve")
-    client.post(s.url(f"/{made['id']}/comments"), json={"body": "Agreed in writing."}, headers=auth_headers(s.member.token))
+    posted = client.post(s.url(f"/{made['id']}/comments"), json={"body": "Agreed in writing."}, headers=auth_headers(s.member.token))
+    attached = client.post(
+        s.url(f"/{made['id']}/comments/{posted.json()['id']}/files"),
+        files={"file": ("letter.txt", b"Agreed.", "text/plain")}, headers=auth_headers(s.member.token),
+    )
+    assert attached.status_code == 201, attached.text
     headers = auth_headers(s.world.token)
     exported = client.get(f"/api/v1/projects/{s.project['id']}/export", headers=headers)
     assert exported.status_code == 200, exported.text
@@ -535,6 +540,7 @@ def test_exceptions_travel_in_the_project_bundle(client, admin_token):
         [row] = client.get(url, headers=headers).json()
         comments = client.get(f"{url}/{row['id']}/comments", headers=headers).json()
         assert [c["body"] for c in comments] == ["Agreed in writing."]
+        assert [f["filename"] for f in comments[0]["attachments"]] == ["letter.txt"]
         return row
 
     copy = import_copy("Copy")

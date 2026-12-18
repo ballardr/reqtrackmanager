@@ -32,7 +32,7 @@ import { DetailLayout } from "../components/DetailLayout";
 import { RecordActivity } from "../components/RecordActivity";
 import { RecordTags } from "../components/RecordTags";
 import { ApproveChangeRequestDialog } from "../components/ApproveChangeRequestDialog";
-import { CommentThread } from "../components/CommentThread";
+import { ArtefactCommentsSection } from "../components/ArtefactCommentsSection";
 import { PrincipalBadge } from "../components/PrincipalBadge";
 import { useWatchingTab } from "../hooks/useWatchingTab";
 import { PrincipalFormField } from "../components/PrincipalFormField";
@@ -296,6 +296,11 @@ export function ChangeRequestDetailPage() {
 
   async function editComment(commentId: string, body: string) {
     await api.patch(`/api/v1/projects/${projectId}/change-requests/${crId}/comments/${commentId}`, { body });
+    reload();
+  }
+
+  async function deleteComment(commentId: string) {
+    if (!(await run(() => api.delete(`/api/v1/projects/${projectId}/change-requests/${crId}/comments/${commentId}`), "delete", "comment"))) return;
     reload();
   }
 
@@ -590,17 +595,16 @@ export function ChangeRequestDetailPage() {
         </Modal>
       )}
 
-      <DetailCard heading={strings.requirements.discussion} rank="discussion">
-        <CommentThread
-          comments={comments}
-          onPost={postComment}
-          onToggleReaction={toggleReaction}
-          onUploadAttachment={uploadCommentAttachment}
-          onRemoveAttachment={removeCommentAttachment}
-          onEdit={editComment}
-          currentUserId={user?.id}
-        />
-      </DetailCard>
+      <ArtefactCommentsSection
+        comments={comments}
+        onPost={postComment}
+        onToggleReaction={toggleReaction}
+        onUploadAttachment={uploadCommentAttachment}
+        onRemoveAttachment={removeCommentAttachment}
+        onEdit={editComment}
+        onDelete={deleteComment}
+        currentUserId={user?.id}
+      />
     </DetailLayout>
   );
 }

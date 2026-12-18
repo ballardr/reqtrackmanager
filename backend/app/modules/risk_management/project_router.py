@@ -72,6 +72,7 @@ from app.schemas.type_vocabulary import (
 )
 from app.services import approval_separation, review_engine, scoring
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.current_versions import current_versions
 from app.services.lifecycles import lifecycle_for
 from app.services.lookups import project_or_404
@@ -489,7 +490,7 @@ def add_risk_comment(
 def list_risk_comments(project_id: UUID, risk_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db)):
     """A risk's comments, oldest first, with attachments."""
     _project(db, project_id)
-    return sh.list_comments(db, _get(db, project_id, risk_id))
+    return sh.list_comments(db, _get(db, project_id, risk_id), current_user)
 
 
 @router.patch("/risks/{risk_id}/comments/{comment_id}", response_model=RiskCommentOut)
@@ -500,6 +501,22 @@ def edit_risk_comment(
     """Edits a comment. Author only."""
     _project(db, project_id)
     return sh.edit_comment(db, _get(db, project_id, risk_id), comment_id, current_user, payload.body, project_id=project_id)
+
+
+@router.delete("/risks/{risk_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_risk_comment(
+    project_id: UUID, risk_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """Deletes a comment and its files. The comment's author, or a person with `manage` on Risks."""
+    _project(db, project_id)
+    sh.delete_comment(db, _get(db, project_id, risk_id), comment_id, current_user, project_id=project_id)
+
+
+add_reaction_routes(
+    router, sh.RISK_ATTACHMENTS, collection="/risks", record_param="risk_id", view=_require_view,
+    get_record=lambda db, ids, user: (_project(db, ids["project_id"]), _get(db, ids["project_id"], ids["risk_id"]))[1],
+)
 
 
 @router.post("/risks/{risk_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)

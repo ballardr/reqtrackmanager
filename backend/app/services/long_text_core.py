@@ -34,7 +34,6 @@ from app.models.change_request import (
     ChangeRequestTask,
     ChangeRequestVersion,
     ChangeRequestVote,
-    ReviewComment,
 )
 from app.models.project import StageReviewResponse
 from app.models.record_comment import RecordComment
@@ -83,7 +82,6 @@ CORE_MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
     *markdown_columns(ChangeRequestTask, "description"),
     *markdown_columns(ChangeRequestVote, "comment", limit=NOTE_LIMIT),
     *markdown_columns(ChangeRequest, "decision_note", limit=NOTE_LIMIT),
-    *markdown_columns(ReviewComment, "body", limit=NOTE_LIMIT),
     *markdown_columns(StageReviewResponse, "comment", limit=NOTE_LIMIT),
     *markdown_columns(RecordComment, "body", limit=NOTE_LIMIT),
 )

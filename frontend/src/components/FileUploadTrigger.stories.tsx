@@ -27,7 +27,7 @@ export const IconAndText: Story = {
 
 /** Selecting a file fires `onSelect` with the chosen `File` and resets the
  * underlying input's value, so choosing the same filename again still
- * fires a change event (see `CommentThread`'s repeated-attachment case). */
+ * fires a change event (see `ArtefactCommentsSection`'s repeated-attachment case). */
 export const SelectingAFileCallsOnSelect: Story = {
   args: { children: <><Paperclip size={14} /> Attach a file</> },
   play: async ({ canvasElement, args }) => {

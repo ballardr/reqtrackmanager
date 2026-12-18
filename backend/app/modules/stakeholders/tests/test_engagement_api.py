@@ -22,13 +22,12 @@ from app.database import SessionLocal, engine
 from app.models.audit import AuditEvent
 from app.models.custom_role import CustomRoleDefinition, CustomRolePermission, UserCustomRoleGrant
 from app.models.file import FileAsset
+from app.models.record_comment import RecordComment, RecordCommentFile
 from app.models.relationship import ArtefactLink
 from app.modules.registry import build_mcp_tool_manifest, get_all_link_type_seeds, get_all_registered_artefact_types
 from app.modules.stakeholders.models import (
     Engagement,
     EngagementAnonymousParticipant,
-    EngagementComment,
-    EngagementCommentFile,
     EngagementFacilitator,
     EngagementFile,
     EngagementPrompt,
@@ -769,9 +768,11 @@ def test_files_resolve_to_their_project(client, admin_token):
     resolve_owner = registered_module(MODULE_KEY).resolve_file_owner_project_id
     assert resolve_owner is not None
     with SessionLocal() as db:
-        for file in (direct, via_comment):
-            assert resolve_owner(db, uuid.UUID(file["id"])) == uuid.UUID(project["id"])
+        assert resolve_owner(db, uuid.UUID(direct["id"])) == uuid.UUID(project["id"])
         assert resolve_owner(db, uuid.uuid4()) is None
+    # A comment's file is authorised by the core download rule through the shared comment-file link, not the module hook.
+    for file in (direct, via_comment):
+        assert client.get(f"/api/v1/files/{file['id']}", headers=h).status_code == 200
 
 
 def test_erase_leaves_no_rows_files_links_or_personal_data(client, admin_token):
@@ -820,11 +821,12 @@ def test_erase_leaves_no_rows_files_links_or_personal_data(client, admin_token):
         e = uuid.UUID(eid)
         assert _count(db, Engagement, id=e) == 0
         for model in (
-            EngagementComment, EngagementFile, EngagementPrompt, EngagementAnonymousParticipant, ResearchFinding,
+            EngagementFile, EngagementPrompt, EngagementAnonymousParticipant, ResearchFinding,
             EngagementFacilitator,
         ):
             assert _count(db, model, engagement_id=e) == 0, model.__name__
-        assert _count(db, EngagementCommentFile, comment_id=uuid.UUID(comment["id"])) == 0
+        assert _count(db, RecordComment, record_id=e) == 0
+        assert _count(db, RecordCommentFile, comment_id=uuid.UUID(comment["id"])) == 0
         for f in (comment_file, direct_file):
             assert _count(db, FileAsset, id=uuid.UUID(f["id"])) == 0
         # query-order-ok: asserted empty

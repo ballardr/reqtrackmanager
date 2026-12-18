@@ -3,8 +3,8 @@ Module: modules.product_feedback.models
 
 Product Feedback's data model: `EnhancementRequest` (identity row; project- or
 organisation-owned, one `scope` discriminator), `EnhancementRequestVersion`
-(temporal content, including status) with per-axis scores, module-local comment
-and file tables, `EnhancementRequestMerge`, `EnhancementRequestInformed`, the
+(temporal content, including status) with per-axis scores, a module-local
+file table (comments use the shared `record_comments`), `EnhancementRequestMerge`, `EnhancementRequestInformed`, the
 request channel vocabulary and per-requester channels, and `ProjectFeedbackSettings`
 (default policy `SubmissionPolicy.MEMBERS`). `unique_code` is numbered per owner.
 """
@@ -145,38 +145,6 @@ class EnhancementRequestVersionScore(UUIDPKMixin, Base):
     )
     axis_key: Mapped[str] = mapped_column(String(64))
     level_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("scoring_levels.id", ondelete="CASCADE"))
-
-
-class EnhancementRequestComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion-thread comment on an `EnhancementRequest`.
-
-    Attributes:
-        request_id: The commented-on request.
-        author_id: Who wrote it.
-        body: Comment text.
-        edited_at: Set only when the body changed after creation.
-    """
-
-    __tablename__ = "enhancement_request_comments"
-
-    request_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("enhancement_requests.id", ondelete="CASCADE")
-    )
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class EnhancementRequestCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to an `EnhancementRequestComment`."""
-
-    __tablename__ = "enhancement_request_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("enhancement_request_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
 
 class EnhancementRequestFile(UUIDPKMixin, Base):

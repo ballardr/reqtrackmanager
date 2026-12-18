@@ -230,8 +230,8 @@ def test_every_mutation_is_audited_by_id_and_never_by_text(client, admin_token):
 
 def test_the_comment_limit_and_length_are_enforced(client, admin_token):
     _org, _p, token, *_rest, base = _world(client, admin_token, "Arch cmt limits")
-    _post(client, token, base, {"body": "x" * 5001}, expect=422)
-    _post(client, token, base, {"body": "x" * 5000})
+    _post(client, token, base, {"body": "x" * 20_001}, expect=422)
+    _post(client, token, base, {"body": "x" * 20_000})
 
 
 # --- bundles, template, search, anchored threads, deletion ------------------------------------------------------
@@ -463,3 +463,52 @@ def test_comments_on_an_organisation_element_travel_in_the_organisation_bundle(c
         element = db.scalars(select(ArchitectureElement).where(ArchitectureElement.organization_id == new_org)).one()
         row = db.scalars(select(RecordComment).where(RecordComment.record_id == element.id)).one()
         assert (row.body, row.project_id, row.organization_id) == ("Org-level review note", None, new_org)
+
+
+def test_a_comment_carries_attachments_that_follow_its_life(client, admin_token):
+    """The author attaches and removes files; another member reads them; deleting the comment deletes the stored files."""
+    import uuid
+
+    from app.models.file import FileAsset
+
+    org, p, token, *_rest, base = _world(client, admin_token, "Arch cmt files")
+    comment = _post(client, token, base, {"body": "See the attached trace"})["comments"][0]
+    _uid, other = add_member(client, token, org["id"], p, "cmt.files.o@example.com")
+
+    uploaded = client.post(
+        f"{base}/comments/{comment['id']}/files", files={"file": ("trace.txt", b"data", "text/plain")},
+        headers=auth_headers(token),
+    )
+    assert uploaded.status_code == 201, uploaded.text
+    (shown,) = uploaded.json()["comments"][0]["attachments"]
+    assert shown["filename"] == "trace.txt"
+    assert client.get(f"/api/v1/files/{shown['id']}", headers=auth_headers(other)).status_code == 200
+    assert _get(client, other, base)["comments"][0]["attachments"][0]["id"] == shown["id"]
+
+    refused = client.post(
+        f"{base}/comments/{comment['id']}/files", files={"file": ("x.txt", b"x", "text/plain")}, headers=auth_headers(other),
+    )
+    assert refused.status_code == 403
+
+    second = client.post(
+        f"{base}/comments/{comment['id']}/files", files={"file": ("two.txt", b"2", "text/plain")}, headers=auth_headers(token),
+    ).json()["comments"][0]["attachments"][-1]
+    removed = client.delete(f"{base}/comments/{comment['id']}/files/{second['id']}", headers=auth_headers(token))
+    assert removed.status_code == 200 and len(removed.json()["comments"][0]["attachments"]) == 1
+
+    assert client.delete(f"{base}/comments/{comment['id']}", headers=auth_headers(token)).status_code == 200
+    with SessionLocal() as db:
+        assert db.get(FileAsset, uuid.UUID(shown["id"])) is None and db.get(FileAsset, uuid.UUID(second["id"])) is None
+    assert client.get(f"/api/v1/files/{shown['id']}", headers=auth_headers(token)).status_code == 404
+
+
+def test_a_comment_file_is_not_readable_from_another_organisation(client, admin_token):
+    from tests.conftest import create_org_admin_in
+
+    _org, _p, token, *_rest, base = _world(client, admin_token, "Arch cmt files iso")
+    comment = _post(client, token, base, {"body": "Private note"})["comments"][0]
+    attachment = client.post(
+        f"{base}/comments/{comment['id']}/files", files={"file": ("p.txt", b"p", "text/plain")}, headers=auth_headers(token),
+    ).json()["comments"][0]["attachments"][0]
+    _other_org, outsider = create_org_admin_in(client, admin_token, "Arch cmt files iso outsider")
+    assert client.get(f"/api/v1/files/{attachment['id']}", headers=auth_headers(outsider)).status_code in (403, 404)

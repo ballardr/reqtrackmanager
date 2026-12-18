@@ -27,8 +27,6 @@ from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.models import (
     Decision,
-    DecisionComment,
-    DecisionCommentFile,
     DecisionFile,
     DecisionTemplateDefinition,
     DecisionTypeDefinition,
@@ -660,9 +658,9 @@ def create_decision_decision_link(
 
 def resolve_decision_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UUID | None:
     """Resolves a `FileAsset` id to the project of the Decision it is attached
-    to, directly (`DecisionFile`) or through a `DecisionComment`
-    (`DecisionCommentFile`): this module's
-    `ModuleDefinition.resolve_file_owner_project_id` hook.
+    to directly (`DecisionFile`): this module's
+    `ModuleDefinition.resolve_file_owner_project_id` hook (a comment's files are resolved by the download
+    endpoint).
 
     Returns:
         The owning project's id, or `None`.
@@ -671,13 +669,6 @@ def resolve_decision_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UU
     if direct_link is not None:
         decision = db.get(Decision, direct_link.decision_id)
         return decision.project_id if decision is not None else None
-
-    comment_link = db.scalar(select(DecisionCommentFile).where(DecisionCommentFile.file_id == file_id))
-    if comment_link is not None:
-        comment = db.get(DecisionComment, comment_link.comment_id)
-        if comment is not None:
-            decision = db.get(Decision, comment.decision_id)
-            return decision.project_id if decision is not None else None
 
     return None
 

@@ -90,7 +90,7 @@ export const ProjectWorkflow: Story = {
     await expect(canvas.queryByRole("table", { name: "Steps" })).not.toBeInTheDocument();
     await userEvent.click(canvas.getByRole("tab", { name: "Outline" }));
     await expect(canvas.getByRole("table", { name: "Steps" })).toBeInTheDocument();
-    await expect(canvas.getByTitle("Attach a file")).toBeInTheDocument();
+    await expect(within(canvas.getByRole("region", { name: "Attachments" })).getByTitle("Attach a file")).toBeInTheDocument();
   },
 };
 

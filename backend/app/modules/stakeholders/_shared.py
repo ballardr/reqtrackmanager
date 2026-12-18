@@ -32,8 +32,6 @@ from app.modules.stakeholders._principals import (
 from app.modules.stakeholders.enums import PersonaScope, PersonaStatus, StakeholderScope
 from app.modules.stakeholders.models import (
     Persona,
-    PersonaComment,
-    PersonaCommentFile,
     PersonaFile,
     PersonaTypeDefinition,
     PersonaVersion,
@@ -223,8 +221,7 @@ def validate_people(db: Session, organization_id: uuid.UUID, *user_ids: uuid.UUI
 # --- Comments and files (shared kit, see `services.module_attachments`) ---------------------
 
 PERSONA_ATTACHMENTS = att.AttachmentKit(
-    artefact_type=PERSONA_ARTEFACT_TYPE, label="Persona", comment_model=PersonaComment,
-    comment_file_model=PersonaCommentFile, file_model=PersonaFile, fk="persona_id", comment_out=PersonaCommentOut,
+    artefact_type=PERSONA_ARTEFACT_TYPE, label="Persona", file_model=PersonaFile, fk="persona_id", comment_out=PersonaCommentOut,
 )
 
 
@@ -233,14 +230,19 @@ def add_comment(db: Session, persona: Persona, user: User, body: str, **scope_id
     return att.add_comment(db, PERSONA_ATTACHMENTS, persona, user, body, **scope_ids)
 
 
-def list_comments(db: Session, persona: Persona) -> list[PersonaCommentOut]:
+def list_comments(db: Session, persona: Persona, user: User) -> list[PersonaCommentOut]:
     """Comments on a persona, oldest first."""
-    return att.list_comments(db, PERSONA_ATTACHMENTS, persona)
+    return att.list_comments(db, PERSONA_ATTACHMENTS, persona, user)
 
 
 def edit_comment(db: Session, persona: Persona, comment_id: uuid.UUID, user: User, body: str, **scope_ids) -> PersonaCommentOut:
     """Author-only edit; audit-logged."""
     return att.edit_comment(db, PERSONA_ATTACHMENTS, persona, comment_id, user, body, **scope_ids)
+
+
+def delete_comment(db: Session, persona: Persona, comment_id: uuid.UUID, user: User, **scope_ids) -> None:
+    """Deletes a comment and its files (its author, or a person holding `manage` on the type); audit-logged."""
+    att.delete_comment(db, PERSONA_ATTACHMENTS, persona, comment_id, user, **scope_ids)
 
 
 async def attach_to_comment(

@@ -177,17 +177,22 @@ export interface StrategyVersion {
   created_at: string;
 }
 
-// --- Comments (no reaction mechanism — mirrors StrategyCommentOut's own docstring) -
+// --- Comments ---
 
 export interface StrategyComment {
   id: string;
   strategy_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 // --- Relationships ------------------------------------------------
@@ -313,17 +318,22 @@ export interface FutureStateVersion {
   created_at: string;
 }
 
-// --- Comments (no reaction mechanism — mirrors StrategyComment's own docstring) ---
+// --- Comments ---
 
 export interface FutureStateComment {
   id: string;
   future_state_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 // --- Pain Point --------------------------------------------------
@@ -606,17 +616,22 @@ export interface PainPointScoreInput {
   levels: Record<string, string | null>;
 }
 
-// --- Comments (no reaction mechanism — same shape as StrategyComment/FutureStateComment) -
+// --- Comments ---
 
 export interface PainPointComment {
   id: string;
   pain_point_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 // --- Guiding Principle -------------------------------------------
@@ -732,17 +747,22 @@ export interface GuidingPrincipleVersion {
   created_at: string;
 }
 
-// --- Comments (no reaction mechanism — same shape as StrategyComment/FutureStateComment/PainPointComment) ---
+// --- Comments ---
 
 export interface GuidingPrincipleComment {
   id: string;
   guiding_principle_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 // --- Open Question ------------------------------------------------
@@ -831,17 +851,22 @@ export interface OpenQuestionFieldValues {
   due_date: string | null;
 }
 
-// --- Comments (no reaction mechanism — same shape as every other artefact's own comment type) ---
+// --- Comments ---
 
 export interface OpenQuestionComment {
   id: string;
   open_question_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: import("../../api/types").FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 /** Pain Points still being worked (not rejected, duplicate, addressed or closed); mirrors the report's `OPEN_PAIN_POINT_STATUSES`. */

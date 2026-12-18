@@ -30,9 +30,9 @@ from app.metrics import (
 from app.models.change_request import ChangeRequest
 from app.models.custom_field import CustomFieldEntityKind
 from app.models.enums import (
+    ArtefactType,
     ProjectRole,
     RequirementStatus,
-    ReviewTargetType,
     StagePhaseKind,
 )
 from app.models.project import Project, ProjectCategory, ProjectComponent, ProjectStage
@@ -187,7 +187,7 @@ def _to_out(
         keywords = get_keywords(db, requirement.id)
         aliases = active_aliases(db, requirement.id)
         subscribed = engagement.is_subscribed(db, current_user_id, "requirement", requirement.id)
-        comment_count = engagement.get_comment_count(db, ReviewTargetType.REQUIREMENT, requirement.id)
+        comment_count = engagement.get_comment_count(db, ArtefactType.REQUIREMENT.value, requirement.id)
         open_cr = _has_open_change_request(db, requirement.id)
         type_names = requirement_type_names(db, [version.project_type_id])
     return RequirementOut(

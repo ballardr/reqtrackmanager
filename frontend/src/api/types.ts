@@ -2038,13 +2038,16 @@ export interface LinkedRequirementAction extends RequirementAction {
 
 export interface Comment {
   id: string;
-  author_id: string;
+  /** Null once the author's account is removed. */
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   reaction_count: number;
   reacted_by_me: boolean;
+  /** The viewer may delete it: its author, or a project manager. */
+  can_delete: boolean;
   attachments: FileAsset[];
 }
 

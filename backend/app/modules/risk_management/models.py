@@ -5,7 +5,7 @@ Data model: `Risk`/`RiskVersion` (identity plus temporal content; status,
 scoring levels and owner are versioned), the two-tier `RiskTypeDefinition`/
 `ProjectRiskType` vocabulary (versions reference a project type row),
 `RiskTreatmentAssessment` (the verdict on a treatment link), module-local
-comment and file tables and the immutable `RiskReview`. Ratings are never
+file table and the immutable `RiskReview`. A risk's comments are the shared `record_comments` rows. Ratings are never
 stored: core's scoring service derives them on read.
 """
 
@@ -212,36 +212,6 @@ class RiskVersion(UUIDPKMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     risk: Mapped[Risk] = relationship(back_populates="versions")
-
-
-class RiskComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion-thread comment on a `Risk`.
-
-    Attributes:
-        risk_id: The commented-on risk.
-        author_id: Who wrote it.
-        body: Comment text.
-        edited_at: Set only when the body changed after creation.
-    """
-
-    __tablename__ = "risk_comments"
-
-    risk_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("risks.id", ondelete="CASCADE"))
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class RiskCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to a `RiskComment`."""
-
-    __tablename__ = "risk_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("risk_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
 
 class RiskFile(UUIDPKMixin, Base):

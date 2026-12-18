@@ -554,6 +554,7 @@ export function buildComment(overrides: Partial<Comment> = {}): Comment {
     edited_at: null,
     reaction_count: 0,
     reacted_by_me: false,
+    can_delete: false,
     attachments: [],
     ...overrides,
   };

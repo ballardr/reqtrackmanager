@@ -11,7 +11,6 @@ do not. Dependencies: this module's models, `modules.registry`.
 from __future__ import annotations
 
 from app.modules.product_feedback.models import (
-    EnhancementRequestComment,
     EnhancementRequestInformed,
     EnhancementRequestMerge,
     EnhancementRequestVersion,
@@ -25,7 +24,6 @@ MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
         images=MarkdownImages("enhancement_request", EnhancementRequestVersion.request_id),
     ),
     *markdown_columns(EnhancementRequestVersion, "decline_reason", limit=NOTE_LIMIT),
-    *markdown_columns(EnhancementRequestComment, "body", limit=NOTE_LIMIT),
     *markdown_columns(EnhancementRequestInformed, "note", limit=NOTE_LIMIT),
     *markdown_columns(EnhancementRequestMerge, "note", limit=NOTE_LIMIT),
 )

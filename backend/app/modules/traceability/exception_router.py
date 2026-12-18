@@ -45,6 +45,7 @@ from app.modules.traceability.exception_schemas import (
 from app.modules.traceability.models import TraceabilityException
 from app.schemas.file import FileAssetOut
 from app.services import module_attachments as att
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import (
@@ -259,7 +260,7 @@ def list_exception_comments(
 ):
     """The comments, oldest first, with their attachments."""
     _project, exception = _load(db, project_id, exception_id, current_user)
-    return att.list_comments(db, exception_views.ATTACHMENTS, exception)
+    return att.list_comments(db, exception_views.ATTACHMENTS, exception, current_user)
 
 
 @project_routes.patch(f"{_ONE}/comments/{{comment_id}}", response_model=ExceptionCommentOut)
@@ -272,6 +273,22 @@ def edit_exception_comment(
     return att.edit_comment(
         db, exception_views.ATTACHMENTS, exception, comment_id, current_user, payload.body, project_id=project.id,
     )
+
+
+@project_routes.delete(f"{_ONE}/comments/{{comment_id}}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_exception_comment(
+    project_id: UUID, exception_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_view), db: Session = Depends(get_db),
+) -> None:
+    """Deletes a comment with its attachments. Its author or a manager of the project."""
+    project, exception = _load(db, project_id, exception_id, current_user)
+    att.delete_comment(db, exception_views.ATTACHMENTS, exception, comment_id, current_user, project_id=project.id)
+
+
+add_reaction_routes(
+    project_routes, exception_views.ATTACHMENTS, collection="/exceptions", record_param="exception_id", view=_view,
+    get_record=lambda db, ids, user: _load(db, ids["project_id"], ids["exception_id"], user)[1],
+)
 
 
 @project_routes.post(

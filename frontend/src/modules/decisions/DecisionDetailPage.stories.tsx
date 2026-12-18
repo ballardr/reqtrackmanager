@@ -231,6 +231,33 @@ export const ApproveDecision: Story = {
   },
 };
 
+/** A comment's author deletes it after a confirmation; the request goes to the comment's own address. */
+export const DeletesOwnCommentAfterConfirmation: Story = {
+  beforeEach: () => {
+    mockDetailApis(decision());
+    const base = spyOn(api, "get").getMockImplementation();
+    spyOn(api, "get").mockImplementation(async (path: string) => {
+      if (path.includes("/comments")) {
+        return [{
+          id: "comment-1", decision_id: DECISION_ID, author_id: "user-1", author_display_name: "Alex Morgan", body: "Check the licence.",
+          created_at: "2026-02-02T10:00:00Z", edited_at: null, attachments: [], can_delete: true,
+        }];
+      }
+      return base!(path);
+    });
+    spyOn(api, "delete").mockImplementation(async () => undefined);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Delete comment" }));
+    await userEvent.click(within(await within(document.body).findByRole("dialog", { name: "Delete comment" })).getByRole("button", { name: "Delete comment" }));
+    await waitFor(() => expect(api.delete).toHaveBeenCalledWith(
+      `/api/v1/projects/${PROJECT_ID}/modules/decisions/${DECISION_ID}/comments/comment-1`,
+    ));
+    await waitFor(() => expect(canvas.queryByText("Check the licence.")).toBeNull());
+  },
+};
+
 /** Links live in the shared Links panel beside the page; supersession is the dedicated action
  * the page adds to it (it also marks the other Decision Superseded, so it is not a general link). */
 export const LinksPanelShowsLinksAndOffersSupersede: Story = {

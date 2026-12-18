@@ -17,7 +17,6 @@ from app.modules.product_feedback.demand import REQUESTED_BY_FORWARD
 from app.modules.product_feedback.enums import EnhancementRequestScope, EnhancementRequestStatus
 from app.modules.product_feedback.models import (
     EnhancementRequest,
-    EnhancementRequestComment,
     EnhancementRequestMerge,
     EnhancementRequestVersion,
     EnhancementRequestVersionScore,
@@ -30,7 +29,7 @@ from app.services.perf_dataset.core import extra_versions
 from app.services.perf_dataset.records import (
     Partner,
     RecordBatch,
-    add_comments,
+    add_record_comments,
     add_tags,
     created_at,
     link_to_earlier,
@@ -130,7 +129,7 @@ def generate_requests(ctx: PerfProjectContext) -> dict[str, int]:
                 })
             valid_from = next_from
     batch.write()
-    add_comments(ctx, batch, EnhancementRequestComment, "request_id")
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(ctx, batch, [
         ("pain_point", 0.3), ("requirement_action", 0.1),

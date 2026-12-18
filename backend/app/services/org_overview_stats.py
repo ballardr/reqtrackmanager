@@ -106,8 +106,8 @@ def org_overview_stats(db: Session, current_user: User, organization_id: UUID) -
         # to every member, as in `GET /{organization_id}/resources`) plus files attached to a requirement or
         # action in their accessible projects; `union()` de-duplicates by file id.
         #
-        # Limitation: `CommentFile` (comment attachments) is not counted. `ReviewComment.target_id` is
-        # polymorphic with no FK, so scoping it needs a per-target-type branch; the admin sum above does
+        # Limitation: `RecordCommentFile` (comment attachments) is not counted. `RecordComment.record_id` is
+        # polymorphic with no FK, so scoping it needs a per-type branch; the admin sum above does
         # include them. A scoped member's total is therefore an undercount, never an over-exposure.
         org_resource_file_ids = select(FileAsset.id.label("file_id")).where(
             FileAsset.organization_id == organization_id, FileAsset.is_org_resource.is_(True)

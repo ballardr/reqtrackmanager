@@ -84,6 +84,10 @@ export const exceptionApi = {
     api.postFile<FileAsset>(`${one(projectId, exceptionId)}/comments/${commentId}/files`, file),
   removeCommentAttachment: (projectId: string, exceptionId: string, commentId: string, fileId: string) =>
     api.delete<void>(`${one(projectId, exceptionId)}/comments/${commentId}/files/${fileId}`),
+  deleteComment: (projectId: string, exceptionId: string, commentId: string) =>
+    api.delete<void>(`${one(projectId, exceptionId)}/comments/${commentId}`),
+  reactToComment: (projectId: string, exceptionId: string, commentId: string, reacted: boolean) =>
+    (reacted ? api.put<void>(`${one(projectId, exceptionId)}/comments/${commentId}/reaction`) : api.delete<void>(`${one(projectId, exceptionId)}/comments/${commentId}/reaction`)),
   listFiles: (projectId: string, exceptionId: string) => api.get<FileAsset[]>(`${one(projectId, exceptionId)}/files`),
   uploadFile: (projectId: string, exceptionId: string, file: File) =>
     api.postFile<FileAsset>(`${one(projectId, exceptionId)}/files`, file),

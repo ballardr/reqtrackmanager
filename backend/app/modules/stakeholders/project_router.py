@@ -64,6 +64,7 @@ from app.schemas.type_vocabulary import (
     RestoreTypesRequest,
 )
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_subcomponent_enabled
@@ -409,7 +410,7 @@ def add_project_persona_comment(
 def list_project_persona_comments(
     project_id: UUID, persona_id: UUID, current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    return sh.list_comments(db, _get_visible(db, _project(db, project_id), persona_id))
+    return sh.list_comments(db, _get_visible(db, _project(db, project_id), persona_id), current_user)
 
 
 @router.patch("/personas/{persona_id}/comments/{comment_id}", response_model=PersonaCommentOut)
@@ -419,6 +420,22 @@ def edit_project_persona_comment(
 ):
     persona = _get_visible(db, _project(db, project_id), persona_id)
     return sh.edit_comment(db, persona, comment_id, current_user, payload.body, project_id=project_id)
+
+
+@router.delete("/personas/{persona_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_project_persona_comment(
+    project_id: UUID, persona_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """The comment's author, or a person with `manage` on the type; its files are deleted with it."""
+    persona = _get_visible(db, _project(db, project_id), persona_id)
+    sh.delete_comment(db, persona, comment_id, current_user, project_id=project_id)
+
+
+add_reaction_routes(
+    router, sh.PERSONA_ATTACHMENTS, collection="/personas", record_param="persona_id", view=_require_view,
+    get_record=lambda db, ids, user: _get_visible(db, _project(db, ids["project_id"]), ids["persona_id"]),
+)
 
 
 @router.post("/personas/{persona_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED)

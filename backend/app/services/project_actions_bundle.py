@@ -36,10 +36,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models.action_type import ActionTypeDefinition
-from app.models.change_request import ReviewComment
-from app.models.enums import ArtefactType, RequirementActionOutcome, ReviewTargetType
-from app.models.file import CommentFile, FileAsset, RequirementActionFile
+from app.models.enums import ArtefactType, RequirementActionOutcome
+from app.models.file import FileAsset, RequirementActionFile
 from app.models.project import Project
+from app.models.record_comment import RecordComment, RecordCommentFile
 from app.models.requirement_action import RequirementAction
 from app.models.user import User
 from app.services.actions import generate_unique_code
@@ -101,26 +101,29 @@ def export_project_actions(db: Session, project: Project, assets: dict[uuid.UUID
     if missing:
         type_names.update({t.id: t.name for t in db.scalars(select(ActionTypeDefinition).where(ActionTypeDefinition.id.in_(missing)))})
 
-    comments_by_action: dict[uuid.UUID, list[ReviewComment]] = {}
+    comments_by_action: dict[uuid.UUID, list[RecordComment]] = {}
     attachments_by_comment: dict[uuid.UUID, list[dict[str, Any]]] = {}
     people = {a.creator_id for a in actions} | {a.completed_by for a in actions if a.completed_by} | {
         a.archived_by for a in actions if a.archived_by
     }
     if ids:
         for comment in db.scalars(
-            select(ReviewComment).where(ReviewComment.target_type == ReviewTargetType.ACTION, ReviewComment.target_id.in_(ids))
-            .order_by(ReviewComment.created_at)
+            select(RecordComment).where(
+                RecordComment.artefact_type == ACTION_ARTEFACT_TYPE, RecordComment.record_id.in_(ids),
+                RecordComment.pin_id.is_(None),
+            ).order_by(RecordComment.created_at, RecordComment.id)
         ):
-            comments_by_action.setdefault(comment.target_id, []).append(comment)
-            people.add(comment.author_id)
+            comments_by_action.setdefault(comment.record_id, []).append(comment)
+            if comment.author_id is not None:
+                people.add(comment.author_id)
         comment_ids = [c.id for rows in comments_by_action.values() for c in rows]
         if comment_ids:
             for comment_file, asset, uploader in db.execute(
-                select(CommentFile, FileAsset, User)
-                .join(FileAsset, FileAsset.id == CommentFile.file_id)
-                .join(User, User.id == CommentFile.uploaded_by)
-                .where(CommentFile.comment_id.in_(comment_ids))
-                .order_by(CommentFile.created_at, CommentFile.id)
+                select(RecordCommentFile, FileAsset, User)
+                .join(FileAsset, FileAsset.id == RecordCommentFile.file_id)
+                .join(User, User.id == RecordCommentFile.uploaded_by)
+                .where(RecordCommentFile.comment_id.in_(comment_ids))
+                .order_by(RecordCommentFile.created_at, RecordCommentFile.id)
             ).all():
                 assets[asset.id] = asset
                 attachments_by_comment.setdefault(comment_file.comment_id, []).append({
@@ -255,9 +258,9 @@ def import_project_actions(
         db.flush()
         ids_by_code[code] = action.id
         for comment_entry in entry.get("comments", []):
-            comment = ReviewComment(
-                target_type=ReviewTargetType.ACTION, target_id=action.id,
-                author_id=users.resolve(comment_entry.get("author_email"), required=True, context=f"{context} comment author"),
+            comment = RecordComment(
+                project_id=project.id, artefact_type=ACTION_ARTEFACT_TYPE, record_id=action.id,
+                author_id=users.resolve(comment_entry.get("author_email"), required=False, context=f"{context} comment author"),
                 body=comment_entry["body"], edited_at=_instant(comment_entry.get("edited_at")),
             )
             db.add(comment)
@@ -272,7 +275,7 @@ def import_project_actions(
                     filename=attachment["filename"], content_type=attachment.get("content_type") or "application/octet-stream",
                     data=content,
                 )
-                db.add(CommentFile(comment_id=comment.id, file_id=asset.id, uploaded_by=uploader or current_user.id))
+                db.add(RecordCommentFile(comment_id=comment.id, file_id=asset.id, uploaded_by=uploader or current_user.id))
         import_file_links(
             db, organization_id=project.organization_id, file_model=RequirementActionFile, fk="action_id", record_id=action.id,
             entries=entry.get("attachments", []), file_bytes_by_ref=file_bytes_by_ref, current_user=current_user,

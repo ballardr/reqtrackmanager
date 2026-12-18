@@ -34,10 +34,11 @@ Responsibilities:
   actions are gated by `app.services.rbac.require_ai_approvals_enabled` through MCP).
 
 Design decisions:
-- Comments and attachments use module-local `StrategyComment`, `StrategyCommentFile` and `StrategyFile` sets (and
-  matching sets per artefact), not a new member of the core `ReviewTargetType` enum: a comment targets one record, so
-  no polymorphic target is needed, and adding a member to a closed core enum per module breaks the Modular Feature
-  System Boundary (as `ProjectSequenceCounter.artefact_type` showed; see `docs/decisions.md`).
+- Comments are rows of the shared `record_comments` table keyed by the artefact type (`services.record_comments`), with
+  their files in `record_comment_files`, and each type's `/comments` routes keep the module's own response shape through
+  `comments.py`'s kits. Direct attachments use the module-local `StrategyFile` set (and matching sets per artefact). A
+  closed core enum of commentable types would break the Modular Feature System Boundary (as
+  `ProjectSequenceCounter.artefact_type` showed; see `docs/decisions.md`), so the type is a registered string.
 - Cross-artefact relationships use the generic relationship layer (`RequirementLinkTypeDefinition`, `ArtefactLink`: Pain
   Point drives Strategy, Strategy defines Future State, Guiding Principle supports Strategy, supersession links). The
   three types targeting a Decision Management `Decision` (Strategy informs, Guiding Principle guides, Open Question

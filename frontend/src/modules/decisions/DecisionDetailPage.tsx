@@ -19,6 +19,7 @@ import { useParams } from "react-router-dom";
 import type { OrgUser, Project } from "../../api/types";
 import { api } from "../../api/client";
 import { ArtefactCommentsSection } from "../../components/ArtefactCommentsSection";
+import { toggledReaction } from "../../components/commentReactions";
 import { ArtefactLinksPanel } from "../../components/ArtefactLinksPanel";
 import { RecordActivity } from "../../components/RecordActivity";
 import { recordActivityKey } from "../../components/recordActivityKey";
@@ -284,6 +285,14 @@ export function DecisionDetailPage() {
           onEdit={async (commentId, body) => {
             const updated = await decisionsApi.editDecisionComment(projectId, decision.id, commentId, body);
             setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? updated : c)));
+          }}
+          onDelete={async (commentId) => {
+            await decisionsApi.deleteDecisionComment(projectId, decision.id, commentId);
+            setComments((prev) => (prev ?? []).filter((c) => c.id !== commentId));
+          }}
+          onToggleReaction={async (commentId, reacted) => {
+            await decisionsApi.reactToDecisionComment(projectId, decision.id, commentId, reacted);
+            setComments((prev) => (prev ?? []).map((c) => (c.id === commentId ? toggledReaction(c, reacted) : c)));
           }}
           onUploadAttachment={async (commentId, file) => {
             const asset = await decisionsApi.uploadDecisionCommentAttachment(projectId, decision.id, commentId, file);

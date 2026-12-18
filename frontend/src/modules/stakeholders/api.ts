@@ -114,6 +114,9 @@ export interface RecordApi<Rec, Version, Comment, Create, Update> {
   editComment(id: string, recordId: string, commentId: string, body: string): Promise<Comment>;
   uploadCommentAttachment(id: string, recordId: string, commentId: string, file: File): Promise<FileAsset>;
   removeCommentAttachment(id: string, recordId: string, commentId: string, fileId: string): Promise<void>;
+  deleteComment(id: string, recordId: string, commentId: string): Promise<void>;
+  /** Adds (`reacted` false) or removes (`reacted` true) the viewer's heart on a comment. */
+  reactToComment(id: string, recordId: string, commentId: string, reacted: boolean): Promise<void>;
   listFiles(id: string, recordId: string): Promise<FileAsset[]>;
   uploadFile(id: string, recordId: string, file: File): Promise<FileAsset>;
   unlinkFile(id: string, recordId: string, fileId: string): Promise<void>;
@@ -151,6 +154,10 @@ function buildRecordApi<Rec, Version, Comment, Create, Update>(
       api.postFile<FileAsset>(`${url(id, recordId)}/comments/${commentId}/files`, file),
     removeCommentAttachment: (id, recordId, commentId, fileId) =>
       api.delete<void>(`${url(id, recordId)}/comments/${commentId}/files/${fileId}`),
+    deleteComment: (id, recordId, commentId) =>
+      api.delete<void>(`${url(id, recordId)}/comments/${commentId}`),
+    reactToComment: (id, recordId, commentId, reacted) =>
+      (reacted ? api.put<void>(`${url(id, recordId)}/comments/${commentId}/reaction`) : api.delete<void>(`${url(id, recordId)}/comments/${commentId}/reaction`)),
     listFiles: (id, recordId) => api.get<FileAsset[]>(`${url(id, recordId)}/files`),
     uploadFile: (id, recordId, file) => api.postFile<FileAsset>(`${url(id, recordId)}/files`, file),
     unlinkFile: (id, recordId, fileId) => api.delete<void>(`${url(id, recordId)}/files/${fileId}`),
@@ -452,6 +459,10 @@ export const projectEngagementApi = {
     api.postFile<FileAsset>(`${projectBase(projectId)}/engagements/${engagementId}/comments/${commentId}/files`, file),
   removeCommentAttachment: (projectId: string, engagementId: string, commentId: string, fileId: string) =>
     api.delete<void>(`${projectBase(projectId)}/engagements/${engagementId}/comments/${commentId}/files/${fileId}`),
+  deleteComment: (projectId: string, engagementId: string, commentId: string) =>
+    api.delete<void>(`${projectBase(projectId)}/engagements/${engagementId}/comments/${commentId}`),
+  reactToComment: (projectId: string, engagementId: string, commentId: string, reacted: boolean) =>
+    (reacted ? api.put<void>(`${projectBase(projectId)}/engagements/${engagementId}/comments/${commentId}/reaction`) : api.delete<void>(`${projectBase(projectId)}/engagements/${engagementId}/comments/${commentId}/reaction`)),
   listFiles: (projectId: string, engagementId: string) =>
     api.get<FileAsset[]>(`${projectBase(projectId)}/engagements/${engagementId}/files`),
   uploadFile: (projectId: string, engagementId: string, file: File) =>

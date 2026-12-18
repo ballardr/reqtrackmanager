@@ -30,16 +30,15 @@ from datetime import date, datetime, timedelta
 from typing import Any
 
 from app.models.audit import AuditEvent
-from app.models.change_request import ReviewComment
 from app.models.enums import (
     ArtefactType,
     PrincipalType,
     RequirementActionOutcome,
     RequirementLevel,
     RequirementStatus,
-    ReviewTargetType,
 )
 from app.models.project import Project
+from app.models.record_comment import RecordComment
 from app.models.relationship import ArtefactLink
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_action import RequirementAction
@@ -157,7 +156,7 @@ def _at(rng: random.Random, earliest: datetime, latest: datetime) -> datetime:
 def generate_requirements(ctx: PerfProjectContext) -> dict[str, int]:
     """Writes the project's requirements and everything hanging off them.
 
-    Writes `requirements`, `requirement_versions`, `tags`, `artefact_tags`, `review_comments`, requirement-to-
+    Writes `requirements`, `requirement_versions`, `tags`, `artefact_tags`, `record_comments`, requirement-to-
     requirement `artefact_links` (including links to the parent project when nested) and their audit events, and
     advances `Project.next_requirement_seq`. Records the ids in `ctx.shared["requirement"]` and the realised link
     degree histogram in `ctx.histogram`.
@@ -400,8 +399,11 @@ def _generate_comments(ctx: PerfProjectContext, requirement_ids: list[uuid.UUID]
         rows.append(
             {
                 "id": uuid_from(rng),
-                "target_type": ReviewTargetType.REQUIREMENT,
-                "target_id": requirement_ids[index],
+                "project_id": ctx.project_uuid,
+                "organization_id": None,
+                "artefact_type": ArtefactType.REQUIREMENT.value,
+                "record_id": requirement_ids[index],
+                "pin_id": None,
                 "author_id": rng.choice(ctx.user_ids),
                 "body": textgen.sentences(rng, rng.randint(1, 4)),
                 "edited_at": None,
@@ -409,7 +411,7 @@ def _generate_comments(ctx: PerfProjectContext, requirement_ids: list[uuid.UUID]
                 "updated_at": at,
             }
         )
-    ctx.add_count("review_comments", insert_rows(ctx.db, ReviewComment, rows))
+    ctx.add_count("record_comments", insert_rows(ctx.db, RecordComment, rows))
 
 
 def _generate_links(ctx: PerfProjectContext, audit: AuditBuffer, requirement_ids: list[uuid.UUID], created: list[datetime]) -> None:

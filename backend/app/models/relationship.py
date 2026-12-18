@@ -7,7 +7,7 @@ artefact-to-artefact links on, instead of a per-pair join table.
 Design decision (**Decided by: User**, docs/decisions.md's Platform Foundations entry): one polymorphic
 table (`source_type`/`source_id`/`target_type`/`target_id`/`link_type_id`) rather than one per artefact-type
 pair. `source_id`/`target_id` carry no foreign key because a polymorphic id cannot reference one table
-(as `ReviewComment.target_id`, see `models.enums.ReviewTargetType`). Cleaning up orphaned rows when an
+(as `RecordComment.record_id` carries none either). Cleaning up orphaned rows when an
 artefact's table is fully removed is an application-level responsibility.
 
 `link_type_id` is nullable with two meanings:
@@ -15,7 +15,7 @@ artefact's table is fully removed is an application-level responsibility.
 - Null: an untyped structural link (many-to-many membership, such as an action's requirements).
 
 Links are not gated by an artefact's lock state by default (see `routers.requirements.create_link` for the
-opt-in exception): traceability metadata is not requirement content under C-G-12, as a `ReviewComment` is
+opt-in exception): traceability metadata is not requirement content under C-G-12, as a `RecordComment` is
 not.
 
 Duplicate prevention: Postgres treats multiple `NULL`s in a UNIQUE constraint as distinct, so one

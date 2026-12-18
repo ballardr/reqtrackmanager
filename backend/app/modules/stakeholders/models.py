@@ -274,36 +274,6 @@ class ProjectPersonaVisibility(UUIDPKMixin, TimestampMixin, Base):
     hidden: Mapped[bool] = mapped_column(Boolean)
 
 
-class PersonaComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion-thread comment on a `Persona`.
-
-    Attributes:
-        persona_id: The commented-on persona.
-        author_id: Who wrote it.
-        body: Comment text.
-        edited_at: Set only when the body changed after creation.
-    """
-
-    __tablename__ = "persona_comments"
-
-    persona_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("personas.id", ondelete="CASCADE"))
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class PersonaCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to a `PersonaComment`."""
-
-    __tablename__ = "persona_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("persona_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-
-
 class PersonaFile(UUIDPKMixin, Base):
     """Links a directly uploaded file to a `Persona`. A project persona's
     files are project-authorized uploads (resolved by
@@ -528,31 +498,6 @@ class StakeholderVersion(UUIDPKMixin, Base):
     stakeholder: Mapped[Stakeholder] = relationship(back_populates="versions")
 
 
-class StakeholderComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion-thread comment on a `Stakeholder`."""
-
-    __tablename__ = "stakeholder_comments"
-
-    stakeholder_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("stakeholders.id", ondelete="CASCADE")
-    )
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class StakeholderCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to a `StakeholderComment`."""
-
-    __tablename__ = "stakeholder_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("stakeholder_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-
-
 class StakeholderFile(UUIDPKMixin, Base):
     """Links a directly uploaded file to a `Stakeholder` (see `PersonaFile`)."""
 
@@ -647,31 +592,6 @@ class StakeholderNeedVersion(UUIDPKMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     need: Mapped[StakeholderNeed] = relationship(back_populates="versions")
-
-
-class StakeholderNeedComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion-thread comment on a `StakeholderNeed`."""
-
-    __tablename__ = "stakeholder_need_comments"
-
-    need_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("stakeholder_needs.id", ondelete="CASCADE")
-    )
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class StakeholderNeedCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to a `StakeholderNeedComment`."""
-
-    __tablename__ = "stakeholder_need_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("stakeholder_need_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
 
 class StakeholderNeedFile(UUIDPKMixin, Base):
@@ -841,31 +761,6 @@ class EngagementFacilitator(UUIDPKMixin, TimestampMixin, Base):
     sort_order: Mapped[int] = mapped_column(Integer, default=0)
     facilitator_type: Mapped[str] = principal_type_column()
     facilitator_id: Mapped[uuid.UUID] = principal_id_column()
-
-
-class EngagementComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion-thread comment on an `Engagement`."""
-
-    __tablename__ = "engagement_comments"
-
-    engagement_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("engagements.id", ondelete="CASCADE")
-    )
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class EngagementCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to an `EngagementComment`."""
-
-    __tablename__ = "engagement_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("engagement_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
 
 class EngagementFile(UUIDPKMixin, Base):

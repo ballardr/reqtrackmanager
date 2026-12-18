@@ -21,11 +21,10 @@ from app.database import SessionLocal
 from app.models.audit import AuditEvent
 from app.models.custom_role import CustomRoleDefinition, CustomRolePermission, UserCustomRoleGrant
 from app.models.file import FileAsset
+from app.models.record_comment import RecordComment, RecordCommentFile
 from app.models.relationship import ArtefactLink
 from app.modules.stakeholders.models import (
     Stakeholder,
-    StakeholderComment,
-    StakeholderCommentFile,
     StakeholderFile,
     StakeholderVersion,
 )
@@ -476,8 +475,8 @@ def test_erase_leaves_no_rows_files_links_or_personal_data(client, admin_token):
     with SessionLocal() as db:
         assert _count(db, Stakeholder, id=uuid.UUID(sid)) == 0
         assert _count(db, StakeholderVersion, stakeholder_id=uuid.UUID(sid)) == 0
-        assert _count(db, StakeholderComment, stakeholder_id=uuid.UUID(sid)) == 0
-        assert _count(db, StakeholderCommentFile, comment_id=uuid.UUID(comment["id"])) == 0
+        assert _count(db, RecordComment, record_id=uuid.UUID(sid)) == 0
+        assert _count(db, RecordCommentFile, comment_id=uuid.UUID(comment["id"])) == 0
         assert _count(db, StakeholderFile, stakeholder_id=uuid.UUID(sid)) == 0
         for f in (comment_file, direct_file):
             assert _count(db, FileAsset, id=uuid.UUID(f["id"])) == 0

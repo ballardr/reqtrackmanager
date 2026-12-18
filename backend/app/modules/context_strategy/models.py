@@ -12,12 +12,11 @@ Strategy (organisation and project scope):
   `status` (`enums.StrategyStatus`) lives here, because a lifecycle transition is a content change that creates a new
   version (`service.apply_new_version`); this differs from Decision Management, whose `Decision.status` is on the
   identity row, because Strategy needs the fuller temporal model.
-- `StrategyComment`, `StrategyCommentFile` and `StrategyFile` are module-local comment and attachment tables, as
-  `app.modules.decisions.models`: the core `ReviewComment`, `CommentFile` and `ReviewTargetType` machinery has never
-  been extended by a module and a comment targets one `Strategy`, so no polymorphic target is needed (**Decided by:
-  Agent**; see `__init__.py` and `docs/decisions.md`).
+- `StrategyFile` is the module-local direct-attachment table, as `app.modules.decisions.models`. A record's comments
+  and their files are rows of the shared `record_comments` and `record_comment_files` tables
+  (`services.record_comments`), keyed by the artefact type, for every type of this module.
 
-Future State has `FutureState`, `FutureStateVersion`, `FutureStateComment`, `FutureStateCommentFile` and `FutureStateFile`,
+Future State has `FutureState`, `FutureStateVersion` and `FutureStateFile`,
 a structural mirror for the standalone artefact. `FutureStateVersion` has no `priority` or `time_horizon` and adds
 `target_date`, `outcomes`, `success_measures`, `constraints` and `assumptions` (§7).
 
@@ -34,15 +33,14 @@ Pain Points have a different shape from the identity-plus-version split:
   NULL FK to `ProjectPainPointType.id`, never to `PainPointTypeDefinition`, so one target resolves the type whether it
   is organisation-backed, overridden or project-local (`service.get_or_create_project_pain_point_type`). It is
   project-scoped only (§6 describes no organisation-level Pain Point; only the type vocabulary has an organisation tier).
-- `PainPointComment`, `PainPointCommentFile` and `PainPointFile`: module-local tables mirroring the Strategy set.
+- `PainPointFile`: the module-local direct-attachment table mirroring the Strategy set.
 
-Guiding Principles have `GuidingPrinciple`, `GuidingPrincipleVersion`, `GuidingPrincipleComment`,
-`GuidingPrincipleCommentFile` and `GuidingPrincipleFile`, mirroring Strategy (identity and version split, `scope`, full
-version history) with a smaller field set (§8.3: `name`, `principle_statement`, `rationale`, `priority`, `owner_id`; no
+Guiding Principles have `GuidingPrinciple`, `GuidingPrincipleVersion` and `GuidingPrincipleFile`, mirroring Strategy (identity and version split,
+`scope`, full version history) with a smaller field set (§8.3: `name`, `principle_statement`, `rationale`, `priority`, `owner_id`; no
 `type`) and a shorter lifecycle (`enums.GuidingPrincipleStatus`). `owner_id` is on `GuidingPrincipleVersion`, because
 every mutable field is versioned (unlike `PainPoint.owner_id`).
 
-Open Questions have `OpenQuestion`, `OpenQuestionComment`, `OpenQuestionCommentFile` and `OpenQuestionFile`, shaped like
+Open Questions have `OpenQuestion` and `OpenQuestionFile`, shaped like
 Pain Point:
 - No `OpenQuestionVersion` (**Decided by: Agent**): full version history was scoped to Strategy, Future State and Guiding
   Principle, and an Open Question is an investigatory tracking record like a Pain Point in triage. Fields are updated in
@@ -212,39 +210,6 @@ class StrategyVersion(UUIDPKMixin, Base):
     strategy: Mapped[Strategy] = relationship(back_populates="versions")
 
 
-class StrategyComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion-thread comment on a `Strategy` — module-local analogue
-    of `ReviewComment`/`DecisionComment` (see module docstring).
-
-    Attributes:
-        strategy_id: The commented-on Strategy.
-        author_id: Who wrote the comment.
-        body: Comment text.
-        edited_at: Set only when the body is actually changed after
-            creation; `None` for a never-edited comment.
-    """
-
-    __tablename__ = "strategy_comments"
-
-    strategy_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("strategies.id", ondelete="CASCADE"))
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class StrategyCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to a `StrategyComment` — module-local analogue of
-    `CommentFile`/`DecisionCommentFile`."""
-
-    __tablename__ = "strategy_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("strategy_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-
-
 class StrategyFile(UUIDPKMixin, Base):
     """Links a directly-uploaded file to a `Strategy` — module-local
     analogue of `RequirementFile`/`DecisionFile`. A project-scoped
@@ -375,41 +340,6 @@ class FutureStateVersion(UUIDPKMixin, Base):
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     future_state: Mapped[FutureState] = relationship(back_populates="versions")
-
-
-class FutureStateComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion-thread comment on a `FutureState` — module-local
-    analogue of `StrategyComment` (see module docstring).
-
-    Attributes:
-        future_state_id: The commented-on Future State.
-        author_id: Who wrote the comment.
-        body: Comment text.
-        edited_at: Set only when the body is actually changed after
-            creation; `None` for a never-edited comment.
-    """
-
-    __tablename__ = "future_state_comments"
-
-    future_state_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("future_states.id", ondelete="CASCADE")
-    )
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class FutureStateCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to a `FutureStateComment` — module-local analogue of
-    `StrategyCommentFile`."""
-
-    __tablename__ = "future_state_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("future_state_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
 
 class FutureStateFile(UUIDPKMixin, Base):
@@ -549,7 +479,7 @@ class PainPoint(UUIDPKMixin, TimestampMixin, Base):
             vocabulary.
         impact: Free-text description of the problem's effect.
         evidence: Free-text supporting evidence (in addition to any
-            `PainPointFile`/`PainPointCommentFile` attachments).
+            `PainPointFile` attachments).
         priority: `enums.PainPointPriority`.
         status: `enums.PainPointStatus` — the branching lifecycle.
         owner_type / owner_id: The principal (a user, or a project group —
@@ -669,41 +599,6 @@ class PainPointScoreAxis(UUIDPKMixin, Base):
     score_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("pain_point_scores.id", ondelete="CASCADE"))
     axis_key: Mapped[str] = mapped_column(String(64))
     level_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("scoring_levels.id", ondelete="CASCADE"))
-
-
-class PainPointComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion-thread comment on a `PainPoint` — module-local
-    analogue of `StrategyComment` (see module docstring).
-
-    Attributes:
-        pain_point_id: The commented-on Pain Point.
-        author_id: Who wrote the comment.
-        body: Comment text.
-        edited_at: Set only when the body is actually changed after
-            creation; `None` for a never-edited comment.
-    """
-
-    __tablename__ = "pain_point_comments"
-
-    pain_point_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("pain_points.id", ondelete="CASCADE")
-    )
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class PainPointCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to a `PainPointComment` — module-local analogue of
-    `StrategyCommentFile`."""
-
-    __tablename__ = "pain_point_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("pain_point_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
 
 class PainPointFile(UUIDPKMixin, Base):
@@ -876,41 +771,6 @@ class GuidingPrincipleVersion(UUIDPKMixin, Base):
     guiding_principle: Mapped[GuidingPrinciple] = relationship(back_populates="versions")
 
 
-class GuidingPrincipleComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion-thread comment on a `GuidingPrinciple` — module-local
-    analogue of `StrategyComment` (see module docstring).
-
-    Attributes:
-        guiding_principle_id: The commented-on Guiding Principle.
-        author_id: Who wrote the comment.
-        body: Comment text.
-        edited_at: Set only when the body is actually changed after
-            creation; `None` for a never-edited comment.
-    """
-
-    __tablename__ = "guiding_principle_comments"
-
-    guiding_principle_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("guiding_principles.id", ondelete="CASCADE")
-    )
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class GuidingPrincipleCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to a `GuidingPrincipleComment` — module-local
-    analogue of `StrategyCommentFile`."""
-
-    __tablename__ = "guiding_principle_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("guiding_principle_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-
-
 class GuidingPrincipleFile(UUIDPKMixin, Base):
     """Links a directly-uploaded file to a `GuidingPrinciple` — module-local
     analogue of `StrategyFile`. A project-scoped Guiding Principle's files
@@ -951,7 +811,7 @@ class OpenQuestion(UUIDPKMixin, TimestampMixin, Base):
         context: Free-text background — why this question matters / what
             prompted it.
         evidence: Free-text supporting evidence (in addition to any
-            `OpenQuestionFile`/`OpenQuestionCommentFile` attachments),
+            `OpenQuestionFile` attachments),
             mirroring `PainPoint.evidence`.
         priority: `enums.OpenQuestionPriority`.
         status: `enums.OpenQuestionStatus` — the branching lifecycle.
@@ -990,43 +850,6 @@ class OpenQuestion(UUIDPKMixin, TimestampMixin, Base):
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
-
-
-class OpenQuestionComment(UUIDPKMixin, TimestampMixin, Base):
-    """A discussion-thread comment on an `OpenQuestion` — module-local
-    analogue of `PainPointComment` (see module docstring). Also this
-    artefact's mechanism for §9.4's "Suggest resolution" (any project
-    member) — a plain comment, not a separate field.
-
-    Attributes:
-        open_question_id: The commented-on Open Question.
-        author_id: Who wrote the comment.
-        body: Comment text.
-        edited_at: Set only when the body is actually changed after
-            creation; `None` for a never-edited comment.
-    """
-
-    __tablename__ = "open_question_comments"
-
-    open_question_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("open_questions.id", ondelete="CASCADE")
-    )
-    author_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    body: Mapped[str] = mapped_column(Text)
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-
-class OpenQuestionCommentFile(UUIDPKMixin, TimestampMixin, Base):
-    """A file attached to an `OpenQuestionComment` — module-local analogue
-    of `PainPointCommentFile`."""
-
-    __tablename__ = "open_question_comment_files"
-
-    comment_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("open_question_comments.id", ondelete="CASCADE"), index=True
-    )
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    uploaded_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
 
 
 class OpenQuestionFile(UUIDPKMixin, Base):

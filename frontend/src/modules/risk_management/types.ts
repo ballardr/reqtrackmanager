@@ -217,12 +217,17 @@ export interface RiskVersion extends RiskLevelIds {
 export interface RiskComment {
   id: string;
   risk_id: string;
-  author_id: string;
+  author_id: string | null;
   author_display_name: string;
   body: string;
   created_at: string;
   edited_at: string | null;
   attachments: FileAsset[];
+  /** Whether the viewer may delete it: its author, or a manager of the record type. */
+  can_delete: boolean;
+  /** How many people reacted, and whether the viewer did. */
+  reaction_count: number;
+  reacted_by_me: boolean;
 }
 
 /** One treatment link of a risk with its far end and verdict. */

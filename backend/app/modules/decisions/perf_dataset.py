@@ -15,11 +15,11 @@ from datetime import timedelta
 from sqlalchemy import select
 
 from app.modules.decisions.enums import DecisionStatus
-from app.modules.decisions.models import Decision, DecisionComment, DecisionTypeDefinition
+from app.modules.decisions.models import Decision, DecisionTypeDefinition
 from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX
 from app.services.perf_dataset import textgen
 from app.services.perf_dataset.context import PerfProjectContext
-from app.services.perf_dataset.records import RecordBatch, add_comments, add_tags, created_at, link_to_earlier, pick_weighted
+from app.services.perf_dataset.records import RecordBatch, add_record_comments, add_tags, created_at, link_to_earlier, pick_weighted
 from app.services.project_hierarchy import get_project_chain_ids
 
 _STATUS_MIX = (
@@ -83,7 +83,7 @@ def generate_decisions(ctx: PerfProjectContext) -> dict[str, int]:
         if decided:
             batch.audit_event(record_id, status.value, maker, created + timedelta(days=5))
     batch.write()
-    add_comments(ctx, batch, DecisionComment, "decision_id")
+    add_record_comments(ctx, batch)
     add_tags(ctx, batch)
     link_to_earlier(ctx, batch, [("requirement", 0.5), ("risk", 0.3), ("change_request", 0.2)])
     return {table: ctx.counts.get(table, 0) - start.get(table, 0) for table in ctx.counts}

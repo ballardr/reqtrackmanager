@@ -4,11 +4,14 @@ files become project files; and the gates in both tiers apply. Each test builds 
 
 from __future__ import annotations
 
+import uuid
+
 from sqlalchemy import select
 
 from app.database import SessionLocal
 from app.models.audit import AuditEvent
 from app.models.file import FileAsset
+from app.models.record_comment import RecordComment
 from app.models.relationship import ArtefactLink
 from app.models.tag import ArtefactTag, Tag
 from app.models.user import User
@@ -77,6 +80,9 @@ def test_a_moved_request_keeps_its_id_status_and_history_and_takes_the_projects_
     path = f"{project_base(project['id'])}/requests/{inbox['id']}"
     assert client.get(path, headers=h).json()["unique_code"] == "ENH-002"
     assert [c["body"] for c in client.get(f"{path}/comments", headers=h).json()] == ["Seen twice"]
+    with SessionLocal() as db:
+        row = db.scalars(select(RecordComment).where(RecordComment.record_id == uuid.UUID(inbox["id"]))).one()
+        assert (row.project_id, row.organization_id) == (uuid.UUID(project["id"]), None)
     versions = client.get(f"{path}/versions", headers=h).json()
     assert versions[-1]["change_note"].startswith("Moved from the organisation inbox (ENH-001)")
     assert versions[-1]["status"] == "under_review" and len(versions) == 3

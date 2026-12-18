@@ -194,12 +194,16 @@ class CommentUpdate(BaseModel):
 
 
 class CommentOut(BaseModel):
+    """One discussion comment on a requirement, change request or action; `can_delete` is whether the reader is its author
+    or a manager of the project."""
+
     id: UUID
-    author_id: UUID
+    author_id: UUID | None
     author_display_name: str
     body: str
     created_at: datetime
     edited_at: datetime | None = None
+    can_delete: bool = False
     reaction_count: int = 0
     reacted_by_me: bool = False
     attachments: list[FileAssetOut] = []

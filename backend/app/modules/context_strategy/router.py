@@ -10,8 +10,6 @@ approvals the `org_*_approver` role or a permission grant.
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from datetime import UTC, datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
@@ -43,21 +41,20 @@ from app.modules.context_strategy._shared import (
     require_pain_point_type_admin_role,
     strategy_to_out,
 )
+from app.modules.context_strategy.comments import (
+    FUTURE_STATE_COMMENTS,
+    GUIDING_PRINCIPLE_COMMENTS,
+    STRATEGY_COMMENTS,
+)
 from app.modules.context_strategy.enums import FutureStateScope, GuidingPrincipleScope, StrategyScope
 from app.modules.context_strategy.models import (
     FutureState,
-    FutureStateComment,
-    FutureStateCommentFile,
     FutureStateFile,
     FutureStateVersion,
     GuidingPrinciple,
-    GuidingPrincipleComment,
-    GuidingPrincipleCommentFile,
     GuidingPrincipleFile,
     PainPointTypeDefinition,
     Strategy,
-    StrategyComment,
-    StrategyCommentFile,
     StrategyFile,
     StrategyVersion,
 )
@@ -152,10 +149,11 @@ from app.modules.context_strategy.service import (
 from app.modules.context_strategy.submission_policy import get_org_submission_policy, set_org_submission_policy
 from app.schemas.file import FileAssetOut
 from app.schemas.project import MoveDirection
+from app.services import module_attachments as att
 from app.services.audit import log_event
+from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.current_versions import current_versions
 from app.services.files import delete_file, upload_file
-from app.services.module_attachments import comments_out
 from app.services.ordering import move_ordered
 from app.services.rbac import require_org_role, require_org_subcomponent_enabled
 from app.services.relationships import get_all_links
@@ -404,28 +402,13 @@ def retire_org_strategy(
 # --- Comments -----------------------------------------------------------
 
 
-def _comments_to_out(db: Session, comments: Sequence[StrategyComment]) -> list[StrategyCommentOut]:
-    return comments_out(db, comments, out=StrategyCommentOut, fk="strategy_id", file_model=StrategyCommentFile)
-
-
-def _comment_to_out(db: Session, comment: StrategyComment) -> StrategyCommentOut:
-    return _comments_to_out(db, [comment])[0]
-
-
 @router.post("/strategies/{strategy_id}/comments", response_model=StrategyCommentOut, status_code=status.HTTP_201_CREATED)
 def add_org_strategy_comment(
     organization_id: UUID, strategy_id: UUID, payload: StrategyCommentCreate,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    strategy = _get_strategy(db, organization_id, strategy_id)
-    comment = StrategyComment(strategy_id=strategy.id, author_id=current_user.id, body=payload.body)
-    db.add(comment)
-    db.flush()
-    log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy.id, action="comment_added",
-              actor_id=current_user.id, organization_id=organization_id, detail={"comment_id": str(comment.id)})
-    db.commit()
-    db.refresh(comment)
-    return _comment_to_out(db, comment)
+    record = _get_strategy(db, organization_id, strategy_id)
+    return att.add_comment(db, STRATEGY_COMMENTS, record, current_user, payload.body, organization_id=organization_id)
 
 
 @router.get("/strategies/{strategy_id}/comments", response_model=list[StrategyCommentOut])
@@ -433,11 +416,7 @@ def list_org_strategy_comments(
     organization_id: UUID, strategy_id: UUID,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    strategy = _get_strategy(db, organization_id, strategy_id)
-    comments = db.scalars(
-        select(StrategyComment).where(StrategyComment.strategy_id == strategy.id).order_by(StrategyComment.created_at)
-    ).all()
-    return _comments_to_out(db, comments)
+    return att.list_comments(db, STRATEGY_COMMENTS, _get_strategy(db, organization_id, strategy_id), current_user)
 
 
 @router.patch("/strategies/{strategy_id}/comments/{comment_id}", response_model=StrategyCommentOut)
@@ -445,50 +424,39 @@ def edit_org_strategy_comment(
     organization_id: UUID, strategy_id: UUID, comment_id: UUID, payload: StrategyCommentUpdate,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Author-only — not even a Strategy Owner may edit someone else's words."""
-    _get_strategy(db, organization_id, strategy_id)
-    comment = db.get(StrategyComment, comment_id)
-    if comment is None or comment.strategy_id != strategy_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may edit it.")
-    comment.body = payload.body
-    comment.edited_at = datetime.now(UTC)
-    log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy_id, action="comment_edited",
-              actor_id=current_user.id, organization_id=organization_id, detail={"comment_id": str(comment.id)})
-    db.commit()
-    db.refresh(comment)
-    return _comment_to_out(db, comment)
+    """Author-only: not even the owner may edit someone else's words."""
+    record = _get_strategy(db, organization_id, strategy_id)
+    return att.edit_comment(db, STRATEGY_COMMENTS, record, comment_id, current_user, payload.body, organization_id=organization_id)
+
+
+@router.delete("/strategies/{strategy_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_org_strategy_comment(
+    organization_id: UUID, strategy_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_view), db: Session = Depends(get_db),
+):
+    """The comment's author, or a person with `manage` on the type; its files are deleted with it."""
+    record = _get_strategy(db, organization_id, strategy_id)
+    att.delete_comment(db, STRATEGY_COMMENTS, record, comment_id, current_user, organization_id=organization_id)
+
+
+add_reaction_routes(
+    router, STRATEGY_COMMENTS, collection="/strategies", record_param="strategy_id", view=_require_view,
+    get_record=lambda db, ids, user: _get_strategy(db, ids["organization_id"], ids["strategy_id"]),
+)
 
 
 @router.post(
-    "/strategies/{strategy_id}/comments/{comment_id}/files", response_model=FileAssetOut,
-    status_code=status.HTTP_201_CREATED,
+    "/strategies/{strategy_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED,
 )
 async def upload_org_strategy_comment_attachment(
     organization_id: UUID, strategy_id: UUID, comment_id: UUID, file: UploadFile = File(...),
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """Author-only, mirrors `modules.decisions.project_router.comments.
-    upload_decision_comment_attachment`'s pattern exactly."""
-    _get_strategy(db, organization_id, strategy_id)
-    comment = db.get(StrategyComment, comment_id)
-    if comment is None or comment.strategy_id != strategy_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may attach a file to it.")
-    data = await file.read()
-    asset = upload_file(
-        db, organization_id=organization_id, uploaded_by=current_user.id,
-        filename=file.filename or "file", content_type=file.content_type or "application/octet-stream", data=data,
+    """Author-only."""
+    record = _get_strategy(db, organization_id, strategy_id)
+    return await att.attach_to_comment(
+        db, STRATEGY_COMMENTS, record, comment_id, current_user, file, organization_id=organization_id,
     )
-    db.flush()
-    db.add(StrategyCommentFile(comment_id=comment.id, file_id=asset.id, uploaded_by=current_user.id))
-    log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy_id, action="comment_file_attached",
-              actor_id=current_user.id, organization_id=organization_id, detail={"filename": asset.filename})
-    db.commit()
-    db.refresh(asset)
-    return asset
 
 
 @router.delete("/strategies/{strategy_id}/comments/{comment_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -496,27 +464,9 @@ def remove_org_strategy_comment_attachment(
     organization_id: UUID, strategy_id: UUID, comment_id: UUID, file_id: UUID,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    _get_strategy(db, organization_id, strategy_id)
-    comment = db.get(StrategyComment, comment_id)
-    if comment is None or comment.strategy_id != strategy_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may remove its attachments.")
-    link = db.scalar(
-        select(StrategyCommentFile).where(
-            StrategyCommentFile.comment_id == comment.id, StrategyCommentFile.file_id == file_id
-        )
-    )
-    if link is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "File not attached to this comment.")
-    asset = db.get(FileAsset, file_id)
-    db.delete(link)
-    db.flush()
-    if asset is not None:
-        delete_file(db, asset)
-    log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy_id, action="comment_file_removed",
-              actor_id=current_user.id, organization_id=organization_id, detail={"file_id": str(file_id)})
-    db.commit()
+    """Author-only; the stored file is deleted with its link."""
+    record = _get_strategy(db, organization_id, strategy_id)
+    att.remove_comment_attachment(db, STRATEGY_COMMENTS, record, comment_id, file_id, current_user, organization_id=organization_id)
 
 
 # --- Direct file attachments -------------------------------------------------
@@ -817,31 +767,13 @@ def retire_org_future_state(
 # --- Future State comments ----------------------------------------------------
 
 
-def _fs_comments_to_out(db: Session, comments: Sequence[FutureStateComment]) -> list[FutureStateCommentOut]:
-    return comments_out(db, comments, out=FutureStateCommentOut, fk="future_state_id", file_model=FutureStateCommentFile)
-
-
-def _fs_comment_to_out(db: Session, comment: FutureStateComment) -> FutureStateCommentOut:
-    return _fs_comments_to_out(db, [comment])[0]
-
-
-@router.post(
-    "/future-states/{future_state_id}/comments", response_model=FutureStateCommentOut,
-    status_code=status.HTTP_201_CREATED,
-)
+@router.post("/future-states/{future_state_id}/comments", response_model=FutureStateCommentOut, status_code=status.HTTP_201_CREATED)
 def add_org_future_state_comment(
     organization_id: UUID, future_state_id: UUID, payload: FutureStateCommentCreate,
     current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
 ):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    comment = FutureStateComment(future_state_id=future_state.id, author_id=current_user.id, body=payload.body)
-    db.add(comment)
-    db.flush()
-    log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state.id, action="comment_added",
-              actor_id=current_user.id, organization_id=organization_id, detail={"comment_id": str(comment.id)})
-    db.commit()
-    db.refresh(comment)
-    return _fs_comment_to_out(db, comment)
+    record = _get_future_state(db, organization_id, future_state_id)
+    return att.add_comment(db, FUTURE_STATE_COMMENTS, record, current_user, payload.body, organization_id=organization_id)
 
 
 @router.get("/future-states/{future_state_id}/comments", response_model=list[FutureStateCommentOut])
@@ -849,12 +781,7 @@ def list_org_future_state_comments(
     organization_id: UUID, future_state_id: UUID,
     current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
 ):
-    future_state = _get_future_state(db, organization_id, future_state_id)
-    comments = db.scalars(
-        select(FutureStateComment).where(FutureStateComment.future_state_id == future_state.id)
-        .order_by(FutureStateComment.created_at)
-    ).all()
-    return _fs_comments_to_out(db, comments)
+    return att.list_comments(db, FUTURE_STATE_COMMENTS, _get_future_state(db, organization_id, future_state_id), current_user)
 
 
 @router.patch("/future-states/{future_state_id}/comments/{comment_id}", response_model=FutureStateCommentOut)
@@ -862,79 +789,49 @@ def edit_org_future_state_comment(
     organization_id: UUID, future_state_id: UUID, comment_id: UUID, payload: FutureStateCommentUpdate,
     current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
 ):
-    """Author-only — not even a Future State Owner may edit someone else's words."""
-    _get_future_state(db, organization_id, future_state_id)
-    comment = db.get(FutureStateComment, comment_id)
-    if comment is None or comment.future_state_id != future_state_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may edit it.")
-    comment.body = payload.body
-    comment.edited_at = datetime.now(UTC)
-    log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state_id, action="comment_edited",
-              actor_id=current_user.id, organization_id=organization_id, detail={"comment_id": str(comment.id)})
-    db.commit()
-    db.refresh(comment)
-    return _fs_comment_to_out(db, comment)
+    """Author-only: not even the owner may edit someone else's words."""
+    record = _get_future_state(db, organization_id, future_state_id)
+    return att.edit_comment(db, FUTURE_STATE_COMMENTS, record, comment_id, current_user, payload.body, organization_id=organization_id)
+
+
+@router.delete("/future-states/{future_state_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_org_future_state_comment(
+    organization_id: UUID, future_state_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
+):
+    """The comment's author, or a person with `manage` on the type; its files are deleted with it."""
+    record = _get_future_state(db, organization_id, future_state_id)
+    att.delete_comment(db, FUTURE_STATE_COMMENTS, record, comment_id, current_user, organization_id=organization_id)
+
+
+add_reaction_routes(
+    router, FUTURE_STATE_COMMENTS, collection="/future-states", record_param="future_state_id", view=_require_future_state_view,
+    get_record=lambda db, ids, user: _get_future_state(db, ids["organization_id"], ids["future_state_id"]),
+)
 
 
 @router.post(
-    "/future-states/{future_state_id}/comments/{comment_id}/files", response_model=FileAssetOut,
-    status_code=status.HTTP_201_CREATED,
+    "/future-states/{future_state_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED,
 )
 async def upload_org_future_state_comment_attachment(
     organization_id: UUID, future_state_id: UUID, comment_id: UUID, file: UploadFile = File(...),
     current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
 ):
-    """Author-only, mirrors Strategy's identical comment-attachment pattern."""
-    _get_future_state(db, organization_id, future_state_id)
-    comment = db.get(FutureStateComment, comment_id)
-    if comment is None or comment.future_state_id != future_state_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may attach a file to it.")
-    data = await file.read()
-    asset = upload_file(
-        db, organization_id=organization_id, uploaded_by=current_user.id,
-        filename=file.filename or "file", content_type=file.content_type or "application/octet-stream", data=data,
+    """Author-only."""
+    record = _get_future_state(db, organization_id, future_state_id)
+    return await att.attach_to_comment(
+        db, FUTURE_STATE_COMMENTS, record, comment_id, current_user, file, organization_id=organization_id,
     )
-    db.flush()
-    db.add(FutureStateCommentFile(comment_id=comment.id, file_id=asset.id, uploaded_by=current_user.id))
-    log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state_id, action="comment_file_attached",
-              actor_id=current_user.id, organization_id=organization_id, detail={"filename": asset.filename})
-    db.commit()
-    db.refresh(asset)
-    return asset
 
 
-@router.delete(
-    "/future-states/{future_state_id}/comments/{comment_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT,
-)
+@router.delete("/future-states/{future_state_id}/comments/{comment_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_org_future_state_comment_attachment(
     organization_id: UUID, future_state_id: UUID, comment_id: UUID, file_id: UUID,
     current_user: User = Depends(_require_future_state_view), db: Session = Depends(get_db),
 ):
-    _get_future_state(db, organization_id, future_state_id)
-    comment = db.get(FutureStateComment, comment_id)
-    if comment is None or comment.future_state_id != future_state_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may remove its attachments.")
-    link = db.scalar(
-        select(FutureStateCommentFile).where(
-            FutureStateCommentFile.comment_id == comment.id, FutureStateCommentFile.file_id == file_id
-        )
-    )
-    if link is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "File not attached to this comment.")
-    asset = db.get(FileAsset, file_id)
-    db.delete(link)
-    db.flush()
-    if asset is not None:
-        delete_file(db, asset)
-    log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state_id, action="comment_file_removed",
-              actor_id=current_user.id, organization_id=organization_id, detail={"file_id": str(file_id)})
-    db.commit()
+    """Author-only; the stored file is deleted with its link."""
+    record = _get_future_state(db, organization_id, future_state_id)
+    att.remove_comment_attachment(db, FUTURE_STATE_COMMENTS, record, comment_id, file_id, current_user, organization_id=organization_id)
 
 
 # --- Future State direct file attachments ------------------------------------
@@ -1403,33 +1300,13 @@ def retire_org_guiding_principle(
 # --- Guiding Principle comments -----------------------------------------------
 
 
-def _gp_comments_to_out(db: Session, comments: Sequence[GuidingPrincipleComment]) -> list[GuidingPrincipleCommentOut]:
-    return comments_out(db, comments, out=GuidingPrincipleCommentOut, fk="guiding_principle_id", file_model=GuidingPrincipleCommentFile)
-
-
-def _gp_comment_to_out(db: Session, comment: GuidingPrincipleComment) -> GuidingPrincipleCommentOut:
-    return _gp_comments_to_out(db, [comment])[0]
-
-
-@router.post(
-    "/guiding-principles/{guiding_principle_id}/comments", response_model=GuidingPrincipleCommentOut,
-    status_code=status.HTTP_201_CREATED,
-)
+@router.post("/guiding-principles/{guiding_principle_id}/comments", response_model=GuidingPrincipleCommentOut, status_code=status.HTTP_201_CREATED)
 def add_org_guiding_principle_comment(
     organization_id: UUID, guiding_principle_id: UUID, payload: GuidingPrincipleCommentCreate,
     current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
 ):
-    guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
-    comment = GuidingPrincipleComment(
-        guiding_principle_id=guiding_principle.id, author_id=current_user.id, body=payload.body,
-    )
-    db.add(comment)
-    db.flush()
-    log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle.id, action="comment_added",
-              actor_id=current_user.id, organization_id=organization_id, detail={"comment_id": str(comment.id)})
-    db.commit()
-    db.refresh(comment)
-    return _gp_comment_to_out(db, comment)
+    record = _get_guiding_principle(db, organization_id, guiding_principle_id)
+    return att.add_comment(db, GUIDING_PRINCIPLE_COMMENTS, record, current_user, payload.body, organization_id=organization_id)
 
 
 @router.get("/guiding-principles/{guiding_principle_id}/comments", response_model=list[GuidingPrincipleCommentOut])
@@ -1437,12 +1314,7 @@ def list_org_guiding_principle_comments(
     organization_id: UUID, guiding_principle_id: UUID,
     current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
 ):
-    guiding_principle = _get_guiding_principle(db, organization_id, guiding_principle_id)
-    comments = db.scalars(
-        select(GuidingPrincipleComment).where(GuidingPrincipleComment.guiding_principle_id == guiding_principle.id)
-        .order_by(GuidingPrincipleComment.created_at)
-    ).all()
-    return _gp_comments_to_out(db, comments)
+    return att.list_comments(db, GUIDING_PRINCIPLE_COMMENTS, _get_guiding_principle(db, organization_id, guiding_principle_id), current_user)
 
 
 @router.patch("/guiding-principles/{guiding_principle_id}/comments/{comment_id}", response_model=GuidingPrincipleCommentOut)
@@ -1450,82 +1322,49 @@ def edit_org_guiding_principle_comment(
     organization_id: UUID, guiding_principle_id: UUID, comment_id: UUID, payload: GuidingPrincipleCommentUpdate,
     current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
 ):
-    """Author-only — not even a Guiding Principle Owner may edit someone
-    else's words."""
-    _get_guiding_principle(db, organization_id, guiding_principle_id)
-    comment = db.get(GuidingPrincipleComment, comment_id)
-    if comment is None or comment.guiding_principle_id != guiding_principle_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may edit it.")
-    comment.body = payload.body
-    comment.edited_at = datetime.now(UTC)
-    log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle_id, action="comment_edited",
-              actor_id=current_user.id, organization_id=organization_id, detail={"comment_id": str(comment.id)})
-    db.commit()
-    db.refresh(comment)
-    return _gp_comment_to_out(db, comment)
+    """Author-only: not even the owner may edit someone else's words."""
+    record = _get_guiding_principle(db, organization_id, guiding_principle_id)
+    return att.edit_comment(db, GUIDING_PRINCIPLE_COMMENTS, record, comment_id, current_user, payload.body, organization_id=organization_id)
+
+
+@router.delete("/guiding-principles/{guiding_principle_id}/comments/{comment_id}", status_code=status.HTTP_204_NO_CONTENT)
+def delete_org_guiding_principle_comment(
+    organization_id: UUID, guiding_principle_id: UUID, comment_id: UUID,
+    current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
+):
+    """The comment's author, or a person with `manage` on the type; its files are deleted with it."""
+    record = _get_guiding_principle(db, organization_id, guiding_principle_id)
+    att.delete_comment(db, GUIDING_PRINCIPLE_COMMENTS, record, comment_id, current_user, organization_id=organization_id)
+
+
+add_reaction_routes(
+    router, GUIDING_PRINCIPLE_COMMENTS, collection="/guiding-principles", record_param="guiding_principle_id", view=_require_guiding_principle_view,
+    get_record=lambda db, ids, user: _get_guiding_principle(db, ids["organization_id"], ids["guiding_principle_id"]),
+)
 
 
 @router.post(
-    "/guiding-principles/{guiding_principle_id}/comments/{comment_id}/files", response_model=FileAssetOut,
-    status_code=status.HTTP_201_CREATED,
+    "/guiding-principles/{guiding_principle_id}/comments/{comment_id}/files", response_model=FileAssetOut, status_code=status.HTTP_201_CREATED,
 )
 async def upload_org_guiding_principle_comment_attachment(
     organization_id: UUID, guiding_principle_id: UUID, comment_id: UUID, file: UploadFile = File(...),
     current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
 ):
-    """Author-only, mirrors Strategy's identical comment-attachment pattern."""
-    _get_guiding_principle(db, organization_id, guiding_principle_id)
-    comment = db.get(GuidingPrincipleComment, comment_id)
-    if comment is None or comment.guiding_principle_id != guiding_principle_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may attach a file to it.")
-    data = await file.read()
-    asset = upload_file(
-        db, organization_id=organization_id, uploaded_by=current_user.id,
-        filename=file.filename or "file", content_type=file.content_type or "application/octet-stream", data=data,
+    """Author-only."""
+    record = _get_guiding_principle(db, organization_id, guiding_principle_id)
+    return await att.attach_to_comment(
+        db, GUIDING_PRINCIPLE_COMMENTS, record, comment_id, current_user, file, organization_id=organization_id,
     )
-    db.flush()
-    db.add(GuidingPrincipleCommentFile(comment_id=comment.id, file_id=asset.id, uploaded_by=current_user.id))
-    log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle_id,
-              action="comment_file_attached", actor_id=current_user.id, organization_id=organization_id,
-              detail={"filename": asset.filename})
-    db.commit()
-    db.refresh(asset)
-    return asset
 
 
-@router.delete(
-    "/guiding-principles/{guiding_principle_id}/comments/{comment_id}/files/{file_id}",
-    status_code=status.HTTP_204_NO_CONTENT,
-)
+@router.delete("/guiding-principles/{guiding_principle_id}/comments/{comment_id}/files/{file_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_org_guiding_principle_comment_attachment(
     organization_id: UUID, guiding_principle_id: UUID, comment_id: UUID, file_id: UUID,
     current_user: User = Depends(_require_guiding_principle_view), db: Session = Depends(get_db),
 ):
-    _get_guiding_principle(db, organization_id, guiding_principle_id)
-    comment = db.get(GuidingPrincipleComment, comment_id)
-    if comment is None or comment.guiding_principle_id != guiding_principle_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Comment not found.")
-    if comment.author_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the comment's author may remove its attachments.")
-    link = db.scalar(
-        select(GuidingPrincipleCommentFile).where(
-            GuidingPrincipleCommentFile.comment_id == comment.id, GuidingPrincipleCommentFile.file_id == file_id
-        )
-    )
-    if link is None:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "File not attached to this comment.")
-    asset = db.get(FileAsset, file_id)
-    db.delete(link)
-    db.flush()
-    if asset is not None:
-        delete_file(db, asset)
-    log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle_id, action="comment_file_removed",
-              actor_id=current_user.id, organization_id=organization_id, detail={"file_id": str(file_id)})
-    db.commit()
+    """Author-only; the stored file is deleted with its link."""
+    record = _get_guiding_principle(db, organization_id, guiding_principle_id)
+    att.remove_comment_attachment(db, GUIDING_PRINCIPLE_COMMENTS, record, comment_id, file_id, current_user, organization_id=organization_id)
 
 
 # --- Guiding Principle direct file attachments --------------------------------

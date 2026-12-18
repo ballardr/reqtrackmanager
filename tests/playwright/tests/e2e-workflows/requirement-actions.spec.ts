@@ -77,7 +77,7 @@ test.describe("requirement actions", () => {
     });
 
     await test.step("add a comment on the action's own discussion thread", async () => {
-      await page.getByPlaceholder("Add comment").fill("E2E: investigating the failure.");
+      await page.getByRole("textbox", { name: "Add a comment" }).fill("E2E: investigating the failure.");
       await page.getByRole("button", { name: "Add comment", exact: true }).click();
       await expect(page.getByText("E2E: investigating the failure.")).toBeVisible();
     });
