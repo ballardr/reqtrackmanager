@@ -9,7 +9,7 @@ Responsibilities:
 - Add, reply, edit, delete, resolve, move and re-anchor comments and pins; validate a pin against the type's provider.
 - Attach a file to a comment and remove it (`attach_file`, `remove_file`); a file goes with its comment.
 - Count a comment's reactions and set or clear the viewer's reaction (`reaction_state`, `set_reaction`).
-- Clear a record's comments and their files when the record is deleted (`forget_record_comments`).
+- Clear a record's comments, their files and its subscriptions when the record is deleted (`forget_record_comments`).
 - `owner_columns`: the owner columns of a record's comment rows (its project, else its organisation).
 
 Design decisions:
@@ -45,6 +45,7 @@ from app.models.record_comment import (
 )
 from app.models.user import User
 from app.modules.registry import RecordCommentProvider, get_record_comment_providers
+from app.services import engagement
 from app.services.audit import log_event
 from app.services.files import delete_file, upload_file
 from app.services.link_graph import ArtefactResolver
@@ -670,7 +671,9 @@ def anchored_threads(
 
 def forget_record_comments(db: Session, artefact_type: str, record_id: uuid.UUID) -> None:
     """Removes every comment and pin of a record being deleted (no foreign key reaches a record, so a delete path
-    calls this beside `forget_record_placements`), with the files attached to them. Does not commit."""
+    calls this beside `forget_record_placements`), with the files attached to them, and the subscriptions to the
+    record. Does not commit."""
+    engagement.forget_record_subscriptions(db, artefact_type, record_id)
     drop_files(db, list(db.scalars(
         select(RecordComment.id).where(RecordComment.artefact_type == artefact_type, RecordComment.record_id == record_id)
         .order_by(RecordComment.id)

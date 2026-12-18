@@ -107,7 +107,7 @@ def test_requirement_subscription_toggle_and_comment_notification(client, admin_
         json={"body": "Update on this requirement"}, headers=auth_headers(admin_token),
     )
     notifications = client.get("/api/v1/notifications", headers=auth_headers(subscriber_token)).json()
-    assert any(n["title"] == "New comment on a requirement you follow" for n in notifications)
+    assert any(n["title"].startswith("New comment on ") and n["entity_id"] == req["id"] for n in notifications)
 
     unsubscribed = client.delete(
         f"/api/v1/projects/{project['id']}/requirements/{req['id']}/subscription",
@@ -144,7 +144,7 @@ def test_change_request_subscription_and_comment_notification(client, admin_toke
         json={"body": "Any update?"}, headers=auth_headers(admin_token),
     )
     notifications = client.get("/api/v1/notifications", headers=auth_headers(subscriber_token)).json()
-    assert any(n["title"] == "New comment on a change request you follow" for n in notifications)
+    assert any(n["title"].startswith("New comment on ") and n["entity_id"] == cr["id"] for n in notifications)
 
 
 def test_org_advanced_settings_roundtrip_and_password_never_returned(client, admin_token, org_id):

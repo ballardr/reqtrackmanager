@@ -78,7 +78,7 @@ test.describe("record header", () => {
       await page.goto(`${base}/requirements/${requirement.id}`);
       await page.getByRole("button", { name: "Requirement actions" }).click();
       await page.getByRole("menuitem", { name: "Subscribe", exact: true }).click();
-      await expect(page.getByText("Subscribed", { exact: true })).toBeVisible();
+      await expect(page.getByRole("tab", { name: /^Watching \(\d+\)$/ })).toBeVisible();
       await page.getByRole("button", { name: "Requirement actions" }).click();
       await expect(page.getByRole("menuitem", { name: "Unsubscribe", exact: true })).toBeVisible();
       await page.keyboard.press("Escape");

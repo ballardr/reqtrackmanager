@@ -3,7 +3,7 @@ Tests for the generic approval and comment notices on Decisions (`services.recor
 
 Covers who is told when a Decision awaits approval (holders of the approval right who may open it, never the actor or
 a member without the right), who is told of the decision (its author and owner), and the comment notice (owner and
-earlier commenters, never the commenter).
+subscribers, never the commenter).
 """
 
 from __future__ import annotations
@@ -88,7 +88,7 @@ def test_approval_and_rejection_tell_the_author_and_owner(client, admin_token):
     assert _inbox(client, approver, DECIDED) == [], "the approver made the move and is not told"
 
 
-def test_a_comment_tells_the_owner_and_earlier_commenters_but_not_the_author_of_it(client, admin_token):
+def test_a_comment_tells_the_owner_and_subscribers_but_not_the_author_of_it(client, admin_token):
     _org, project, type_id, admin, (_aid, author), (_pid, approver), bystander = _world(client, admin_token, "Decision notices four")
     decision = _create_decision(client, author, project["id"], type_id)
     url = f"{_base(project['id'])}/{decision['id']}/comments"
@@ -99,5 +99,24 @@ def test_a_comment_tells_the_owner_and_earlier_commenters_but_not_the_author_of_
     assert [n["body"] for n in to_author] == ["Needs a cost estimate"]
     assert to_author[0]["title"].startswith("New comment on ")
     to_approver = _inbox(client, approver, "comment_added")
-    assert [n["body"] for n in to_approver] == ["Added one"], "an earlier commenter is told of the reply"
+    assert [n["body"] for n in to_approver] == ["Added one"], "a first comment subscribes its author to the replies"
     assert _inbox(client, bystander, "comment_added") == []
+
+
+def test_a_decision_has_subscribers_and_the_first_comment_subscribes_its_author(client, admin_token):
+    _org, project, type_id, admin, (_aid, author), (_pid, approver), bystander = _world(client, admin_token, "Decision notices five")
+    decision = _create_decision(client, author, project["id"], type_id)
+    root = f"/api/v1/projects/{project['id']}/artefacts/decision/{decision['id']}"
+    comments = f"{_base(project['id'])}/{decision['id']}/comments"
+    assert client.get(f"{root}/subscription", headers=auth_headers(approver)).json()["subscribed"] is False
+
+    assert client.post(comments, json={"body": "A question"}, headers=auth_headers(approver)).status_code == 201
+    assert client.get(f"{root}/subscription", headers=auth_headers(approver)).json()["subscribed"] is True
+    assert client.put(f"{root}/subscription", headers=auth_headers(bystander)).status_code == 204
+    assert {w["type"] for w in client.get(f"{root}/watchers", headers=auth_headers(admin)).json()} == {"user"}
+    assert len(client.get(f"{root}/watchers", headers=auth_headers(admin)).json()) == 2
+
+    assert client.post(comments, json={"body": "An answer"}, headers=auth_headers(author)).status_code == 201
+    assert [n["body"] for n in _inbox(client, bystander, "comment_added")] == ["An answer"]
+    assert [n["body"] for n in _inbox(client, approver, "comment_added")] == ["An answer"]
+    assert client.delete(f"{root}/subscription", headers=auth_headers(bystander)).status_code == 204

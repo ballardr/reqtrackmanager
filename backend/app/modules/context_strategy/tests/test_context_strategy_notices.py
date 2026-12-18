@@ -6,6 +6,8 @@ open it, and opens the record at its organisation page.
 
 from __future__ import annotations
 
+import uuid
+
 from app.modules.context_strategy.tests.test_context_strategy_api import (
     _create_org_strategy,
     _grant_org_module_role,
@@ -50,17 +52,65 @@ def test_an_organisation_strategy_asks_its_approvers_and_tells_its_author(client
     assert decided[0]["organization_id"] == org["id"]
 
 
-def test_a_comment_on_an_organisation_strategy_tells_the_earlier_commenter(client, admin_token):
+def test_a_comment_on_an_organisation_strategy_subscribes_its_author_who_hears_the_reply(client, admin_token):
     org, _project, admin = _setup(client, admin_token, "CtxStrategy Notice Comment Co")
     member_id = create_org_user(client, admin, org["id"], "notice_org_commenter@example.com")
     _grant_org_module_role(client, admin, org["id"], member_id, "org_strategy_approver")
     commenter = login(client, "notice_org_commenter@example.com", "Password123!")
     strategy = _create_org_strategy(client, admin, org["id"])
     url = f"{_org_base(org['id'])}/strategies/{strategy['id']}/comments"
+    state = f"/api/v1/orgs/{org['id']}/artefacts/strategy/{strategy['id']}/subscription"
 
+    assert client.get(state, headers=auth_headers(commenter)).json()["subscribed"] is False
     assert client.post(url, json={"body": "A first remark"}, headers=auth_headers(commenter)).status_code == 201
+    assert client.get(state, headers=auth_headers(commenter)).json()["subscribed"] is True
     assert client.post(url, json={"body": "A reply"}, headers=auth_headers(admin)).status_code == 201
 
     told = _inbox(client, commenter, "comment_added")
     assert [n["body"] for n in told] == ["A reply"]
     assert told[0]["project_id"] is None and told[0]["organization_id"] == org["id"]
+
+    assert client.delete(state, headers=auth_headers(commenter)).status_code == 204
+    assert client.get(state, headers=auth_headers(commenter)).json()["subscribed"] is False
+    assert client.post(url, json={"body": "Another reply"}, headers=auth_headers(admin)).status_code == 201
+    assert len(_inbox(client, commenter, "comment_added")) == 1
+
+
+def test_only_an_organisation_administrator_changes_the_watchers_of_an_organisation_strategy(client, admin_token):
+    org, _project, admin = _setup(client, admin_token, "CtxStrategy Watchers Co")
+    member_id = create_org_user(client, admin, org["id"], "watcher_org_member@example.com")
+    member = login(client, "watcher_org_member@example.com", "Password123!")
+    strategy = _create_org_strategy(client, admin, org["id"])
+    root = f"/api/v1/orgs/{org['id']}/artefacts/strategy/{strategy['id']}"
+    body = {"principal": {"type": "user", "id": member_id}}
+
+    assert client.post(f"{root}/watchers", json=body, headers=auth_headers(member)).status_code == 403
+    added = client.post(f"{root}/watchers", json=body, headers=auth_headers(admin))
+    assert added.status_code == 201, added.text
+    assert [w["id"] for w in added.json()] == [member_id]
+    state = client.get(f"{root}/subscription", headers=auth_headers(member)).json()
+    assert state["subscribed"] is True and state["can_manage_watchers"] is False
+    assert client.get(f"{root}/subscription", headers=auth_headers(admin)).json()["can_manage_watchers"] is True
+    outsider = {"principal": {"type": "user", "id": str(uuid.uuid4())}}
+    assert client.post(f"{root}/watchers", json=outsider, headers=auth_headers(admin)).status_code == 400
+    assert client.delete(f"{root}/watchers/user/{member_id}", headers=auth_headers(member)).status_code == 403
+    removed = client.delete(f"{root}/watchers/user/{member_id}", headers=auth_headers(admin))
+    assert removed.status_code == 200 and removed.json() == []
+
+
+def test_the_organisation_routes_refuse_a_record_the_organisation_does_not_own(client, admin_token):
+    org, _project, admin = _setup(client, admin_token, "CtxStrategy Watchers Refuse Co")
+    other_org, _other_project, other_admin = _setup(client, admin_token, "CtxStrategy Watchers Other Co")
+    strategy = _create_org_strategy(client, admin, org["id"])
+    paths = (
+        f"/api/v1/orgs/{org['id']}/artefacts/strategy/{uuid.uuid4()}/subscription",
+        f"/api/v1/orgs/{org['id']}/artefacts/no_such_type/{strategy['id']}/subscription",
+    )
+    for path in paths:
+        assert client.get(path, headers=auth_headers(admin)).status_code == 404
+    assert client.get(
+        f"/api/v1/orgs/{other_org['id']}/artefacts/strategy/{strategy['id']}/subscription", headers=auth_headers(other_admin),
+    ).status_code == 404, "another organisation's record is not found through this organisation"
+    assert client.get(
+        f"/api/v1/orgs/{other_org['id']}/artefacts/strategy/{strategy['id']}/subscription", headers=auth_headers(admin),
+    ).status_code == 403

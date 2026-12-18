@@ -40,7 +40,6 @@ import { RecordActivity } from "../components/RecordActivity";
 import { RecordTags } from "../components/RecordTags";
 import { RequirementPlaces } from "../components/RequirementPlaces";
 import { PrincipalBadge } from "../components/PrincipalBadge";
-import { useWatchingTab } from "../hooks/useWatchingTab";
 import { RequirementFields } from "../components/RequirementFields";
 import { EMPTY_REQUIREMENT_FIELDS, requirementTypeSelection, type RequirementFieldValues } from "../components/requirementFieldValues";
 import type { EffectiveTypeRow } from "../components/TypeVocabularyPanels";
@@ -132,10 +131,6 @@ export function RequirementDetailPage() {
   // project resolves, independent of the org-member-only calls below.
   const [loadError, setLoadError] = useState<string | null>(null);
   const [organizationId, setOrganizationId] = useState<string | null>(null);
-  const watchingTab = useWatchingTab({
-    recordPath: projectId && requirementId ? `/api/v1/projects/${projectId}/requirements/${requirementId}` : undefined,
-    organizationId: organizationId ?? undefined, projectId, canManage: canArchive, refreshKey: requirement?.is_subscribed,
-  });
   const [showResourcePicker, setShowResourcePicker] = useState(false);
   // Whether link add/remove is gated: the project's
   // `require_change_request_for_approved_links` plus the org's force (minus
@@ -593,7 +588,8 @@ export function RequirementDetailPage() {
       record={projectId && requirementId ? { projectId, artefactType: "requirement", artefactId: requirementId } : undefined}
       pictures={{ files, upload: requirement.is_locked ? undefined : attachPicture }}
       activity={projectId && requirementId ? <RecordActivity projectId={projectId} artefactType="requirement" artefactId={requirementId} refreshToken={linksRefreshToken} /> : undefined}
-      extraTabs={watchingTab ? [watchingTab] : []}
+      watchingRefreshKey={requirement?.is_subscribed}
+      onSubscriptionChange={reload}
       contained={false}
       aside={
         projectId && requirementId ? (
@@ -620,12 +616,7 @@ export function RequirementDetailPage() {
         code={requirement.unique_code}
         approval={approval.status}
         tags={projectId && requirementId ? <RecordTags projectId={projectId} artefactType="requirement" artefactId={requirementId} /> : undefined}
-        badges={
-          <>
-            {requirement.is_archived && <Badge>{strings.requirements.archivedBadge}</Badge>}
-            {requirement.is_subscribed && <Badge tone="info">{strings.requirements.subscribed}</Badge>}
-          </>
-        }
+        badges={requirement.is_archived ? <Badge>{strings.requirements.archivedBadge}</Badge> : undefined}
         actions={[
           {
             label: requirement.is_subscribed ? strings.requirements.unsubscribe : strings.requirements.subscribe,

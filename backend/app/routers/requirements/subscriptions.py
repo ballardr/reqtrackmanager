@@ -35,7 +35,7 @@ def subscribe_to_requirement(
     """Opts the caller into notifications for this specific requirement
     (independent of their broad per-type notification preferences)."""
     _get_requirement_in_project(db, project_id, requirement_id)
-    engagement.subscribe(db, current_user.id, "requirement", requirement_id)
+    engagement.subscribe(db, current_user.id, "requirement", requirement_id, project_id=project_id)
 
 
 @router.delete("/{requirement_id}/subscription", status_code=status.HTTP_204_NO_CONTENT)
@@ -65,7 +65,7 @@ def add_requirement_watcher(
 ):
     """Adds a user or group as a watcher (project managers and administrators). Returns the watchers."""
     _get_requirement_in_project(db, project_id, requirement_id)
-    return engagement.add_watching(db, project, "requirement", requirement_id, payload.principal, current_user)
+    return engagement.add_watching(db, project, "requirement", requirement_id, payload.principal, current_user, owner_project_id=project.id)
 
 
 @router.delete("/{requirement_id}/watchers/{watcher_type}/{watcher_id}", response_model=list[PrincipalOut])

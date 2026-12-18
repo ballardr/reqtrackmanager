@@ -8,8 +8,8 @@ Responsibilities:
 - Tell the people who may approve a record that it awaits approval, when a move takes it to the step before a gated
   state (`queue_move_notice`, called by `services.lifecycles.check_move`).
 - Tell a record's author and owners when it is approved or refused (the same call).
-- Tell a record's owners and earlier commenters about a new comment (`queue_comment_notice`, called by the two
-  comment-writing services).
+- Tell a record's subscribers and owners about a new comment (`queue_comment_notice`, called by the two
+  comment-writing services), and subscribe a person to a record when they make their first comment on it.
 - Read who is acting from the session (`services.acting_user`), so a move needs no extra argument.
 
 Design decisions:
@@ -26,9 +26,13 @@ Design decisions:
 - A type that sends its own notices says why in `LifecycleDefinition.notifies_itself` and gets none of these.
 - A record owned by the organisation notifies through `Notification.organization_id`, which the notification target
   resolves to the organisation page of the record.
+- A comment notice goes to the record's subscribers (`services.engagement`: users, and the members of watching
+  groups) and its owners. A person's first comment on a record subscribes them, so they hear of the replies until
+  they unsubscribe; a later comment never subscribes again, so an unsubscribe holds. Subscribing is part of the
+  comment's own transaction; only the sending is deferred.
 
 Dependencies: `services.lifecycles`, `services.notifications`, `services.principals`, `services.link_graph`,
-`services.approval_separation`, `modules.registry`.
+`services.approval_separation`, `services.engagement`, `modules.registry`.
 """
 
 from __future__ import annotations
@@ -45,7 +49,7 @@ from sqlalchemy.orm import Session
 from app.code_rules import leading_code
 from app.database import SessionLocal
 from app.models.enums import OrgRole
-from app.models.notification import Notification, NotificationType
+from app.models.notification import NotificationType
 from app.models.organization import Organization, UserOrgRole
 from app.models.project import Project
 from app.models.record_comment import RecordComment
@@ -57,7 +61,7 @@ from app.modules.registry import (
     get_organization_artefact_summary,
 )
 from app.schemas.principal import PrincipalRef
-from app.services import after_commit, approval_separation, notifications
+from app.services import after_commit, approval_separation, engagement, notifications
 from app.services.acting_user import acting_user_id
 from app.services.codes import qualify
 from app.services.link_graph import ArtefactResolver
@@ -155,13 +159,42 @@ def queue_move_notice(
 
 
 def queue_comment_notice(db: Session, comment_id: uuid.UUID) -> None:
-    """Queues the notice of a new comment, to be sent once the request commits.
+    """Subscribes the commenter on their first comment on the record and queues the notice of the comment, to be sent
+    once the request commits.
 
     Args:
         db: The session that added the comment.
         comment_id: The comment (already flushed).
     """
+    comment = db.get(RecordComment, comment_id)
+    if comment is not None:
+        subscribe_first_time_commenter(db, comment)
     after_commit.defer(db, send_comment_notice, comment_id)
+
+
+def subscribe_first_time_commenter(db: Session, comment: RecordComment) -> None:
+    """Subscribes the comment's author to its record unless they have commented on it before.
+
+    A person who unsubscribed after their first comment is not subscribed again by a later one. Adds the row to the
+    session without committing.
+
+    Args:
+        db: The session that added the comment.
+        comment: The new comment (flushed).
+    """
+    if comment.author_id is None:
+        return
+    earlier = db.scalar(
+        select(RecordComment.id).where(
+            RecordComment.artefact_type == comment.artefact_type, RecordComment.record_id == comment.record_id,
+            RecordComment.author_id == comment.author_id, RecordComment.id != comment.id,
+        ).limit(1)
+    )
+    if earlier is None:
+        engagement.subscribe(
+            db, comment.author_id, comment.artefact_type, comment.record_id,
+            project_id=comment.project_id, organization_id=comment.organization_id, commit=False,
+        )
 
 
 @dataclass(frozen=True)
@@ -366,30 +399,8 @@ def send_move_notice(
         db.commit()
 
 
-def _earlier_commenters(db: Session, comment: RecordComment) -> set[uuid.UUID]:
-    """The authors of the other comments on the record."""
-    return set(db.scalars(
-        select(RecordComment.author_id).where(
-            RecordComment.artefact_type == comment.artefact_type, RecordComment.record_id == comment.record_id,
-            RecordComment.id != comment.id, RecordComment.author_id.is_not(None),
-        ).distinct()
-    ))
-
-
-def _already_told(db: Session, comment: RecordComment) -> set[uuid.UUID]:
-    """The people the request that added the comment already notified about it (a follower of a requirement or change
-    request), so a person is not told twice."""
-    return set(db.scalars(
-        select(Notification.user_id).where(
-            Notification.type == NotificationType.COMMENT_ADDED.value,
-            Notification.entity_type == comment.artefact_type, Notification.entity_id == str(comment.record_id),
-            Notification.created_at >= comment.created_at,
-        )
-    ))
-
-
 def send_comment_notice(comment_id: uuid.UUID) -> None:
-    """The deferred job of `queue_comment_notice`: tells the record's owners and earlier commenters.
+    """The deferred job of `queue_comment_notice`: tells the record's subscribers and owners.
 
     Opens its own session. Does nothing when the comment or its record's place no longer exists.
 
@@ -405,8 +416,9 @@ def send_comment_notice(comment_id: uuid.UUID) -> None:
             return
         author_ids = [comment.author_id] if comment.author_id is not None else []
         owners = principal_recipients(db, owner_refs(db, comment.artefact_type, comment.record_id), exclude=author_ids)
-        owners |= _earlier_commenters(db, comment) - set(author_ids)
-        owners -= _already_told(db, comment)
+        owners |= engagement.get_subscriber_ids(
+            db, comment.artefact_type, comment.record_id, exclude_user_id=comment.author_id,
+        )
         author = db.get(User, comment.author_id)
         excerpt = comment.body[:_EXCERPT]
         for user in _active_users(db, owners):

@@ -34,7 +34,6 @@ import { RecordTags } from "../components/RecordTags";
 import { ApproveChangeRequestDialog } from "../components/ApproveChangeRequestDialog";
 import { ArtefactCommentsSection } from "../components/ArtefactCommentsSection";
 import { PrincipalBadge } from "../components/PrincipalBadge";
-import { useWatchingTab } from "../hooks/useWatchingTab";
 import { PrincipalFormField } from "../components/PrincipalFormField";
 import { Modal } from "../components/Modal";
 import { ProposedLinksSection } from "../components/ProposedLinksSection";
@@ -84,10 +83,6 @@ export function ChangeRequestDetailPage() {
   const [newTaskDescription, setNewTaskDescription] = useState("");
   const [newTaskAssignee, setNewTaskAssignee] = useState<PrincipalRef | null>(null);
   const [organizationId, setOrganizationId] = useState<string | undefined>(undefined);
-  const watchingTab = useWatchingTab({
-    recordPath: projectId && crId ? `/api/v1/projects/${projectId}/change-requests/${crId}` : undefined,
-    organizationId, projectId, canManage: canManageTasks, refreshKey: cr?.is_subscribed,
-  });
   const [tally, setTally] = useState<ChangeRequestVoteTally | null>(null);
   const [voteComment, setVoteComment] = useState("");
   const [showVoteComments, setShowVoteComments] = useState(false);
@@ -344,7 +339,8 @@ export function ChangeRequestDetailPage() {
     <DetailLayout
       record={projectId ? { projectId, artefactType: "change_request", artefactId: cr.id } : undefined}
       contained={false}
-      extraTabs={watchingTab ? [watchingTab] : []}
+      watchingRefreshKey={cr?.is_subscribed}
+      onSubscriptionChange={reload}
       activity={projectId ? <RecordActivity projectId={projectId} artefactType="change_request" artefactId={cr.id} refreshToken={refreshToken} /> : undefined}
       aside={projectId ? <ArtefactLinksPanel projectId={projectId} artefactType="change_request" artefactId={cr.id} refreshToken={refreshToken} /> : null}
     >
@@ -355,7 +351,6 @@ export function ChangeRequestDetailPage() {
         code={cr.unique_code}
         approval={approval.status}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="change_request" artefactId={cr.id} /> : undefined}
-        badges={cr.is_subscribed ? <Badge tone="info">{strings.requirements.subscribed}</Badge> : undefined}
         actions={[
           {
             label: cr.is_subscribed ? strings.requirements.unsubscribe : strings.requirements.subscribe,

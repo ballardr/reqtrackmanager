@@ -2404,10 +2404,10 @@ flowchart LR
 ```
 
 - **Read and write rule.** Reading and commenting follow the record's own visibility (`ArtefactResolver`, so a hidden record answers 404 and a module that is off answers 404) and the project view right; a provider cannot loosen it. Editing and attaching a file are the author only; deleting a comment (with its files) is the author or a person with `manage` on the type, and moving another person's pin needs `manage`. A comment is Markdown (up to 20,000 characters) and takes files: a comment file is read under the same rule as the record (`routers/files.py` authorises it through `RecordCommentFile`), and one on an organisation-owned record is an organisation resource. Every change is audited by id and count, never text, and comment text is searchable only when a person asks (`SearchComments` over the shared table with a `where` on the type).
-- **Reactions and notification hook.** A comment carries a heart per person (`reaction_count`, `reacted_by_me`; one row per person and comment in `record_comment_reactions`). A kit-based type adds `PUT`/`DELETE .../comments/{id}/reaction` with one call to `services.comment_reaction_routes.add_reaction_routes` (the type's own view gate and record lookup); the generic path serves them itself. `AttachmentKit.on_added` runs in the add transaction: the Requirement, Change Request and Action kits (`services.core_comments`) use it to notify the record's subscribers, other types set none. Reactions are not carried in a bundle (a derived social signal tied to accounts, not record content).
+- **Reactions and notification hook.** A comment carries a heart per person (`reaction_count`, `reacted_by_me`; one row per person and comment in `record_comment_reactions`). A kit-based type adds `PUT`/`DELETE .../comments/{id}/reaction` with one call to `services.comment_reaction_routes.add_reaction_routes` (the type's own view gate and record lookup); the generic path serves them itself. A comment's notice and the subscription a first comment gives its author are the shared sender's (`services.record_notices`, §4l28), so no kit has a notification hook. Reactions are not carried in a bundle (a derived social signal tied to accounts, not record content).
 - **Anchors.** A pin is anchored to a record key (`node`, `edge`: for the architecture diagram an element id placed on it and a connection id), never a canvas id, validated by `validate_anchor`. A pin keeps its last position, so one whose anchor leaves the drawing stays where it was and is flagged.
 - **What the module still does.** Opt each type in; if its list endpoint is probed, serve `GET`/`POST <kind>/{id}/comments` under its own path (the architecture module's `comments.add_comment_routes` does); call `record_comments.forget_record_comments` where a record is hard-deleted (project and organisation deletion cascade on their own); carry `comments` and `comment_pins` in its bundle rows with `services.bundle_comments` (`export_comments`, `import_comments`) and remove them in its template reset (`strip_comments`); add the shared comment table to the type's `SearchComments`; and generate threads in its perf generator.
-- **Notifications.** A new comment on any record tells the record's owners and earlier commenters (§4l28); unread markers, mentions and a live channel are not built.
+- **Notifications.** A new comment on any record tells the record's owners and subscribers (§4l28, §4l29); unread markers, mentions and a live channel are not built.
 
 ### 4l9. Baselines: records in a snapshot
 
@@ -4549,7 +4549,7 @@ flowchart LR
     M["check_move<br/>a forward move"] --> C{"classify_move"}
     C -->|"step before a gated state"| Q["after commit:<br/>approvers"]
     C -->|"gated or refusal state"| D["after commit:<br/>author and owners"]
-    W["add_comment<br/>both comment services"] --> O["after commit:<br/>owners and earlier commenters"]
+    W["add_comment<br/>both comment services"] --> O["after commit:<br/>owners and subscribers"]
     Q --> N["notify()"]
     D --> N
     O --> N
@@ -4559,13 +4559,33 @@ flowchart LR
 | --- | --- | --- | --- |
 | Approval requested | `record_approval_requested` | A move enters the step whose next step is a gated state on the path (Under review before Approved; the earlier step when a project turned the review off) | People for whom the type's own `entry_guard` accepts a move into the gated state, among the project's members and the organisation's administrators, except the actor and a creator whom approval separation bars |
 | Decided | `record_decided` | A move enters a gated state on the path (approved) or one of `LifecycleDefinition.refusal_states` (rejected) | The record's creator and owners (users, and the members of groups), except the actor |
-| New comment | `comment_added` | A comment is added | The record's owners and earlier commenters, except the author; a follower of a requirement or change request is told by the follower hook, once |
+| New comment | `comment_added` | A comment is added | The record's owners and its subscribers (users, and the members of watching groups; §4l29), except the author |
 
 - **Who is told.** Only a person who may already open the record: the link graph's visibility rule (`ArtefactResolver`) for a project record, membership of the organisation (with the module on) for an organisation-owned one, which `services.record_notices` reads through `get_organization_artefact_summary`. The person who acted is never told. Owners come from the `owner` and `assignee` fields the module already declares as `PrincipalReference`s, so a group owner reaches every member (users and groups on parity); a type with no such field notifies only the creator and commenters.
 - **When.** After the commit (`services.after_commit.defer`), in the job's own session: finding approvers asks the type's guard of each candidate, which costs statements in proportion to the project's people, and a write request does not pay it (the write ceilings count only the request). A move that rolls back sends nothing. Delivery is at most once, as for email. A baseline that moves many records (`services.lifecycles.moves_checked`) sends no per-record notice.
 - **What a type declares.** Nothing for the generic notices, beyond what it already has: an `entry_guard` and `record_model` on its gated lifecycle, `PrincipalReference`s for its owner fields and a summary provider. Optional: `refusal_states` (off-path states that mean a refusal), `organization_entry_guard` (the guard for an organisation-owned record; without it nobody is asked to approve one) and `notifies_itself`.
 - **An organisation-owned record** has no project, so the notification carries `Notification.organization_id`; the `record` target kind opens it at the module's `orgArtefactPaths` page, and a scoped token (which sees only project notifications) never lists it.
 - **Not covered.** A record that goes from its first state straight to the gated state (every optional step off) has no request step, so nobody is asked. Risk acceptance is a gated state off the main path and is not a request.
+
+### 4l29. Subscribers on every record
+
+One `subscriptions` table and one set of routes serve every registered record type, core and module, with no per-module code.
+
+```mermaid
+flowchart LR
+    T["Watching tab<br/>(DetailLayout, record passed)"] --> R["/projects/id/artefacts/type/id<br/>subscription, watchers"]
+    R --> S["services.engagement<br/>subscribe, add_watching"]
+    C["first comment by a person"] --> F["record_notices.<br/>subscribe_first_time_commenter"]
+    F --> S
+    S --> DB["subscriptions<br/>entity_type, entity_id, project_id or organization_id"]
+    DB --> N["send_comment_notice<br/>owners + get_subscriber_ids"]
+```
+
+- **Routes.** Under `/projects/{id}/artefacts/{type}/{id}`: `GET /subscription` (the caller's state: `subscribed`, `can_manage_watchers`, `organization_id`), `PUT` and `DELETE /subscription` (any person who can open the record), `GET /watchers`, and `POST` and `DELETE /watchers` (project-settings management). A record the caller cannot open, or an unregistered type, answers 404. The requirement and change request routes keep their addresses over the same service.
+- **Ownership.** `Subscription.project_id` or `organization_id` (exactly one) names the record's owner, with a cascade foreign key, so deleting a project or organisation removes its subscriptions and `remove_subscriptions_and_favorites_for_projects` removes a person's when they lose access (also by organisation, for records the organisation owns). `forget_record_comments` clears a deleted record's subscriptions. `entity_type` is a plain string validated against the registry, as `ArtefactTag.artefact_type` is.
+- **First comment.** `queue_comment_notice` subscribes the author when they have no earlier comment on the record, in the comment's own transaction; a later comment never subscribes again, so an unsubscribe holds. A record the organisation owns is served the same way under `/orgs/{organization_id}/artefacts/{type}/{id}` (any organisation member follows and unfollows; an organisation administrator manages the watchers), and its organisation page passes `organizationRecord` to `DetailLayout`.
+- **Recipients.** `engagement.get_subscriber_ids`: each subscribed user, and each member of a watching group who holds a role on the record's project, as they are when the notice is sent; the sender then keeps only people who may open the record. Existing commenters were not subscribed by the migration.
+- **The tab.** `DetailLayout` draws it for every page that passes `record` and an aside (`useRecordWatching`); it reloads when the thread posts a comment (`utils/commentEvents`) because a first comment subscribes.
 
 ---
 

@@ -22,6 +22,7 @@ import { fileUrl } from "../api/client";
 import type { FileAsset } from "../api/types";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { t } from "../i18n/strings";
+import { announceCommentPosted } from "../utils/commentEvents";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { DetailCard } from "./DetailCard";
 import { IconAction } from "./IconAction";
@@ -95,6 +96,7 @@ export function ArtefactCommentsSection<T extends ArtefactComment>({
     setPosting(true);
     try {
       const comment = await onPost(newComment);
+      announceCommentPosted();
       for (const file of pendingFiles) {
         if (onUploadAttachment && comment) await onUploadAttachment(comment.id, file);
       }

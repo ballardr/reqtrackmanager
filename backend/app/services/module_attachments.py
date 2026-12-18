@@ -9,7 +9,7 @@ in core so a module never imports another module's package (the modular feature 
 
 Comments are the shared `record_comments` rows of the kit's `artefact_type` (`services.record_comments`), so a type's
 comment routes keep their own response shape while the storage, files, reactions, deletion and limits are one
-mechanism. A type that must tell someone when a comment is added passes `AttachmentKit.on_added`.
+mechanism.
 
 All operations are scope-agnostic: an artefact is "org-scoped" exactly when it has an `organization_id` set (a
 project-only artefact such as a Need has none), which decides whether uploads are org shared resources. Callers pass
@@ -67,8 +67,6 @@ class AttachmentKit:
         moderator: Whether a person may delete another person's comment on a record: called with the session, the
             person, and the record's project id and organisation id (one of them `None`). Omitted: they hold `manage`
             on the artefact type where the record lives (`_holds_manage`).
-        on_added: Called with the session, the new comment, the record and the author after a comment is added and
-            before it commits (a type's follower notifications); it must not commit.
         log_filenames: Whether audit events carry the uploaded filename. Off
             for artefacts about identifiable people, where a filename can
             itself be personal data that erasure would otherwise leave behind.
@@ -81,7 +79,6 @@ class AttachmentKit:
     comment_out: Any = None
     log_filenames: bool = True
     moderator: Callable[[Session, User, uuid.UUID | None, uuid.UUID | None], bool] | None = None
-    on_added: Callable[[Session, RecordComment, Any, User], None] | None = None
 
     def moderates(self, db: Session, user: User, project_id: uuid.UUID | None, organization_id: uuid.UUID | None) -> bool:
         """Whether `user` may delete another person's comment on a record of this type that lives in the project (or, with
@@ -218,8 +215,6 @@ def add_comment(db: Session, kit: AttachmentKit, artefact: Any, user: User, body
     db.flush()
     log_event(db, entity_type=kit.artefact_type, entity_id=artefact.id, action="comment_added",
               actor_id=user.id, detail=_comment_detail(comment), **scope_ids)
-    if kit.on_added is not None:
-        kit.on_added(db, comment, artefact, user)
     record_notices.queue_comment_notice(db, comment.id)
     db.commit()
     db.refresh(comment)

@@ -618,6 +618,10 @@ A point a line passes through between its two ends (a vertex of the line), so it
 
 A named on/off control on a block diagram that shows or hides a group of elements and connections, for example "Security devices". Flipping it changes only what is shown; hidden elements between two shown ones are bridged by a dashed line. See [Block diagram editor](../modules/system-architecture-module/block-diagram-editor.md).
 
+#### Watching
+
+Following a record to be told of its new comments. A person subscribes from the record's *Watching* tab (and a first comment subscribes its author); a project manager adds other users and groups. See [Notifications and email](../core-features/notifications-and-email.md#watching-a-record).
+
 #### Weighted demand
 
 The sum of the weights of the distinct people and Personas who asked for an [enhancement request](#enhancement-request) (a Stakeholder's Influence level, a Persona's weight), counting each only once. See [Product Feedback → Demand and merging](../modules/product-feedback-module/demand-and-merging.md).

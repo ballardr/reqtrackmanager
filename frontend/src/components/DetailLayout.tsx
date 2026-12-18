@@ -16,13 +16,15 @@
  *   with attachments passes `pictures` so its Markdown fields offer a Picture button.
  * - It renders its own `.container` unless `contained` is false.
  * - A page passes `record`, and the cards modules add to every record detail page (`ModuleRecordCard`) are placed
- *   among its own by their rank.
+ *   among its own by their rank. A page that passes `record` (or `organizationRecord`, for a record the organisation owns) and an aside also gets the Watching tab (`useRecordWatching`)
+ *   after Activity: every viewer subscribes or unsubscribes, a manager adds and removes watchers.
  */
 import { PanelRightClose, PanelRightOpen } from "lucide-react";
 import type { ReactNode } from "react";
 
 import { useNarrowViewport } from "../hooks/useNarrowViewport";
 import { useProjectEnabledModules } from "../hooks/useProjectEnabledModules";
+import { useRecordWatching } from "../hooks/useRecordWatching";
 import { useUiPreference } from "../hooks/useUiPreference";
 import { useStrings } from "../context/TerminologyContext";
 import { installedModules } from "../modules/registry";
@@ -71,7 +73,10 @@ export const DETAIL_ASIDE_BREAKPOINT_PX = 1279;
  * @param contained Wrap in `.container` (default); false for a page already inside a wrapper.
  * @param pictures The record's attachments and upload, for the Picture button of the page's Markdown fields; omitted for a
  *   record with no attachments.
- * @param record The page's record, to show the cards modules add; omitted for a page that is not about one record.
+ * @param record The page's record, to show the cards modules add and the Watching tab; omitted for a page that is not about one record.
+ * @param organizationRecord The page's record when the organisation owns it (no project), for the Watching tab alone; a page passes this or `record`.
+ * @param watchingRefreshKey Reloads the Watching tab when it changes (a page whose header also subscribes passes the record's own flag).
+ * @param onSubscriptionChange Called after the Watching tab subscribes or unsubscribes the viewer, so a page showing the flag elsewhere reloads.
  */
 export function DetailLayout({
   children,
@@ -83,6 +88,9 @@ export function DetailLayout({
   contained = true,
   pictures,
   record,
+  organizationRecord,
+  watchingRefreshKey,
+  onSubscriptionChange,
 }: {
   children: ReactNode;
   aside?: ReactNode;
@@ -93,22 +101,27 @@ export function DetailLayout({
   contained?: boolean;
   pictures?: MarkdownImageSource;
   record?: DetailRecord;
+  organizationRecord?: { organizationId: string; artefactType: string; artefactId: string };
+  watchingRefreshKey?: unknown;
+  onSubscriptionChange?: () => void;
 }) {
   const strings = useStrings();
   const narrow = useNarrowViewport(DETAIL_ASIDE_BREAKPOINT_PX);
   const [collapsed, setCollapsed] = useUiPreference<boolean>("detail_aside_collapsed", false);
   const label = asideLabel ?? strings.artefactLinks.title;
+  const watchingTab = useRecordWatching(aside === undefined || aside === null ? undefined : (record ?? organizationRecord), watchingRefreshKey, onSubscriptionChange);
+  const tabs = watchingTab ? [...extraTabs, watchingTab] : extraTabs;
   // Empty means the viewer has not chosen yet, so a tab's `defaultOpen` applies.
   const [storedTab, setStoredTab] = useUiPreference<string>("detail_aside_tab", "");
   const strip = [
     { key: "links", label, order: LINKS_ORDER },
     ...(activity ? [{ key: "activity", label: strings.recordActivity.title, order: ACTIVITY_ORDER }] : []),
-    ...extraTabs.map(({ key, label: extraLabel, order }) => ({ key, label: extraLabel, order: order ?? EXTRA_ORDER })),
+    ...tabs.map(({ key, label: extraLabel, order }) => ({ key, label: extraLabel, order: order ?? EXTRA_ORDER })),
   ].sort((a, b) => a.order - b.order);
   const tab: AsideTab = strip.some((entry) => entry.key === storedTab)
     ? storedTab
-    : (extraTabs.find((extra) => extra.defaultOpen)?.key ?? "links");
-  const tabbed = activity || extraTabs.length > 0;
+    : (tabs.find((extra) => extra.defaultOpen)?.key ?? "links");
+  const tabbed = activity || tabs.length > 0;
   const { modules } = useProjectEnabledModules(record?.projectId ?? null);
   const enabled = new Set(modules.map((module) => module.module_key));
   const added = record
@@ -160,7 +173,7 @@ export function DetailLayout({
                 {activity && tab === "activity" && (
                   <div {...tabPanelProps(ASIDE_TAB_ID_PREFIX, "activity")}>{activity}</div>
                 )}
-                {extraTabs.map((extra) => (
+                {tabs.map((extra) => (
                   <div key={extra.key} {...tabPanelProps(ASIDE_TAB_ID_PREFIX, extra.key)} hidden={tab !== extra.key}>
                     {extra.content}
                   </div>

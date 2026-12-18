@@ -1,7 +1,7 @@
 """
 Tests for the generic notices every record type gets (`services.record_notices`): the reading of a state move, the
 registry guarantee that every gated lifecycle is covered, deferral until the commit, and the comment notice on a core
-record (recipients, no duplicate for a follower, a person who may no longer open the record).
+record (owners and subscribers, no duplicate for a subscriber, a person who may no longer open the record).
 
 Per-module behaviour (a Decision's approvers, an organisation-owned Strategy) is tested in the module's own tests.
 """
@@ -115,7 +115,7 @@ def _comment_notices(client, token, requirement_id: str) -> list[dict]:
     return [n for n in listed if n["type"] == "comment_added" and n["entity_id"] == requirement_id]
 
 
-def test_a_comment_tells_the_owner_and_earlier_commenters_once(client, admin_token, org_id):
+def test_a_comment_tells_the_owner_and_subscribers_once(client, admin_token, org_id):
     project = create_project(client, admin_token, org_id)
     component_id, category_id = create_component_and_category(client, admin_token, project["id"])
     requirement = _requirement(client, admin_token, project["id"], component_id, category_id)
@@ -135,9 +135,9 @@ def test_a_comment_tells_the_owner_and_earlier_commenters_once(client, admin_tok
     owner_told = _comment_notices(client, admin_token, requirement["id"])
     assert [n["body"] for n in owner_told] == ["First"]
     person_told = _comment_notices(client, person_token, requirement["id"])
-    assert [n["body"] for n in person_told] == ["Second"], "an earlier commenter hears of the next comment"
+    assert [n["body"] for n in person_told] == ["Second"], "a first comment subscribes its author to the replies"
     assert len(_comment_notices(client, follower_token, requirement["id"])) == 2, "one notice per comment, not two"
-    assert all(n["title"] == "New comment on a requirement you follow" for n in _comment_notices(client, follower_token, requirement["id"]))
+    assert all(n["title"].startswith("New comment on ") for n in _comment_notices(client, follower_token, requirement["id"]))
 
 
 def test_a_person_who_can_no_longer_open_the_record_is_not_told(client, admin_token, org_id):

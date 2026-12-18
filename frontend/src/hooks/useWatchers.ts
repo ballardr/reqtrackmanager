@@ -1,11 +1,10 @@
 /**
  * Module: hooks/useWatchers
  *
- * The users and groups watching one requirement or change request, loaded from `{recordPath}/watchers`,
- * with add and remove that post to the same path and toast the outcome. The list holds both the people a
- * project manager added and those who subscribed themselves (the record header menu's Subscribe action).
- * It lives in a hook, not in the panel, because the record page needs the count for its "Watching" tab label
- * and must know whether to show the tab at all.
+ * The users and groups watching one record, loaded from `{recordPath}/watchers`, with add and remove that post
+ * to the same path and toast the outcome. The list holds the people a project manager added, those who subscribed
+ * themselves and those whose first comment subscribed them. It lives in a hook, not in the panel, because the record
+ * page needs the count for its "Watching" tab label (`useRecordWatching`).
  */
 import { useCallback, useEffect, useState } from "react";
 
@@ -26,10 +25,9 @@ export interface Watchers {
 }
 
 /**
- * @param recordPath API path of the record (`/api/v1/projects/{id}/requirements/{id}`); `/watchers` is appended.
+ * @param recordPath API path of the record (`/api/v1/projects/{id}/artefacts/{type}/{id}`); `/watchers` is appended.
  *   Undefined (the record's project is not known yet) loads nothing.
- * @param refreshKey A value that, when it changes, loads the list again (the record's own subscribed flag, so
- *   the Subscribe action in the record menu shows here).
+ * @param refreshKey A value that, when it changes, loads the list again (after the viewer subscribes or unsubscribes).
  * @returns The watchers and the two actions.
  */
 export function useWatchers(recordPath: string | undefined, refreshKey?: unknown): Watchers {

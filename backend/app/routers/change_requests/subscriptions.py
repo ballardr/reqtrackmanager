@@ -33,7 +33,7 @@ def subscribe_to_change_request(
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
     _get_cr_in_project(db, project_id, cr_id)
-    engagement.subscribe(db, current_user.id, "change_request", cr_id)
+    engagement.subscribe(db, current_user.id, "change_request", cr_id, project_id=project_id)
 
 
 @router.delete("/{cr_id}/subscription", status_code=status.HTTP_204_NO_CONTENT)
@@ -63,7 +63,7 @@ def add_change_request_watcher(
 ):
     """Adds a user or group as a watcher (project managers and administrators). Returns the watchers."""
     _get_cr_in_project(db, project_id, cr_id)
-    return engagement.add_watching(db, project, "change_request", cr_id, payload.principal, current_user)
+    return engagement.add_watching(db, project, "change_request", cr_id, payload.principal, current_user, owner_project_id=project.id)
 
 
 @router.delete("/{cr_id}/watchers/{watcher_type}/{watcher_id}", response_model=list[PrincipalOut])

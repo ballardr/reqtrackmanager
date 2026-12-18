@@ -70,7 +70,7 @@ test("mockup engagement: reactions, subscriptions, admin tabs, dashboard charts"
 
   await test.step("subscribe to the requirement", async () => {
     await chooseRecordAction(page, "Requirement", "Subscribe");
-    await expect(page.getByText("Subscribed", { exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /^Watching \(\d+\)$/ })).toBeVisible();
   });
 
   await test.step("post a comment and react to it", async () => {
@@ -113,7 +113,7 @@ test("mockup engagement: reactions, subscriptions, admin tabs, dashboard charts"
 
     await page.getByText("Export as CSV or JSON").click();
     await chooseRecordAction(page, "Change request", "Subscribe");
-    await expect(page.getByText("Subscribed", { exact: true })).toBeVisible();
+    await expect(page.getByRole("tab", { name: /^Watching \(\d+\)$/ })).toBeVisible();
 
     await page.getByRole("textbox", { name: "Add a comment" }).fill("Let's default to CSV.");
     await page.getByRole("button", { name: "Add comment", exact: true }).click();

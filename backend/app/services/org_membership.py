@@ -248,7 +248,7 @@ def remove_member_from_organization(
         db, user_id, organization_id, actor_id=actor_id, source=GroupSource.ORGANISATION_MEMBERSHIP,
     )
     remove_manager_entries_for_user(db, user_id, organization_id, actor_id=actor_id)
-    engagement.remove_subscriptions_and_favorites_for_projects(db, user_id, project_ids)
+    engagement.remove_subscriptions_and_favorites_for_projects(db, user_id, project_ids, organization_id=organization_id)
     db.execute(
         delete(UserOrgRole).where(UserOrgRole.user_id == user_id, UserOrgRole.organization_id == organization_id)
     )

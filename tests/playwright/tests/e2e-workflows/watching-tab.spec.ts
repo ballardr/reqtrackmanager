@@ -10,7 +10,7 @@ installCleanupHook();
  * Job to be done: see and set who is watching a requirement or change request without a block of
  * controls above the record. Watching is a tab of the Links and Activity card: "Watching" with a (+)
  * when empty, "Watching (n)" with the people and groups when not. A project manager adds a user or a
- * group and removes one; a reader sees the tab only when someone is watching, and cannot change it.
+ * group and removes one; a reader always has the tab (to subscribe themselves) and cannot change the others.
  *
  * Disposable org, admin and project via `setUpOrg`; the people, group and records through the API,
  * the watching through the UI.
@@ -76,7 +76,7 @@ test.describe("Watching tab on a requirement and a change request", () => {
       await expect(page.getByRole("button", { name: "Add watching user or group" })).toHaveCount(0);
       await expect(page.getByRole("button", { name: /^Stop watching/ })).toHaveCount(0);
 
-      // --- Back as the manager: remove one, the count drops; remove the last, the reader loses the tab.
+      // --- Back as the manager: remove one, the count drops; remove the last, the reader still has the tab.
       await logout(page);
       await loginAs(page, `e2e-watchtab-admin-${suffix}@example.com`, PASSWORD);
       await page.goto(path);
@@ -89,7 +89,10 @@ test.describe("Watching tab on a requirement and a change request", () => {
       await loginAs(page, readerEmail, PASSWORD);
       await page.goto(path);
       await expect(page.getByRole("tab", { name: /^Links/ })).toBeVisible();
-      await expect(page.getByRole("tab", { name: /^Watching/ })).toHaveCount(0);
+      await page.getByRole("tab", { name: "Watching", exact: true }).click();
+      await expect(page.getByText("No one is watching.")).toBeVisible();
+      await expect(page.getByRole("button", { name: "Subscribe", exact: true })).toBeVisible();
+      await expect(page.getByRole("button", { name: "Add watching user or group" })).toHaveCount(0);
       await logout(page);
       await loginAs(page, `e2e-watchtab-admin-${suffix}@example.com`, PASSWORD);
     }
