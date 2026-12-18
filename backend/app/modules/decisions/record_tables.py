@@ -23,8 +23,8 @@ from app.models.user import User
 from app.modules.decisions import edits
 from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.labels import DECISION_STATUS_LABEL, DECISION_STATUS_TONE
-from app.modules.decisions.models import Decision, DecisionTypeDefinition
-from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, resolve_effective_decision_types
+from app.modules.decisions.models import Decision
+from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_TYPES, decision_type_names
 from app.modules.registry import (
     RecordCellError,
     RecordColumn,
@@ -75,10 +75,7 @@ class _Prepared:
         self.people = PrincipalCells.load(db, refs)
         ids = [r.id for r in records]
         self.tags = tag_service.tag_names_for_records(db, DECISION_ARTEFACT_TYPE, ids) if ids else {}
-        type_ids = {r.decision_type_id for r in records}
-        self.type_names: dict[uuid.UUID, str] = {
-            t.id: t.name for t in db.scalars(select(DecisionTypeDefinition).where(DecisionTypeDefinition.id.in_(type_ids)))
-        } if type_ids else {}
+        self.type_names: dict[uuid.UUID, str] = decision_type_names(db, [r.decision_type_id for r in records])
 
 
 def _list_decisions(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[Decision]:
@@ -95,9 +92,11 @@ def _list_decisions(db: Session, user: User, project_id: uuid.UUID, filters: Rec
 
 
 def _decision_type_id(ctx: RecordImportContext, name: str) -> uuid.UUID:
-    """The id of the project's effective decision type called `name`."""
+    """The id (an entry of the project's effective list) of the enabled decision type called `name`."""
     types = cached_lookup(ctx, "decision:types", lambda: {
-        t.name.casefold(): t.id for t in reversed(resolve_effective_decision_types(ctx.db, ctx.project.id))
+        t.name.casefold(): t.id for t in reversed(
+            DECISION_TYPES.resolve_effective(ctx.db, ctx.project.id, ctx.project.organization_id)
+        ) if t.is_enabled
     })
     found = types.get(name.casefold())
     if found is None:
@@ -110,7 +109,7 @@ def _adr_column(key: str) -> RecordColumn:
 
 
 def _decision_columns(db: Session, project: Project) -> list[RecordColumn]:
-    types = resolve_effective_decision_types(db, project.id)
+    types = [t for t in DECISION_TYPES.resolve_effective(db, project.id, project.organization_id) if t.is_enabled]
     return [
         RecordColumn("title", "Title", lambda t, r: r.title, text_parser, editable=True, required=True),
         RecordColumn(

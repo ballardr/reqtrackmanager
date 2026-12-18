@@ -50,7 +50,7 @@ Decision Management defines two of its own roles, module-contributed rather than
 
 | Role | Scope | Grants |
 | --- | --- | --- |
-| **Decision Owner** | Project | Creates and manages Decision records and this project's Decision types (from that project's own Project Admin page) — the module's management-level role. |
+| **Decision Owner** | Project | Creates and manages Decision records and how this project uses the organisation's Decision types (from that project's own Project Admin page) — the module's management-level role. |
 | **Decision Approver** | Project | May approve, reject, and supersede Decisions in this project. |
 
 Both compose with roles that already carry equivalent authority elsewhere: an org admin, or the project's own Project Manager can do everything either role can, on that project. Every other project member has read access once the module is enabled, plus the ability to create a Decision and propose/submit their own for review — no role grant is needed just to participate.
@@ -59,7 +59,9 @@ Both compose with roles that already carry equivalent authority elsewhere: an or
 
 ## Decision types
 
-A **Decision Type** (e.g. "Architecture", "Design", "Engineering", "Strategy", "Operational") categorises a Decision and is project-scoped and project-configurable, managed from that project's own **Project Admin** page — a Decision Owner can rename, reorder, or delete a project's own types (deleting one reassigns its existing Decisions, the same delete-with-reassignment pattern used elsewhere in ReqTrackManager). A new *root* project is seeded with the five defaults above once the module is enabled for its organisation; a [child project](../../concepts/organisations-and-projects.md) starts with none of its own and instead inherits its nearest ancestor's types — that project's Project Admin page shows the inherited list, but only a project with decision types of its own can rename/reorder/delete them there.
+A **Decision Type** (e.g. "Architecture", "Design", "Engineering", "Strategy", "Operational") categorises a Decision. The organisation owns the list: an organisation administrator adds, renames, reorders, deactivates and deletes types under **Organisation Admin → Decision Management → Decision types**, and every organisation is seeded with the five defaults above.
+
+A project uses the organisation's types and can adapt them from its own **Project Admin → Decision types** page (a Decision Owner): rename or reorder a type for the project, switch it off, add a project-only type, or **hide** an organisation type that does not apply. Hiding affects only that project, Decisions that already use the type keep it, and **Add organisation defaults** shows a hidden type again. A [child project](../../concepts/organisations-and-projects.md) with no types of its own uses its nearest ancestor's list. A type that an approval policy names cannot be renamed, deleted or hidden until the policy is changed.
 
 ## Decision templates
 

@@ -21,29 +21,8 @@ from app.schemas.file import FileAssetOut
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 
-# --- Decision types (project-scoped) ----------------------------------------
-
-
-class DecisionTypeCreate(BaseModel):
-    name: str
-
-
-class DecisionTypeUpdate(BaseModel):
-    """Rename payload — see `services.definitions`' module docstring:
-    renaming never disturbs any Decision currently of this type, since
-    every reference points at the row's id, never its name."""
-
-    name: str
-
-
-class DecisionTypeOut(BaseModel):
-    model_config = {"from_attributes": True}
-
-    id: UUID
-    project_id: UUID
-    name: str
-    sort_order: int
-
+# --- Decision types: the organisation's list and each project's view of it use the shared type-vocabulary schemas
+# (`schemas.type_vocabulary`, `services.vocabulary_endpoints`).
 
 # --- Decision templates (org-scoped) ----------------------------------------
 
@@ -145,6 +124,7 @@ class DecisionOut(ProjectScopedRow):
     title: str
     decision_statement: str
     decision_type_id: UUID
+    decision_type_name: str | None = None
     status: DecisionStatus
     decision_date: date | None
     decision_maker: PrincipalOut | None

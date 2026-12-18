@@ -9,6 +9,8 @@ import { api } from "../../api/client";
 import { appendTagParams, type TagListFilters } from "../../api/tags";
 import { appendScopeParam, type ScopeListFilters } from "../../api/projectScope";
 import type { FileAsset, PrincipalType } from "../../api/types";
+import type { HiddenDefinition } from "../../components/RestoreOrgDefaultsButton";
+import type { OrgTypeRow } from "../../components/TypeVocabularyPanels";
 import type {
   Decision,
   DecisionComment,
@@ -19,35 +21,45 @@ import type {
   DecisionStatus,
   DecisionTemplate,
   DecisionTemplateFieldValues,
-  DecisionTypeDefinition,
+  DecisionTypeEntry,
 } from "./types";
 
 const projectBase = (projectId: string) => `/api/v1/projects/${projectId}/modules/decisions`;
 const orgBase = (organizationId: string) => `/api/v1/orgs/${organizationId}/modules/decisions`;
 
-// --- Decision types (project-scoped) ------------------------------------------
+// --- Decision types ---------------------------------------------------------------
 
+/** The project's effective Decision type list (organisation types with the project's overrides, plus its own). */
 export function listDecisionTypes(projectId: string) {
-  return api.get<DecisionTypeDefinition[]>(`${projectBase(projectId)}/decision-types`);
+  return api.get<DecisionTypeEntry[]>(`${projectBase(projectId)}/decision-types`);
 }
 
-export function createDecisionType(projectId: string, name: string) {
-  return api.post<DecisionTypeDefinition>(`${projectBase(projectId)}/decision-types`, { name });
-}
+/** Project tier of the type vocabulary (shape expected by `ProjectTypeVocabularyPanel`). */
+export const projectDecisionTypeApi = {
+  list: listDecisionTypes,
+  createLocal: (projectId: string, name: string, displayOrder?: number) =>
+    api.post<unknown>(`${projectBase(projectId)}/decision-types`, { name, display_order: displayOrder ?? null }),
+  override: (
+    projectId: string, typeRefId: string,
+    values: { name?: string | null; display_order?: number | null; is_enabled?: boolean | null },
+  ) => api.put<unknown>(`${projectBase(projectId)}/decision-types/${typeRefId}`, values),
+  delete: (projectId: string, typeRefId: string) =>
+    api.delete<void>(`${projectBase(projectId)}/decision-types/${typeRefId}`),
+  listHidden: (projectId: string) => api.get<HiddenDefinition[]>(`${projectBase(projectId)}/decision-types/hidden`),
+  restore: (projectId: string, orgTypeIds?: string[]) =>
+    api.post<unknown>(`${projectBase(projectId)}/decision-types/restore`, { org_type_ids: orgTypeIds ?? null }),
+};
 
-export function renameDecisionType(projectId: string, decisionTypeId: string, name: string) {
-  return api.patch<DecisionTypeDefinition>(`${projectBase(projectId)}/decision-types/${decisionTypeId}`, { name });
-}
-
-export function moveDecisionType(projectId: string, decisionTypeId: string, direction: "up" | "down") {
-  return api.post<DecisionTypeDefinition>(`${projectBase(projectId)}/decision-types/${decisionTypeId}/move`, { direction });
-}
-
-export function deleteDecisionType(projectId: string, decisionTypeId: string, reassignToId?: string) {
-  return api.delete<void>(
-    `${projectBase(projectId)}/decision-types/${decisionTypeId}${reassignToId ? `?reassign_to_id=${reassignToId}` : ""}`
-  );
-}
+/** Organisation tier of the type vocabulary (shape expected by `OrgTypeVocabularyPanel`); `orgId` is the organisation. */
+export const orgDecisionTypeApi = {
+  list: (orgId: string) => api.get<OrgTypeRow[]>(`${orgBase(orgId)}/decision-types`),
+  create: (orgId: string, name: string) => api.post<OrgTypeRow>(`${orgBase(orgId)}/decision-types`, { name }),
+  move: (orgId: string, typeId: string, direction: "up" | "down") =>
+    api.post<OrgTypeRow>(`${orgBase(orgId)}/decision-types/${typeId}/move`, { direction }),
+  update: (orgId: string, typeId: string, values: { name?: string; is_active?: boolean }) =>
+    api.patch<OrgTypeRow>(`${orgBase(orgId)}/decision-types/${typeId}`, values),
+  delete: (orgId: string, typeId: string) => api.delete<void>(`${orgBase(orgId)}/decision-types/${typeId}`),
+};
 
 // --- Decisions: CRUD -----------------------------------------------------------
 

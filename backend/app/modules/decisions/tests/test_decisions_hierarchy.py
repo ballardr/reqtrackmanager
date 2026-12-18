@@ -1,7 +1,7 @@
 """
-Tests for Decision types' hierarchical-project fallback (a child project with
-no types of its own uses its nearest ancestor's), mirroring
-`tests/test_action_types.py`, through the real HTTP API.
+Tests for Decision types in nested projects: a child project with no configuration of its own shows its nearest
+ancestor's list, and its first change copies that list in so later changes to the ancestor no longer reach it.
+Through the real HTTP API.
 """
 
 from __future__ import annotations
@@ -9,73 +9,68 @@ from __future__ import annotations
 from app.modules.decisions.tests.test_decisions_api import _base, _create_decision, _enable_decisions_module
 from tests.conftest import auth_headers, create_org_admin_in, create_project
 
+_DEFAULTS = ["Architecture", "Design", "Engineering", "Strategy", "Operational"]
+
 
 def _decision_types(client, token, project_id):
     return client.get(f"{_base(project_id)}/decision-types", headers=auth_headers(token)).json()
 
 
-def test_child_project_falls_back_to_parent_decision_types_when_empty(client, admin_token):
-    org, org_admin_token = create_org_admin_in(client, admin_token, "Decision Fallback Org")
-    _enable_decisions_module(client, org_admin_token, org["id"])
-    parent = create_project(client, org_admin_token, org["id"], "Fallback Parent", can_be_parent=True)
-    child = create_project(client, org_admin_token, org["id"], "Fallback Child", parent_project_id=parent["id"])
-
-    # A child project starts with none of its own (the root-only
-    # seeding gate), so the *effective* list (what list_decision_types
-    # always returns) falls back to the parent's 5 defaults.
-    assert [t["name"] for t in _decision_types(client, org_admin_token, child["id"])] == [
-        "Architecture", "Design", "Engineering", "Strategy", "Operational",
-    ]
+def _names(client, token, project_id) -> list[str]:
+    return [t["name"] for t in _decision_types(client, token, project_id)]
 
 
-def test_child_with_its_own_decision_types_does_not_fall_back(client, admin_token):
-    org, org_admin_token = create_org_admin_in(client, admin_token, "No Fallback Org")
-    _enable_decisions_module(client, org_admin_token, org["id"])
-    parent = create_project(client, org_admin_token, org["id"], "No Fallback Parent", can_be_parent=True)
-    child = create_project(client, org_admin_token, org["id"], "No Fallback Child", parent_project_id=parent["id"])
-    client.post(f"{_base(child['id'])}/decision-types", json={"name": "Child Only"}, headers=auth_headers(org_admin_token))
-
-    names = {t["name"] for t in _decision_types(client, org_admin_token, child["id"])}
-    assert names == {"Child Only"}
-    assert "Architecture" not in names
+def _world(client, admin_token, name):
+    org, token = create_org_admin_in(client, admin_token, name)
+    _enable_decisions_module(client, token, org["id"])
+    parent = create_project(client, token, org["id"], f"{name} Parent", can_be_parent=True)
+    child = create_project(client, token, org["id"], f"{name} Child", parent_project_id=parent["id"])
+    return token, parent, child
 
 
-def test_deleting_last_child_decision_type_is_allowed_but_not_for_a_root(client, admin_token):
-    org, org_admin_token = create_org_admin_in(client, admin_token, "Delete Floor Org")
-    _enable_decisions_module(client, org_admin_token, org["id"])
-    parent = create_project(client, org_admin_token, org["id"], "Delete Floor Parent", can_be_parent=True)
-    child = create_project(client, org_admin_token, org["id"], "Delete Floor Child", parent_project_id=parent["id"])
-    child_type = client.post(
-        f"{_base(child['id'])}/decision-types", json={"name": "Only Child Type"}, headers=auth_headers(org_admin_token)
+def test_child_without_configuration_shows_the_organisation_list(client, admin_token):
+    token, _parent, child = _world(client, admin_token, "Decision Fallback Org")
+
+    assert _names(client, token, child["id"]) == _DEFAULTS
+
+
+def test_child_follows_a_parent_that_hides_a_type_until_it_changes_its_own_list(client, admin_token):
+    token, parent, child = _world(client, admin_token, "Decision Follow Org")
+    headers = auth_headers(token)
+    design = next(t for t in _decision_types(client, token, parent["id"]) if t["name"] == "Design")
+    assert client.delete(f"{_base(parent['id'])}/decision-types/{design['id']}", headers=headers).status_code == 204
+    assert "Design" not in _names(client, token, child["id"])
+
+    # The child's first change copies the parent's configuration in, so it no longer follows the parent.
+    assert client.post(f"{_base(child['id'])}/decision-types", json={"name": "Child Only"}, headers=headers).status_code == 201
+    assert _names(client, token, child["id"]) == ["Architecture", "Engineering", "Strategy", "Operational", "Child Only"]
+    assert client.post(f"{_base(parent['id'])}/decision-types/restore", json={}, headers=headers).status_code == 200
+    assert "Design" in _names(client, token, parent["id"])
+    assert "Design" not in _names(client, token, child["id"])
+
+
+def test_a_project_may_hide_every_type_and_a_child_without_configuration_follows_it(client, admin_token):
+    token, parent, child = _world(client, admin_token, "Decision Empty Org")
+    headers = auth_headers(token)
+    for t in _decision_types(client, token, parent["id"]):
+        assert client.delete(f"{_base(parent['id'])}/decision-types/{t['id']}", headers=headers).status_code == 204
+    assert _names(client, token, parent["id"]) == []
+    assert _names(client, token, child["id"]) == []
+
+    assert client.post(f"{_base(parent['id'])}/decision-types/restore", json={}, headers=headers).status_code == 200
+    assert _names(client, token, parent["id"]) == _DEFAULTS
+    assert _names(client, token, child["id"]) == _DEFAULTS
+
+
+def test_decision_on_child_can_use_a_type_its_parent_defines(client, admin_token):
+    token, parent, child = _world(client, admin_token, "Inherited Decision Org")
+    parent_type = client.post(
+        f"{_base(parent['id'])}/decision-types", json={"name": "Parent Only"}, headers=auth_headers(token),
     ).json()
+    inherited = next(t for t in _decision_types(client, token, child["id"]) if t["name"] == "Parent Only")
+    assert inherited["id"] == parent_type["id"]
 
-    resp = client.delete(f"{_base(child['id'])}/decision-types/{child_type['id']}", headers=auth_headers(org_admin_token))
-    assert resp.status_code == 204
-    # allow_empty let the child be emptied of its own — it now falls back
-    # to the parent's 5 defaults, same as the always-empty case above.
-    assert [t["name"] for t in _decision_types(client, org_admin_token, child["id"])] == [
-        "Architecture", "Design", "Engineering", "Strategy", "Operational",
-    ]
+    decision = _create_decision(client, token, child["id"], inherited["id"])
 
-    # A root project keeps the unconditional floor-of-1. None of the
-    # parent's 5 defaults are in use by any Decision here, so no
-    # `reassign_to_id` is needed until only one is left.
-    root_types = _decision_types(client, org_admin_token, parent["id"])
-    for t in root_types[:-1]:
-        resp = client.delete(f"{_base(parent['id'])}/decision-types/{t['id']}", headers=auth_headers(org_admin_token))
-        assert resp.status_code == 204
-    last = _decision_types(client, org_admin_token, parent["id"])
-    assert len(last) == 1
-    resp2 = client.delete(f"{_base(parent['id'])}/decision-types/{last[0]['id']}", headers=auth_headers(org_admin_token))
-    assert resp2.status_code == 409
-
-
-def test_decision_on_child_can_reference_an_inherited_parent_decision_type(client, admin_token):
-    org, org_admin_token = create_org_admin_in(client, admin_token, "Inherited Decision Org")
-    _enable_decisions_module(client, org_admin_token, org["id"])
-    parent = create_project(client, org_admin_token, org["id"], "Inherited Decision Parent", can_be_parent=True)
-    child = create_project(client, org_admin_token, org["id"], "Inherited Decision Child", parent_project_id=parent["id"])
-
-    parent_types = _decision_types(client, org_admin_token, parent["id"])
-    decision = _create_decision(client, org_admin_token, child["id"], parent_types[0]["id"])
-    assert decision["decision_type_id"] == parent_types[0]["id"]
+    assert decision["decision_type_id"] == parent_type["id"]
+    assert decision["decision_type_name"] == "Parent Only"

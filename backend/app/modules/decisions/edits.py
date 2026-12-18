@@ -23,8 +23,8 @@ from app.models.enums import PrincipalType
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions.enums import DecisionStatus
-from app.modules.decisions.models import Decision
-from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX, resolve_effective_decision_types
+from app.modules.decisions.models import Decision, ProjectDecisionType
+from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX, resolve_decision_type
 from app.schemas.principal import PrincipalRef
 from app.services.audit import log_event
 from app.services.markdown_text import MarkdownLimitError, validate_markdown
@@ -95,7 +95,14 @@ def filter_decisions(
     if not include_archived:
         query = query.where(Decision.is_archived.is_(False))
     if decision_type_id:
-        query = query.where(Decision.decision_type_id == decision_type_id)
+        # An id of the project's effective list: a project row, or an organisation type no Decision has used yet.
+        query = query.where(Decision.decision_type_id.in_(
+            select(ProjectDecisionType.id).where(
+                ProjectDecisionType.id == decision_type_id, ProjectDecisionType.project_id == project_id,
+            ).union(select(ProjectDecisionType.id).where(
+                ProjectDecisionType.org_type_id == decision_type_id, ProjectDecisionType.project_id == project_id,
+            ))
+        ))
     if status_filter:
         query = query.where(Decision.status == status_filter)
     if owner_id:
@@ -122,16 +129,17 @@ def search_decisions(decisions: list[Decision], search: str | None) -> list[Deci
     ]
 
 
-def validate_effective_decision_type(db: Session, project_id: uuid.UUID, decision_type_id: uuid.UUID) -> None:
-    """400s unless `decision_type_id` is one of the project's *effective* decision types: its own, or (nested
-    projects, always on) a fallback inherited from its nearest ancestor (`service.resolve_effective_decision_types`).
-    Used for `Decision.decision_type_id` validation only; rename / move / delete stay scoped to rows the project owns."""
-    effective_ids = {t.id for t in resolve_effective_decision_types(db, project_id)}
-    if decision_type_id not in effective_ids:
-        raise HTTPException(
-            status.HTTP_400_BAD_REQUEST,
-            "decision_type_id must be a decision type defined in this project, or inherited from a parent project.",
-        )
+def resolve_type_choice(db: Session, project: Project, decision_type_id: uuid.UUID) -> uuid.UUID:
+    """The project row to store for a type chosen from the project's effective list (a passthrough is created the
+    first time an organisation type is chosen).
+
+    Raises:
+        HTTPException: 400 unless the id is an enabled type of the project's list (its own, or inherited).
+    """
+    try:
+        return resolve_decision_type(db, project, decision_type_id)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, f"decision_type_id: {exc}") from exc
 
 
 def validate_people(db: Session, project: Project, owner: PrincipalRef | None, decision_maker: PrincipalRef | None) -> None:
@@ -166,7 +174,7 @@ def stage_decision(
     Raises:
         HTTPException: 400 for a type or person the project cannot use.
     """
-    validate_effective_decision_type(db, project.id, decision_type_id)
+    decision_type_id = resolve_type_choice(db, project, decision_type_id)
     check_markdown_limits({"decision_statement": decision_statement, **text})
     owner = owner or PrincipalRef(type=PrincipalType.USER, id=creator.id)
     validate_people(db, project, owner, decision_maker)
@@ -198,8 +206,10 @@ def stage_decision_update(
         raise HTTPException(
             status.HTTP_409_CONFLICT, "This Decision is approved or superseded; its content can no longer be edited in place.",
         )
-    if "decision_type_id" in changes:
-        validate_effective_decision_type(db, project.id, changes["decision_type_id"])
+    changes = dict(changes)
+    # A Decision keeps a type that has since been disabled or hidden; only a different choice is checked.
+    if "decision_type_id" in changes and changes["decision_type_id"] != decision.decision_type_id:
+        changes["decision_type_id"] = resolve_type_choice(db, project, changes["decision_type_id"])
     check_markdown_limits(changes)
     owner = changes.get("owner")
     if "owner" in changes and owner is None:

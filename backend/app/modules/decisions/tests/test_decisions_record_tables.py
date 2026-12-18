@@ -111,7 +111,8 @@ def test_the_type_is_a_name_and_an_unknown_one_is_that_rows_error(client, admin_
     _, project, token, type_id = _world(client, admin_token, "Dec Tables Type Co")
     decision = _create_decision(client, token, project["id"], type_id)
     types = client.get(f"{_base(project['id'])}/decision-types", headers=auth_headers(token)).json()
-    current, other = (next(t["name"] for t in types if t["id"] == type_id), next(t["name"] for t in types if t["id"] != type_id))
+    current = decision["decision_type_name"]
+    other = next(t["name"] for t in types if t["name"] != current)
     columns = client.get(f"{_records(project)}/columns", headers=auth_headers(token)).json()["columns"]
     assert current in next(c for c in columns if c["key"] == "type")["choices"]
     code = decision["unique_code"]
@@ -159,8 +160,7 @@ def test_a_plain_member_may_create_but_not_update(client, admin_token):
     decision = _create_decision(client, token, project["id"], type_id)
     _, member = _add_plain_member(client, token, org["id"], project["id"], "dec-tables-member@example.com")
     assert client.get(f"{_records(project)}/columns", headers=auth_headers(member)).json()["can_import"] is True
-    types = client.get(f"{_base(project['id'])}/decision-types", headers=auth_headers(member)).json()
-    name = next(t["name"] for t in types if t["id"] == type_id)
+    name = decision["decision_type_name"]
     created = _import(client, member, project, _csv(["code", "title", "decision_statement", "type"], ["", "Mine", "Do it", name]), apply=True).json()
     assert created["created"] == 1
     refused = _import(client, member, project, _csv(["code", "rationale"], [decision["unique_code"], "x"]), apply=True).json()

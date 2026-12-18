@@ -80,7 +80,7 @@ Decided on 2026-12-18 (**Decided by: User**, except where marked Agent); the rec
 | F3 State words | Labels now, stored keys in the status migration | Labels done in Phase 2b; `in_review` and `declined` keys in Phase 3c; `submitted` stays (Agent: it names the act in each domain) |
 | F4 End, entry and reversal | Covered; reopening a rejected record added to the 3b table | Phases 3b and 3c |
 | F5 Changing an approved record | Covered; added as a column of the 3b table | Phase 3b |
-| F6 Decision Types | Fix (organisation tier) | Phase 2e |
+| F6 Decision Types | Fix (organisation tier) | Phase 2e (done 2026-12-19) |
 | F7 Review dates | Fix for the approved-record types (Decision, Strategy, Future State, Guiding Principle, Workflow) | Phase 2f |
 | F8 Reports | Fix for both Compliance and Traceability | Phase 2g |
 | F9 Role naming | Display names and a naming rule for new roles; stored keys stay | Done in Phase 2b |

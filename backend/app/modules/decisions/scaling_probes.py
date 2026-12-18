@@ -32,8 +32,8 @@ def _create(api: Any, project_id: str, start: int, count: int) -> list[str]:
 SCALING_PROBES = {
     "decision": ScalingProbe(
         list_path=_BASE, create=_create,
-        writes=WriteCeilings(create=31, tags=43, steps=(
-            WriteStep("propose", 37), WriteStep("submit-for-review", 37), WriteStep("approve", 66, {"comment": "Write guard"}),
+        writes=WriteCeilings(create=35, tags=43, steps=(
+            WriteStep("propose", 38), WriteStep("submit-for-review", 38), WriteStep("approve", 67, {"comment": "Write guard"}),
         )),
     ),
 }

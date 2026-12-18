@@ -16,7 +16,8 @@ from sqlalchemy import select
 from app.database import SessionLocal
 from app.models.module import ProjectModuleEnablement
 from app.models.project import Project
-from app.modules.decisions.models import Decision, DecisionFile, DecisionTypeDefinition
+from app.modules.decisions.models import Decision, DecisionFile
+from app.modules.decisions.service import DECISION_TYPES
 from app.modules.registry import get_all_module_project_bundle_hooks
 from tests.conftest import auth_headers, create_org_admin_in, create_project
 
@@ -152,11 +153,10 @@ def test_clone_copies_switches_settings_vocabulary_and_fresh_decision_drafts(cli
         enabled = {r.module_key: r.enabled for r in db.scalars(select(ProjectModuleEnablement).where(ProjectModuleEnablement.project_id == new_id))}
         assert enabled[DECISIONS] is True
         template_id = uuid.UUID(template["id"])
-        # query-order-ok: the names are compared sorted
-        template_types = [t.name for t in db.scalars(select(DecisionTypeDefinition).where(DecisionTypeDefinition.project_id == template_id))]
-        # query-order-ok: the names are compared sorted
-        new_types = [t.name for t in db.scalars(select(DecisionTypeDefinition).where(DecisionTypeDefinition.project_id == new_id))]
-        assert "Regulatory" in new_types and sorted(new_types) == sorted(template_types)
+        organization_id = uuid.UUID(org["id"])
+        template_types = [t.name for t in DECISION_TYPES.resolve_effective(db, template_id, organization_id)]
+        new_types = [t.name for t in DECISION_TYPES.resolve_effective(db, new_id, organization_id)]
+        assert "Regulatory" in new_types and new_types == template_types
         decisions = list(db.scalars(select(Decision).where(Decision.project_id == new_id).order_by(Decision.unique_code, Decision.id)))
         assert [d.title for d in decisions] == ["Use Postgres"]  # the archived one is not a starting point
         copied = decisions[0]

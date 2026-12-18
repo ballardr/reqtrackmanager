@@ -4,8 +4,8 @@ Module: modules.decisions.module
 Registers Decision Management through `MODULE_DEFINITION`: module roles
 (`decision_owner`, `decision_approver`), org and project routers, file-owner
 resolution, the nav entry, four reports and subtype providers (approval per
-Decision type). Default types are seeded for root projects only; the ADR
-packs are an org-creation choice. MCP: read tools plus `approve_decision`/
+Decision type). The default Decision types are seeded for each new organisation (a project hides, renames, reorders
+or adds to them); the ADR packs are an org-creation choice. MCP: read tools plus `approve_decision`/
 `reject_decision`, gated by `require_ai_approvals_enabled`. `default_enabled` is `False`.
 """
 
@@ -117,16 +117,11 @@ def _decision_subtype_options(db: Session, organization_id: uuid.UUID, project_i
     return decision_subtype_options(db, organization_id, project_id)
 
 
-def _seed_new_project(db: Session, project: Project, actor_id: uuid.UUID) -> None:
-    """This module's `ModuleDefinition.on_project_created` hook, imported lazily
-    to avoid an import cycle. Seeds only a root project
-    (`parent_project_id is None`): a child starts empty so it falls back to its
-    ancestor's types (`service.resolve_effective_decision_types`)."""
-    if project.parent_project_id is not None:
-        return
-    from app.modules.decisions.service import seed_decision_types
+def _seed_org_defaults(db: Session, organization_id: UUID) -> None:
+    """This module's `ModuleDefinition.on_org_created` hook, imported lazily to avoid an import cycle."""
+    from app.modules.decisions.service import seed_org_defaults
 
-    seed_decision_types(db, project.id)
+    seed_org_defaults(db, organization_id)
 
 
 def _seed_org_templates(db: Session, organization_id: uuid.UUID, selected_keys: frozenset[str]) -> None:
@@ -164,18 +159,10 @@ def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUI
 
 def _decision_summaries(db: Session, decisions) -> list[ArtefactSummary]:
     """Summaries for `decisions`, resolving each one's decision type name (the finder's
-    `decision_type` facet) in one query."""
-    from sqlalchemy import select
+    `decision_type` facet) in one statement."""
+    from app.modules.decisions.service import decision_type_names
 
-    from app.modules.decisions.models import DecisionTypeDefinition
-
-    type_ids = {d.decision_type_id for d in decisions}
-    names = (
-        dict(db.execute(select(DecisionTypeDefinition.id, DecisionTypeDefinition.name).where(
-            DecisionTypeDefinition.id.in_(type_ids)
-        )).tuples().all())
-        if type_ids else {}
-    )
+    names = decision_type_names(db, [d.decision_type_id for d in decisions])
     return [
         ArtefactSummary(
             id=d.id, project_id=d.project_id, label=f"{d.unique_code} {d.title}", status=d.status.value,
@@ -243,7 +230,7 @@ MODULE_DEFINITION = ModuleDefinition(
     record_subtype_options={DECISION_ARTEFACT_TYPE: _decision_subtype_options},
     models_import_path="app.modules.decisions.models",
     migrations_dir="app/modules/decisions/migrations",
-    on_project_created=_seed_new_project,
+    on_org_created=_seed_org_defaults,
     org_bundle_hooks=ModuleOrgBundleHooks(export=bundle_export.export_org_data, import_=bundle_export.import_org_data),
     project_bundle_hooks=ModuleProjectBundleHooks(
         export=bundle_export.export_project_data, import_=bundle_export.import_project_data,
@@ -332,7 +319,10 @@ MODULE_DEFINITION = ModuleDefinition(
     mcp_tools=(
         McpToolDefinition(
             name="list_decision_types",
-            description="Lists the Decision types configured for a project (e.g. Architecture, Design, Strategy).",
+            description=(
+                "Lists the Decision types a project can use (e.g. Architecture, Design, Strategy): its organisation's "
+                "types, minus those it hides, plus its own. Each entry has `is_enabled`; offer only enabled types."
+            ),
             method="GET",
             path_template=f"{_PROJECT_ROUTER_PREFIX}/decision-types",
             params=[

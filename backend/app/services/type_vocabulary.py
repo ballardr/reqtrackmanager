@@ -29,6 +29,7 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.orm import Session
 
 from app.services import definition_suppression
@@ -341,10 +342,20 @@ class TypeVocabulary:
             return passthrough
         if org_type.id in definition_suppression.get_suppressed_ids(db, project_id, self.kind):
             raise ValueError(f"This {self.label} is hidden in this project.")
-        passthrough = self.project_model(project_id=project_id, org_type_id=org_type.id, is_enabled=True)
-        db.add(passthrough)
-        db.flush()
-        return passthrough
+        # A concurrent request may insert the same passthrough row first: the conflict is ignored and the winner read back.
+        inserted = db.scalars(
+            select(self.project_model).from_statement(
+                pg_insert(self.project_model)
+                .values(project_id=project_id, org_type_id=org_type.id, is_enabled=True)
+                .on_conflict_do_nothing()
+                .returning(self.project_model)
+            )
+        ).one_or_none()
+        if inserted is not None:
+            return inserted
+        return db.scalars(
+            select(self.project_model).where(self.project_model.project_id == project_id, self.project_model.org_type_id == org_type.id)
+        ).one()
 
     def remove_type(self, db: Session, project_id: uuid.UUID, organization_id: uuid.UUID, type_ref_id: uuid.UUID) -> tuple[str, uuid.UUID]:
         """What "delete" means for a type in a project: a project-local type is

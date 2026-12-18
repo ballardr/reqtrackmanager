@@ -7,12 +7,8 @@ import type { OrgGroup, OrgUser, ProjectGroup } from "../../api/types";
 import { DecisionFormModal } from "./DecisionFormModal";
 import { chooseMarkdownView } from "../../testing/markdownViews";
 import { requiredCaptions } from "../../testing/requiredMarkers";
-import type { Decision, DecisionTemplate, DecisionTypeDefinition } from "./types";
-
-const DECISION_TYPES: DecisionTypeDefinition[] = [
-  { id: "dt-1", project_id: "project-1", name: "Architecture", sort_order: 0 },
-  { id: "dt-2", project_id: "project-1", name: "Strategy", sort_order: 1 },
-];
+import { DECISION_TYPES } from "./decisionTypeFixtures";
+import type { Decision, DecisionTemplate, DecisionTypeEntry } from "./types";
 
 const TEMPLATES: DecisionTemplate[] = [
   {
@@ -40,6 +36,30 @@ const ORG_GROUPS: OrgGroup[] = [
 const PROJECT_GROUPS: ProjectGroup[] = [
   { manager_count: 0, id: "pgroup-1", name: "Release board", roles: [], member_user_ids: ["user-2"], member_org_group_ids: [], member_source_project_ids: [] },
 ];
+
+/** A disabled type is not offered; a Decision already holding a type the project hides keeps it, shown by its name. */
+export const OffersEnabledTypesAndKeepsAHeldOne: Story = {
+  args: {
+    decisionTypes: [...DECISION_TYPES, { id: "dt-3", name: "Operational", display_order: 2, is_enabled: false, source: "org" }],
+    initial: {
+      id: "decision-1", project_id: "project-1", unique_code: "DEC-001", title: "Adopt PostgreSQL",
+      decision_statement: "Use PostgreSQL.", decision_type_id: "dt-hidden", decision_type_name: "Retired type", status: "draft",
+      decision_date: null, decision_maker: null,
+      owner: { type: "user", id: "user-1", label: "Alex Morgan", member_count: null, exists: true },
+      context: null, options_considered: null, chosen_option: null, rationale: null, consequences: null, assumptions: null,
+      constraints: null, document: null, creator_id: "user-1", is_archived: false, archived_at: null, archived_by: null,
+      is_locked: false, created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
+    } satisfies Decision,
+  },
+  play: async () => {
+    const body = within(document.body);
+    const select = body.getByLabelText("Decision type");
+    await expect(select).toHaveDisplayValue("Retired type");
+    const offered = within(select).getAllByRole("option").map((o) => o.textContent);
+    await expect(offered).toEqual(expect.arrayContaining(["Architecture", "Strategy", "Retired type"]));
+    await expect(offered).not.toContain("Operational");
+  },
+};
 
 /** The pickers list the organisation's and project's groups and search users server-side. */
 function mockDirectory() {
@@ -171,7 +191,7 @@ export const EditExisting: Story = {
   args: {
     initial: {
       id: "decision-1", project_id: "project-1", unique_code: "DEC-001", title: "Adopt PostgreSQL",
-      decision_statement: "Use PostgreSQL as the backing store.", decision_type_id: "dt-1", status: "draft",
+      decision_statement: "Use PostgreSQL as the backing store.", decision_type_id: "dt-1", decision_type_name: "Architecture", status: "draft",
       decision_date: null, decision_maker: null,
       owner: { type: "org_group", id: "group-1", label: "Platform Architecture", member_count: 2, exists: true },
       context: "Legacy MySQL is EOL.",
@@ -196,7 +216,7 @@ export const EditExisting: Story = {
 export const TypesArriveAfterOpening: Story = {
   render: (args) => {
     function Harness() {
-      const [types, setTypes] = useState<DecisionTypeDefinition[]>([]);
+      const [types, setTypes] = useState<DecisionTypeEntry[]>([]);
       useEffect(() => {
         const timer = setTimeout(() => setTypes(DECISION_TYPES), 50);
         return () => clearTimeout(timer);

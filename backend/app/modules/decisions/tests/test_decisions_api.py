@@ -5,7 +5,7 @@ Tests for Decision Management's API through the real HTTP endpoints
 Covers Decision CRUD and list/filter, the content lock once `APPROVED`/
 `SUPERSEDED` (409), lifecycle endpoints (mandatory reject comment, illegal
 transition 409), RBAC (owner/approver roles, disabled module 404 vs wrong role
-403), relationships, comments, files, Decision Type CRUD with reassignment,
+403), relationships, comments, files, the project's view of the Decision types,
 cross-project 404s and org-scoped Decision Template CRUD.
 """
 
@@ -477,55 +477,44 @@ def test_decision_type_management_requires_decision_owner_role(client, admin_tok
 # --- Decision Type CRUD + delete-with-reassignment ---------------------------
 
 
-def test_decision_type_crud_and_delete_with_reassignment(client, admin_token):
+def test_decision_type_management_in_a_project(client, admin_token):
+    """A project lists the organisation's types, adds one of its own, renames and reorders any of them, deletes its
+    own (409 while a Decision uses it) and hides an organisation type, which a Decision already using it keeps."""
     _org, project, token = _setup(client, admin_token, "Decision API Types Co")
-    listed = client.get(f"{_base(project['id'])}/decision-types", headers=auth_headers(token))
-    assert listed.status_code == 200
-    default_types = listed.json()
-    assert len(default_types) == 5
+    base = f"{_base(project['id'])}/decision-types"
+    headers = auth_headers(token)
+    default_types = client.get(base, headers=headers).json()
+    assert [t["name"] for t in default_types] == ["Architecture", "Design", "Engineering", "Strategy", "Operational"]
+    assert {t["source"] for t in default_types} == {"org"}
 
-    created = client.post(
-        f"{_base(project['id'])}/decision-types", json={"name": "Custom Type"}, headers=auth_headers(token)
-    )
-    assert created.status_code == 201
+    created = client.post(base, json={"name": "Custom Type"}, headers=headers)
+    assert created.status_code == 201, created.text
     new_type_id = created.json()["id"]
+    renamed = client.put(f"{base}/{new_type_id}", json={"name": "Renamed Type"}, headers=headers)
+    assert renamed.status_code == 200, renamed.text
+    listed = {t["id"]: t for t in client.get(base, headers=headers).json()}
+    assert listed[new_type_id]["name"] == "Renamed Type" and listed[new_type_id]["source"] == "project_local"
 
-    renamed = client.patch(
-        f"{_base(project['id'])}/decision-types/{new_type_id}", json={"name": "Renamed Type"},
-        headers=auth_headers(token),
-    )
-    assert renamed.status_code == 200
-    assert renamed.json()["name"] == "Renamed Type"
+    # Unused: a project's own type deletes outright.
+    assert client.delete(f"{base}/{new_type_id}", headers=headers).status_code == 204
 
-    moved = client.post(
-        f"{_base(project['id'])}/decision-types/{new_type_id}/move", json={"direction": "up"},
-        headers=auth_headers(token),
-    )
-    assert moved.status_code == 200
+    # In use: a project's own type is refused (409); an organisation type is hidden here instead.
+    local = client.post(base, json={"name": "Used Type"}, headers=headers).json()
+    decision = _create_decision(client, token, project["id"], local["id"])
+    assert client.delete(f"{base}/{local['id']}", headers=headers).status_code == 409
+    architecture = default_types[0]["id"]
+    assert client.delete(f"{base}/{architecture}", headers=headers).status_code == 204
+    assert "Architecture" not in [t["name"] for t in client.get(base, headers=headers).json()]
+    hidden = client.get(f"{base}/hidden", headers=headers).json()
+    assert [t["name"] for t in hidden] == ["Architecture"]
+    restored = client.post(f"{base}/restore", json={}, headers=headers)
+    assert restored.status_code == 200 and [t["name"] for t in restored.json()["restored"]] == ["Architecture"]
+    assert "Architecture" in [t["name"] for t in client.get(base, headers=headers).json()]
 
-    # Unused: deletes outright.
-    deleted = client.delete(f"{_base(project['id'])}/decision-types/{new_type_id}", headers=auth_headers(token))
-    assert deleted.status_code == 204
-
-    # In use: 409 without reassign_to_id, 204 with it, and the referencing
-    # Decision is reassigned.
-    in_use_type_id = default_types[0]["id"]
-    other_type_id = default_types[1]["id"]
-    decision = _create_decision(client, token, project["id"], in_use_type_id)
-
-    blocked = client.delete(f"{_base(project['id'])}/decision-types/{in_use_type_id}", headers=auth_headers(token))
-    assert blocked.status_code == 409
-
-    reassigned = client.delete(
-        f"{_base(project['id'])}/decision-types/{in_use_type_id}", params={"reassign_to_id": other_type_id},
-        headers=auth_headers(token),
-    )
-    assert reassigned.status_code == 204
-
+    # The Decision keeps pointing at the same row, which is the project's own type.
     db = SessionLocal()
     try:
-        refreshed = must_get(db, Decision, uuid.UUID(decision["id"]))
-        assert str(refreshed.decision_type_id) == other_type_id
+        assert str(must_get(db, Decision, uuid.UUID(decision["id"])).decision_type_id) == local["id"]
     finally:
         db.close()
 

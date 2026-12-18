@@ -44,7 +44,7 @@ import { toErrorMessage, useToast } from "../../context/ToastContext";
 import * as decisionsApi from "./api";
 import { DecisionFormModal } from "./DecisionFormModal";
 import { DECISION_STATUS_DESCRIPTION, DECISION_STATUS_LABEL } from "./types";
-import type { Decision, DecisionComment, DecisionFieldValues, DecisionTypeDefinition } from "./types";
+import type { Decision, DecisionComment, DecisionFieldValues, DecisionTypeEntry } from "./types";
 import type { FileAsset } from "../../api/types";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { DetailCard } from "../../components/DetailCard";
@@ -64,7 +64,7 @@ export function DecisionDetailPage() {
 
   const [project, setProject] = useState<Project | null>(null);
   const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
-  const [decisionTypes, setDecisionTypes] = useState<DecisionTypeDefinition[]>([]);
+  const [decisionTypes, setDecisionTypes] = useState<DecisionTypeEntry[]>([]);
   const [decision, setDecision] = useState<Decision | null>(null);
   const lifecycle = useProjectLifecycle(projectId, "decision");
   const approval = useApprovalStatus(projectId ? { projectId } : null, "decision", decision?.id, decision?.status);
@@ -174,7 +174,6 @@ export function DecisionDetailPage() {
     ...(decision.status === "superseded" ? { locked: true, lockedReason: LOCKED_REASON } : {}),
   } : undefined;
 
-  const decisionType = decisionTypes.find((t) => t.id === decision.decision_type_id);
 
   /** Attaches a file to this record: the Attachments card and the Markdown fields' Picture button share it. */
   const uploadAttachment = async (file: File): Promise<FileAsset> => {
@@ -217,7 +216,7 @@ export function DecisionDetailPage() {
         approval={approval.status}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="decision" artefactId={decision.id} /> : undefined}
         back={{ to: `/projects/${projectId}/modules/decisions`, label: "Decisions" }}
-        subtitle={decisionType?.name ?? "—"}
+        subtitle={decision.decision_type_name ?? "—"}
         onEdit={decision.is_locked ? undefined : () => setEditing(true)}
         actions={[
           skipSteps.menuRow,

@@ -10,10 +10,10 @@ This page covers the shape of a Decision record, what happens to its content onc
 
 ```mermaid
 flowchart TD
-    Project["Project"] --> DecisionType["Decision Type<br/>(project-scoped, configurable)"]
-    Project --> Decision["Decision<br/>(unique_code, title, statement, status)"]
+    Org["Organisation"] --> DecisionType["Decision Type<br/>(organisation list, project adjustable)"]
+    Project["Project"] --> Decision["Decision<br/>(unique_code, title, statement, status)"]
     DecisionType -.categorises.-> Decision
-    Org["Organisation"] --> Template["Decision Template<br/>(org-scoped, opt-in ADR pack)"]
+    Org --> Template["Decision Template<br/>(org-scoped, opt-in ADR pack)"]
     Template -.pre-fills at creation, not a persistent link.-> Decision
     Decision --> Comment["Comment<br/>(discussion thread)"]
     Decision --> File["Attached file"]
@@ -27,7 +27,7 @@ flowchart TD
 | `unique_code` | Project-scoped identifier (e.g. `DEC-003`), assigned automatically. |
 | `title` | Short display title. |
 | `decision_statement` | The decision itself, in one sentence or paragraph. |
-| `decision_type` | Which project Decision Type this belongs to. |
+| `decision_type` | The Decision Type this belongs to, from the project's effective list. |
 | `status` | Lifecycle state — see [Overview → The lifecycle](./overview.md#the-lifecycle). |
 | `decision_date` | The date the decision was actually made — which may precede formal approval, e.g. a decision made in a meeting and formally approved days later. |
 | `decision_maker` | Who actually made (or is expected to make) this specific decision — a user, an organisation group or a project group, and optional. Distinct from who may *approve* it (the Decision Approver role) and from who owns the record. |

@@ -13,7 +13,7 @@ import { useProjectPeople } from "../../hooks/useProjectPeople";
 import type { LinkedRecordCreatorProps } from "../types";
 import { createDecision, listDecisionTemplates, listDecisionTypes } from "./api";
 import { DecisionFormModal } from "./DecisionFormModal";
-import type { DecisionTemplate, DecisionTypeDefinition } from "./types";
+import type { DecisionTemplate, DecisionTypeEntry } from "./types";
 
 /**
  * @param projectId The project the Decision is created in.
@@ -24,7 +24,7 @@ export function CreateDecisionDialog({ projectId, onCreated, onCancel }: LinkedR
   const { user } = useAuth();
   const { error, save } = useLinkedRecordSave(projectId, "decision", "Decision", onCreated);
   const { project, orgUsers } = useProjectPeople(projectId);
-  const [types, setTypes] = useState<DecisionTypeDefinition[] | null>(null);
+  const [types, setTypes] = useState<DecisionTypeEntry[] | null>(null);
   const [templates, setTemplates] = useState<DecisionTemplate[]>([]);
 
   useEffect(() => {

@@ -2,11 +2,13 @@
 Module: modules.decisions.export
 
 Contributes Decisions to the org/project bundle export and import through
-`ModuleOrgBundleHooks`/`ModuleProjectBundleHooks`: Decision templates (org),
-and the project's Decision types, Decisions (with attachments) and links.
+`ModuleOrgBundleHooks`/`ModuleProjectBundleHooks`: Decision templates and the organisation's Decision types (org),
+and the project's type rows (overrides, its own types, hidden organisation types), Decisions (with attachments) and links.
 - Status is imported as exported (a restore); a superseded Decision keeps its
   "Supersedes" link without re-running the transition. Comments do not travel.
-- Types travel by name; codes are information only; owners are principals.
+- Types travel by name (`services.vocabulary_bundle`); codes are information only; owners are principals.
+- A bundle written before the organisation tier holds `decision_types` as a list of the project's own names; it imports
+  as project-local types.
 """
 
 from __future__ import annotations
@@ -23,8 +25,8 @@ from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
 from app.modules.decisions.enums import DecisionStatus
-from app.modules.decisions.models import Decision, DecisionFile, DecisionTemplateDefinition, DecisionTypeDefinition
-from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX
+from app.modules.decisions.models import Decision, DecisionFile, DecisionTemplateDefinition
+from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX, DECISION_TYPES, decision_type_names
 from app.services.bundle_common import BundleImportWarnings, UserResolver, export_file_links, import_file_links, prime_file_links
 from app.services.bundle_links import export_artefact_links, import_artefact_links
 from app.services.bundle_record_links import link_key, restored_record
@@ -34,6 +36,7 @@ from app.services.principals import principal_columns_from_bundle, principal_to_
 from app.services.sequences import generate_unique_code
 from app.services.tags import prime_record_tag_names, record_tag_names, restore_record_tags
 from app.services.template_reset import fresh_drafts
+from app.services.vocabulary_bundle import NameResolver, export_org_list, export_project_list, import_org_list
 
 _TEXT_FIELDS = ("context", "options_considered", "chosen_option", "rationale", "consequences", "assumptions", "constraints", "document")
 _TEMPLATE_FIELDS = (
@@ -62,7 +65,7 @@ def _date(value: str | None) -> date | None:
 
 
 def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
-    """`ModuleOrgBundleHooks.export`: the organisation's Decision templates."""
+    """`ModuleOrgBundleHooks.export`: the organisation's Decision templates and Decision types."""
     templates = db.scalars(
         select(DecisionTemplateDefinition).where(DecisionTemplateDefinition.organization_id == org.id)
         .order_by(DecisionTemplateDefinition.sort_order)
@@ -71,6 +74,7 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
         "decision_templates": [
             {"name": t.name, "sort_order": t.sort_order, **{f: getattr(t, f) for f in _TEMPLATE_FIELDS}} for t in templates
         ],
+        "decision_types": export_org_list(db, org, DECISION_TYPES),
     }
 
 
@@ -78,8 +82,9 @@ def import_org_data(
     db: Session, org: Organization, data: dict[str, Any], users: UserResolver, warnings: BundleImportWarnings,
     resolutions: dict[str, str] | None,
 ) -> None:
-    """`ModuleOrgBundleHooks.import_`: recreates Decision templates, skipping a name the
-    organisation already has (so a template seeded at creation is not doubled)."""
+    """`ModuleOrgBundleHooks.import_`: recreates Decision templates and Decision types, skipping a name the
+    organisation already has (so a default seeded at creation is not doubled)."""
+    import_org_list(db, org, DECISION_TYPES, data.get("decision_types", []))
     existing = {t.name for t in db.scalars(select(DecisionTemplateDefinition).where(DecisionTemplateDefinition.organization_id == org.id))}
     for t in data.get("decision_templates", []):
         if t["name"] in existing:
@@ -96,17 +101,11 @@ def import_org_data(
 
 
 def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], dict[uuid.UUID, FileAsset]]:
-    """`ModuleProjectBundleHooks.export`: the project's own Decision types, its Decisions
-    with attachments (archived included — a bundle is a backup) and their links."""
+    """`ModuleProjectBundleHooks.export`: the project's Decision type rows and hidden organisation types, its
+    Decisions with attachments (archived included — a bundle is a backup) and their links."""
     assets: dict[uuid.UUID, FileAsset] = {}
-    own_types = db.scalars(
-        select(DecisionTypeDefinition).where(DecisionTypeDefinition.project_id == project.id)
-        .order_by(DecisionTypeDefinition.sort_order)
-    ).all()
     decisions = list(db.scalars(select(Decision).where(Decision.project_id == project.id).order_by(Decision.unique_code)))
-    type_names = {t.id: t.name for t in db.scalars(select(DecisionTypeDefinition).where(
-        DecisionTypeDefinition.id.in_({d.decision_type_id for d in decisions})
-    ))} if decisions else {}
+    type_names = decision_type_names(db, [d.decision_type_id for d in decisions])
     user_ids = {d.creator_id for d in decisions} | {d.archived_by for d in decisions}
     emails = {u.id: u.email for u in db.scalars(select(User).where(User.id.in_({u for u in user_ids if u})))} if decisions else {}
     prime_record_tag_names(db, DECISION_ARTEFACT_TYPE, [d.id for d in decisions])
@@ -130,7 +129,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
         for d in decisions
     ]
     return {
-        "decision_types": [{"name": t.name, "sort_order": t.sort_order} for t in own_types],
+        "decision_types": export_project_list(db, project, DECISION_TYPES),
         "decisions": entries,
         _LINKS_KEY: export_artefact_links(db, project, {DECISION_ARTEFACT_TYPE: {d.id: d.unique_code for d in decisions}}),
     }, assets
@@ -151,23 +150,17 @@ def import_project_data(
     if not data.get("decisions") and not data.get("decision_types"):
         return
     organization_id = project.organization_id
-    types: dict[str, DecisionTypeDefinition] = {}
-    for t in data.get("decision_types", []):
-        row = DecisionTypeDefinition(project_id=project.id, name=t["name"], sort_order=t.get("sort_order", len(types)))
-        db.add(row)
-        types[t["name"]] = row
+    types = NameResolver(db, DECISION_TYPES, organization_id, project, warnings, "Decision type")
+    type_list = data.get("decision_types") or {}
+    if isinstance(type_list, list):
+        type_list = {"rows": [{"name_override": t["name"], "display_order_override": t.get("sort_order")} for t in type_list]}
+    types.import_project_rows(type_list.get("rows", []))
     db.flush()
 
     by_ref: dict[str, uuid.UUID] = {}
     for entry in data.get("decisions", []):
         context = f"Decision {entry['ref']}"
-        type_name = entry.get("type_name")
-        if type_name not in types:
-            row = DecisionTypeDefinition(project_id=project.id, name=type_name or "Imported", sort_order=len(types))
-            db.add(row)
-            db.flush()
-            types[row.name] = row
-            type_name = row.name
+        type_id = types.row_id(entry.get("type_name") or "Imported")
         creator_id = users.resolve(entry.get("created_by_email"), required=True, context=f"{context} creator")
         archived = bool(entry.get("is_archived"))
         archiver = users.resolve(entry.get("archived_by_email"), required=False, context=f"{context} archiver")
@@ -177,7 +170,7 @@ def import_project_data(
         )
         decision = Decision(
             project_id=project.id, unique_code=generate_unique_code(db, project, DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX),
-            title=entry["title"], decision_statement=entry["decision_statement"], decision_type_id=types[type_name].id,
+            title=entry["title"], decision_statement=entry["decision_statement"], decision_type_id=type_id,
             status=DecisionStatus(entry.get("status", "draft")), decision_date=_date(entry.get("decision_date")),
             **maker,
             **principal_columns_from_bundle(
@@ -213,4 +206,5 @@ def import_project_data(
         db, project, data.get(_LINKS_KEY, []), {DECISION_ARTEFACT_TYPE: by_ref}, current_user, users, warnings,
         context="Decisions",
     )
+    types.hide(type_list.get("hidden", []))
     db.flush()

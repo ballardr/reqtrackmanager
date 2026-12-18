@@ -33,7 +33,7 @@ import { toErrorMessage } from "../../context/ToastContext";
 import * as decisionsApi from "./api";
 import { DecisionFormModal } from "./DecisionFormModal";
 import { DECISION_OPEN_STATUSES, DECISION_STATUS_LABEL, DECISION_STATUS_TONE } from "./types";
-import type { Decision, DecisionFieldValues, DecisionStatus, DecisionTemplate, DecisionTypeDefinition } from "./types";
+import type { Decision, DecisionFieldValues, DecisionStatus, DecisionTemplate, DecisionTypeEntry } from "./types";
 import { Badge } from "../../components/Badge";
 import { useInitialSearchParams } from "../../hooks/useInitialSearchParams";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
@@ -68,7 +68,7 @@ export function ProjectDecisionsPage() {
   const initial = useInitialSearchParams();
   const [project, setProject] = useState<Project | null>(null);
   const [orgUsers, setOrgUsers] = useState<OrgUser[]>([]);
-  const [decisionTypes, setDecisionTypes] = useState<DecisionTypeDefinition[]>([]);
+  const [decisionTypes, setDecisionTypes] = useState<DecisionTypeEntry[]>([]);
   const [templates, setTemplates] = useState<DecisionTemplate[]>([]);
   const [decisions, setDecisions] = useState<Decision[] | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -136,7 +136,7 @@ export function ProjectDecisionsPage() {
     { key: "title", label: "Title", sortable: true, render: (d) => <>{d.title}<ProjectScopeLabel row={d} /></> },
     {
       key: "type", label: "Type", sortable: true, optional: true,
-      render: (d) => decisionTypes.find((t) => t.id === d.decision_type_id)?.name ?? "—",
+      render: (d) => d.decision_type_name ?? "—",
     },
     {
       key: "status", label: "Status", sortable: true,
@@ -157,7 +157,7 @@ export function ProjectDecisionsPage() {
   const rows = openOnly ? decisions.filter((d) => DECISION_OPEN_STATUSES.includes(d.status)) : decisions;
   // An empty list the "Open only" default caused says so, so it is not read as "nothing recorded".
   const emptyBecauseOfOpenOnly = openOnly && rows.length === 0 && decisions.length > 0;
-  const typeName = (d: Decision) => decisionTypes.find((t) => t.id === d.decision_type_id)?.name ?? null;
+  const typeName = (d: Decision) => d.decision_type_name;
   const sorted = sortRows(rows, listSort.sort, {
     ...TIME_SORT_VALUES,
     unique_code: (d) => d.unique_code,

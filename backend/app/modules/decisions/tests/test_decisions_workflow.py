@@ -19,7 +19,7 @@ from app.database import SessionLocal
 from app.models.audit import AuditEvent
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules.decisions.enums import DecisionStatus
-from app.modules.decisions.models import Decision, DecisionTypeDefinition
+from app.modules.decisions.models import Decision
 from app.modules.decisions.service import (
     SUPERSEDES_LINK_TYPE_FORWARD_NAME,
     SUPERSEDES_LINK_TYPE_REVERSE_NAME,
@@ -29,6 +29,7 @@ from app.modules.decisions.service import (
     reject_decision,
     submit_decision_for_review,
 )
+from app.modules.decisions.tests.type_helpers import first_decision_type_row_id
 from tests.conftest import auth_headers, create_org_admin_in, create_project
 from tests.db_helpers import must_get, must_scalar
 
@@ -40,11 +41,7 @@ def _current_user_id(client, token: str) -> uuid.UUID:
 
 
 def _first_decision_type_id(project_id: uuid.UUID) -> uuid.UUID:
-    db = SessionLocal()
-    try:
-        return must_scalar(db, select(DecisionTypeDefinition.id).where(DecisionTypeDefinition.project_id == project_id))
-    finally:
-        db.close()
+    return first_decision_type_row_id(project_id)
 
 
 def _create_decision(*, project_id: uuid.UUID, decision_type_id: uuid.UUID, user_id: uuid.UUID, code: str) -> uuid.UUID:

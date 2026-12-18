@@ -347,7 +347,8 @@ def test_migration_backfills_existing_rows_to_user(client, admin_token):
     """Runs the real 0076 migration: a row written in the pre-migration shape (no `*_type`
     columns) ends up with `user` for its owner and, when set, its decision maker."""
     org, project, admin = _setup(client, admin_token, "Decision Principal Migration Co")
-    type_id = _first_decision_type_id(client, admin, project["id"])
+    # The row a Decision stores exists in the pre-migration schema too (an organisation type's id does not).
+    type_id = _create_decision(client, admin, project["id"], _first_decision_type_id(client, admin, project["id"]))["decision_type_id"]
     me = client.get("/api/v1/auth/me", headers=auth_headers(admin)).json()["id"]
     decision_id = uuid.uuid4()
     command.downgrade(build_alembic_config(), "0075")

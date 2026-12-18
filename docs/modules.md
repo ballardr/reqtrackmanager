@@ -4587,6 +4587,25 @@ flowchart LR
 - **Recipients.** `engagement.get_subscriber_ids`: each subscribed user, and each member of a watching group who holds a role on the record's project, as they are when the notice is sent; the sender then keeps only people who may open the record. Existing commenters were not subscribed by the migration.
 - **The tab.** `DetailLayout` draws it for every page that passes `record` and an aside (`useRecordWatching`); it reloads when the thread posts a comment (`utils/commentEvents`) because a first comment subscribes.
 
+### 4l30. Decision Types are an organisation list a project can hide
+
+The Decision Type list is a `TypeVocabulary` (`DECISION_TYPES`, kind `decision_type`), the same two-tier list Risk, Persona and Pain Point types use.
+
+```mermaid
+flowchart LR
+    O["decision_type_definitions<br/>(organisation list)"] --> E["effective list<br/>(DECISION_TYPES.resolve_effective)"]
+    P["project_decision_types<br/>override or project-only row"] --> E
+    S["project_definition_suppressions<br/>(hidden defaults)"] --> E
+    A["nearest ancestor's list<br/>(when the project has no rows)"] --> E
+    E --> D["Decision.decision_type_id<br/>(a project_decision_types row)"]
+```
+
+- **Tiers.** The organisation's list is seeded for every organisation (`on_org_created`) and edited by an organisation administrator (`/orgs/{id}/modules/decisions/decision-types`, `register_org_vocabulary`). A project's rows rename, reorder or disable an organisation type (a passthrough row with `org_type_id`) or add a project-only type; deleting an organisation-backed row hides it (a `decision_type` tombstone) and `POST .../restore` shows it again. Both sets of routes are the shared registrars in `services/vocabulary_endpoints.py`.
+- **Stored reference.** A Decision keeps a `project_decision_types` row id, so choosing an organisation type creates its passthrough row on first use (`resolve_decision_type`). The response carries `decision_type_name`; names are read in one statement (`decision_type_names`). A Decision keeps a type that is later disabled or hidden; only choosing a type re-validates it.
+- **Nested projects.** `inherit_from_ancestors=True`: a child project with no rows of its own uses its nearest ancestor's effective list (**Decided by: Agent**, matching Action Types and the other vocabularies). Seeding is per organisation, so a project seeds nothing.
+- **Approval policies.** The list is the record sub-type source (`subtype_of`): a type an approval policy names cannot be renamed, deleted or hidden.
+- **Bundles and templates.** The project bundle's `decision_types` carries the project's rows and its hidden defaults, the organisation bundle carries the organisation list, and a list-shaped `decision_types` from an older bundle is imported as project-only types. A template project classifies `decision_types` as configuration, so a project created from it copies them.
+
 ---
 
 ## Where to go next

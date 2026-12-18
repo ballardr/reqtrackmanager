@@ -2,7 +2,8 @@
 Module: modules.decisions.router
 
 Org-scoped API: CRUD for `DecisionTemplateDefinition` (org-managed ADR template
-packs), mounted at `/api/v1/orgs/{organization_id}/modules/decisions`.
+packs) and the organisation's Decision type list (`/decision-types`, through the shared registrar), mounted at
+`/api/v1/orgs/{organization_id}/modules/decisions`.
 Reads need `require_org_module_enabled("decisions")`; mutations need
 `OrgRole.ORG_ADMIN` (the module declares no org-scoped role). A template has no
 FK from `Decision`, so deletion is a plain delete and an organisation may have
@@ -23,12 +24,24 @@ from app.models.organization import Organization
 from app.models.user import User
 from app.modules.decisions.models import DecisionTemplateDefinition
 from app.modules.decisions.schemas import DecisionTemplateCreate, DecisionTemplateOut, DecisionTemplateUpdate
+from app.modules.decisions.service import DECISION_TYPES
 from app.services.audit import log_event
-from app.services.rbac import get_effective_org_roles, require_org_module_enabled
+from app.services.rbac import get_effective_org_roles, is_org_admin, require_org_module_enabled
+from app.services.vocabulary_endpoints import register_org_vocabulary
 
 router = APIRouter(prefix="/api/v1/orgs/{organization_id}/modules/decisions", tags=["decisions"])
 
 _require_view = require_org_module_enabled("decisions")
+
+
+def _require_type_admin(db: Session, current_user: User, organization_id: UUID) -> None:
+    """Gate for changing the organisation's Decision types (a type name scopes approval rights and Traceability rules).
+
+    Raises:
+        HTTPException: 403 unless the caller is an organisation administrator.
+    """
+    if not is_org_admin(db, current_user.id, organization_id):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only an organisation admin may change the Decision types.")
 
 
 def _require_template_manage(db: Session, current_user: User, organization_id: UUID) -> None:
@@ -137,3 +150,9 @@ def delete_decision_template(
               actor_id=current_user.id, organization_id=organization_id, detail={"name": template.name})
     db.delete(template)
     db.commit()
+
+
+register_org_vocabulary(
+    router, path="/decision-types", vocabulary=DECISION_TYPES, entity_type="decision_type_definition",
+    view_dependency=_require_view, require_admin=_require_type_admin,
+)

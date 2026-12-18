@@ -67,13 +67,16 @@ export const DECISION_DECISION_LINK_KIND_LABEL: Record<DecisionDecisionLinkKind,
   conflicts_with: "Conflicts with",
 };
 
-// --- Decision types (project-scoped) ------------------------------------------
+// --- Decision types (the project's effective list) -----------------------------
 
-export interface DecisionTypeDefinition {
+/** One entry of a project's Decision type list: an organisation type (with the project's overrides) or the project's own. */
+export interface DecisionTypeEntry {
   id: string;
-  project_id: string;
   name: string;
-  sort_order: number;
+  display_order: number;
+  /** A disabled type stays listed so it can be enabled again, but is not offered for a new or changed Decision. */
+  is_enabled: boolean;
+  source: "org" | "project_override" | "project_local";
 }
 
 // --- Decision templates (org-scoped) ------------------------------------------
@@ -104,6 +107,8 @@ export interface Decision extends ProjectScopedRow {
   title: string;
   decision_statement: string;
   decision_type_id: string;
+  /** The type's name in this project (also when the project hides or disables the type). */
+  decision_type_name: string | null;
   status: DecisionStatus;
   decision_date: string | null;
   /** Who made (or will make) the call: a user or a group; null while unassigned. */

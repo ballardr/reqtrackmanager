@@ -1,8 +1,8 @@
 """
 Tests for Decision Management's two seeding hooks, asserted through the database.
-- `module._seed_new_project` (`on_project_created`): every new root project gets
-  the five default `DecisionTypeDefinition` rows regardless of module enablement;
-  a project with a parent stays unseeded so it falls back to its ancestor's types.
+- `module._seed_org_defaults` (`on_org_created`): every new organisation gets the five default
+  `DecisionTypeDefinition` rows regardless of module enablement; a project is seeded with none (it shows the
+  organisation's list).
 - `module._seed_org_templates` (`on_org_created_with_choices`): a new
   organisation gets one template per selected ADR pack, through `POST /orgs`.
 """
@@ -10,18 +10,26 @@ Tests for Decision Management's two seeding hooks, asserted through the database
 from __future__ import annotations
 
 from app.database import SessionLocal
-from app.modules.decisions.models import DecisionTemplateDefinition, DecisionTypeDefinition
+from app.modules.decisions.models import DecisionTemplateDefinition, DecisionTypeDefinition, ProjectDecisionType
 from app.modules.decisions.service import DECISION_TEMPLATE_PACKS, DEFAULT_DECISION_TYPES
 from tests.conftest import auth_headers, create_org_admin_in, create_project
 
 
-def _decision_type_names(project_id: str) -> set[str]:
+def _decision_type_names(organization_id: str) -> set[str]:
     db = SessionLocal()
     try:
-        rows = db.query(DecisionTypeDefinition.name).filter(DecisionTypeDefinition.project_id == project_id).all()
+        rows = db.query(DecisionTypeDefinition.name).filter(DecisionTypeDefinition.organization_id == organization_id).all()
     finally:
         db.close()
     return {name for (name,) in rows}
+
+
+def _project_type_row_count(project_id: str) -> int:
+    db = SessionLocal()
+    try:
+        return db.query(ProjectDecisionType).filter(ProjectDecisionType.project_id == project_id).count()
+    finally:
+        db.close()
 
 
 def _decision_template_names(organization_id: str) -> set[str]:
@@ -35,27 +43,20 @@ def _decision_template_names(organization_id: str) -> set[str]:
     return {name for (name,) in rows}
 
 
-def test_creating_a_project_seeds_default_decision_types(client, admin_token):
-    # The server admin has no `require_org_role` bypass: only a genuine member
-    # of the org can create a project in it (`create_org_admin_in`).
-    org, org_admin_token = create_org_admin_in(client, admin_token, "Decision types Seeding Test Co")
-    project = create_project(client, org_admin_token, org["id"], "Decision types Seeding Test Project")
+def test_creating_an_organisation_seeds_the_default_decision_types(client, admin_token):
+    org, _org_admin_token = create_org_admin_in(client, admin_token, "Decision types Seeding Test Co")
 
-    assert _decision_type_names(project["id"]) == set(DEFAULT_DECISION_TYPES)
+    assert _decision_type_names(org["id"]) == set(DEFAULT_DECISION_TYPES)
 
 
-def test_creating_a_child_project_seeds_no_decision_types_of_its_own(client, admin_token):
-    # A child starts empty so it falls back to its parent's decision types
-    # (`test_decisions_hierarchy.py` covers the fallback).
-    org, org_admin_token = create_org_admin_in(client, admin_token, "Decision types Child Seeding Test Co")
-    parent = create_project(
-        client, org_admin_token, org["id"], "Decision types Child Seeding Parent", can_be_parent=True
-    )
-    child = create_project(
-        client, org_admin_token, org["id"], "Decision types Child Seeding Child", parent_project_id=parent["id"]
-    )
+def test_creating_a_project_seeds_no_decision_type_rows_of_its_own(client, admin_token):
+    # A project shows the organisation's list; a row of its own appears only when it changes or uses a type.
+    org, org_admin_token = create_org_admin_in(client, admin_token, "Decision types Project Seeding Test Co")
+    parent = create_project(client, org_admin_token, org["id"], "Decision types Seeding Parent", can_be_parent=True)
+    child = create_project(client, org_admin_token, org["id"], "Decision types Seeding Child", parent_project_id=parent["id"])
 
-    assert _decision_type_names(child["id"]) == set()
+    assert _project_type_row_count(parent["id"]) == 0
+    assert _project_type_row_count(child["id"]) == 0
 
 
 def test_creating_an_org_with_no_module_choice_keys_field_seeds_every_default_template(client, admin_token):

@@ -4,23 +4,28 @@ Module: modules.decisions.perf_dataset
 The dataset generator for the `decision` type: decisions (one row each, no
 version table) with an owner, a decision maker once decided, comments, tags,
 links to requirements and risks, audit events and the sequence counter. The
-decision type is one of the project's own, else its nearest ancestor's.
-Dependencies: `perf_dataset.records`, this module's models, `services.project_hierarchy`.
+decision type is one of the project's type rows (a passthrough of each organisation type, written when the project has none).
+Dependencies: `perf_dataset.records`, this module's models.
 """
 
 from __future__ import annotations
 
 from datetime import timedelta
 
-from sqlalchemy import select
-
 from app.modules.decisions.enums import DecisionStatus
-from app.modules.decisions.models import Decision, DecisionTypeDefinition
+from app.modules.decisions.models import Decision, DecisionTypeDefinition, ProjectDecisionType
 from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, DECISION_CODE_PREFIX
 from app.services.perf_dataset import textgen
 from app.services.perf_dataset.context import PerfProjectContext
-from app.services.perf_dataset.records import RecordBatch, add_record_comments, add_tags, created_at, link_to_earlier, pick_weighted
-from app.services.project_hierarchy import get_project_chain_ids
+from app.services.perf_dataset.records import (
+    RecordBatch,
+    add_record_comments,
+    add_tags,
+    created_at,
+    link_to_earlier,
+    pick_weighted,
+    project_type_ids,
+)
 
 _STATUS_MIX = (
     (DecisionStatus.DRAFT, 0.15), (DecisionStatus.PROPOSED, 0.15), (DecisionStatus.UNDER_REVIEW, 0.1),
@@ -37,18 +42,11 @@ def generate_decisions(ctx: PerfProjectContext) -> dict[str, int]:
     Returns:
         Rows written by table name.
     """
-    rng, db = ctx.rng, ctx.db
+    rng = ctx.rng
     count = ctx.spec.ratios.count_for("decision", len(ctx.shared.get("requirement", [])))
     if count == 0:
         return {}
-    type_ids: list = []
-    for project_id in get_project_chain_ids(db, ctx.project_uuid):
-        type_ids = list(db.scalars(
-            select(DecisionTypeDefinition.id).where(DecisionTypeDefinition.project_id == project_id)
-            .order_by(DecisionTypeDefinition.sort_order, DecisionTypeDefinition.name)
-        ))
-        if type_ids:
-            break
+    type_ids = project_type_ids(ctx, ProjectDecisionType, DecisionTypeDefinition)
     if not type_ids:
         return {}
     start = dict(ctx.counts)

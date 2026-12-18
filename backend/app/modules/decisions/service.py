@@ -1,7 +1,8 @@
 """
 Module: modules.decisions.service
 
-Service layer: seeding (`seed_decision_types`, `seed_decision_templates` with
+Service layer: the Decision type list (`DECISION_TYPES`, seeded for each organisation by `seed_org_defaults`),
+seeding (`seed_decision_templates` with
 the Nygard, MADR and Y-Statement packs), the audited, uncommitted status
 workflow (`_ALLOWED_TRANSITIONS`) and relationships. Supersession links the old
 Decision and flips it to `SUPERSEDED` only once the new one is `APPROVED`,
@@ -13,10 +14,10 @@ from __future__ import annotations
 
 import enum
 import uuid
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.enums import ArtefactType, LinkFlow, LinkNestingScope, PermissionLevel
@@ -30,6 +31,7 @@ from app.modules.decisions.models import (
     DecisionFile,
     DecisionTemplateDefinition,
     DecisionTypeDefinition,
+    ProjectDecisionType,
 )
 from app.modules.registry import LinkTypeSeed
 from app.services.audit import log_event
@@ -37,10 +39,11 @@ from app.services.lifecycles import check_move
 from app.services.link_types import ensure_org_link_type
 from app.services.permissions import encode_permission
 from app.services.relationships import create_link, get_link_between, get_links_from
+from app.services.type_vocabulary import TypeVocabulary
 
-# Source overview §13/10.2's default list, seeded per new project — a
-# project's own admin may add/rename/reorder/remove from there.
-DEFAULT_DECISION_TYPES: list[str] = ["Architecture", "Design", "Engineering", "Strategy", "Operational"]
+# Source overview §13/10.2's default list, seeded for each new organisation; a project may rename, reorder, disable,
+# hide or add to it.
+DEFAULT_DECISION_TYPES: tuple[str, ...] = ("Architecture", "Design", "Engineering", "Strategy", "Operational")
 
 # This module's artefact-type string, registered on
 # `ModuleDefinition.artefact_types`; used for `Decision.unique_code` and links.
@@ -139,47 +142,62 @@ DECISION_TEMPLATE_PACKS: tuple[DecisionTemplatePack, ...] = (
 )
 
 
-def seed_decision_types(db: Session, project_id: uuid.UUID) -> None:
-    """Adds the 5 default `DecisionTypeDefinition` rows for a newly
-    created project (not committed/flushed — caller owns the transaction).
-    Mirrors `services.definitions.seed_action_types`'s identical shape. A project that already has its own
-    types (copied from a template) is left as it is, so the defaults never duplicate or override the template's."""
-    if db.scalar(select(DecisionTypeDefinition.id).where(DecisionTypeDefinition.project_id == project_id).limit(1)) is not None:
-        return
-    for i, name in enumerate(DEFAULT_DECISION_TYPES):
-        db.add(DecisionTypeDefinition(project_id=project_id, name=name, sort_order=i))
+def _project_type_in_use(db: Session, type_id: uuid.UUID) -> bool:
+    """Whether any Decision references the project type row."""
+    return db.scalar(select(Decision.id).where(Decision.decision_type_id == type_id).limit(1)) is not None
 
 
-# Safety cap on the walk up the project tree; matches
-# `project_hierarchy._PROJECT_TREE_ITERATION_CAP`, which is module-private.
-_PROJECT_TREE_ITERATION_CAP = 5000
+# A Decision references a project row, never an organisation type directly. A project with no configuration of its own
+# shows its nearest ancestor's list, else the organisation's, and its first change copies it in.
+DECISION_TYPES = TypeVocabulary(
+    kind="decision_type", label="Decision type", org_model=DecisionTypeDefinition, project_model=ProjectDecisionType,
+    default_names=DEFAULT_DECISION_TYPES, org_type_in_use=lambda db, type_id: False,
+    project_type_in_use=_project_type_in_use, inherit_from_ancestors=True, subtype_of=DECISION_ARTEFACT_TYPE,
+)
 
 
-def resolve_effective_decision_types(db: Session, project_id: uuid.UUID) -> list[DecisionTypeDefinition]:
-    """Returns the decision types a project offers when creating a Decision:
-    its own if it has any, else its nearest ancestor's (walking
-    `Project.parent_project_id`), else an empty list at an unconfigured root.
+def seed_org_defaults(db: Session, organization_id: uuid.UUID) -> None:
+    """`ModuleDefinition.on_org_created`: gives a new organisation the five default Decision types (not committed;
+    the caller owns the transaction)."""
+    DECISION_TYPES.seed_defaults(db, organization_id)
 
-    Mirrors `resolve_effective_action_types`: always on, independent of
-    `role_inheritance_mode`. It does not check access to the parent: callers
-    have already checked access to `project_id`, and only the parent's
-    decision-type names (low-sensitivity metadata) are visible through a child.
+
+def decision_type_names(db: Session, type_row_ids: Iterable[uuid.UUID]) -> dict[uuid.UUID, str]:
+    """The names the project type rows show (the row's own, else its organisation type's), in one statement.
+
+    Args:
+        db: An active database session.
+        type_row_ids: `ProjectDecisionType` ids (a Decision's `decision_type_id`).
+
+    Returns:
+        `{row id: name}`; a row with no name is absent.
     """
-    visited: set[uuid.UUID] = set()
-    current_id: uuid.UUID | None = project_id
-    iterations = 0
-    while current_id is not None and current_id not in visited and iterations < _PROJECT_TREE_ITERATION_CAP:
-        iterations += 1
-        visited.add(current_id)
-        own = db.scalars(
-            select(DecisionTypeDefinition)
-            .where(DecisionTypeDefinition.project_id == current_id)
-            .order_by(DecisionTypeDefinition.sort_order)
-        ).all()
-        if own:
-            return list(own)
-        current_id = db.scalar(select(Project.parent_project_id).where(Project.id == current_id))
-    return []
+    ids = set(type_row_ids)
+    if not ids:
+        return {}
+    rows = db.execute(  # query-order-ok: fills a dict keyed by row id
+        select(ProjectDecisionType.id, func.coalesce(ProjectDecisionType.name_override, DecisionTypeDefinition.name))
+        .outerjoin(DecisionTypeDefinition, DecisionTypeDefinition.id == ProjectDecisionType.org_type_id)
+        .where(ProjectDecisionType.id.in_(ids))
+    ).tuples().all()
+    return {row_id: name for row_id, name in rows if name is not None}
+
+
+def resolve_decision_type(db: Session, project: Project, type_id: uuid.UUID) -> uuid.UUID:
+    """The project row a Decision stores for an entry chosen from the project's effective list.
+
+    Args:
+        db: An active database session.
+        project: The Decision's project.
+        type_id: An `EffectiveType.id` of the project's list.
+
+    Returns:
+        The `ProjectDecisionType` id (a passthrough row is created the first time an organisation type is chosen).
+
+    Raises:
+        ValueError: If the id is not an enabled type of the project's list.
+    """
+    return DECISION_TYPES.usable_row_id(db, project.id, project.organization_id, type_id)
 
 
 def decision_record_subtypes(
@@ -196,12 +214,11 @@ def decision_record_subtypes(
     Returns:
         `{decision id: Decision Type name}`.
     """
-    rows = db.execute(  # query-order-ok: fills a dict keyed by decision id
-        select(Decision.id, DecisionTypeDefinition.name)
-        .join(DecisionTypeDefinition, DecisionTypeDefinition.id == Decision.decision_type_id)
-        .where(Decision.id.in_(record_ids), Decision.project_id == project_id)
-    ).tuples()
-    return {decision_id: name for decision_id, name in rows}
+    decisions = db.execute(  # query-order-ok: fills a dict keyed by decision id
+        select(Decision.id, Decision.decision_type_id).where(Decision.id.in_(record_ids), Decision.project_id == project_id)
+    ).tuples().all()
+    names = decision_type_names(db, [type_id for _id, type_id in decisions])
+    return {decision_id: names.get(type_id, "") for decision_id, type_id in decisions}
 
 
 def decision_subtype_options(db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None) -> list[str]:
@@ -218,19 +235,17 @@ def decision_subtype_options(db: Session, organization_id: uuid.UUID, project_id
     """
     if project_id is None:
         return list_decision_type_names_for_organization(db, organization_id)
-    return [t.name for t in resolve_effective_decision_types(db, project_id)]
+    return [e.name for e in DECISION_TYPES.resolve_effective(db, project_id, organization_id)]
 
 
 def list_decision_type_names_for_organization(db: Session, organization_id: uuid.UUID) -> list[str]:
-    """Returns the distinct `DecisionTypeDefinition.name` values in use anywhere
-    in `organization_id`, sorted: this module's
-    `ModuleDefinition.subtype_providers["decision"]`, which fills the Role
-    Management sub-type picker and validates a permission sub-type at write time.
+    """The Decision type names a role scoped to a type may name in `organization_id`, sorted: this module's
+    `ModuleDefinition.subtype_providers["decision"]`, which fills the Role Management sub-type picker and validates a
+    permission sub-type at write time.
 
-    A flat union across the organisation's projects, not the per-project
-    hierarchy fallback: a permission `subtype` is compared as a plain string
-    with a decision's own type name, so only the set of names is needed. A role
-    scoped to a name absent from a project never matches there.
+    A flat union, not each project's own list: a permission `subtype` is compared as a plain string with a Decision's
+    type name, so only the set of names is needed. A role scoped to a name absent from a project never matches there.
+    The union is the organisation's types and every name a project gave a type of its own or a type's override.
 
     Args:
         db: An active database session.
@@ -239,12 +254,15 @@ def list_decision_type_names_for_organization(db: Session, organization_id: uuid
     Returns:
         Sorted, deduplicated Decision Type names.
     """
-    names = db.scalars(
-        select(DecisionTypeDefinition.name)
-        .join(Project, Project.id == DecisionTypeDefinition.project_id)
-        .where(Project.organization_id == organization_id)
-        .distinct()
-    ).all()
+    names = set(db.scalars(
+        select(DecisionTypeDefinition.name).where(DecisionTypeDefinition.organization_id == organization_id)
+    ).all())
+    names.update(name for name in db.scalars(
+        select(ProjectDecisionType.name_override)
+        .join(Project, Project.id == ProjectDecisionType.project_id)
+        .where(Project.organization_id == organization_id, ProjectDecisionType.name_override.is_not(None))
+        .order_by(ProjectDecisionType.name_override)
+    ).all() if name)
     return sorted(names)
 
 

@@ -9,14 +9,11 @@ import { buildGraph, buildGraphNode } from "../../testing/artefactLinksFixtures"
 import { buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
 import { DecisionDetailPage } from "./DecisionDetailPage";
-import type { Decision, DecisionTypeDefinition } from "./types";
+import { DECISION_TYPES } from "./decisionTypeFixtures";
+import type { Decision } from "./types";
 
 const PROJECT_ID = "project-1";
 const DECISION_ID = "decision-1";
-
-const DECISION_TYPES: DecisionTypeDefinition[] = [
-  { id: "dt-1", project_id: PROJECT_ID, name: "Architecture", sort_order: 0 },
-];
 
 const ORG_USERS: OrgUser[] = [
   {
@@ -33,7 +30,7 @@ const GROUP_PLATFORM: Principal = {
 function decision(overrides: Partial<Decision> = {}): Decision {
   return {
     id: DECISION_ID, project_id: PROJECT_ID, unique_code: "DEC-001", title: "Adopt PostgreSQL for the new service",
-    decision_statement: "Use PostgreSQL as the backing store for the billing service.", decision_type_id: "dt-1",
+    decision_statement: "Use PostgreSQL as the backing store for the billing service.", decision_type_id: "dt-1", decision_type_name: "Architecture",
     status: "under_review", decision_date: "2026-02-01", decision_maker: USER_ALEX, owner: GROUP_PLATFORM,
     context: "The legacy MySQL cluster is nearing end of life.", options_considered: "PostgreSQL, MySQL 8, CockroachDB.",
     chosen_option: "PostgreSQL", rationale: "Best fit for our existing operational tooling.", consequences: null,

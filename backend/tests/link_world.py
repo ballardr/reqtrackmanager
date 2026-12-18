@@ -8,7 +8,8 @@ import uuid
 
 from app.database import SessionLocal
 from app.models.enums import ArtefactType
-from app.modules.decisions.models import Decision, DecisionTypeDefinition
+from app.modules.decisions.models import Decision
+from app.modules.decisions.tests.type_helpers import first_decision_type_row_id
 from app.services import relationships
 from tests.conftest import auth_headers, create_component_and_category, create_org_admin_in, create_project
 
@@ -113,13 +114,7 @@ class World:
         """Inserts a Decision directly (needs the Decisions module on) and returns its id."""
         db = SessionLocal()
         try:
-            # Decision types are seeded on root projects only; a nested project falls back to its ancestors'.
-            type_id = db.query(DecisionTypeDefinition.id).filter(
-                DecisionTypeDefinition.project_id.in_(
-                    [project["id"], *self._ancestor_ids(db, project["id"])]
-                )
-            ).limit(1).scalar()
-            assert type_id is not None, "the project has no decision type"
+            type_id = first_decision_type_row_id(uuid.UUID(str(project["id"])))
             decision = Decision(
                 project_id=project["id"], unique_code=code, title=f"Decision {code}", decision_statement="S",
                 decision_type_id=type_id, owner_id=self.user_id, creator_id=self.user_id,

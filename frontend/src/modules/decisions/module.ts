@@ -15,8 +15,9 @@ import { lazyComponent } from "../../utils/lazyComponent";
  * `:projectId`/`:decisionId` standing in for the backend's `"{project_id}"`/`"{decision_id}"`. A list row links
  * straight to `DecisionDetailPage`.
  *
- * `projectAdminSections`: `DecisionTypesPanel`, the project's Decision Type vocabulary, beside the other
- * definition-table settings (Action Types, Custom Fields) on `ProjectAdminPage.tsx`.
+ * `orgAdminSections` and `projectAdminSections`: the two tiers of the Decision Type list (`OrgDecisionTypesPanel`, the
+ * organisation's list; `ProjectDecisionTypesPanel`, a project's view of it with hide and restore), beside the other
+ * type lists on the organisation and project administration pages.
  *
  * `orgResourceSections`: `DecisionTemplatesPanel`, the organisation-scoped Decision Template library new decisions
  * start from, on Org Resources (authored content projects share, not configuration).
@@ -32,7 +33,8 @@ import { lazyComponent } from "../../utils/lazyComponent";
 const CreateDecisionDialog = lazyComponent(() => import("./CreateDecisionDialog"), "CreateDecisionDialog", { loading: () => null });
 const DecisionDetailPage = lazyComponent(() => import("./DecisionDetailPage"), "DecisionDetailPage");
 const DecisionTemplatesPanel = lazyComponent(() => import("./DecisionTemplatesPanel"), "DecisionTemplatesPanel");
-const DecisionTypesPanel = lazyComponent(() => import("./DecisionTypesPanel"), "DecisionTypesPanel");
+const OrgDecisionTypesPanel = lazyComponent(() => import("./OrgDecisionTypesPanel"), "OrgDecisionTypesPanel");
+const ProjectDecisionTypesPanel = lazyComponent(() => import("./ProjectDecisionTypesPanel"), "ProjectDecisionTypesPanel");
 const ProjectDecisionsPage = lazyComponent(() => import("./ProjectDecisionsPage"), "ProjectDecisionsPage");
 export const moduleDefinition: TierAModuleDefinition = {
   key: "decisions",
@@ -51,11 +53,18 @@ export const moduleDefinition: TierAModuleDefinition = {
     { path: "/projects/:projectId/modules/decisions", element: createElement(ProjectDecisionsPage) },
     { path: "/projects/:projectId/modules/decisions/:decisionId", element: createElement(DecisionDetailPage) },
   ],
+  orgAdminSections: [
+    {
+      key: "decision-types",
+      label: "Decision types",
+      render: ({ orgId }) => createElement(OrgDecisionTypesPanel, { orgId }),
+    },
+  ],
   projectAdminSections: [
     {
       key: "decision-types",
       label: "Decision types",
-      render: ({ projectId }) => createElement(DecisionTypesPanel, { projectId }),
+      render: ({ projectId }) => createElement(ProjectDecisionTypesPanel, { projectId }),
     },
   ],
   orgResourceSections: [

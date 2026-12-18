@@ -21,13 +21,14 @@ from app.database import get_db
 from app.deps import get_request_channel
 from app.models.project import Project
 from app.models.user import User
-from app.modules.decisions.models import Decision, DecisionTypeDefinition
+from app.modules.decisions.models import Decision
 from app.modules.decisions.project_router._shared import _get_decision_in_project, _require_edit_role, _require_view
 from app.modules.decisions.project_router.core import _decision_to_out
 from app.modules.decisions.schemas import DecisionOut, DecisionTransitionRequest
 from app.modules.decisions.service import (
     DECISION_ARTEFACT_TYPE,
     approve_decision,
+    decision_type_names,
     propose_decision,
     reject_decision,
     submit_decision_for_review,
@@ -47,11 +48,11 @@ def _require_approve_permission_for_decision(
     Access Control), made through `services.approval_policy` so a role the project's approval policy names also
     satisfies it. The sub-type is known only from the loaded row, so this is a direct call rather than a
     `require_permission` `Depends`."""
-    decision_type = db.get(DecisionTypeDefinition, decision.decision_type_id)
+    type_name = decision_type_names(db, [decision.decision_type_id]).get(decision.decision_type_id)
     project = project_or_404(db, project_id)
     approval_policy.require_approver(
         db, current_user, artefact_type=DECISION_ARTEFACT_TYPE, organization_id=project.organization_id,
-        project_id=project_id, subtype=decision_type.name if decision_type is not None else None,
+        project_id=project_id, subtype=type_name,
         denied="Insufficient permissions.",
     )
 

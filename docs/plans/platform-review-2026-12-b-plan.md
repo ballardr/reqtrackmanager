@@ -6,7 +6,7 @@
 
 ## Status / Resume Here
 
-7 / 32 phases complete. Next: Phase 2e (Decision Types organisation tier).
+8 / 32 phases complete. Next: Phase 2f (review dates for the approved-record types).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -17,7 +17,7 @@
 | 2c | Consistency fixes: one comment system (Markdown and attachments in the shared table, 13 types moved) | 4, 16 | [x] |
 | 2d | Consistency fixes: approval and comment notifications for module records | 4, 16 | [x] |
 | 2d.2 | Consistency fixes: subscribers on every record; a first comment subscribes the commenter | 4, 16 | [x] |
-| 2e | Consistency fixes: Decision Types get an organisation tier | 4, 16 | [ ] |
+| 2e | Consistency fixes: Decision Types get an organisation tier | 4, 16 | [x] |
 | 2f | Consistency fixes: review dates for the approved-record types | 4, 16 | [ ] |
 | 2g | Consistency fixes: Compliance and Traceability reports in the report designer | 4, 16 | [ ] |
 | 2h | Consistency fixes: module route coverage check and the missing browser specifications | 4, 16 | [ ] |
@@ -236,6 +236,7 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Risk:** a change to released project types; nested-project fallback must not regress.
 - **Outcome:** organisation-owned Decision Types through `TypeVocabulary` and its shared routes; hide and restore in a project (`ProjectTypeVocabularyPanel`); bundles and templates carry them; existing project types stay as project rows; the nested-project decision is recorded.
 - **Tests:** vocabulary, suppression and bundle round-trip tests; Storybook; a Playwright specification.
+- **Done 2026-12-19:** see `docs/decisions.md` ("Phase 2e, Decision Types organisation tier") and `docs/modules.md` section 4l30. Migration 0232 (unreleased module chain) renames the project table, seeds the organisation list and converts existing rows.
 
 ### Phase 2f. Consistency fixes: review dates for the approved-record types
 

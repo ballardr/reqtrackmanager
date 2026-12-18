@@ -27,7 +27,7 @@ Every module's records travel with the project, and its organisation-level recor
 | Module | In a project bundle | In an organisation bundle |
 | --- | --- | --- |
 | Context & Strategy | Strategies, Future States, Guiding Principles, Pain Points (with attachments and per-persona scores), Open Questions, Pain point types (overrides, project-only types, hidden defaults, definitions) and the links between them and to requirements | Pain point types, and organisation-level Strategies, Future States and Guiding Principles |
-| Decisions | Decision types, Decisions (with attachments and tags) and their links | Decision templates |
+| Decisions | Decision types (overrides, project-only types, hidden defaults), Decisions (with attachments and tags) and their links | Decision types, Decision templates |
 | Compliance | Assignments, assessments, evidence, reviews, requirement links and the standards the project is excepted from | Standards, vocabularies, mappings and the default compliance managers group |
 | Risk Management | [Risks, reviews and treatment links](../modules/risk-management-module/export-and-import.md) and risk types | Risk types |
 | Stakeholders & Personas | Personas, stakeholders, needs, groups, relationships and engagements with their findings | Organisation-level personas, stakeholders, groups and type vocabularies |

@@ -27,7 +27,8 @@ from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.labels import DECISION_STATUS_LABEL, DECISION_STATUS_TONE, decision_status_label
-from app.modules.decisions.models import Decision, DecisionTypeDefinition
+from app.modules.decisions.models import Decision
+from app.modules.decisions.service import decision_type_names
 from app.modules.registry import (
     ReportDefinition,
     ReportParamDefinition,
@@ -115,13 +116,8 @@ def _result(req: ReportContext, key: str, title: str, *, eligible: int, notes: l
 
 
 def _type_names(db: Session, decisions: list[Decision]) -> dict[uuid.UUID, str]:
-    """Maps the decisions' type ids to type names in one query."""
-    ids = {d.decision_type_id for d in decisions}
-    if not ids:
-        return {}
-    return dict(db.execute(
-        select(DecisionTypeDefinition.id, DecisionTypeDefinition.name).where(DecisionTypeDefinition.id.in_(ids))
-    ).tuples().all())
+    """Maps the decisions' type row ids to type names in one statement."""
+    return decision_type_names(db, [d.decision_type_id for d in decisions])
 
 
 def _supersession(db: Session, req: ReportContext, decisions: list[Decision]) -> tuple[dict, dict, dict]:

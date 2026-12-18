@@ -25,7 +25,7 @@ from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.models import Decision
 from app.modules.decisions.project_router._shared import _get_decision_in_project, _is_locked, _require_edit_role, _require_view
 from app.modules.decisions.schemas import DecisionCreate, DecisionOut, DecisionUpdate
-from app.modules.decisions.service import DECISION_ARTEFACT_TYPE
+from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, decision_type_names
 from app.services.audit import log_event
 from app.services.lookups import project_or_404
 from app.services.principals import label_of, principal_labels, principal_ref
@@ -39,11 +39,13 @@ def _decisions_to_out(db: Session, decisions: Sequence[Decision]) -> list[Decisi
     """Builds the responses for many Decisions, resolving every owner and decision maker in one batch."""
     refs = [r for d in decisions for r in (principal_ref(d.owner_type, d.owner_id), principal_ref(d.decision_maker_type, d.decision_maker_id))]
     labels = principal_labels(db, refs)
+    type_names = decision_type_names(db, [d.decision_type_id for d in decisions])
     return [
         DecisionOut(
             id=d.id, project_id=d.project_id, unique_code=d.unique_code,
             title=d.title, decision_statement=d.decision_statement,
-            decision_type_id=d.decision_type_id, status=d.status,
+            decision_type_id=d.decision_type_id, decision_type_name=type_names.get(d.decision_type_id),
+            status=d.status,
             decision_date=d.decision_date,
             decision_maker=label_of(labels, d.decision_maker_type, d.decision_maker_id),
             owner=labels[(d.owner_type, d.owner_id)], context=d.context, options_considered=d.options_considered,
