@@ -236,5 +236,6 @@ CORE_LIFECYCLES: dict[str, LifecycleDefinition] = {
         path=(_C.DRAFT.value, _C.SUBMITTED.value, _C.APPROVED.value),
         transitions=table_from_enum(_CHANGE_REQUEST_TRANSITIONS), labels=CHANGE_REQUEST_STATUS_LABEL,
         gated=(_C.APPROVED.value,), entry_guard=_change_request_entry_guard, record_model=ChangeRequest,
+        notifies_itself="Submitting tells the project's managers and stakeholders, and a decision tells its creator.",
     ),
 }

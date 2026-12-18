@@ -41,6 +41,16 @@ export function getArtefactListPath(artefactType: string, projectId: string): st
   return null;
 }
 
+/** The organisation-level page of a record the organisation itself owns, or `null` when no installed module declares one
+ * (`TierAModuleDefinition.orgArtefactPaths`). */
+export function getOrgArtefactPath(artefactType: string, organizationId: string, id: string): string | null {
+  for (const module of installedModules) {
+    const path = module.orgArtefactPaths?.[artefactType];
+    if (path) return path(organizationId, id);
+  }
+  return null;
+}
+
 /**
  * Where a global-search result opens: a project's own page, or the page of the record the server
  * says to open (`open_*`: a research finding opens its engagement) in the project it was found through, or
@@ -56,12 +66,7 @@ export function getSearchHitPath(hit: {
   if (hit.open_type === "project") return `/projects/${hit.open_id}`;
   if (hit.open_project_id) return getArtefactPath(hit.open_type, hit.open_project_id, hit.open_id);
   // An organisation-owned record found without a project opens at its organisation-level page.
-  if (hit.organization_id) {
-    for (const module of installedModules) {
-      const path = module.orgArtefactPaths?.[hit.open_type];
-      if (path) return path(hit.organization_id, hit.open_id);
-    }
-  }
+  if (hit.organization_id) return getOrgArtefactPath(hit.open_type, hit.organization_id, hit.open_id);
   return null;
 }
 

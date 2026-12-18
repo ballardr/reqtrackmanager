@@ -2407,7 +2407,7 @@ flowchart LR
 - **Reactions and notification hook.** A comment carries a heart per person (`reaction_count`, `reacted_by_me`; one row per person and comment in `record_comment_reactions`). A kit-based type adds `PUT`/`DELETE .../comments/{id}/reaction` with one call to `services.comment_reaction_routes.add_reaction_routes` (the type's own view gate and record lookup); the generic path serves them itself. `AttachmentKit.on_added` runs in the add transaction: the Requirement, Change Request and Action kits (`services.core_comments`) use it to notify the record's subscribers, other types set none. Reactions are not carried in a bundle (a derived social signal tied to accounts, not record content).
 - **Anchors.** A pin is anchored to a record key (`node`, `edge`: for the architecture diagram an element id placed on it and a connection id), never a canvas id, validated by `validate_anchor`. A pin keeps its last position, so one whose anchor leaves the drawing stays where it was and is flagged.
 - **What the module still does.** Opt each type in; if its list endpoint is probed, serve `GET`/`POST <kind>/{id}/comments` under its own path (the architecture module's `comments.add_comment_routes` does); call `record_comments.forget_record_comments` where a record is hard-deleted (project and organisation deletion cascade on their own); carry `comments` and `comment_pins` in its bundle rows with `services.bundle_comments` (`export_comments`, `import_comments`) and remove them in its template reset (`strip_comments`); add the shared comment table to the type's `SearchComments`; and generate threads in its perf generator.
-- **Not built.** Notifications, unread markers, mentions and a live channel.
+- **Notifications.** A new comment on any record tells the record's owners and earlier commenters (§4l28); unread markers, mentions and a live channel are not built.
 
 ### 4l9. Baselines: records in a snapshot
 
@@ -4539,6 +4539,33 @@ A module's names are read by people on every screen, so they follow one rule, st
 | Lifecycle state label | Sentence case; one wording per idea across record types | Under review, Rejected, Ready for decision, Requires reassessment |
 
 A role's `role_key` follows `[org_]<subject>_<function>` and never changes once granted. A role whose subject is a group of reports names the module that owns them (Organisation Context & Strategy Reports Viewer), because a generic subject reads as a platform role. The record type's singular name (Pain Point) keeps its capitals in running text; only the labels above are sentence case.
+
+### 4l28. Approval and comment notices
+
+Every record type gets three notices without writing a sender, from one core service, `services/record_notices.py`. A type with its own notices names the reason in `LifecycleDefinition.notifies_itself` (change request, compliance assessment, traceability exception) and gets none of the generic ones; a registry test (`backend/tests/test_record_notices.py`) fails for a gated lifecycle that has neither.
+
+```mermaid
+flowchart LR
+    M["check_move<br/>a forward move"] --> C{"classify_move"}
+    C -->|"step before a gated state"| Q["after commit:<br/>approvers"]
+    C -->|"gated or refusal state"| D["after commit:<br/>author and owners"]
+    W["add_comment<br/>both comment services"] --> O["after commit:<br/>owners and earlier commenters"]
+    Q --> N["notify()"]
+    D --> N
+    O --> N
+```
+
+| Notice | Type key | Sent when | Recipients |
+| --- | --- | --- | --- |
+| Approval requested | `record_approval_requested` | A move enters the step whose next step is a gated state on the path (Under review before Approved; the earlier step when a project turned the review off) | People for whom the type's own `entry_guard` accepts a move into the gated state, among the project's members and the organisation's administrators, except the actor and a creator whom approval separation bars |
+| Decided | `record_decided` | A move enters a gated state on the path (approved) or one of `LifecycleDefinition.refusal_states` (rejected) | The record's creator and owners (users, and the members of groups), except the actor |
+| New comment | `comment_added` | A comment is added | The record's owners and earlier commenters, except the author; a follower of a requirement or change request is told by the follower hook, once |
+
+- **Who is told.** Only a person who may already open the record: the link graph's visibility rule (`ArtefactResolver`) for a project record, membership of the organisation (with the module on) for an organisation-owned one, which `services.record_notices` reads through `get_organization_artefact_summary`. The person who acted is never told. Owners come from the `owner` and `assignee` fields the module already declares as `PrincipalReference`s, so a group owner reaches every member (users and groups on parity); a type with no such field notifies only the creator and commenters.
+- **When.** After the commit (`services.after_commit.defer`), in the job's own session: finding approvers asks the type's guard of each candidate, which costs statements in proportion to the project's people, and a write request does not pay it (the write ceilings count only the request). A move that rolls back sends nothing. Delivery is at most once, as for email. A baseline that moves many records (`services.lifecycles.moves_checked`) sends no per-record notice.
+- **What a type declares.** Nothing for the generic notices, beyond what it already has: an `entry_guard` and `record_model` on its gated lifecycle, `PrincipalReference`s for its owner fields and a summary provider. Optional: `refusal_states` (off-path states that mean a refusal), `organization_entry_guard` (the guard for an organisation-owned record; without it nobody is asked to approve one) and `notifies_itself`.
+- **An organisation-owned record** has no project, so the notification carries `Notification.organization_id`; the `record` target kind opens it at the module's `orgArtefactPaths` page, and a scoped token (which sees only project notifications) never lists it.
+- **Not covered.** A record that goes from its first state straight to the gated state (every optional step off) has no request step, so nobody is asked. Risk acceptance is a gated state off the main path and is not a request.
 
 ---
 

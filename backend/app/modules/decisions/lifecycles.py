@@ -53,6 +53,6 @@ LIFECYCLES: dict[str, LifecycleDefinition] = {
         label="Decision", path=("draft", "proposed", "under_review", "approved"),
         transitions=table_from_enum(s._ALLOWED_TRANSITIONS), labels=DECISION_STATUS_LABEL,
         optional=("proposed", "under_review"), gated=("approved",), entry_guard=_entry_guard,
-        record_model=Decision,
+        record_model=Decision, refusal_states=("rejected",),
     ),
 }

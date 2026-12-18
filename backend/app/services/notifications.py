@@ -95,6 +95,7 @@ def notify(
     entity_type: str | None = None,
     entity_id: str | None = None,
     actor_id: UUID | None = None,
+    organization_id: UUID | None = None,
 ) -> Notification | None:
     """Creates a notification for a user and, if appropriate, queues its email for after the commit.
 
@@ -107,6 +108,7 @@ def notify(
         title: Short notification title, shown in the UI and as the email subject.
         body: Longer description, shown in the UI and email body.
         project_id / entity_type / entity_id: Optional context for deep-linking.
+        organization_id: The organisation, for a notification about a record the organisation owns (no project).
         actor_id: The user who performed the triggering action, if this
             notification is about a specific action someone took (as
             opposed to a system-generated event like a scheduled review
@@ -145,6 +147,7 @@ def notify(
         title=title,
         body=body,
         project_id=project_id,
+        organization_id=organization_id,
         entity_type=entity_type,
         entity_id=entity_id,
         created_at=datetime.now(UTC),
@@ -180,7 +183,7 @@ def send_notification_email(notification_id: UUID) -> None:
         if user is None or not can_receive_email(user):
             return
         project = db.get(Project, notification.project_id) if notification.project_id is not None else None
-        branding = resolve_email_branding(db, project.organization_id if project else None)
+        branding = resolve_email_branding(db, project.organization_id if project else notification.organization_id)
         address, title = user.email, notification.title
         html_body, text_body = render_email(
             "notification", branding=branding, unsubscribe_url=_unsubscribe_url(user.id),

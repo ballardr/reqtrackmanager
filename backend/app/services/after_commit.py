@@ -18,7 +18,8 @@ Design decisions:
   composing a message while the request is still building its answer slows that answer down.
 - Delivery is at most once. A failure is logged with the exception's type only (a mail server's message can quote an
   address) and nothing is retried; a worker process that stops loses what it had not run.
-- `run_inline` runs work on the committing thread, for a test suite that asserts on its effect.
+- `run_inline` runs work on the committing thread, for a test suite that asserts on its effect, with the request's
+  lookup reuse off as in a background thread.
 
 Dependencies: SQLAlchemy, Starlette (types).
 """
@@ -34,6 +35,8 @@ from contextvars import ContextVar
 from sqlalchemy import event
 from sqlalchemy.orm import Session, SessionTransaction
 from starlette.types import ASGIApp, Receive, Scope, Send
+
+from app import lookup_cache
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +144,8 @@ def _release(session: Session) -> None:
     released: list[_Work] = session.info.pop(_PENDING, [])
     held = _held.get()
     if run_inline:
-        _run_batch(released)
+        with lookup_cache.suspended():
+            _run_batch(released)
     elif held is not None:
         held.extend(released)
     else:

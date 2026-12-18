@@ -567,6 +567,7 @@ export function buildNotification(overrides: Partial<Notification> = {}): Notifi
     title: "New comment",
     body: "Alex Morgan commented on AUTH-LOG-001",
     project_id: "project-1",
+    organization_id: null,
     entity_type: "requirement",
     entity_id: "requirement-1",
     created_at: "2026-02-02T10:00:00Z",

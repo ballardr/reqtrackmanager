@@ -35,7 +35,7 @@ const en = {
       password_changed: "Password changed",
       permission_granted: "Permission granted",
       permission_revoked: "Permission revoked",
-      comment_added: "New comment on a followed item",
+      comment_added: "New comment on a record you follow, own or commented on",
       requirement_review_due: "{Requirement} review due",
       stage_review_auto_approved: "{Stage} review deadline passed — auto-approved",
       stage_review_deadline: "{Stage} review deadline approaching",
@@ -64,6 +64,8 @@ const en = {
       compliance_requirement_non_compliant: "Compliance requirement is Non-Compliant",
       compliance_standard_update_review_needed: "Compliance standard updated — review needed",
       compliance_assignment_created: "New compliance assignment",
+      record_approval_requested: "A record awaits your approval",
+      record_decided: "Your record was approved or refused",
     },
   },
   login: {

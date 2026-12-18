@@ -19,6 +19,7 @@ class NotificationOut(BaseModel):
     title: str
     body: str
     project_id: UUID | None
+    organization_id: UUID | None = None
     entity_type: str | None
     entity_id: str | None
     created_at: datetime

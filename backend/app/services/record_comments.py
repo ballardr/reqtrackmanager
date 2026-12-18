@@ -50,6 +50,7 @@ from app.services.files import delete_file, upload_file
 from app.services.link_graph import ArtefactResolver
 from app.services.permissions import encode_permission
 from app.services.rbac import get_effective_permissions, permission_satisfied
+from app.services.record_notices import queue_comment_notice
 
 #: Most comments one record may hold, a guard against a runaway client rather than a working limit.
 MAX_COMMENTS_PER_RECORD = 5000
@@ -450,6 +451,7 @@ def add_comment(
     _audit(db, project, user.id, artefact_type, record_id, "comment_added", {
         "comment_id": str(comment.id), "pinned": pin is not None, "reply": pin_id is not None,
     })
+    queue_comment_notice(db, comment.id)
     return comment
 
 

@@ -193,6 +193,17 @@ def reuse_lookups() -> Iterator[LookupCache]:
         _ACTIVE.reset(token)
 
 
+@contextmanager
+def suspended() -> Iterator[None]:
+    """Turns reuse off for the block, as it is in a background thread: work started from a request reads the database
+    itself, and its statements are not the request's."""
+    token = _ACTIVE.set(None)
+    try:
+        yield
+    finally:
+        _ACTIVE.reset(token)
+
+
 class LookupReuseMiddleware:
     """Opens `reuse_lookups()` around each write request. A pure ASGI middleware, so the endpoint's thread inherits the
     block; a read request keeps reading the database."""

@@ -18,12 +18,19 @@ Dependencies: `service` (the tables), `labels`, `services.lifecycles`, `project_
 from __future__ import annotations
 
 import uuid
+from collections.abc import Callable
 
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.models.user import User
 from app.modules.context_strategy import service as s
+from app.modules.context_strategy._shared import (
+    require_approve_permission,
+    require_future_state_approve_permission,
+    require_guiding_principle_approve_permission,
+)
+from app.modules.context_strategy.enums import FutureStateScope, GuidingPrincipleScope, StrategyScope
 from app.modules.context_strategy.labels import (
     LIFECYCLE_STATUS_LABEL,
     OPEN_QUESTION_STATUS_LABEL,
@@ -87,6 +94,33 @@ def _guiding_principle_guard(db: Session, user: User, project: Project, record_i
         )
 
 
+def _organization_guard(model: type) -> Callable[[Session, User, uuid.UUID, uuid.UUID, str], None]:
+    """The `LifecycleDefinition.organization_entry_guard` of an organisation-owned Strategy, Future State or Guiding
+    Principle: the approval gate of the organisation's endpoints, asked of one person.
+
+    Args:
+        model: `Strategy`, `FutureState` or `GuidingPrinciple`.
+
+    Returns:
+        A guard that raises 403 when the person may not approve the record at organisation scope.
+    """
+
+    def guard(db: Session, user: User, organization_id: uuid.UUID, record_id: uuid.UUID, state: str) -> None:
+        """Refuses (403) when `user` may not approve the record at organisation scope."""
+        if model is Strategy:
+            require_approve_permission(db, user, StrategyScope.ORGANIZATION, organization_id=organization_id, project_id=None)
+        elif model is FutureState:
+            require_future_state_approve_permission(
+                db, user, FutureStateScope.ORGANIZATION, organization_id=organization_id, project_id=None,
+            )
+        else:
+            require_guiding_principle_approve_permission(
+                db, user, GuidingPrincipleScope.ORGANIZATION, organization_id=organization_id, project_id=None,
+            )
+
+    return guard
+
+
 def _pain_point_guard(db: Session, user: User, project: Project, record_id: uuid.UUID, state: str) -> None:
     """Refuses (403) when `user` may not decide Pain Points: every move after submission needs the decide tier, and accepting
     also admits a role the project's approval policy names."""
@@ -116,24 +150,25 @@ LIFECYCLES: dict[str, LifecycleDefinition] = {
         label="Strategy", path=("draft", "proposed", "under_review", "approved", "active"),
         transitions=table_from_enum(s._ALLOWED_TRANSITIONS), labels=LIFECYCLE_STATUS_LABEL,
         optional=("proposed", "under_review"), gated=("approved",), entry_guard=_strategy_guard,
-        record_model=Strategy,
+        organization_entry_guard=_organization_guard(Strategy), record_model=Strategy,
     ),
     s.FUTURE_STATE_ARTEFACT_TYPE: LifecycleDefinition(
         label="Future State", path=("draft", "proposed", "under_review", "approved", "active"),
         transitions=table_from_enum(s._FS_ALLOWED_TRANSITIONS), labels=LIFECYCLE_STATUS_LABEL,
         optional=("proposed", "under_review"), gated=("approved",), entry_guard=_future_state_guard,
-        record_model=FutureState,
+        organization_entry_guard=_organization_guard(FutureState), record_model=FutureState,
     ),
     s.GUIDING_PRINCIPLE_ARTEFACT_TYPE: LifecycleDefinition(
         label="Guiding Principle", path=("draft", "proposed", "approved", "active"),
         transitions=table_from_enum(s._GP_ALLOWED_TRANSITIONS), labels=LIFECYCLE_STATUS_LABEL,
         optional=("proposed",), gated=("approved",), entry_guard=_guiding_principle_guard,
-        record_model=GuidingPrinciple,
+        organization_entry_guard=_organization_guard(GuidingPrinciple), record_model=GuidingPrinciple,
     ),
     s.PAIN_POINT_ARTEFACT_TYPE: LifecycleDefinition(
         label="Pain Point", path=("submitted", "triaged", "accepted", "addressed", "closed"),
         transitions=table_from_enum(s._PP_ALLOWED_TRANSITIONS), labels=PAIN_POINT_STATUS_LABEL,
         optional=("triaged",), gated=("accepted",), entry_guard=_pain_point_guard, record_model=PainPoint,
+        refusal_states=("rejected",),
     ),
     s.OPEN_QUESTION_ARTEFACT_TYPE: LifecycleDefinition(
         label="Open Question", path=("open", "investigating", "ready_for_decision", "resolved"),

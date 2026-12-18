@@ -35,6 +35,7 @@ from app.models.file import FileAsset
 from app.models.record_comment import RecordComment, RecordCommentFile
 from app.models.user import User
 from app.schemas.file import FileAssetOut
+from app.services import record_notices
 from app.services.audit import log_event
 from app.services.files import delete_file, upload_file
 from app.services.permissions import encode_permission
@@ -219,6 +220,7 @@ def add_comment(db: Session, kit: AttachmentKit, artefact: Any, user: User, body
               actor_id=user.id, detail=_comment_detail(comment), **scope_ids)
     if kit.on_added is not None:
         kit.on_added(db, comment, artefact, user)
+    record_notices.queue_comment_notice(db, comment.id)
     db.commit()
     db.refresh(comment)
     return comment_to_out(db, kit, comment, user)

@@ -73,5 +73,6 @@ LIFECYCLES: dict[str, LifecycleDefinition] = {
         transitions=table_from_enum(APPROVAL_TRANSITIONS), labels=COMPLIANCE_APPROVAL_STATE_LABEL,
         optional=(_S.PENDING_APPROVAL.value,), gated=(_S.APPROVED.value,), entry_guard=_entry_guard,
         record_model=ProjectComplianceRequirement,
+        notifies_itself="Submitting tells the compliance officers, and a decision tells the assessor.",
     ),
 }

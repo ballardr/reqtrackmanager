@@ -14,6 +14,16 @@ A notification that names a record (a change request, a risk review, a requireme
 
 If an organisation admin (or anyone holding the org-level **grant roles** permission) adds or removes a project member without being a project manager or administrator of that project, the project's managers and administrators — including inherited ones — get a **Project members changed** notification. It covers direct member grants, by-email invites, organisation-group or project-group role grants, and project-group edits (adding or removing members, deleting a group). Changes made by the project's own managers, and changes to who is *inside* an organisation group, do not notify. Several changes by the same person within ten minutes are merged into one unread notification, so adding a whole team does not flood anyone. Like any type, it can be switched off per person under **Preferences**.
 
+### Approvals and comments on any record
+
+Every kind of record, in every module, tells the right people without any set-up:
+
+- **A record awaits approval.** When a record moves to the step before approval (for example a Decision, Strategy, Future State, Guiding Principle or Workflow that goes to review), everyone who may approve it and may open it gets **Approval requested**. If a project turned the review step off, the request is sent when the record reaches the step before approval instead. The person who made the move is not told, and neither is the creator when [approval separation](./lifecycles.md) bars them from approving their own record.
+- **A record is approved or refused.** Its creator and owners (a group owner reaches every member) get **Approved** or **Rejected**, except the person who decided.
+- **A comment is added.** The record's owners and earlier commenters are told. Followers of a requirement or change request are told as before, once.
+
+Only a person who may already open the record is told, so a notification never discloses a record. A record owned by the organisation (an organisation-level Strategy) notifies members of that organisation and opens at its organisation page. Change requests, compliance assessments and traceability exceptions keep their own notices to their own approvers. The same three types appear under **Preferences → Notification preferences**, so each person can switch them off.
+
 ## Watching a requirement or change request
 
 **Subscribe** on a requirement or change request to be told about its comments. A project manager or administrator can also add a **user** or a **group** on the *Watching* tab beside Links and Activity (the **+** button): a user is told of every new comment, and everyone in a group who can view the project is told too, with a change to the group's membership taking effect straight away. The tab shows the number of watchers, including people who subscribed themselves, and appears to other people only while someone is watching. A user must be able to view the project; a group member without access is never notified, and deleting a group removes its watching.

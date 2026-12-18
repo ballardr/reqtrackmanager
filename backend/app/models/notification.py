@@ -85,6 +85,11 @@ class NotificationType(str, enum.Enum):
     COMPLIANCE_STANDARD_UPDATE_REVIEW_NEEDED = "compliance_standard_update_review_needed"
     COMPLIANCE_ASSIGNMENT_CREATED = "compliance_assignment_created"
 
+    # A record of any type moved into the step before its approval (services/record_notices.py).
+    RECORD_APPROVAL_REQUESTED = "record_approval_requested"
+    # A record of any type was approved or refused (services/record_notices.py).
+    RECORD_DECIDED = "record_decided"
+
 
 class DigestMode(str, enum.Enum):
     """How often email notifications are sent (C-N-05)."""
@@ -111,6 +116,11 @@ class Notification(UUIDPKMixin, Base):
     body: Mapped[str] = mapped_column(Text, default="")
     project_id: Mapped[uuid.UUID | None] = mapped_column(
         UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True
+    )
+    # Set for a notification about a record the organisation itself owns (it has no project), so opening it finds the
+    # organisation page of the record.
+    organization_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True
     )
     entity_type: Mapped[str | None] = mapped_column(String(50), nullable=True)
     entity_id: Mapped[str | None] = mapped_column(String(64), nullable=True)

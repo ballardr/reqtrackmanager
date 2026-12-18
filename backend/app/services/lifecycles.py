@@ -209,6 +209,11 @@ def validate_definition(definition: LifecycleDefinition) -> list[str]:
             problems.append(f"state {state!r} has no label")
     if definition.gated and (definition.record_model is None or not hasattr(definition.record_model, "creator_id")):
         problems.append("a type with a gated state needs a record_model with a creator_id")
+    for state in definition.refusal_states:
+        if state not in known:
+            problems.append(f"refusal state {state!r} is not in the transitions")
+        if state in definition.path:
+            problems.append(f"refusal state {state!r} lies on the path")
     return problems
 
 
@@ -511,6 +516,13 @@ def _check_forward_move(
         check_record_move(db, project, artefact_type, record_id)
 
 
+def _queue_move_notice(db: Session, **move) -> None:
+    """Queues the approval notice a move earns (`services.record_notices`; imported here because it reads this module)."""
+    from app.services.record_notices import queue_move_notice
+
+    queue_move_notice(db, **move)
+
+
 def _article(label: str) -> str:
     """`a` or `an` for a record type label."""
     return "an" if label[:1].lower() in "aeiou" else "a"
@@ -556,6 +568,10 @@ def check_move(
     moves = effective_moves(definition, disabled, current)
     if target in moves:
         _check_forward_move(db, project_id, artefact_type, record_id, definition, current, target)
+        _queue_move_notice(
+            db, project_id=project_id, artefact_type=artefact_type, record_id=record_id, definition=definition,
+            disabled=disabled, current=current, target=target,
+        )
         return moves[target]
     label = definition.label
 
@@ -584,6 +600,10 @@ def check_move(
                 },
             )
             _check_forward_move(db, project_id, artefact_type, record_id, definition, current, target)
+            _queue_move_notice(
+                db, project_id=project_id, artefact_type=artefact_type, record_id=record_id, definition=definition,
+                disabled=disabled, current=current, target=target,
+            )
             return passed
 
     head = f"Cannot move {_article(label)} {label} from '{name(current)}' to '{name(target)}'."

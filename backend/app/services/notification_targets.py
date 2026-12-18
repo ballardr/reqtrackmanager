@@ -56,7 +56,7 @@ _STAGE_TYPES = (
 )
 _RECORD_TYPES = (
     "change_request_submitted", "stakeholder_input_requested", "change_request_approved", "change_request_rejected",
-    "requirements_updated", "comment_added", "requirement_review_due",
+    "requirements_updated", "comment_added", "requirement_review_due", "record_approval_requested", "record_decided",
 )
 
 #: Ordered target kinds per core notification type (module-owned types are declared by their module).
@@ -94,6 +94,8 @@ def subject_available(db: Session, user_id: uuid.UUID, notification: Notificatio
         organisation they no longer belong to; true otherwise.
     """
     if notification.project_id is not None and not can_open_project(db, user_id, notification.project_id):
+        return False
+    if notification.organization_id is not None and not get_effective_org_roles(db, user_id, notification.organization_id):
         return False
     if notification.entity_type == "organization" and notification.entity_id:
         try:

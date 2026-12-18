@@ -24,6 +24,7 @@ from app.models.organization import Organization
 from app.models.pat import PersonalAccessToken
 from app.models.user import User
 from app.security import PAT_PREFIX, decode_access_token, decode_module_frame_token, hash_pat
+from app.services.acting_user import remember_actor
 
 oauth2_scheme = OAuth2PasswordBearer(tokenUrl="api/v1/auth/login", auto_error=False)
 settings = get_settings()
@@ -152,6 +153,7 @@ def _resolve_user_from_token(token: str | None, db: Session, request: Request) -
     if token.startswith(PAT_PREFIX):
         pat_user = _resolve_user_from_pat(token, db, request)
         record_user_activity(pat_user.id)
+        remember_actor(db, pat_user.id)
         return _require_policies_accepted(pat_user, db, request)
     claims = decode_access_token(token)
     if not claims or "sub" not in claims or claims.get("purpose") != "access":
@@ -168,6 +170,7 @@ def _resolve_user_from_token(token: str | None, db: Session, request: Request) -
         # signature/expiry are otherwise valid.
         raise _UNAUTHORIZED
     record_user_activity(user.id)
+    remember_actor(db, user.id)
     return _require_policies_accepted(user, db, request)
 
 

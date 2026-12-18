@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1, 2, 2b and 2c are done (2026-12-18); the triage of Phase 2 added Phases 2c to 2i. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1, 2, 2b, 2c and 2d are done (2026-12-18); the triage of Phase 2 added Phases 2c to 2i. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-5 / 31 phases complete. Next: Phase 2d (notifications for module records).
+6 / 32 phases complete. Next: Phase 2d.2 (subscribers on every record).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -15,7 +15,8 @@
 | 2 | Consistency review of every part of the app, core and modules (report) and your triage | 4, 16 | [x] |
 | 2b | Consistency fixes: state labels, plural and sentence-case names, role display names, Evidence tag filter | 4, 16 | [x] |
 | 2c | Consistency fixes: one comment system (Markdown and attachments in the shared table, 13 types moved) | 4, 16 | [x] |
-| 2d | Consistency fixes: approval and comment notifications for module records | 4, 16 | [ ] |
+| 2d | Consistency fixes: approval and comment notifications for module records | 4, 16 | [x] |
+| 2d.2 | Consistency fixes: subscribers on every record; a first comment subscribes the commenter | 4, 16 | [ ] |
 | 2e | Consistency fixes: Decision Types get an organisation tier | 4, 16 | [ ] |
 | 2f | Consistency fixes: review dates for the approved-record types | 4, 16 | [ ] |
 | 2g | Consistency fixes: Compliance and Traceability reports in the report designer | 4, 16 | [ ] |
@@ -51,7 +52,8 @@ flowchart LR
     P2 --> P2b["2b Names and labels"]
     P2b --> P2c["2c One comment system"]
     P2c --> P2d["2d Notifications"]
-    P2d --> P2e["2e Decision Types"]
+    P2d --> P2d2["2d.2 Subscribers"]
+    P2d2 --> P2e["2e Decision Types"]
     P2e --> P2f["2f Review dates"]
     P2f --> P2g["2g Reports"]
     P2g --> P2h["2h Route coverage"]
@@ -218,6 +220,14 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Risk:** a per-module sender repeats the drift; notices to the wrong people would disclose a record, so the recipients are those who may already read it.
 - **Outcome:** `services.lifecycles.check_move` (or the transition seam it belongs to) notifies the holders of the approval right when a record enters a gated state, and a decision on it notifies the author, through registered notification types named for the record type; comments on a record of a module notify its owner and earlier commenters through the shared comment service (after Phase 2c); no module writes a sender.
 - **Tests:** a registry test that every gated lifecycle produces the notification; recipient and isolation tests (a user who cannot read the record gets none); no sending inside the request (`services.after_commit.defer`).
+- **Done 2026-12-18:** `services/record_notices.py` sends the request, decision and comment notices for every registered lifecycle and comment system through `after_commit.defer`; two generic types replace per-record-type ones; organisation-owned records are included (`Notification.organization_id`, migration 0231); account and gaps in `docs/decisions.md` and `docs/modules.md` section 4l28.
+
+### Phase 2d.2. Consistency fixes: subscribers on every record
+
+- **Why:** only the Requirement and the Change Request have subscribers (a Subscribe action, a Watching tab, users and groups as watchers); a module record has none (F2, raised in review of Phase 2d). Phase 2d tells a record's owners and its earlier commenters of a new comment, and a commenter cannot opt out.
+- **Risk:** a second follower mechanism beside `subscriptions`; notices to a person who lost access to the record; `subscriptions.entity_type` is 20 characters and a module's record type names are longer; a mass change of who is told on released records if existing commenters are subscribed.
+- **Outcome:** the `subscriptions` table and its `watchers` and `subscription` routes serve every registered artefact type (`/projects/{id}/artefacts/{type}/{id}/subscription` and `/watchers`, the shape the Requirement already has), with `entity_type` widened in migration 0231 (unreleased, edited in place). A person's first comment on a record subscribes them (`record_notices`, beside `queue_comment_notice`; a later comment never re-subscribes, so an unsubscribe holds). The comment notice goes to the record's subscribers (users, and the members of watching groups) and its owners, minus the author, filtered to people who can open the record; the earlier-commenter rule and the follower hook (`core_comments.notify_followers`) are removed, so Requirement, Change Request and Action are told by the same sender. `DetailLayout` draws the Watching tab for every page that passes `record` (a Subscribe or Unsubscribe button above the watchers; managers add and remove users and groups), and the Requirement and Change Request pages use it too. Existing commenters are not subscribed by the migration.
+- **Tests:** subscribe, unsubscribe and watcher routes for a core and a module type (a record the caller cannot open is 404); the first comment subscribes and a later one does not after an unsubscribe; recipient, group-expansion and isolation tests; no duplicate notice for a Requirement; org-owned record; `test_write_ceilings` and `test_scaling_shapes` stay flat; Storybook for the tab; a Playwright specification (comment, receive, unsubscribe, comment again).
 
 ### Phase 2e. Consistency fixes: Decision Types organisation tier
 
@@ -407,4 +417,4 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 | Withdrawn changes released values that clients rely on (C10) | Legacy values accepted on input, output changes listed in `docs/decisions.md`, bundle and CSV compatibility tests, the MCP skill and references regenerated |
 | Scope growth from [R] findings | Findings become dated phases in this plan; the Status table counts them |
 
-When the table reads 31 / 31: move this file to `docs/plans/completed/` and run `scripts/check_doc_links.py` (see `CLAUDE.md`, "Plan Lifecycle").
+When the table reads 32 / 32: move this file to `docs/plans/completed/` and run `scripts/check_doc_links.py` (see `CLAUDE.md`, "Plan Lifecycle").

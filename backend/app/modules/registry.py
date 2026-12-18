@@ -2174,6 +2174,13 @@ class LifecycleDefinition:
         self_approval_org_admins_only: Of the people who submitted a record, only an organisation administrator may
             approve it, always with a comment. The project and organisation approval separation settings still apply, and
             can require another person even of an administrator.
+        organization_entry_guard: `organization_entry_guard(db, user, organization_id, record_id, state)` is `entry_guard`
+            for a record the organisation owns (no project), so the people who may approve such a record can be told
+            it awaits approval. A type whose records are never organisation-owned leaves it unset.
+        refusal_states: Off-path states that mean an approver refused the record (a rejection), so its author is told
+            as for an approval (`services.record_notices`). Never a state on `path`.
+        notifies_itself: Why the type sends its own approval and decision notices, so the generic ones
+            (`services.record_notices`) are not sent as well; empty for a type that uses the generic ones.
     """
 
     label: str
@@ -2185,6 +2192,9 @@ class LifecycleDefinition:
     entry_guard: Callable[[Session, User, Project, uuid.UUID, str], None] | None = None
     record_model: Any = None
     self_approval_org_admins_only: bool = False
+    organization_entry_guard: Callable[[Session, User, uuid.UUID, uuid.UUID, str], None] | None = None
+    refusal_states: tuple[str, ...] = ()
+    notifies_itself: str = ""
 
 
 @dataclass(frozen=True)
@@ -4678,6 +4688,33 @@ def get_artefact_summary(db: Session, artefact_type: str, artefact_id: uuid.UUID
     definition, provider = found
     summary = provider.get(db, artefact_id)
     if summary is None or not is_module_enabled_for_project(db, summary.project_id, definition.key):
+        return None
+    return summary
+
+
+def get_organization_artefact_summary(
+    db: Session, organization_id: uuid.UUID, artefact_type: str, artefact_id: uuid.UUID,
+) -> ArtefactSummary | None:
+    """A module-neutral summary of one record the organisation itself owns, via its owning module's provider.
+
+    Args:
+        db: An active database session.
+        organization_id: The organisation that must own the record, and must have the module enabled.
+        artefact_type: A registered artefact type that can be organisation-owned.
+        artefact_id: The record's id.
+
+    Returns:
+        The summary, or `None` when no module provides the type, the module is disabled for the organisation, the
+        record does not exist or another organisation owns it.
+    """
+    found = _summary_provider_for(artefact_type)
+    if found is None:
+        return None
+    definition, provider = found
+    if not is_module_enabled(db, organization_id, definition.key):
+        return None
+    summary = provider.get(db, artefact_id)
+    if summary is None or summary.project_id is not None or summary.organization_id != organization_id:
         return None
     return summary
 

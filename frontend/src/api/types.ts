@@ -533,7 +533,9 @@ export type CoreNotificationType =
   | "compliance_evidence_expired"
   | "compliance_requirement_non_compliant"
   | "compliance_standard_update_review_needed"
-  | "compliance_assignment_created";
+  | "compliance_assignment_created"
+  | "record_approval_requested"
+  | "record_decided";
 
 /** A core type or a key a module registered (`ModuleDefinition.notification_types`);
  * the latter is labelled by the backend (`NotificationPreference.label`). */
@@ -545,6 +547,8 @@ export interface Notification {
   title: string;
   body: string;
   project_id: string | null;
+  /** Set for a notification about a record the organisation owns (it has no project). */
+  organization_id: string | null;
   entity_type: string | null;
   entity_id: string | null;
   created_at: string;

@@ -63,6 +63,7 @@ LIFECYCLES: dict[str, LifecycleDefinition] = {
         transitions=table_from_enum(exceptions.TRANSITIONS), labels=EXCEPTION_STATUS_LABEL,
         gated=(ExceptionStatus.APPROVED.value,), entry_guard=_entry_guard, record_model=TraceabilityException,
         self_approval_org_admins_only=True,
+        notifies_itself="A request tells the nominated approver, and a decision tells the requester.",
     ),
 }
 
