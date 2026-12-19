@@ -25978,3 +25978,135 @@ A rule could say how many links a record needs but not what is at the other end.
 | Demo seed | The engineering profile gains one rule of each kind. | Agent |
 
 **Verification.** New tests: `test_traceability_far_end_conditions.py` (approval against types with and without a gate, owner scope, labels, `assume_approved`, `enforce_at` per kind, an automated stage baseline, a rule with no running point, validation, the mutual-link case, project bundle and plain export round trips, flat statement count), `test_lifecycle_state_kinds.py`, `test_context_strategy_org_link_targets.py` and four tree tests. Storybook for the editor fields, the "Enforced at" control and the templates; Playwright `traceability-far-end-conditions.spec.ts` (the template, the policy and a refused then accepted approval). The Playwright first run failed because its link used a different link type than the template's "Depends on"; the spec now creates the link the template means. SOC 2 (identify, verify, remediate): the one authorisation-relevant change is the organisation-owned link visibility; it is scoped to the project's own organisation in both list and read paths and tested, no secret, logging or audit path changed.
+
+## Platform review, December 2026 (second review): Phase 3b, standard end states: design (2026-12-19)
+
+Design only; nothing is built or migrated until Phase 3c. It settles plan sections 3b (a) to (m) for every registered record type. D10, D12, D13, D14, D15 and D16 stand; the answers below refine them.
+
+### Decisions made in this phase
+
+| Decision | Outcome | Decided by |
+| --- | --- | --- |
+| Types with no approval step (Persona, Stakeholder, Stakeholder Need, the four Architecture types) | Their **Active** state has the `approved` kind. Withdraw is offered from it, Retired becomes Withdrawn with the reason Retired, and a rule that asks for approved far-end records now judges these types (Active is approved, Draft is not). This changes Phase 3's "not judged" for them. | User |
+| Revoked | A fourth closed reason kind, **Revoked** (an approval taken back for cause, a note is required). A Traceability exception's Revoked state becomes Withdrawn with the reason Revoked. The closed reasons are Superseded, Retired, Archived and Revoked. | User |
+| Duplicate (Pain Point, Enhancement Request) | Becomes **Rejected**, with the original record as the successor. There is no fifth kind. | User (not the recommendation, which was Cancelled) |
+| Reopening a rejected record | One rule: **Restart** moves a Rejected record to Draft, for its owner or a manager, for every type; the rejection stays in the history. | User |
+| Withdrawn is a state | A real state of kind `withdrawn` in each lifecycle; the reason is the overlay. | User |
+| Action end state | **An Action has no Completed state and no outcome state.** Results are recorded separately, one per requirement the action serves (D15). This replaces the Action part of D14. | User |
+| Risk and Pain Point | Withdraw is offered from Accepted onward (Risk: Accepted; Pain Point: Accepted and Addressed). | User |
+| Opt-outs | None. Change Request and Compliance assessment offer Withdraw like every other type with an approved state; the Change Request dialog warns that a withdrawal does not undo the applied change. | User |
+| Enhancement Request Accepted has the `approved` kind, so Withdraw is offered from it | Follows the Pain Point answer; today an accepted request can already be Rejected, and that move stays. | Agent |
+| Cancelled | Only where it exists today: Change Request, Open Question, Traceability exception (requested then withdrawn). Every other type abandons a draft by Archive. | Agent |
+| Restart from Cancelled and Reopen from Completed | Restart also applies to a Cancelled record. A Completed record can be reopened to the state it was in before completion, by the same right as the move that completed it. Both are the flexible reading; today most types make these end states final. | Agent |
+| The Completed `result` overlay of D14 is dropped | Its only user was the Action. Completed carries no overlay; a type's nuance goes in a comment. | Agent |
+
+### The standard kinds
+
+`LifecycleDefinition.state_kinds` takes five kinds: `approved` (in force), `completed`, `withdrawn`, `cancelled`, `rejected`. A state has at most one kind. A state with no kind is a working state.
+
+```mermaid
+flowchart LR
+    W["Working states: draft, review, treatment"] -->|Reject| R["Rejected"]
+    W -->|Cancel| C["Cancelled"]
+    W -->|Approve| A["Approved kind: in force"]
+    A -->|Withdraw with a reason| X["Withdrawn"]
+    A -->|Finish| D["Completed"]
+    X -->|Reinstate inside the window| A
+    X -->|Restart| W
+    R -->|Restart| W
+    C -->|Restart| W
+    D -->|Reopen| P["State before completion"]
+```
+
+- Withdraw is reachable only from a state of kind `approved`. A type with no such state has no Withdraw; Open Question is the only one.
+- A type's labels use one word per kind (Completed, Withdrawn, Cancelled, Rejected). A type that completes is the Open Question, Pain Point, Risk and Enhancement Request.
+- The far-end approval condition of Phase 3 reads **passed approval**: states of kind `approved`, plus states of kind `completed` of a type that has an approved state. A link to a Completed record stays valid; a link to a Withdrawn, Cancelled or Rejected one does not count as approved.
+
+### Where the overlay is stored
+
+```mermaid
+erDiagram
+    ORGANIZATION ||--o{ WITHDRAWAL_REASON_DEFINITION : owns
+    WITHDRAWAL_REASON_DEFINITION |o--o{ RECORD_OUTCOME : names
+    PROJECT ||--o{ PROJECT_DEFINITION_SUPPRESSION : hides
+    REQUIREMENT_ACTION ||--o{ ACTION_RESULT : "one per use"
+    REQUIREMENT ||--o{ ACTION_RESULT : "one per use"
+```
+
+- **`record_outcomes`**: one row per record in a Withdrawn state, or in a Rejected state that has a successor. Columns: record type and id (no foreign key, as tags and placements), project or organisation, `end_kind` (`withdrawn` or `rejected`), reason definition, reason kind and a snapshot of the reason name, note, successor type and id, `previous_state` and `previous_version_id` (what Reinstate restores), acting user and time. Unique per record. The row is removed on Reinstate, Restart or Unarchive, and the audit event of that move carries what it held. A Cancelled or Completed record has no row.
+- **`withdrawal_reason_definitions`**: an organisation vocabulary on `TypeVocabulary`: free names over the four closed kinds, where the kind carries the behaviour (a successor is offered for Superseded, a note is required for Revoked and a withdrawal with the reason Archived also hides the record) and the name never does. Each organisation is seeded with one name per kind; it may add more. A project may hide an organisation name and restore it (`ProjectDefinitionSuppression`, kind `withdrawal_reason`), may add its own, and a project with none of its own falls back to its nearest ancestor's (`inherit_from_ancestors`, as Decision Types). An organisation-owned record uses the organisation's names only. Hidden names and project names travel in the project bundle, organisation names in the organisation bundle.
+- **Records carry the overlay in bundles** through one shared section keyed by portable record key, beside tags and placements; an import numbers records afresh and never imports an approval state past its gate, so a Withdrawn record imports as Withdrawn with its reason and a record whose approval is not importable imports as a draft without the row. Template projects reset records to drafts and exclude the section (an integrity reason: a withdrawal belongs to one record's history).
+- **The record keeps the hide flag.** `is_archived` stays a flag on every model; a withdrawal with the reason Archived sets it, and Unarchive on such a record is Reinstate under the same window. A record that is not approved is only flagged.
+
+### Rules every type follows
+
+- **Who may withdraw** is the right the type needs today for its retire, supersede or archive move (the approval right for a gated type, the manage right for the others). **Reinstate** follows D16: the approval right, or the manage right for a type with no approval gate, widened or restricted by the approval policy, with a comment, inside the window set by the lifecycle policy (`reinstate_window_days`, default 7, the shortest applying source wins, 0 means never, a source may choose no limit with a warning). Restart ignores the window and returns the record to Draft; for a versioned type it opens a new version.
+- **A Withdrawn record is frozen**: no edit, version or link change that the type's approved state would not allow, enforced in `services.lifecycles.check_move` and the shared edit guard, not per type.
+- **Withdraw dialog**: reason (required except Archived), note (required for Revoked), successor (offered for Superseded and for a Rejected duplicate; for a Decision it is the supersedes link that exists today). One service, `services/withdrawal.py`, makes the move, writes `record_outcomes`, calls `check_move`, creates or reuses the typed supersession link, announces the change to the modules (Phase 3d reads it) and audits it once.
+- **Withdrawing a record that is not approved is refused** (409). Archive on a record that is not approved only sets the flag; Archive on an approved record withdraws it with the reason Archived.
+
+### Every record type
+
+States are the stored values; "Old to new" lists each change of released data. A missing row means the type is not governed (the nine types with a stated `no_lifecycle` reason keep it), except the Action, which changes as the section below describes.
+
+| Type | Approved kind | Withdraw from (by) | Old to new | Other end kinds | How an approved record changes |
+| --- | --- | --- | --- | --- | --- |
+| Requirement | Approved | Approved (project manager, as Archive today) | status `archived`: Withdrawn (Archived) when an approved version exists in its history, otherwise Draft with the flag; flag on an approved one: Withdrawn (Archived); completion overlay `is_completed` stays, read through one `is_complete(record)` | none (Rejected does not exist) | locked; a change request |
+| Change request | Approved | Approved (project manager) | `in_review` to `under_review`; `withdrawn` to Cancelled | Rejected, Cancelled | none, the decision applies the change |
+| Strategy, Future State, Guiding Principle | Approved, Active | Approved, Active (approve permission) | `superseded` to Withdrawn (Superseded); `retired` to Withdrawn (Retired); flag on an approved or active one to Withdrawn (Archived) | none | a new version in place |
+| Decision | Approved | Approved (approver) | `superseded` to Withdrawn (Superseded) with the successor from the supersedes link; flag on an approved one to Withdrawn (Archived) | Rejected | content locked; change by superseding |
+| Pain Point | Accepted, Addressed | Accepted, Addressed (decide tier) | `closed` to Completed; `duplicate` to Rejected with the original as successor | Completed, Rejected | edited in place |
+| Open Question | none | none | `resolved` to Completed; `withdrawn` to Cancelled | Completed, Cancelled | edited in place |
+| Persona, Stakeholder, Stakeholder Need | Active | Active (manage right) | `retired` to Withdrawn (Retired); a Draft that was retired (today allowed) to Draft with the flag; flag on an active one to Withdrawn (Archived) | none | a new version in place |
+| Architecture element, connection, diagram, state machine diagram | Active | Active (manage permission) | `retired` to Withdrawn (Retired); flag on an active one to Withdrawn (Archived) | Rejected | edited in place |
+| Risk | Accepted | Accepted (manage right) | `closed` to Completed; flag on an accepted one to Withdrawn (Archived) | Completed, Rejected | a new version in place |
+| Enhancement request | Accepted | Accepted (manage right) | `delivered` to Completed; `declined` to Rejected; `duplicate` to Rejected with the canonical request as successor (the merge row stays; unmerging restores the prior status) | Completed, Rejected | a new version in place |
+| Project compliance requirement (assessment) | Approved | Approved (compliance approver) | none; Requires reassessment stays a system-set working state | Rejected | reassessment |
+| Traceability exception | Approved | Approved (approver; a note is required) | `revoked` to Withdrawn (Revoked); `withdrawn` to Cancelled | Rejected, Cancelled | listed fields only |
+| Workflow | Approved | Approved (approver) | `in_review` to `under_review`; status `archived` becomes Withdrawn (Archived) when an approved version exists, otherwise Draft with the new `is_archived` flag (Workflow gains the flag and loses the Archived state) | none | a revision draft replaces the approved version |
+| Action | none | none | see the next section | none | edited in place |
+| Project stage, component stage | not a record lifecycle | none | none | none | none |
+
+Reopening a Rejected record (plan column (m)): Restart for every type that has Rejected (Decision, Pain Point, Architecture, Enhancement Request, exception, Risk, Compliance assessment, Change Request); the Risk, Architecture, Enhancement Request and exception moves that exist today are the same move, relabelled. An Enhancement Request Rejected by a merge is restarted by unmerging.
+
+Changing an approved record (plan column (l)): the three mechanisms stay. They answer different domain questions (a Decision is a point-in-time commitment replaced by another; a versioned type keeps one identity while its content moves on; a Workflow needs a draft that does not disturb the approved diagram in use) and the migration to one would change released behaviour with no gain for the aim of one end state. The type names its mechanism in `ModuleDefinition.approved_change` (`lock_and_supersede`, `new_version`, `revision_draft`, `in_place`) so the consistency matrix and the Withdraw guard read it. **Decided by: Agent.**
+
+### The Action: results recorded separately (plan 3b (k))
+
+```mermaid
+flowchart LR
+    A["Action: Active or Archived only"] --> L["Links to requirements"]
+    L --> R["Result per requirement: Passed or Failed, with a note"]
+```
+
+- The Action has no outcome state. `outcome_status`, `completed_at` and `completed_by` are removed from `requirement_actions`; the action's states are Active and the archive flag.
+- **`requirement_action_results`**: action, requirement, `result` (Passed or Failed), note, recorded by, recorded at. Unique per action and requirement. A row with no requirement is the result of an action that serves none (so no existing outcome is lost). A result is recorded or cleared per use; a re-run clears the results it names and leaves the others. Every change is audited.
+- Migration up: Pending leaves no row; Completed becomes Passed and Failed becomes Failed on every requirement the action serves, with the old actor and time, or one row with no requirement when it serves none. Down: any Failed gives Failed, else any Passed gives Completed, else Pending. The migration of released data and the output changes are listed below.
+- Readers that change: the Actions MCP tools (`outcome_status` becomes `record_action_result` and `clear_action_result` with a requirement), the record table (the Outcome column becomes Results, a summary such as 2 of 3 recorded, 1 Failed, with a filter on Has a failed result and Has no result), the project bundle (a results section, portable by requirement key), reports and health counts (an action is overdue when its due date has passed and a use has no result), the requirement page (the actions of a requirement show that requirement's result), the demo and end-to-end seeds, and the glossary.
+
+### Compatibility and output changes (plan C10 (b), (d))
+
+Legacy values stay accepted on input without an end date: imports, bundles, policy files, saved filters and report definitions, CSV, API and MCP arguments (`superseded`, `retired`, `archived`, `withdrawn`, `declined`, `duplicate`, `resolved`, `closed`, `delivered`, `in_review`, `revoked`, `outcome_status`), each mapped to the new state and reason. Output changes, which are the listed justification for changing released values (one term for one idea across every type, D10 and D14):
+
+| Output | Before | After |
+| --- | --- | --- |
+| Status of a record that left force | `superseded`, `retired`, `archived`, `revoked` | `withdrawn` plus `withdrawal_reason` |
+| Status of a pulled-back proposal | `withdrawn` | `cancelled` |
+| Status of a finished record | `resolved`, `closed`, `delivered` | `completed` |
+| Declined and duplicate | `declined`, `duplicate` | `rejected`, plus `successor` for a duplicate |
+| Review state word | `in_review` | `under_review` |
+| Action outcome | `outcome_status` | `results` per requirement |
+| Notifications, audit details, MCP tool parameters and results, record table columns, reports | the old values | the new values; stored audit history is not rewritten |
+
+### Effects on later phases
+
+- **Phase 3c** builds as designed, with these additions to its list: `ModuleDefinition.approved_change`, `LifecyclePolicy.reinstate_window_days`, the Workflow `is_archived` column, the Action results table and its readers, the passed-approval reading in `registry.approved_states`, the Restart and Reopen moves, and the five state kinds in the registry tests (a type whose lifecycle has a state that leaves force and no mapping fails).
+- **Phase 3d** reads the change announcement that `services/withdrawal.py` makes; a Rejected or Cancelled record is marked like a Withdrawn one, a Completed one is not (C11 (e)).
+- **Phase 9** builds the merged Strategy type on these states without a mapping of its own: Strategy and Future State already share one path (Approved and Active in force, Withdrawn with a reason).
+- The review adapters named `closed_statuses` (Phase 2f) become the Withdrawn, Completed, Cancelled and Rejected kinds, read from `state_kinds`, in Phase 3c.
+
+### Tests Phase 3c adds
+
+A record that is not approved cannot be withdrawn (409); archiving an approved record withdraws it with the reason Archived and archiving a draft only flags it; Reinstate works inside the window and is refused after it; the window merges to the shortest applying source and a project cannot lengthen a profile's; Reinstate needs the approval right (the manage right where there is no gate), honours a policy that widens or restricts, follows separation and needs a comment; a Superseded record cannot be reinstated while its successor is in force; Reinstate restores the same version; a Withdrawn record cannot be edited; Restart returns a Withdrawn, Rejected or Cancelled record to Draft; a Completed record reopens to its previous state; a duplicate is Rejected with its successor and unmerging restores it; Revoked needs a note; an organisation reason name carries its kind's behaviour, a project hides and restores it and a child project falls back to its ancestor's; per type a withdrawal with each reason and the entry guard and approval rules unchanged; the Action results migration up and down on populated data (Pending, Completed, Failed, and an action with no requirement) and a partial failure on one requirement of an action; migration up and down on every type with counts, reasons, links and versions; project and organisation bundles exported before the change import correctly and a round trip keeps the overlay; legacy CSV, filter, API and MCP values are accepted; every registry completeness test passes; Storybook for the Withdraw dialog, the Restart and Reopen rows and the lifecycle track branch states; Playwright withdrawing a record of at least four types from different areas, restarting a rejected one and recording a result on an Action.
+
+**Verification.** The inventory was read from the registered `LifecycleDefinition`s and each type's transition table (`docs/consistency-report.md`, "Lifecycle vocabulary"); the two diagrams parse with the project's Mermaid parser. Nothing was built, so no test ran. Identify, verify and remediate review for the security-relevant parts (Withdraw and Reinstate are approval acts, the freeze is a central guard rather than a per-type check, an organisation reason name never carries behaviour, a withdrawal never crosses organisations) is part of Phase 3c and the plan's security review.
