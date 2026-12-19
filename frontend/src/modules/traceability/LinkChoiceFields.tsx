@@ -1,11 +1,13 @@
 /**
  * Module: modules/traceability/LinkChoiceFields
  *
- * The three choices a rule's link requirement and a matrix's column share: which record types are at the other end,
- * which links count, and in which projects the other record may be.
+ * The choices a rule's link requirement and a matrix's column share: which record types are at the other end,
+ * which links count, and in which projects the other record may be. A rule's requirement also limits the record at the
+ * other end by owner and by approval.
  *
  * Responsibilities:
  * - `TargetsField`: record types, each optionally narrowed to a sub-type, counted together.
+ * - `TargetConditionFields`: who owns the linked record and whether it has passed its approval, set on every chosen type.
  * - `LinkTypesField`: any link, untyped links only, or chosen link types.
  * - `LinkProjectsField`: this project, a parent project or a child project; none chosen is no limit.
  *
@@ -16,15 +18,19 @@ import { LabeledSelect } from "../../components/LabeledSelect";
 import { MultiSelectDropdown } from "../../components/MultiSelectDropdown";
 import { labelOptions } from "../../utils/labelOptions";
 import { RULE_HELP } from "./help";
-import { offeredTypes } from "./ruleTree";
+import { offeredTypes, sharedCondition, withCondition } from "./ruleTree";
 import {
+  APPROVAL_CONDITION_LABEL,
   LINK_PROJECT_LABEL,
   LINK_PROJECTS,
   LINK_TYPE_MODE_LABEL,
+  OWNER_SCOPE_LABEL,
+  type ApprovalCondition,
   type EditorOptions,
   type LinkProject,
   type LinkTypeMode,
   type LinkTypesChoice,
+  type OwnerScope,
   type TypeTarget,
 } from "./ruleTypes";
 
@@ -38,6 +44,12 @@ export function TargetsField({
   name, options, value, onChange,
 }: { name: string; options: EditorOptions; value: TypeTarget[]; onChange: (value: TypeTarget[]) => void }) {
   const chosen = new Set(value.map(targetKey));
+  // A record type added later takes the owner and approval the others share, so one choice covers the requirement.
+  const owner = sharedCondition(value, "owner_scope");
+  const approval = sharedCondition(value, "approval");
+  const inherited: Partial<TypeTarget> = {
+    ...(owner && owner !== "any" ? { owner_scope: owner } : {}), ...(approval && approval !== "any" ? { approval } : {}),
+  };
   const choices = offeredTypes(options, value.map((target) => target.artefact_type)).flatMap((type) => [
     { target: { artefact_type: type.artefact_type } as TypeTarget, label: type.label, indent: false },
     ...type.subtypes.map((subtype) => ({
@@ -53,11 +65,39 @@ export function TargetsField({
           const key = targetKey(target);
           return {
             value: key, label, indent, checked: chosen.has(key), optionLabel: label,
-            onToggle: () => onChange(chosen.has(key) ? value.filter((t) => targetKey(t) !== key) : [...value, target]),
+            onToggle: () => onChange(chosen.has(key) ? value.filter((t) => targetKey(t) !== key) : [...value, { ...target, ...inherited }]),
           };
         })}
       />
     </div>
+  );
+}
+
+/**
+ * The owner and approval of the record at the other end, applied to every chosen record type. A rule stored with a
+ * different value per record type shows "Differs by record type" until a value is chosen.
+ *
+ * @param name The accessible name prefix, unique on the form.
+ * @param value The chosen targets.
+ */
+export function TargetConditionFields({
+  name, value, onChange,
+}: { name: string; value: TypeTarget[]; onChange: (value: TypeTarget[]) => void }) {
+  const owner = sharedCondition(value, "owner_scope");
+  const approval = sharedCondition(value, "approval");
+  return (
+    <>
+      <LabeledSelect
+        label="Owner of linked record" ariaLabel={`${name}: owner of linked record`} help={RULE_HELP.linkedOwner}
+        value={owner ?? ""} placeholder={owner === null ? "Differs by record type" : null}
+        options={labelOptions(OWNER_SCOPE_LABEL)} onChange={(next) => onChange(withCondition(value, "owner_scope", next as OwnerScope))}
+      />
+      <LabeledSelect
+        label="Approval of linked record" ariaLabel={`${name}: approval of linked record`} help={RULE_HELP.linkedApproval}
+        value={approval ?? ""} placeholder={approval === null ? "Differs by record type" : null}
+        options={labelOptions(APPROVAL_CONDITION_LABEL)} onChange={(next) => onChange(withCondition(value, "approval", next as ApprovalCondition))}
+      />
+    </>
   );
 }
 

@@ -37,7 +37,7 @@ from app.modules.context_strategy.labels import (
     PAIN_POINT_STATUS_LABEL,
 )
 from app.modules.context_strategy.models import FutureState, GuidingPrinciple, PainPoint, Strategy
-from app.modules.registry import LifecycleDefinition
+from app.modules.registry import STATE_KIND_APPROVED, LifecycleDefinition
 from app.services.lifecycles import table_from_enum
 
 
@@ -145,30 +145,37 @@ def _open_question_guard(db: Session, user: User, project: Project, record_id: u
         )
 
 
+# Approved and Active are both states in which the record has passed approval and is in force; Superseded and Retired
+# have left force.
+_IN_FORCE = {state: STATE_KIND_APPROVED for state in ("approved", "active")}
+
 LIFECYCLES: dict[str, LifecycleDefinition] = {
     s.STRATEGY_ARTEFACT_TYPE: LifecycleDefinition(
         label="Strategy", path=("draft", "proposed", "under_review", "approved", "active"),
         transitions=table_from_enum(s._ALLOWED_TRANSITIONS), labels=LIFECYCLE_STATUS_LABEL,
         optional=("proposed", "under_review"), gated=("approved",), entry_guard=_strategy_guard,
+        state_kinds=_IN_FORCE,
         organization_entry_guard=_organization_guard(Strategy), record_model=Strategy,
     ),
     s.FUTURE_STATE_ARTEFACT_TYPE: LifecycleDefinition(
         label="Future State", path=("draft", "proposed", "under_review", "approved", "active"),
         transitions=table_from_enum(s._FS_ALLOWED_TRANSITIONS), labels=LIFECYCLE_STATUS_LABEL,
         optional=("proposed", "under_review"), gated=("approved",), entry_guard=_future_state_guard,
+        state_kinds=_IN_FORCE,
         organization_entry_guard=_organization_guard(FutureState), record_model=FutureState,
     ),
     s.GUIDING_PRINCIPLE_ARTEFACT_TYPE: LifecycleDefinition(
         label="Guiding Principle", path=("draft", "proposed", "approved", "active"),
         transitions=table_from_enum(s._GP_ALLOWED_TRANSITIONS), labels=LIFECYCLE_STATUS_LABEL,
         optional=("proposed",), gated=("approved",), entry_guard=_guiding_principle_guard,
+        state_kinds=_IN_FORCE,
         organization_entry_guard=_organization_guard(GuidingPrinciple), record_model=GuidingPrinciple,
     ),
     s.PAIN_POINT_ARTEFACT_TYPE: LifecycleDefinition(
         label="Pain Point", path=("submitted", "triaged", "accepted", "addressed", "closed"),
         transitions=table_from_enum(s._PP_ALLOWED_TRANSITIONS), labels=PAIN_POINT_STATUS_LABEL,
         optional=("triaged",), gated=("accepted",), entry_guard=_pain_point_guard, record_model=PainPoint,
-        refusal_states=("rejected",),
+        refusal_states=("rejected",), state_kinds={state: STATE_KIND_APPROVED for state in ("accepted", "addressed", "closed")},
     ),
     s.OPEN_QUESTION_ARTEFACT_TYPE: LifecycleDefinition(
         label="Open Question", path=("open", "investigating", "ready_for_decision", "resolved"),

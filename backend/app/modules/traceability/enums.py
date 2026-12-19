@@ -181,6 +181,7 @@ class NotEnforcedReason(str, Enum):
     TYPE_NOT_COVERED = "type_not_covered"
     RULE_NOT_ACTIVE = "rule_not_active"
     CROSS_PROJECT_OFF = "cross_project_off"
+    RULE_POINTS_NOT_RUNNING = "rule_points_not_running"
 
 
 #: The refresh cadences a project may choose for interval snapshots, in hours: hourly, a few times a day, then whole days

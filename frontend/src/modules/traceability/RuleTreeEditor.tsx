@@ -23,7 +23,7 @@ import { FormGrid } from "../../components/FormGrid";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { labelOptions } from "../../utils/labelOptions";
 import { RULE_HELP } from "./help";
-import { LinkProjectsField, LinkTypesField, TargetsField } from "./LinkChoiceFields";
+import { LinkProjectsField, LinkTypesField, TargetConditionFields, TargetsField } from "./LinkChoiceFields";
 import { countParts, newCondition, newGroup, newLink } from "./ruleTree";
 import {
   LINK_DIRECTION_LABEL,
@@ -123,6 +123,7 @@ function LinkFields({
   return (
     <FormGrid minColumn="12rem">
       <TargetsField name={`${name}: record types`} options={options} value={node.targets ?? []} onChange={(targets) => onChange({ ...node, targets })} />
+      <TargetConditionFields name={name} value={node.targets ?? []} onChange={(targets) => onChange({ ...node, targets })} />
       <LabeledSelect
         label="Direction" ariaLabel={`${name}: direction`} help={RULE_HELP.direction} value={node.direction ?? "outgoing"} placeholder={null}
         options={labelOptions({ outgoing: LINK_DIRECTION_LABEL.outgoing, incoming: LINK_DIRECTION_LABEL.incoming })}

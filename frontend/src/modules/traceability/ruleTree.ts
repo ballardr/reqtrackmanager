@@ -12,11 +12,15 @@
  * Dependencies: `ruleTypes`.
  */
 import {
+  APPROVAL_CONDITION_LABEL,
   LINK_DIRECTION_LABEL,
   LINK_PROJECT_LABEL,
   OPERATOR_LABEL,
+  OWNER_SCOPE_LABEL,
   VALUELESS_OPERATORS,
+  type ApprovalCondition,
   type EditorOptions,
+  type OwnerScope,
   type RuleNode,
   type TypeOption,
   type TypeTarget,
@@ -62,10 +66,29 @@ export function offeredTypes(options: EditorOptions, chosen: Array<string | null
   return options.types.filter((type) => type.available || chosen.includes(type.artefact_type));
 }
 
-/** The text of a record type, with its sub-type: "Requirement (Stakeholder Requirement)". */
+/** The text of a record type, with its sub-type and conditions: "approved organisation Requirement (Stakeholder Requirement)". */
 export function targetText(target: TypeTarget, options: EditorOptions): string {
   const label = options.types.find((t) => t.artefact_type === target.artefact_type)?.label ?? target.artefact_type;
-  return target.subtype ? `${label} (${target.subtype})` : label;
+  const named = target.subtype ? `${label} (${target.subtype})` : label;
+  const approval = target.approval && target.approval !== "any" ? APPROVAL_CONDITION_LABEL[target.approval].toLowerCase() : "";
+  const owner = target.owner_scope && target.owner_scope !== "any" ? OWNER_SCOPE_LABEL[target.owner_scope].toLowerCase() : "";
+  return [approval, owner, named].filter(Boolean).join(" ");
+}
+
+/**
+ * The value every target of a link requirement holds for one condition, `"any"` when none is set, or `null` when the
+ * targets differ (a rule stored with a different condition per record type).
+ */
+export function sharedCondition<K extends "owner_scope" | "approval">(
+  targets: TypeTarget[], key: K,
+): (K extends "owner_scope" ? OwnerScope : ApprovalCondition) | null {
+  const values = new Set(targets.map((target) => target[key] ?? "any"));
+  return values.size > 1 ? null : ((values.values().next().value ?? "any") as K extends "owner_scope" ? OwnerScope : ApprovalCondition);
+}
+
+/** The targets with one condition set on every one of them; `"any"` removes it. */
+export function withCondition(targets: TypeTarget[], key: "owner_scope" | "approval", value: OwnerScope | ApprovalCondition): TypeTarget[] {
+  return targets.map(({ [key]: _removed, ...rest }) => (value === "any" ? rest : { ...rest, [key]: value }));
 }
 
 /** The first thing missing from a tree, or `null` when it can be sent. */

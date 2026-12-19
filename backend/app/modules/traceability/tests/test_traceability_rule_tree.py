@@ -237,3 +237,57 @@ def test_a_condition_parsed_without_a_vocabulary_reads_its_kind_from_the_value()
     several = rule_tree.parse_applies_when(_cond("anything", "in", [1, 2]))
     assert several == rule_tree.Condition("anything", "in", (1, 2))
     assert rule_tree.parse_applies_when(_cond("anything", "equals", "x")) == rule_tree.Condition("anything", "equals", "x")
+
+
+# --- conditions on the record at the other end of a link ---------------------------------------------------------------
+
+
+def test_a_target_carries_an_owner_and_an_approval_condition_only_when_they_narrow():
+    plain = rule_tree.to_json(rule_tree.parse_requires(_leaf()))
+    assert plain["targets"] == [{"artefact_type": "requirement", "subtype": None}]
+    narrowed = _leaf()
+    narrowed["targets"][0].update({"owner_scope": "organisation", "approval": "approved"})
+    parsed = rule_tree.parse_requires(narrowed)
+    assert isinstance(parsed, rule_tree.LinkLeaf)
+    assert parsed.targets == (rule_tree.Target("requirement", None, "organisation", "approved"),)
+    assert rule_tree.to_json(parsed)["targets"] == [
+        {"artefact_type": "requirement", "subtype": None, "owner_scope": "organisation", "approval": "approved"},
+    ]
+    explicit_any = _leaf()
+    explicit_any["targets"][0].update({"owner_scope": "any", "approval": "any"})
+    assert rule_tree.to_json(rule_tree.parse_requires(explicit_any)) == plain
+
+
+@pytest.mark.parametrize(
+    ("key", "value", "message"),
+    [
+        ("owner_scope", "team", "The owner of the linked record must be one of"),
+        ("approval", "pending", "The approval of the linked record must be one of"),
+        ("approval", 3, "The approval of the linked record must be one of"),
+    ],
+)
+def test_an_unknown_far_end_condition_is_rejected(key, value, message):
+    raw = _leaf()
+    raw["targets"][0][key] = value
+    with pytest.raises(RuleTreeError, match=message):
+        rule_tree.parse_requires(raw)
+
+
+def test_the_same_type_with_different_conditions_is_two_targets():
+    raw = _leaf()
+    raw["targets"] = [
+        {"artefact_type": "requirement"}, {"artefact_type": "requirement", "approval": "approved"},
+        {"artefact_type": "requirement", "approval": "approved"},
+    ]
+    parsed = rule_tree.parse_requires(raw)
+    assert isinstance(parsed, rule_tree.LinkLeaf)
+    assert [t.approval for t in parsed.targets] == ["any", "approved"]
+
+
+def test_a_target_list_for_a_matrix_column_refuses_the_conditions():
+    raw = [{"artefact_type": "requirement", "approval": "approved"}]
+    with pytest.raises(RuleTreeError, match="A matrix column cannot test"):
+        rule_tree.parse_targets(raw, "", None, conditions=False)
+    assert rule_tree.parse_targets([{"artefact_type": "requirement"}], "", None, conditions=False) == (
+        rule_tree.Target("requirement"),
+    )

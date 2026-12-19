@@ -500,6 +500,8 @@ class GovernanceTraceabilityRule(UUIDPKMixin, TimestampMixin, RequestCached, Bas
         applies_when: The scope tree (`rule_tree`), or `None` for every record of the source type.
         requires: The requirement tree (`rule_tree`).
         schema_version: The version of the tree document format (`rule_tree.SCHEMA_VERSION`).
+        enforce_at: The `EnforcementPoint` values at which an unmet Required rule refuses something, or `None` for every
+            point the project's baseline policy enables.
     """
 
     __tablename__ = "governance_traceability_rules"
@@ -528,6 +530,7 @@ class GovernanceTraceabilityRule(UUIDPKMixin, TimestampMixin, RequestCached, Bas
     applies_when: Mapped[dict[str, Any] | None] = mapped_column(JSONB, nullable=True)
     requires: Mapped[dict[str, Any]] = mapped_column(JSONB)
     schema_version: Mapped[int] = mapped_column(Integer, default=1)
+    enforce_at: Mapped[list[str] | None] = mapped_column(JSONB, nullable=True)
 
 
 class GovernanceTraceabilityMatrix(UUIDPKMixin, TimestampMixin, RequestCached, Base):

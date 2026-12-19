@@ -141,6 +141,32 @@ def seed_governance_profiles(
         },
         headers=headers, timeout=30,
     ).raise_for_status()
+    web.post(
+        f"{base}/{engineering.json()['id']}/rules",
+        json={
+            "name": "Approved requirements link only to approved requirements",
+            "description": "Once a requirement is approved, none of its links reaches a requirement that is not approved.",
+            "source_type": "requirement", "level": "required", "enforce_at": ["manual_approval", "automated_approval"],
+            "requires": {
+                "op": "link", "direction": "outgoing", "min": 0, "max": 0, "label": "Links to requirements that are not approved",
+                "targets": [{"artefact_type": "requirement", "approval": "not_approved"}],
+            },
+        },
+        headers=headers, timeout=30,
+    ).raise_for_status()
+    web.post(
+        f"{base}/{engineering.json()['id']}/rules",
+        json={
+            "name": "Requirements use organisation strategy only",
+            "description": "A requirement may link to the organisation's strategies and never to a strategy a project owns.",
+            "source_type": "requirement", "level": "warning",
+            "requires": {
+                "op": "link", "direction": "outgoing", "min": 0, "max": 0, "label": "Links to a project strategy",
+                "targets": [{"artefact_type": "strategy", "owner_scope": "project"}],
+            },
+        },
+        headers=headers, timeout=30,
+    ).raise_for_status()
     assurance = web.post(
         f"{BASE}/orgs/{org_id}/groups", json={"name": "Safety Assurance"}, headers=headers, timeout=30,
     )

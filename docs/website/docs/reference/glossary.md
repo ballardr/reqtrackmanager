@@ -588,7 +588,7 @@ A view generated from the links: a first column of records and further columns, 
 
 #### Traceability rule
 
-A statement of the links a record of one type is expected to have. Rules judge links and never create or refuse one. See [Traceability rules](../modules/traceability-governance-module/traceability-rules.md).
+A statement of the links a record of one type is expected to have, which may also name the owner (organisation or project) and the approval of the record at the other end. Rules judge links and never create or refuse one. See [Traceability rules](../modules/traceability-governance-module/traceability-rules.md).
 
 #### Traceability status
 

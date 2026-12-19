@@ -16,6 +16,8 @@
  *   preselected.
  * - A link type is preselected by its default name; when the owner has none of that name, any link counts.
  * - An action links to the record it verifies, so a rule requiring actions reads links into the judged record.
+ * - The approval template is a Required rule enforced when a record is approved only (`APPROVAL_POINTS`), so a draft may
+ *   link to drafts and the links are judged at the approval; the set a baseline approves together counts as approved.
  * - A name that speaks of requirements as a record type takes the type's label from the options, which carries a project's
  *   own word for it. The names of requirement types are vocabulary entries and are matched as written.
  *
@@ -24,6 +26,7 @@
 import { pluralize } from "../../i18n/terminology";
 import type {
   EditorOptions,
+  EnforcementPoint,
   LinkDirection,
   LinkTypesChoice,
   MatrixDefinition,
@@ -40,9 +43,13 @@ const REQUIREMENT = "requirement";
 const ACTION = "requirement_action";
 const DECISION = "decision";
 const PAIN_POINT = "pain_point";
+const STRATEGY = "strategy";
 
 const ANY_LINK = "any";
 const NAME_LIMIT = 200;
+
+/** The points at which a person's approval and a deadline approval judge a rule. */
+const APPROVAL_POINTS: EnforcementPoint[] = ["manual_approval", "automated_approval"];
 
 /** One choice a template asks for; `initial` is empty when the person must choose. */
 export interface TemplateSlot {
@@ -195,6 +202,43 @@ export function ruleTemplates(options: RuleOptions): Template<RuleValues>[] {
       description: "Every decision is linked to the pain point it addresses.",
       slots: [linkSlot(options, "Addresses")],
       build: ({ link }) => ruleValues(name, encode(DECISION), linkNode(encode(PAIN_POINT), "outgoing", link)),
+    });
+  }
+
+  if (sources.length > 0) {
+    found.push({
+      key: "approved_links",
+      name: "Approved records link only to approved records",
+      description: "Once a record is approved, none of its links reaches a record that is not approved. Drafts may link to drafts.",
+      slots: [
+        recordSlot("source", "Record type", "The records the rule judges.", sources),
+        recordSlot("target", "Linked record type", "The record type whose approval is checked.", targets),
+        linkSlot(options, "Depends on"),
+      ],
+      build: ({ source, target, link }) => ({
+        ...ruleValues(`${chosenName(options, source)} links only to approved ${chosenName(options, target)}`, source, {
+          ...linkNode(target, usualDirection(target), link),
+          targets: [{ ...decode(target), approval: "not_approved" }], min: 0, max: 0, label: "Links to records that are not approved",
+        }),
+        level: "required",
+        enforce_at: APPROVAL_POINTS,
+      }),
+    });
+  }
+
+  if (sources.length > 0 && availableType(options, STRATEGY)) {
+    found.push({
+      key: "organisation_strategy_only",
+      name: "Uses organisation Strategy only",
+      description: "A record may link to the organisation's Strategies and never to a Strategy a project owns.",
+      slots: [recordSlot("source", "Record type", "The records the rule judges.", sources), linkSlot(options, "Supports")],
+      build: ({ source, link }) => ({
+        ...ruleValues(`${chosenName(options, source)} uses organisation Strategy only`, source, {
+          ...linkNode(encode(STRATEGY), "outgoing", link),
+          targets: [{ artefact_type: STRATEGY, owner_scope: "project" }], min: 0, max: 0, label: "Links to a project Strategy",
+        }),
+        level: "required",
+      }),
     });
   }
 

@@ -35,7 +35,7 @@ from app.modules.compliance.approval import require_assessment_approver
 from app.modules.compliance.enums import ComplianceApprovalState
 from app.modules.compliance.labels import COMPLIANCE_APPROVAL_STATE_LABEL
 from app.modules.compliance.models import ARTEFACT_TYPE_PROJECT_COMPLIANCE_REQUIREMENT, ProjectComplianceRequirement
-from app.modules.registry import LifecycleDefinition
+from app.modules.registry import STATE_KIND_APPROVED, LifecycleDefinition
 from app.services.lifecycles import table_from_enum
 from app.services.rbac import user_satisfies_module_role
 
@@ -72,7 +72,7 @@ LIFECYCLES: dict[str, LifecycleDefinition] = {
         path=(_S.NOT_ASSESSED.value, _S.ASSESSED.value, _S.PENDING_APPROVAL.value, _S.APPROVED.value),
         transitions=table_from_enum(APPROVAL_TRANSITIONS), labels=COMPLIANCE_APPROVAL_STATE_LABEL,
         optional=(_S.PENDING_APPROVAL.value,), gated=(_S.APPROVED.value,), entry_guard=_entry_guard,
-        record_model=ProjectComplianceRequirement,
+        record_model=ProjectComplianceRequirement, state_kinds={_S.APPROVED.value: STATE_KIND_APPROVED},
         notifies_itself="Submitting tells the compliance officers, and a decision tells the assessor.",
     ),
 }

@@ -31,6 +31,10 @@ Design decisions:
   nothing, and the status view reports it. A check names no viewer, so it counts every live link into a parent or child
   project when cross-project traceability is on. A rule an approved exception covers fails nothing. A failure names the rule and
   what is missing, never another record.
+- A rule may be enforced at some points only (`GovernanceTraceabilityRule.enforce_at`): the check judges a rule only at the
+  points the baseline or approval stands for (`status.points_of`). The records a baseline or approval holds count as
+  approved when a rule asks about the approval of the record at the other end of a link, so a baseline that approves a set
+  does not refuse the set for the links its members have to each other.
 - A check only reads and never commits.
 
 Dependencies: `baseline_policy` (the fields to require), `modules.registry` (record tables), `services.approval_policy`
@@ -57,7 +61,7 @@ from app.modules.seams import BaselineCheckContext, BaselineCheckFailure
 from app.modules.traceability import baseline_policy
 from app.modules.traceability.enums import RuleLevel, TraceabilityState
 from app.modules.traceability.rule_evaluation import LeafResult
-from app.modules.traceability.status import RULES_CHECK_KEY, RuleStatus, record_statuses
+from app.modules.traceability.status import RULES_CHECK_KEY, RuleStatus, points_of, record_statuses
 from app.services import approval_policy, approval_separation, record_summaries
 from app.services.rbac import get_effective_project_roles
 from app.services.requirement_types import requirement_subtypes
@@ -233,14 +237,20 @@ def check_traceability_rules(
 
     Returns:
         One failure per record and Required rule it does not meet with links a person authored or confirmed and no approved
-        exception covers; empty when every record meets, or is excepted from, every rule that applies to it.
+        exception covers; empty when every record meets, or is excepted from, every rule that applies to it. A rule enforced
+        only at other points (`enforce_at`) is not judged. The records the baseline or approval holds count as approved
+        where a rule asks about the approval of the record at the other end of a link.
     """
     project = db.get(Project, context.project_id)
     if project is None:
         return []
+    points = points_of(context.kind, automated=context.automated)
     failures: list[BaselineCheckFailure] = []
     for artefact_type, ids in sorted(record_ids.items()):
-        found = record_statuses(db, project, artefact_type, ids, viewer_id=None, levels=(RuleLevel.REQUIRED,))
+        found = record_statuses(
+            db, project, artefact_type, ids, viewer_id=None, levels=(RuleLevel.REQUIRED,), at=points,
+            assume_approved=record_ids,
+        )
         failing = [
             (record_id, rule)
             for record_id, status in sorted(found.records.items())

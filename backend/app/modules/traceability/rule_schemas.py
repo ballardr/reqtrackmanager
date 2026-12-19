@@ -23,7 +23,7 @@ from app.modules.traceability.enums import (
     TraceabilityState,
 )
 from app.modules.traceability.models import RULE_DESCRIPTION_MAX_LENGTH, RULE_NAME_MAX_LENGTH
-from app.modules.traceability.rule_tree import LinkProject
+from app.modules.traceability.rule_tree import ApprovalCondition, LinkProject, OwnerScope
 from app.schemas.project_scope import ProjectScopedRow
 
 
@@ -35,10 +35,14 @@ class RuleLinkTypesModel(BaseModel):
 
 
 class RuleTargetModel(BaseModel):
-    """A record type, optionally narrowed to a sub-type, at the other end of a link."""
+    """A record type, optionally narrowed to a sub-type, at the other end of a link. `owner_scope` limits it to records the
+    organisation or a project owns and `approval` to records that have, or have not, passed their approval; both are
+    omitted for no limit."""
 
     artefact_type: str
     subtype: str | None = None
+    owner_scope: OwnerScope | None = None
+    approval: ApprovalCondition | None = None
 
 
 class RuleNodeModel(BaseModel):
@@ -77,6 +81,7 @@ class RuleCreate(BaseModel):
     enabled: bool = True
     applies_when: RuleNodeModel | None = None
     requires: RuleNodeModel
+    enforce_at: list[EnforcementPoint] | None = None
 
 
 class RuleUpdate(BaseModel):
@@ -91,6 +96,7 @@ class RuleUpdate(BaseModel):
     sort_order: int | None = None
     applies_when: RuleNodeModel | None = None
     requires: RuleNodeModel | None = None
+    enforce_at: list[EnforcementPoint] | None = None
 
 
 class RuleOut(BaseModel):
@@ -108,6 +114,7 @@ class RuleOut(BaseModel):
     sort_order: int
     applies_when: dict[str, Any] | None
     requires: dict[str, Any]
+    enforce_at: list[EnforcementPoint] | None
     problems: list[str]
     created_at: datetime
     updated_at: datetime

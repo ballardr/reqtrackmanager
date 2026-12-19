@@ -20,13 +20,18 @@ import { FormGrid, FormGridFull } from "../../components/FormGrid";
 import { HeadedSection } from "../../components/HeadedSection";
 import { LabeledSelect } from "../../components/LabeledSelect";
 import { Modal } from "../../components/Modal";
+import { MultiSelectDropdown } from "../../components/MultiSelectDropdown";
+import { FieldCaption } from "../../components/FieldHelp";
 import { toErrorMessage } from "../../context/ToastContext";
 import { labelOptions } from "../../utils/labelOptions";
 import { RULE_HELP } from "./help";
 import { collapseRoot, newGroup, offeredTypes, openRoot, treeProblem } from "./ruleTree";
 import { RuleTreeEditor } from "./RuleTreeEditor";
 import {
+  ENFORCEMENT_POINT_LABEL,
+  ENFORCEMENT_POINTS,
   RULE_LEVEL_LABEL,
+  type EnforcementPoint,
   type Rule,
   type RuleLevel,
   type RuleNode,
@@ -59,6 +64,7 @@ export function RuleFormModal({
   const [sourceSubtype, setSourceSubtype] = useState(start?.source_subtype ?? "");
   const [appliesWhen, setAppliesWhen] = useState<RuleNode>(() => openRoot(start?.applies_when));
   const [requires, setRequires] = useState<RuleNode>(() => (start ? openRoot(start.requires) : newGroup("all")));
+  const [enforceAt, setEnforceAt] = useState<EnforcementPoint[]>(start?.enforce_at ?? []);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -76,6 +82,7 @@ export function RuleFormModal({
       await onSave({
         name: name.trim(), description: description.trim(), level, enabled, source_type: sourceType,
         source_subtype: sourceSubtype || null, applies_when: scope, requires: wanted,
+        enforce_at: enforceAt.length > 0 ? enforceAt : null,
       });
       onClose();
     } catch (err) {
@@ -103,6 +110,19 @@ export function RuleFormModal({
               required label="Level" help={RULE_HELP.level} value={level} placeholder={null} options={labelOptions(RULE_LEVEL_LABEL)}
               onChange={(value) => setLevel(value as RuleLevel)}
             />
+            <div className="stack" style={{ gap: "var(--space-1)" }}>
+              <FieldCaption label="Enforced at" help={RULE_HELP.enforceAt} />
+              <MultiSelectDropdown
+                triggerLabel="Enforced at" emptyLabel="Every point the policy enables"
+                options={ENFORCEMENT_POINTS.map((point) => {
+                  const checked = enforceAt.includes(point);
+                  return {
+                    value: point, label: ENFORCEMENT_POINT_LABEL[point], checked, optionLabel: ENFORCEMENT_POINT_LABEL[point],
+                    onToggle: () => setEnforceAt(ENFORCEMENT_POINTS.filter((p) => (p === point ? !checked : enforceAt.includes(p)))),
+                  };
+                })}
+              />
+            </div>
             <CheckboxField heading="State" label="Switched on" help={RULE_HELP.enabled} checked={enabled} onChange={setEnabled} />
           </FormGrid>
         </HeadedSection>

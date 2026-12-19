@@ -65,10 +65,11 @@ A Required rule refuses something only when a [baseline policy](./baseline-polic
 
 | Shown | Meaning |
 | --- | --- |
-| **Enforced at** | Where the rule refuses: stage baselines, manual baselines, manual approvals, automated approvals. |
+| **Enforced at** | Where the rule refuses: stage baselines, manual baselines, manual approvals, automated approvals. A rule may name fewer points than the policy runs. |
 | **Not enforced: Baseline policies are off** | The Baseline policies part is disabled. |
 | **Not enforced: The baseline policy does not run the traceability check** | No policy in force enables it. |
 | **Not enforced: No enabled check covers this record type** | The record type is in none of the baselines or approvals the check runs for. |
+| **Not enforced: The rule is set to refuse only at points the policy does not run** | The rule's **Enforced at** names none of the points where the policy in force runs the check. |
 | **Not enforced: The rule is switched off or hidden** | The rule is not in effect. |
 | **Not enforced: The rule needs cross-project traceability, which is off** | The rule can be met only by a link into another project. |
 

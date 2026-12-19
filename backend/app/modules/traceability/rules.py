@@ -55,7 +55,7 @@ from app.modules import registry
 from app.modules.traceability import rule_evaluation, rule_tree
 from app.modules.traceability._shared import RULE_DEFINITION_KIND, removal_actor_id
 from app.modules.traceability.cross_project import CrossProjectView
-from app.modules.traceability.enums import ProfileMode, RuleLevel
+from app.modules.traceability.enums import EnforcementPoint, ProfileMode, RuleLevel
 from app.modules.traceability.models import (
     RULE_DESCRIPTION_MAX_LENGTH,
     RULE_NAME_MAX_LENGTH,
@@ -135,6 +135,24 @@ def _clean_level(value: str) -> str:
         return RuleLevel(value).value
     except ValueError:
         raise _unprocessable("The enforcement level must be informational, warning or required.") from None
+
+
+def clean_enforce_at(value: Any) -> list[str] | None:
+    """The points a rule names, in the order of `EnforcementPoint`, without repeats; `None` or an empty list means every
+    point the baseline policy enables.
+
+    Raises:
+        HTTPException: 422 for a value that is not an `EnforcementPoint`.
+    """
+    if value is None or (isinstance(value, Sequence) and not isinstance(value, str) and len(value) == 0):
+        return None
+    if isinstance(value, str) or not isinstance(value, Sequence):
+        raise _unprocessable("Where a rule is enforced must be a list of points.")
+    known = {point.value for point in EnforcementPoint}
+    named = {point.value if isinstance(point, EnforcementPoint) else point for point in value}
+    if not named <= known:
+        raise _unprocessable("A rule can be enforced at stage baselines, manual baselines, manual approvals and automated approvals.")
+    return [point.value for point in EnforcementPoint if point.value in named]
 
 
 def _clean_subtype(value: str | None) -> str | None:
@@ -217,6 +235,7 @@ def _values(rule: GovernanceTraceabilityRule) -> dict[str, Any]:
         "name": rule.name, "description": rule.description, "source_type": rule.source_type,
         "source_subtype": rule.source_subtype, "level": rule.level, "enabled": rule.enabled,
         "sort_order": rule.sort_order, "applies_when": rule.applies_when, "requires": rule.requires,
+        "enforce_at": rule.enforce_at,
     }
 
 
@@ -246,7 +265,7 @@ def _audit_visibility(
 def create_rule(
     db: Session, *, profile: GovernanceProfile | None = None, project: Project | None = None, actor_id: uuid.UUID | None, name: str,
     description: str, source_type: str, source_subtype: str | None, level: str, enabled: bool, applies_when: Any, requires: Any,
-    audited: bool = True,
+    enforce_at: Any = None, audited: bool = True,
 ) -> GovernanceTraceabilityRule:
     """Creates a rule owned by a profile or by a project (exactly one).
 
@@ -263,6 +282,7 @@ def create_rule(
         enabled: Whether the rule is evaluated.
         applies_when: The scope tree document, or `None`.
         requires: The requirement tree document.
+        enforce_at: The `EnforcementPoint` values the rule is enforced at, or `None` for every point the baseline policy enables.
         audited: Whether to record an audit event; a bundle import passes `False` because the import is the recorded act.
 
     Returns:
@@ -293,7 +313,7 @@ def create_rule(
         source_subtype=_clean_subtype(source_subtype), level=_clean_level(level), enabled=enabled,
         sort_order=0 if last is None else last + 1,
         applies_when=None if scope is None else rule_tree.to_json(scope), requires=rule_tree.to_json(requirement),
-        schema_version=rule_tree.SCHEMA_VERSION,
+        schema_version=rule_tree.SCHEMA_VERSION, enforce_at=clean_enforce_at(enforce_at),
     )
     db.add(rule)
     db.flush()
@@ -319,7 +339,8 @@ def update_rule(
     db: Session, *, rule: GovernanceTraceabilityRule, actor_id: uuid.UUID | None, changes: Mapping[str, Any], audited: bool = True,
 ) -> GovernanceTraceabilityRule:
     """Changes the fields named in `changes` (`name`, `description`, `source_type`, `source_subtype`, `level`, `enabled`,
-    `sort_order`, `applies_when`, `requires`); a field left out is kept, and `applies_when` set to `None` removes the scope.
+    `sort_order`, `applies_when`, `requires`, `enforce_at`); a field left out is kept, `applies_when` set to `None` removes the
+    scope and `enforce_at` set to `None` enforces the rule at every point.
     `audited` is `False` for a file or bundle import, whose own event is the recorded act.
 
     Raises:
@@ -344,6 +365,8 @@ def update_rule(
         rule.sort_order = int(changes["sort_order"])
     if "source_subtype" in changes:
         rule.source_subtype = _clean_subtype(changes["source_subtype"])
+    if "enforce_at" in changes:
+        rule.enforce_at = clean_enforce_at(changes["enforce_at"])
     trees_changed = {"source_type", "applies_when", "requires"} & set(changes)
     if trees_changed:
         scope, requirement = parse_trees(
@@ -515,17 +538,18 @@ def needs_cross_project(rule: GovernanceTraceabilityRule) -> bool:
 
 def evaluate(
     db: Session, project: Project, rule: GovernanceTraceabilityRule, *, view: CrossProjectView | None,
-    record_ids: Collection[uuid.UUID] | None = None,
+    record_ids: Collection[uuid.UUID] | None = None, assume_approved: Mapping[str, Collection[uuid.UUID]] | None = None,
 ) -> rule_evaluation.RuleEvaluation:
     """Evaluates one rule for the project's records, or only `record_ids` (`rule_evaluation.evaluate_rule`), counting links
-    into other projects through `view`; a stored rule that no longer parses is reported as a problem."""
+    into other projects through `view` and the records of `assume_approved` as approved; a stored rule that no longer
+    parses is reported as a problem."""
     trees = parsed(rule)
     if trees is None:
         return rule_evaluation.RuleEvaluation(source_total=0, problems=("The rule's definition can no longer be read.",))
     scope, requirement = trees
     return rule_evaluation.evaluate_rule(
         db, project.id, source_type=rule.source_type, source_subtype=rule.source_subtype, applies_when=scope,
-        requires=requirement, record_ids=record_ids, cross_project=view,
+        requires=requirement, record_ids=record_ids, cross_project=view, assume_approved=assume_approved,
     )
 
 
@@ -711,7 +735,7 @@ def _export_rule(rule: GovernanceTraceabilityRule, names: Mapping[uuid.UUID, str
     return {
         "name": rule.name, "description": rule.description, "source_type": rule.source_type,
         "source_subtype": rule.source_subtype, "level": rule.level, "enabled": rule.enabled, "sort_order": rule.sort_order,
-        "applies_when": rule.applies_when, "requires": _walk_link_types(rule.requires, to_names),
+        "applies_when": rule.applies_when, "requires": _walk_link_types(rule.requires, to_names), "enforce_at": rule.enforce_at,
     }
 
 
@@ -773,6 +797,7 @@ def _import_rule(
                     "description": str(entry.get("description") or ""), "source_type": str(entry.get("source_type", "")),
                     "source_subtype": entry.get("source_subtype"), "level": str(entry.get("level", "")),
                     "enabled": bool(entry.get("enabled", True)), "applies_when": entry.get("applies_when"), "requires": requires,
+                    "enforce_at": entry.get("enforce_at"),
                 },
             )
             return
@@ -781,7 +806,7 @@ def _import_rule(
             description=str(entry.get("description") or ""),
             source_type=str(entry.get("source_type", "")), source_subtype=entry.get("source_subtype"),
             level=str(entry.get("level", "")), enabled=bool(entry.get("enabled", True)), applies_when=entry.get("applies_when"),
-            requires=requires,
+            requires=requires, enforce_at=entry.get("enforce_at"),
         )
     except HTTPException as error:
         warn(f"The traceability rule {name!r} was not imported: {error.detail}")

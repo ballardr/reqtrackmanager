@@ -19,7 +19,7 @@ export const StartsFromATemplate: Story = {
   args: {
     draft: {
       name: "Requirement has a verifying action", description: "", level: "informational", enabled: true, source_type: "requirement",
-      source_subtype: null, applies_when: null,
+      source_subtype: null, applies_when: null, enforce_at: null,
       requires: { op: "link", link_types: { mode: "any" }, direction: "incoming", targets: [{ artefact_type: "requirement_action" }], min: 1 },
     },
   },
@@ -62,5 +62,28 @@ export const ShowsWhyTheRuleIsRefused: Story = {
     const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
     await userEvent.click(dialog.getByRole("button", { name: "Save" }));
     await expect(await dialog.findByText("A rule with this name already exists.")).toBeInTheDocument();
+  },
+};
+
+/** A rule is enforced at every point the policy enables until points are chosen, and the choice is saved. */
+export const ChoosesWhereARuleIsEnforced: Story = {
+  args: { draft: { ...buildRule(), enforce_at: null } },
+  play: async ({ args }) => {
+    const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
+    await expect(dialog.getByRole("button", { name: "Enforced at" })).toHaveTextContent("Every point the policy enables");
+    await userEvent.click(dialog.getByRole("button", { name: "Enforced at" }));
+    await userEvent.click(await within(document.body).findByRole("checkbox", { name: "Manual approvals" }));
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(dialog.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(expect.objectContaining({ enforce_at: ["manual_approval"] })));
+  },
+};
+
+/** A stored rule opens with the points it names. */
+export const ShowsTheStoredPoints: Story = {
+  args: { initial: buildRule({ enforce_at: ["manual_approval", "automated_approval"] }) },
+  play: async () => {
+    const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
+    await expect(dialog.getByRole("button", { name: "Enforced at" })).toHaveTextContent("Manual approvals, Automated approvals");
   },
 };

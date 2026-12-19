@@ -16,6 +16,10 @@ Design decisions:
 - A leaf counts distinct records at the other end, so two links of different types to one record count once.
 - A record at the other end that the project cannot see, or that is archived, is not counted (`get_artefact_summaries_in_project`),
   so a link to a removed record never satisfies a rule.
+- A target may require who owns the record at the other end (`owner_scope`: a record with no project is the organisation's)
+  and whether it has passed its approval (`approval`, read from the state kinds of its type, `registry.approved_states`).
+  A record of a type with no approval concept is neither approved nor not approved, so an `approval` condition never
+  counts it. A caller approving a set of records at once names them (`assume_approved`), and they count as approved.
 - Links that cross into a parent or child project are counted only through a `CrossProjectView`, which is absent while
   cross-project traceability is off. The view drops a link whose two projects are no longer in one nesting chain and,
   for a person's screen, a link into a project they cannot open. A leaf may further limit where the other record is.
@@ -36,7 +40,7 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Collection, Mapping, Sequence
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from sqlalchemy.orm import Session
 
@@ -117,6 +121,8 @@ _PROJECT_PHRASES = {
     rule_tree.PARENT_PROJECT: "a parent project",
     rule_tree.CHILD_PROJECT: "a child project",
 }
+_APPROVAL_PHRASES = {"approved": "approved", "not_approved": "not approved"}
+_OWNER_PHRASES = {"organisation": "organisation", "project": "project"}
 CROSS_PROJECT_OFF_PROBLEM = "The rule needs links to a parent or child project, and cross-project traceability is off."
 
 
@@ -127,36 +133,95 @@ def leaf_label(leaf: LinkLeaf) -> str:
     named = []
     for target in leaf.targets:
         label = registry.get_artefact_type_label(target.artefact_type)
-        named.append(f"{label} ({target.subtype})" if target.subtype else label)
+        named.append(" ".join(part for part in (
+            _APPROVAL_PHRASES.get(target.approval), _OWNER_PHRASES.get(target.owner_scope),
+            f"{label} ({target.subtype})" if target.subtype else label,
+        ) if part))
     verb = "Links to" if leaf.direction == "outgoing" else "Linked from"
     where = f" in {' or '.join(_PROJECT_PHRASES[p] for p in leaf.projects)}" if leaf.projects else ""
     return f"{verb} {' or '.join(named)}{where}"
 
 
-class _OtherEnds:
-    """The summaries and sub-types of records at the far end of links, read once per record type and project."""
+@dataclass(frozen=True)
+class _Far:
+    """A record at the far end of a link that the project can see and that is not archived.
 
-    def __init__(self, db: Session) -> None:
+    Attributes:
+        subtype: Its sub-type, read only when a target names one.
+        status: Its state key, or `None` for a type with no states.
+        organisation_owned: The organisation owns it (it has no project).
+    """
+
+    subtype: str | None
+    status: str | None
+    organisation_owned: bool
+
+
+class _OtherEnds:
+    """The summaries, sub-types and states of records at the far end of links, read once per record type and project.
+
+    Args:
+        db: Active session (read only).
+        assume_approved: Records, by type, that count as approved whatever their state: the set an approval or a baseline
+            is about to approve.
+    """
+
+    def __init__(self, db: Session, assume_approved: Mapping[str, Collection[uuid.UUID]] | None = None) -> None:
         self._db = db
-        self._summaries: dict[tuple[str, uuid.UUID], dict[uuid.UUID, str | None]] = {}
+        self._assumed = assume_approved or {}
+        self._summaries: dict[tuple[str, uuid.UUID], dict[uuid.UUID, _Far]] = {}
         self._asked: dict[tuple[str, uuid.UUID], set[uuid.UUID]] = defaultdict(set)
+        self._typed: dict[tuple[str, uuid.UUID], set[uuid.UUID]] = defaultdict(set)
+        self._approved_states: dict[str, frozenset[str] | None] = {}
 
     def load(self, artefact_type: str, project_id: uuid.UUID, ids: set[uuid.UUID], *, want_subtype: bool) -> None:
-        """Reads the records `ids` of one type in one project that have not been read yet."""
+        """Reads the records `ids` of one type in one project that have not been read yet, and their sub-types when
+        `want_subtype` and they have not been read with them."""
         key = (artefact_type, project_id)
         fresh = ids - self._asked[key]
-        if not fresh:
-            return
         self._asked[key] |= fresh
-        found = record_summaries.read_summaries(self._db, project_id, artefact_type, sorted(fresh))
-        visible = [i for i, s in found.items() if not s.is_archived]
-        subtypes = registry.resolve_record_subtypes(self._db, project_id, artefact_type, visible) if visible and want_subtype else {}
-        self._summaries.setdefault(key, {}).update({i: subtypes.get(i) for i in visible})
+        known = self._summaries.setdefault(key, {})
+        if fresh:
+            found = record_summaries.read_summaries(self._db, project_id, artefact_type, sorted(fresh))
+            known.update({i: _Far(None, s.status, s.project_id is None) for i, s in found.items() if not s.is_archived})
+        if want_subtype:
+            untyped = sorted(i for i in ids if i in known and i not in self._typed[key])
+            self._typed[key] |= set(untyped)
+            if untyped:
+                subtypes = registry.resolve_record_subtypes(self._db, project_id, artefact_type, untyped)
+                known.update({i: replace(known[i], subtype=subtypes.get(i)) for i in untyped})
 
-    def subtype_of(self, artefact_type: str, project_id: uuid.UUID, record_id: uuid.UUID) -> tuple[bool, str | None]:
-        """`(counted, sub-type)`: whether the record is visible and not archived, and its sub-type if it has one."""
-        known = self._summaries.get((artefact_type, project_id), {})
-        return (record_id in known, known.get(record_id))
+    def far(self, artefact_type: str, project_id: uuid.UUID, record_id: uuid.UUID) -> _Far | None:
+        """The record if it is visible and not archived, else `None` (it is not counted)."""
+        return self._summaries.get((artefact_type, project_id), {}).get(record_id)
+
+    def approved(self, artefact_type: str, record_id: uuid.UUID, record: _Far) -> bool | None:
+        """Whether the record has passed its approval, or `None` for a type with no approval concept."""
+        if artefact_type not in self._approved_states:
+            self._approved_states[artefact_type] = registry.approved_states(artefact_type)
+        states = self._approved_states[artefact_type]
+        if states is None:
+            return None
+        return record_id in self._assumed.get(artefact_type, ()) or record.status in states
+
+
+def _target_matches(target: rule_tree.Target, record: _Far, approved: bool | None) -> bool:
+    """Whether a record of the target's type meets the target's sub-type, owner and approval conditions.
+
+    Args:
+        target: The target.
+        record: The record at the other end.
+        approved: Whether it has passed approval, `None` when its type has no approval concept.
+    """
+    if target.subtype is not None and (record.subtype is None or record.subtype.casefold() != target.subtype.casefold()):
+        return False
+    if target.owner_scope != "any" and record.organisation_owned != (target.owner_scope == "organisation"):
+        return False
+    if target.approval == "approved":
+        return approved is True
+    if target.approval == "not_approved":
+        return approved is False
+    return True
 
 
 def _leaf_counts(
@@ -203,13 +268,13 @@ def _leaf_counts(
     matched: dict[uuid.UUID, set[tuple[str, uuid.UUID]]] = defaultdict(set)
     confirmed: dict[uuid.UUID, set[tuple[str, uuid.UUID]]] = defaultdict(set)
     for own, other_type, other_id, other_project, authored in candidates:
-        counted, subtype = ends.subtype_of(other_type, other_project, other_id)
-        if not counted:
+        record = ends.far(other_type, other_project, other_id)
+        if record is None:
             continue
         for target in leaf.targets:
             if target.artefact_type != other_type:
                 continue
-            if target.subtype is None or (subtype is not None and subtype.casefold() == target.subtype.casefold()):
+            if _target_matches(target, record, ends.approved(other_type, other_id, record)):
                 matched[own].add((other_type, other_id))
                 if authored:
                     confirmed[own].add((other_type, other_id))
@@ -249,6 +314,7 @@ def _problems(
 def evaluate_rule(
     db: Session, project_id: uuid.UUID, *, source_type: str, source_subtype: str | None, applies_when: Node | None, requires: Node,
     cross_project: CrossProjectView | None = None, record_ids: Collection[uuid.UUID] | None = None,
+    assume_approved: Mapping[str, Collection[uuid.UUID]] | None = None,
 ) -> RuleEvaluation:
     """Evaluates a rule for the records of a project.
 
@@ -261,6 +327,8 @@ def evaluate_rule(
         requires: The requirement tree.
         cross_project: Which links into parent and child projects are counted; `None` counts the project's own links only.
         record_ids: Evaluate only these records (and read only these); `None` for every record of the type.
+        assume_approved: Records, by type, that count as approved wherever a target asks about approval (the set an
+            approval or a baseline is approving); `None` for none.
 
     Returns:
         The evaluation: every in-scope record with a result per leaf, or `problems` when the rule names something that is not
@@ -289,7 +357,7 @@ def evaluate_rule(
     in_scope = [i for i in ids if in_scope_of(i)]
     if not in_scope:
         return RuleEvaluation(source_total=total)
-    ends = _OtherEnds(db)
+    ends = _OtherEnds(db, assume_approved)
     leaves = rule_tree.leaves(requires)
     per_leaf = {
         path: _leaf_counts(db, project_id, source_type, in_scope, leaf, ends, cross_project=cross_project)

@@ -33,7 +33,7 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.models.user import User
-from app.modules.registry import LifecycleDefinition
+from app.modules.registry import STATE_KIND_APPROVED, LifecycleDefinition
 from app.modules.seams import DueReview, HealthMeasure, HealthProvider, ReminderMark, ReviewAdapter, ReviewReminder
 from app.modules.traceability import exceptions
 from app.modules.traceability._shared import EXCEPTION_ARTEFACT_TYPE, TRACEABILITY_EXCEPTIONS
@@ -62,7 +62,7 @@ LIFECYCLES: dict[str, LifecycleDefinition] = {
         path=(ExceptionStatus.REQUESTED.value, ExceptionStatus.APPROVED.value),
         transitions=table_from_enum(exceptions.TRANSITIONS), labels=EXCEPTION_STATUS_LABEL,
         gated=(ExceptionStatus.APPROVED.value,), entry_guard=_entry_guard, record_model=TraceabilityException,
-        self_approval_org_admins_only=True,
+        self_approval_org_admins_only=True, state_kinds={ExceptionStatus.APPROVED.value: STATE_KIND_APPROVED},
         notifies_itself="A request tells the nominated approver, and a decision tells the requester.",
     ),
 }

@@ -3,9 +3,10 @@ Module: modules.context_strategy.summaries
 
 `ArtefactSummaryProvider`s for the five artefact types: an `ArtefactSummary`
 (label, status, archived flag, owner) per record and a one-query batch lookup
-(`get_many_in_project`) for the link graph. A project sees only its own
-records (organisation-scoped ones are never link targets); versioned types take
-label and status from the current version (`valid_to IS NULL`).
+(`get_many_in_project`) for the link graph. A project sees its own records of every type and, for the three types that
+may be organisation-owned (Strategy, Future State, Guiding Principle), its organisation's records too, so a project
+record can link to an organisation Strategy; versioned types take label and status from the current version
+(`valid_to IS NULL`).
 """
 
 from __future__ import annotations
@@ -14,9 +15,10 @@ from collections.abc import Callable, Sequence
 from typing import Any
 from uuid import UUID
 
-from sqlalchemy import select
+from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
 
+from app.models.project import Project
 from app.modules.context_strategy.labels import LIFECYCLE_STATUS_LABEL, OPEN_QUESTION_STATUS_LABEL, PAIN_POINT_STATUS_LABEL
 from app.modules.context_strategy.models import (
     FutureState,
@@ -140,12 +142,17 @@ def _versioned_provider(
         pair = db.execute(query(model.id == record_id)).first()
         return None if pair is None else summary(*pair)
 
+    def visible_to(db: Session, project_id: UUID) -> Any:
+        """The project's own records and its organisation's."""
+        organization_id = db.scalar(select(Project.organization_id).where(Project.id == project_id))
+        return or_(model.project_id == project_id, model.organization_id == organization_id)
+
     def list_for_project(db: Session, project_id: UUID) -> list[ArtefactSummary]:
-        pairs = db.execute(query(model.project_id == project_id, model.is_archived.is_(False))).all()
+        pairs = db.execute(query(visible_to(db, project_id), model.is_archived.is_(False))).all()
         return sorted((summary(*p) for p in pairs), key=lambda s: s.label.lower())
 
     def get_many_in_project(db: Session, project_id: UUID, ids: Sequence[UUID]) -> list[ArtefactSummary]:
-        return [summary(*p) for p in db.execute(query(model.id.in_(ids), model.project_id == project_id)).all()]
+        return [summary(*p) for p in db.execute(query(model.id.in_(ids), visible_to(db, project_id))).all()]
 
     def list_for_organization(db: Session, organization_id: UUID) -> list[ArtefactSummary]:
         return [summary(*p) for p in db.execute(query(model.organization_id == organization_id)).all()]

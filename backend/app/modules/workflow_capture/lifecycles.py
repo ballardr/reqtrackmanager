@@ -25,7 +25,7 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.models.user import User
-from app.modules.registry import LifecycleDefinition
+from app.modules.registry import STATE_KIND_APPROVED, LifecycleDefinition
 from app.modules.workflow_capture.constants import WORKFLOW_ARTEFACT_TYPE, WORKFLOW_MANAGE_PERMISSION
 from app.modules.workflow_capture.enums import WORKFLOW_STATUS_LABEL, WorkflowStatus
 from app.modules.workflow_capture.models import Workflow
@@ -64,5 +64,6 @@ LIFECYCLES: dict[str, LifecycleDefinition] = {
     WORKFLOW_ARTEFACT_TYPE: LifecycleDefinition(
         label="Workflow", path=(_DRAFT, _IN_REVIEW, _APPROVED), transitions=TRANSITIONS, labels=WORKFLOW_STATUS_LABEL,
         optional=(_IN_REVIEW,), gated=(_APPROVED,), entry_guard=_entry_guard, record_model=Workflow,
+        state_kinds={_APPROVED: STATE_KIND_APPROVED},
     ),
 }

@@ -62,7 +62,7 @@ from app.modules.traceability._shared import (
     TRACEABILITY_MODULE_KEY,
     TRACEABILITY_RULES,
 )
-from app.modules.traceability.enums import RecordTraceabilityStatus, RuleLevel, TraceabilityState
+from app.modules.traceability.enums import EnforcementPoint, RecordTraceabilityStatus, RuleLevel, TraceabilityState
 from app.modules.traceability.models import GovernanceProfile, GovernanceTraceabilityRule
 from app.modules.traceability.profile_access import announce, profile_manager, require_may_write
 from app.modules.traceability.rule_schemas import (
@@ -127,7 +127,7 @@ def _changes(payload: RuleUpdate) -> dict[str, Any]:
         value = getattr(payload, key)
         if key == "applies_when":
             changes[key] = None if value is None else value.document()
-        elif key in ("source_subtype",):
+        elif key in ("source_subtype", "enforce_at"):
             changes[key] = value
         elif value is None:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"The rule's {key.replace('_', ' ')} cannot be removed.")
@@ -142,6 +142,7 @@ def _rule_out(rule: GovernanceTraceabilityRule, problems: list[str]) -> dict[str
         "source_type_label": registry.get_artefact_type_label(rule.source_type), "source_subtype": rule.source_subtype,
         "level": RuleLevel(rule.level), "enabled": rule.enabled, "sort_order": rule.sort_order,
         "applies_when": rule.applies_when, "requires": rule.requires, "problems": problems,
+        "enforce_at": None if rule.enforce_at is None else [EnforcementPoint(p) for p in rule.enforce_at],
         "created_at": rule.created_at, "updated_at": rule.updated_at,
     }
 
@@ -282,6 +283,7 @@ def create_profile_rule(
         db, profile=profile, actor_id=current_user.id, name=payload.name, description=payload.description,
         source_type=payload.source_type, source_subtype=payload.source_subtype, level=payload.level.value, enabled=payload.enabled,
         applies_when=None if payload.applies_when is None else payload.applies_when.document(), requires=payload.requires.document(),
+        enforce_at=payload.enforce_at,
     )
     announce(db, profile, current_user, "has a new traceability rule")
     db.commit()
@@ -394,6 +396,7 @@ def create_project_rule(
         db, project=project, actor_id=current_user.id, name=payload.name, description=payload.description,
         source_type=payload.source_type, source_subtype=payload.source_subtype, level=payload.level.value, enabled=payload.enabled,
         applies_when=None if payload.applies_when is None else payload.applies_when.document(), requires=payload.requires.document(),
+        enforce_at=payload.enforce_at,
     )
     db.commit()
     return _one(db, project, current_user, rule.id)

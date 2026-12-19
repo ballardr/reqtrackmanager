@@ -584,8 +584,11 @@ _RULE_BODY = [
     _body(
         "requires", "object",
         'What an in-scope record must have: a tree of `{"op": "all"|"any", "children": [...]}` and link leaves '
-        '`{"op": "link", "targets": [{"artefact_type": ..., "subtype": ...}], "direction": "outgoing"|"incoming", '
-        '"link_types": {"mode": "any"|"untyped"|"types", "ids": [...]}, "min": 1, "max": null}`.',
+        '`{"op": "link", "targets": [{"artefact_type": ..., "subtype": ..., "owner_scope": "any"|"organisation"|"project", '
+        '"approval": "any"|"approved"|"not_approved"}], "direction": "outgoing"|"incoming", '
+        '"link_types": {"mode": "any"|"untyped"|"types", "ids": [...]}, "min": 1, "max": null}`. A target\'s `owner_scope` and '
+        '`approval` limit the count to records the organisation or a project owns and to records that have, or have not, '
+        "passed their approval (a type with no approval is never counted by `approval`); leave them out for no limit.",
         required=True,
     ),
     _body("source_subtype", "string", "Limit the rule to one sub-type of the source type."),
@@ -597,6 +600,11 @@ _RULE_BODY = [
     ),
     _body("description", "string", "A short summary."),
     _body("enabled", "boolean", "Whether the rule is evaluated (default true)."),
+    _body(
+        "enforce_at", "array",
+        "Where a Required rule refuses: any of `stage_baseline`, `manual_baseline`, `manual_approval`, `automated_approval`. "
+        "Leave it out to enforce the rule at every point the baseline policy enables.",
+    ),
 ]
 _MATRIX_DEFINITION = _body(
     "definition", "object",

@@ -47,7 +47,7 @@ from app.models.enums import ChangeRequestStatus, ProjectRole, RequirementStatus
 from app.models.project import Project
 from app.models.requirement import Requirement
 from app.models.user import User
-from app.modules.registry import LifecycleDefinition
+from app.modules.registry import STATE_KIND_APPROVED, LifecycleDefinition
 from app.services.change_request_summary import CHANGE_REQUEST_STATUS_LABEL
 from app.services.labels import REQUIREMENT_STATUS_LABEL
 from app.services.lifecycles import table_from_enum
@@ -229,7 +229,7 @@ CORE_LIFECYCLES: dict[str, LifecycleDefinition] = {
         path=(_R.DRAFT.value, _R.REVIEWED.value, _R.APPROVED.value),
         transitions=table_from_enum(_REQUIREMENT_TRANSITIONS), labels=REQUIREMENT_STATUS_LABEL,
         optional=(_R.REVIEWED.value,), gated=(_R.APPROVED.value,), entry_guard=_requirement_entry_guard,
-        record_model=Requirement,
+        record_model=Requirement, state_kinds={_R.APPROVED.value: STATE_KIND_APPROVED},
     ),
     CHANGE_REQUEST_TYPE: LifecycleDefinition(
         label="Change request",
@@ -237,5 +237,6 @@ CORE_LIFECYCLES: dict[str, LifecycleDefinition] = {
         transitions=table_from_enum(_CHANGE_REQUEST_TRANSITIONS), labels=CHANGE_REQUEST_STATUS_LABEL,
         gated=(_C.APPROVED.value,), entry_guard=_change_request_entry_guard, record_model=ChangeRequest,
         notifies_itself="Submitting tells the project's managers and stakeholders, and a decision tells its creator.",
+        state_kinds={_C.APPROVED.value: STATE_KIND_APPROVED},
     ),
 }

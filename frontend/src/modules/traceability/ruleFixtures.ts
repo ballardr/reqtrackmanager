@@ -54,7 +54,7 @@ export function buildTemplateOptions({
     ({ artefact_type, label, subtypes, can_be_source: true, available: !unavailable.includes(artefact_type) });
   return buildRuleOptions({
     types: [
-      type("requirement_action", "Action"), type("decision", "Decision"), type("pain_point", "Pain Point"),
+      type("requirement_action", "Action"), type("decision", "Decision"), type("pain_point", "Pain Point"), type("strategy", "Strategy"),
       type("requirement", requirementLabel, requirementTypes),
     ],
     link_types: linkNames.map((forward_name, index) => ({ id: `lt-${index + 1}`, forward_name, reverse_name: `Reverse of ${forward_name}` })),
@@ -72,6 +72,7 @@ export function buildRule(overrides: Partial<EffectiveRule> = {}): EffectiveRule
     source_type_label: "Requirement", source_subtype: "Project Requirement", level: "required", enabled: true, sort_order: 0,
     applies_when: null,
     requires: { op: "link", link_types: { mode: "any" }, direction: "outgoing", targets: [{ artefact_type: "requirement", subtype: "Stakeholder Requirement" }], min: 1 },
+    enforce_at: null,
     problems: [], created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z", source: "project", source_name: null,
     enforced: false, hidden: false, can_edit: true, can_hide: false, enforced_at: ["stage_baseline"], not_enforced_reason: null,
     ...overrides,

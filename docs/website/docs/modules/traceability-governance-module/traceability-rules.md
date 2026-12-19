@@ -28,6 +28,7 @@ Traceability only computes and shows status. The [baseline policy](./baseline-po
 | --- | --- |
 | **Name** and **Description** | How the rule is named on records, in refusals and in reports. |
 | **Level** | **Informational**, **Warning** or **Required**: see [Status and enforcement](./status-and-enforcement.md#enforcement-levels). |
+| **Enforced at** | The points where a Required rule refuses: stage baselines, manual baselines, manual approvals, automated approvals. Empty means every point the baseline policy enables. See [Status and enforcement](./status-and-enforcement.md#from-status-to-refusal). |
 | **Switched on** | A rule that is switched off is kept and not evaluated. |
 | **Record type** and **Sub-type** | The records the rule judges, for example Requirement, limited to Project Requirement. |
 | **Applies when** | Optional conditions that narrow those records further. Without one the rule judges all of them. |
@@ -48,9 +49,17 @@ Each link requirement says:
 | **Link types** | Any link, untyped links only, or chosen link types. |
 | **At least** and **At most** | How many different records must, and may, be linked. |
 | **Linked record is in** | Any project (the default), or any of this project, a parent project and a child project: see [Cross-project traceability](./cross-project-traceability.md). |
+| **Owner of linked record** | Any owner (the default), the organisation, or a project. Judges whether the record at the other end belongs to the organisation or to a project, for a type that either can own (a Strategy, for instance). |
+| **Approval of linked record** | Any (the default), approved, or not approved. Judges whether the record at the other end has passed its approval. |
 | **Label** | A name for this requirement on a record's status, in place of the generated description. |
 
 An archived record, or one that no longer exists, is not counted.
+
+The two conditions on the linked record narrow what is counted. Several record types at the other end share one pair of conditions; a type with its own pair is counted separately.
+
+- **Approval** reads each record type's own states: a requirement is approved when its status is Approved, a Strategy when it is Approved or Active, a Pain Point when it is Accepted, Addressed or Closed, a Risk when it is Accepted. A record type with no approval step (a Persona, for instance) is not judged: it counts as neither approved nor not approved, so the condition never matches it.
+- A baseline or approval that approves several records together counts each of them as approved when it judges the others, so two requirements that link to each other can be approved in one baseline. Approving one of them alone is still refused while the other is a draft; an approved [exception](./exceptions.md) is the way out.
+- "Every linked record is approved" is a requirement over the chosen link types with **Approval of linked record** *Not approved* and **At most** 0. "Use organisation Strategy only" is a requirement over Strategies with **Owner of linked record** *A project* and **At most** 0.
 
 ### Combining parts
 
@@ -86,6 +95,8 @@ flowchart LR
 | **Project requirement derives from a Stakeholder requirement** | A *Derives from* link from each project requirement to a stakeholder requirement. |
 | **Stakeholder requirement derives from a Business requirement** | A *Derives from* link from each stakeholder requirement to a business requirement. |
 | **Decision addresses a Pain Point** | An *Addresses* link from each decision to a pain point. |
+| **Approved records link only to approved records** | A requirement of the chosen type has no *Depends on* link to a record of the chosen type that is not approved. Enforced at manual and automated approvals only, so drafts may link to drafts. |
+| **Uses organisation Strategy only** | A record has no link to a Strategy that a project owns. Offered when the Strategy type is available. |
 | **Generic: link to one record type** | A link from each record of one type to a record of another. |
 | **Generic: link to either of two record types** | A link to a record of either of two types. |
 

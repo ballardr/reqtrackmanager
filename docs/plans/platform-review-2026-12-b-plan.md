@@ -6,7 +6,7 @@
 
 ## Status / Resume Here
 
-14 / 34 phases complete. Next: Phase 3 (conditions on the record at the other end of a link).
+15 / 34 phases complete. Next: Phase 3b (standard end states: design and sign-off).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -24,7 +24,7 @@
 | 2i | Consistency fixes: behaviour parity of editors and record actions (survey, triage, auto-save, conflict notice, Save key) | 4, 16 | [x] |
 | 2j | Consistency fixes: copy a diagram, and one copy mechanism for records | 4, 16 | [x] |
 | 2k | Consistency fixes: the editors that hold their own unsaved state (overview dashboard, report pack, record grid) | 4, 16 | [x] |
-| 3 | Traceability rules: conditions on the record at the other end of a link (owner scope, approval state) | 1, 5, 12 | [ ] |
+| 3 | Traceability rules: conditions on the record at the other end of a link (owner scope, approval state) | 1, 5, 12 | [x] |
 | 3b | Standard end states (Completed, Withdrawn with a reason, Cancelled), for every record type: design and sign-off | 15, 16 | [ ] |
 | 3c | Standard end states: build and migration, every record type | 15, 16 | [ ] |
 | 3d | Links to withdrawn records: marks, review and policy | 15 | [ ] |
@@ -296,6 +296,7 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Risk:** approved work resting on unapproved records; project-owned strategies used where the organisation wants its own.
 - **Outcome:** two optional conditions on a link leaf's target (`Target`), evaluated in bulk with the far records already read: `owner_scope` (`any`, `organisation`, `project`) and `approval` (`any`, `approved`, `not_approved`). "Every linked record is approved" is a leaf over the chosen link types with `approval: not_approved` and maximum 0; "only organisation strategy" is a leaf with `owner_scope: project` and maximum 0 beside one with `owner_scope: organisation` and minimum 1. The `approval` condition reads `LifecycleDefinition.state_kinds` (C6): a type with a gated state must map its approved states; a type without is not judged. A baseline or approval that approves a set counts the set's members as approved (C5). A rule also gains `enforce_at` (any of `approval`, `stage_baseline`, `manual_baseline`): the points at which its Required level is checked, defaulting for a rule that exists before the change to every point the baseline policy enables (so nothing changes on upgrade), and for the template "Approved records link only to approved records" to `approval` alone, so a draft can link to drafts and the check applies when the record moves to approved (**Decided by: User**). The rule editor, status view, templates (`templates.ts`), policy file, bundles and the `traceability` MCP tools carry both fields; a rule naming a state or scope unavailable is kept with a problem, as today. Organisation-owned far records are read through the existing owner resolution; the phase first verifies how an organisation-owned record at the end of a link is counted by `rule_evaluation` and fixes any gap.
 - **Tests:** evaluation matrix (scope and approval against each type with a gate and one without; the registry test for `state_kinds`); `enforce_at` at each point (a draft links to drafts freely, the move to approved is refused, a baseline ignores the rule when it is not listed); mutual-link deadlock case; set-approval case; statement-count test stays flat (`test_traceability_statement_counts.py`); policy-file round trip; project import; a registry test for `approved_states`.
+- **Done 2026-12-19:** see `docs/decisions.md` ("Phase 3, conditions on the record at the other end of a link"). The user chose to make organisation-owned Strategy, Future State and Guiding Principle linkable (the gap the phase's check found). `enforce_at` reuses the `EnforcementPoint` names (the two approval points stand for the plan's `approval`), and the strategy template is prohibition-only.
 
 ### Phase 3b. Standard end states: design (items 15, 16)
 

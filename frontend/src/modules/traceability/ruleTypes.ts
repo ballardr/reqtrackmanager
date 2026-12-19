@@ -70,8 +70,12 @@ export const ENFORCEMENT_POINT_LABEL: Record<EnforcementPoint, string> = {
   automated_approval: "Automated approvals",
 };
 
+/** Every point a Required rule can be enforced at, in the order the screens list them. */
+export const ENFORCEMENT_POINTS: readonly EnforcementPoint[] = ["stage_baseline", "manual_baseline", "manual_approval", "automated_approval"];
+
 export type NotEnforcedReason =
-  | "baseline_policies_off" | "check_not_enabled" | "type_not_covered" | "rule_not_active" | "cross_project_off";
+  | "baseline_policies_off" | "check_not_enabled" | "type_not_covered" | "rule_not_active" | "cross_project_off"
+  | "rule_points_not_running";
 
 export const NOT_ENFORCED_LABEL: Record<NotEnforcedReason, string> = {
   baseline_policies_off: "Baseline policies are off",
@@ -79,6 +83,7 @@ export const NOT_ENFORCED_LABEL: Record<NotEnforcedReason, string> = {
   type_not_covered: "No enabled check covers this record type",
   rule_not_active: "The rule is switched off or hidden",
   cross_project_off: "The rule needs cross-project traceability, which is off",
+  rule_points_not_running: "The baseline policy does not run the check at any point the rule is enforced at",
 };
 
 /** Where a rule or a matrix in effect comes from. */
@@ -140,10 +145,30 @@ export const OPERATOR_LABEL: Record<ConditionOperator, string> = {
 
 export const VALUELESS_OPERATORS: readonly ConditionOperator[] = ["is_set", "is_not_set"];
 
-/** A record type, optionally narrowed to a sub-type. */
+/** Who owns the record at the other end of a link. */
+export type OwnerScope = "any" | "organisation" | "project";
+
+export const OWNER_SCOPE_LABEL: Record<OwnerScope, string> = {
+  any: "Any owner",
+  organisation: "Organisation",
+  project: "Project",
+};
+
+/** Whether the record at the other end of a link has passed its approval. */
+export type ApprovalCondition = "any" | "approved" | "not_approved";
+
+export const APPROVAL_CONDITION_LABEL: Record<ApprovalCondition, string> = {
+  any: "Any state",
+  approved: "Approved",
+  not_approved: "Not approved",
+};
+
+/** A record type, optionally narrowed to a sub-type, to who owns it and to whether it has passed its approval. */
 export interface TypeTarget {
   artefact_type: string;
   subtype?: string | null;
+  owner_scope?: OwnerScope | null;
+  approval?: ApprovalCondition | null;
 }
 
 export interface LinkTypesChoice {
@@ -180,6 +205,8 @@ export interface Rule {
   sort_order: number;
   applies_when: RuleNode | null;
   requires: RuleNode;
+  /** The points a Required rule is enforced at; `null` for every point the baseline policy enables. */
+  enforce_at: EnforcementPoint[] | null;
   problems: string[];
   created_at: string;
   updated_at: string;
@@ -212,6 +239,7 @@ export interface RuleValues {
   enabled: boolean;
   applies_when: RuleNode | null;
   requires: RuleNode;
+  enforce_at?: EnforcementPoint[] | null;
 }
 
 export interface FieldOption {

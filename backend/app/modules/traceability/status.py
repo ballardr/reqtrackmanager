@@ -31,7 +31,7 @@ Dependencies: `rules`, `rule_evaluation`, `exception_cover`, `cross_project`, `s
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection
+from collections.abc import Collection, Mapping
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
@@ -47,6 +47,7 @@ from app.modules.traceability.enums import (
     RuleLevel,
     TraceabilityState,
 )
+from app.modules.traceability.models import GovernanceTraceabilityRule
 from app.services import approval_separation, record_summaries
 from app.services import baseline as core_baseline
 
@@ -127,6 +128,23 @@ class RecordStatus:
         return max(levels, key=_LEVEL_ORDER.index) if levels else None
 
 
+def rule_runs_at(rule: GovernanceTraceabilityRule, points: Collection[EnforcementPoint]) -> bool:
+    """Whether a rule is enforced at one of `points`: a rule that names no points runs at every one."""
+    return rule.enforce_at is None or any(point.value in rule.enforce_at for point in points)
+
+
+def points_of(kind: core_baseline.BaselineKindName, *, automated: bool = False) -> frozenset[EnforcementPoint]:
+    """The enforcement points a baseline or approval of `kind` stands for. A stage baseline taken by the review deadline is
+    both a stage baseline and an automated approval; a move along a state path has no point of its own."""
+    if kind == "approval":
+        return frozenset({EnforcementPoint.MANUAL_APPROVAL})
+    if kind == "manual":
+        return frozenset({EnforcementPoint.MANUAL_BASELINE})
+    if kind == "stage":
+        return frozenset({EnforcementPoint.STAGE_BASELINE, *([EnforcementPoint.AUTOMATED_APPROVAL] if automated else [])})
+    return frozenset()
+
+
 @dataclass(frozen=True)
 class TypeStatus:
     """The statuses of the records of one type.
@@ -143,6 +161,7 @@ class TypeStatus:
 def record_statuses(
     db: Session, project: Project, artefact_type: str, record_ids: Collection[uuid.UUID] | None = None, *,
     viewer_id: uuid.UUID | None, levels: Collection[RuleLevel] | None = None,
+    at: Collection[EnforcementPoint] | None = None, assume_approved: Mapping[str, Collection[uuid.UUID]] | None = None,
 ) -> TypeStatus:
     """The traceability status of a project's records of one type.
 
@@ -155,6 +174,9 @@ def record_statuses(
         viewer_id: The person the result is shown to, or `None` for a check; it decides which links into parent and child
             projects are counted (`cross_project.view_for`).
         levels: Evaluate only rules of these levels; `None` for all.
+        at: Evaluate only the rules enforced at one of these points (`rule_runs_at`); `None` for every rule.
+        assume_approved: Records, by type, that count as approved wherever a rule asks about the approval of the record at
+            the other end of a link: the set an approval or a baseline is approving.
 
     Returns:
         A status per record, and the names of the type's rules that could not be evaluated.
@@ -174,11 +196,12 @@ def record_statuses(
             entry.rule.id: entry for entry in rules.effective_rules(db, project)
             if entry.active and entry.rule.source_type == artefact_type
             and (levels is None or RuleLevel(entry.rule.level) in levels)
+            and (at is None or rule_runs_at(entry.rule, at))
         }
         covers = exception_cover.covers_for(db, project.id, artefact_type, ids, applying)
         view = cross_project.view_for(db, project, viewer_id) if applying else None
         for rule_id, entry in applying.items():
-            result = rules.evaluate(db, project, entry.rule, view=view, record_ids=ids)
+            result = rules.evaluate(db, project, entry.rule, view=view, record_ids=ids, assume_approved=assume_approved)
             if result.problems:
                 unevaluated.append(entry.rule.name)
                 continue
@@ -225,7 +248,10 @@ class EnforcementContext:
             if point in self.running
             and source in (self.approval_types if point == EnforcementPoint.MANUAL_APPROVAL else self.baseline_types)
         )
-        return Enforcement(points) if points else Enforcement(reason=NotEnforcedReason.TYPE_NOT_COVERED)
+        if not points:
+            return Enforcement(reason=NotEnforcedReason.TYPE_NOT_COVERED)
+        chosen = tuple(point for point in points if rule_runs_at(entry.rule, (point,)))
+        return Enforcement(chosen) if chosen else Enforcement(reason=NotEnforcedReason.RULE_POINTS_NOT_RUNNING)
 
 
 def enforcement_for(db: Session, project: Project) -> EnforcementContext:

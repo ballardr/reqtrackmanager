@@ -2178,6 +2178,11 @@ class ScalingProbe:
     writes: WriteCeilings | None = None
 
 
+STATE_KIND_APPROVED = "approved"
+#: The closed vocabulary of kinds a lifecycle state may carry (`LifecycleDefinition.state_kinds`).
+STATE_KINDS: tuple[str, ...] = (STATE_KIND_APPROVED,)
+
+
 @dataclass(frozen=True)
 class LifecycleDefinition:
     """The state path of one record type, so a project can turn off its optional states and an organisation can
@@ -2209,6 +2214,9 @@ class LifecycleDefinition:
             as for an approval (`services.record_notices`). Never a state on `path`.
         notifies_itself: Why the type sends its own approval and decision notices, so the generic ones
             (`services.record_notices`) are not sent as well; empty for a type that uses the generic ones.
+        state_kinds: `{state: kind}` for the states that carry behaviour a rule can read, kinds from `STATE_KINDS`.
+            `approved` marks a state in which the record has passed its approval gate and is in force. Every gated state is
+            mapped to `approved`; a type with no gated state maps none and is not judged (`approved_states`).
     """
 
     label: str
@@ -2223,6 +2231,7 @@ class LifecycleDefinition:
     organization_entry_guard: Callable[[Session, User, uuid.UUID, uuid.UUID, str], None] | None = None
     refusal_states: tuple[str, ...] = ()
     notifies_itself: str = ""
+    state_kinds: Mapping[str, str] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -5179,6 +5188,17 @@ def get_lifecycles() -> dict[str, tuple[str, LifecycleDefinition]]:
         for artefact_type, lifecycle in definition.lifecycles.items():
             merged.setdefault(artefact_type, (key, lifecycle))
     return merged
+
+
+def approved_states(artefact_type: str) -> frozenset[str] | None:
+    """The states of `artefact_type` in which a record has passed its approval gate and is in force
+    (`LifecycleDefinition.state_kinds`), or `None` for a type with no approval concept, which a rule never judges as
+    approved or not approved."""
+    entry = get_lifecycles().get(artefact_type)
+    if entry is None:
+        return None
+    states = frozenset(state for state, kind in entry[1].state_kinds.items() if kind == STATE_KIND_APPROVED)
+    return states or None
 
 
 def get_no_lifecycle_types() -> dict[str, str]:
