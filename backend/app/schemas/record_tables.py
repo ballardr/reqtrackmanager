@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import uuid
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 
 class RecordColumnOut(BaseModel):
@@ -39,6 +39,13 @@ class RecordColumnOut(BaseModel):
     choices: list[str] | None = None
 
 
+class CopyTargetOut(BaseModel):
+    """The column a copy can be pointed at another record through: its key and the label a person reads."""
+
+    key: str
+    label: str
+
+
 class RecordColumnsOut(BaseModel):
     """A record type's table definition for the Export menu and the Import wizard.
 
@@ -51,6 +58,10 @@ class RecordColumnsOut(BaseModel):
         importable: Whether the type can be imported at all.
         can_import: Whether the caller may import it (importable, and they may create or update the records).
         not_importable_reason: Why not, when it cannot.
+        copyable: Whether the type can be copied at all (`services.record_copy`).
+        can_copy: Whether the caller may copy it (copyable, and they may create the type).
+        not_copyable_reason: Why not, when it cannot.
+        copy_target: The column a copy can be pointed at another record through (a change request's requirement), or `None`.
         filter_params: The list filters an export understands, besides `tag`, `tag_mode` and `project_scope`.
         max_rows / max_bytes: The import caps.
     """
@@ -62,6 +73,10 @@ class RecordColumnsOut(BaseModel):
     importable: bool
     can_import: bool
     not_importable_reason: str | None
+    copyable: bool = False
+    can_copy: bool = False
+    not_copyable_reason: str | None = None
+    copy_target: CopyTargetOut | None = None
     filter_params: list[str]
     max_rows: int
     max_bytes: int
@@ -239,3 +254,36 @@ class RecordExtensionsOut(BaseModel):
     filters: list[RecordFilterOut]
     columns: list[ContributedColumnOut]
     rows: dict[uuid.UUID, ExtensionRowOut]
+
+
+class RecordCopyIn(BaseModel):
+    """The body of a copy request.
+
+    Attributes:
+        title: The copy's title, or `None` for the source's with " (copy)".
+        overrides: Column values for the copy by column key (`{"requirement": "REQ-004"}`), replacing the source's; a
+            type accepts the column it names as its copy target (and, copied through its table, any importable column).
+    """
+
+    title: str | None = Field(default=None, max_length=500)
+    overrides: dict[str, str] = Field(default_factory=dict, max_length=20)
+
+
+class RecordCopyOut(BaseModel):
+    """A copy that was made.
+
+    Attributes:
+        id: The new record's id.
+        code: The new record's code (bare).
+        artefact_type: The record type.
+        omitted_sensitivity: Sensitivity tags whose columns the policy left out of the copy.
+        tags: How many tags the copy carries.
+        places: How many component and category places the copy carries.
+    """
+
+    id: uuid.UUID
+    code: str
+    artefact_type: str
+    omitted_sensitivity: list[str]
+    tags: int
+    places: int

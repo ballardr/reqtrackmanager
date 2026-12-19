@@ -4686,6 +4686,22 @@ flowchart LR
     K["useSaveShortcut"] --> W
 ```
 
+### 4l35. Copy a record
+
+A record is copied through one route per owner (`POST /projects/{id}/records/{type}/rows/{code}/copy`, and `/orgs/{id}/records/{type}/rows/{code}/copy`) and the MCP tool `copy_record`; a module adds no route. `services/record_copy.py` runs the copy inside one savepoint: the right to create the type, the source lookup, the copy, then tags and places (`carry_shared_parts`) and one `record_copied` audit event.
+
+The engine makes the new record, copies what it owns, then carries tags and places, audits and commits. A copier supplies only what the engine cannot derive (`RecordCopier`):
+
+| Declared | Effect |
+| --- | --- |
+| nothing, and a `RecordTableProvider.create` | The source's cells are read through the table's columns and passed to its `create`, so validation, numbering, the approval gate and audit are the type's own. |
+| `RecordCopier.create(ctx, source, title, overrides)` | Makes the root record when the table has no `create` (a diagram, a change request) or the type's own create is the better path (a workflow). |
+| `RecordCopier.copy_parts(ctx, source, copy)` | Copies the rows the record owns (a diagram's boxes and notes, a workflow's steps). |
+| `RecordCopier.target` | The column a copy can be pointed at another record through (a change request's `requirement`, an exception's `record`); the request's `overrides` carry its value and the Copy row opens a dialog for it. |
+| `ModuleDefinition.not_copyable[type] = reason` (core: `CORE_NOT_COPYABLE`) | Refused with the reason (HTTP 422); the columns response sets `can_copy` false. A reason is for a structural or safety limit, never for convenience. |
+
+A registered type with none of a table `create`, a copier `create` or a reason fails `backend/tests/test_record_copy.py`. A copy never carries comments, links, subscribers, external references, review dates, approval or status, versions or attachments; it is a draft with a new code. The project bundle needs no change.
+
 ---
 
 ## Where to go next

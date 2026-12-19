@@ -62,7 +62,7 @@ READ_ONLY_TOOLS = {
     "export_report_file", "list_report_packs", "get_report_pack_form", "preview_report_pack", "get_report_run",
 }
 WRITE_TOOLS = {
-    "create_requirement", "update_requirement", "create_artefact_link", "delete_artefact_link",
+    "create_requirement", "update_requirement", "create_artefact_link", "delete_artefact_link", "copy_record",
     "create_component", "update_component", "move_component", "delete_component",
     "create_category", "update_category", "move_category", "move_category_to_component", "delete_category",
     "remove_requirement_alias", "promote_requirement_alias", "make_requirement_alias_independent",
@@ -434,6 +434,36 @@ async def test_create_requirement_creates_a_real_draft_requirement(admin_token):
     # Always starts in draft — no way to create pre-approved (see this
     # tool's own docstring).
     assert created.data["status"] == "draft"
+
+
+@pytest.mark.asyncio
+@requires_write_mode
+async def test_copy_record_makes_a_new_draft_and_refuses_what_cannot_be_copied(admin_token):
+    """A copy has a code and title of its own and the source's content; bad arguments and a type with no copy fail clearly."""
+    project_id, component_id, category_id = _create_test_project(admin_token)
+    async with _client(admin_token) as client:
+        source = (await client.call_tool(
+            "create_requirement",
+            {"project_id": project_id, "name": "Source", "component_id": component_id, "category_id": category_id, "reasoning": "Why."},
+        )).data
+        copied = (await client.call_tool(
+            "copy_record", {"project_id": project_id, "record_type": "requirement", "code": source["unique_code"]},
+        )).data
+        assert copied["artefact_type"] == "requirement" and copied["code"] != source["unique_code"]
+        renamed = (await client.call_tool(
+            "copy_record",
+            {"project_id": project_id, "record_type": "requirement", "code": source["unique_code"], "title": "Renamed copy"},
+        )).data
+        assert renamed["id"] != copied["id"]
+        with pytest.raises(ToolError, match="code must not be empty"):
+            await client.call_tool("copy_record", {"project_id": project_id, "record_type": "requirement", "code": " "})
+        with pytest.raises(ToolError, match="cannot change"):
+            await client.call_tool(
+                "copy_record",
+                {"project_id": project_id, "record_type": "requirement", "code": source["unique_code"], "overrides": {"no_such_column": "x"}},
+            )
+        with pytest.raises(ToolError):
+            await client.call_tool("copy_record", {"project_id": project_id, "record_type": "requirement", "code": "NOPE-999"})
 
 
 def _create_empty_test_project(admin_token: str) -> str:

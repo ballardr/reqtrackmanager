@@ -222,6 +222,7 @@ export function RiskDetailPage() {
         recordLabel="Risk"
         title={risk.title}
         code={risk.unique_code}
+        copy={{ artefactType: "risk", code: risk.unique_code, projectId }}
         approval={approval.status}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="risk" artefactId={risk.id} /> : undefined}
         back={{ to: `/projects/${projectId}/modules/risk_management/risks`, label: "Risks" }}

@@ -53,6 +53,12 @@ from app.modules.architecture.baseline_snapshot import SNAPSHOT_PROVIDERS
 from app.modules.architecture.collections import COLLECTION_ENTITY_TYPE
 from app.modules.architecture.comments import RECORD_COMMENTS
 from app.modules.architecture.configuration import CONFIGURATION_SECTIONS
+from app.modules.architecture.diagram_copy import (
+    copy_diagram_parts,
+    copy_state_machine_parts,
+    create_diagram_copy,
+    create_state_machine_copy,
+)
 from app.modules.architecture.lifecycles import LIFECYCLES
 from app.modules.architecture.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.architecture.mcp_tools import build_mcp_tools
@@ -115,6 +121,7 @@ from app.modules.registry import (
     OverviewWidgetType,
     PerfDatasetGenerator,
     PrincipalReference,
+    RecordCopier,
     SeedHook,
 )
 from app.services.report_framework import report_mcp_tools
@@ -241,6 +248,13 @@ MODULE_DEFINITION = ModuleDefinition(
     record_tables=RECORD_TABLES,
     record_comments=RECORD_COMMENTS,
     not_importable=NOT_IMPORTABLE,
+    record_copiers={
+        DIAGRAM_ARTEFACT_TYPE: RecordCopier(create=create_diagram_copy, copy_parts=copy_diagram_parts),
+        STATE_MACHINE_ARTEFACT_TYPE: RecordCopier(create=create_state_machine_copy, copy_parts=copy_state_machine_parts),
+    },
+    not_copyable={
+        STATE_ARTEFACT_TYPE: "A state is a part of its state machine diagram; copying the diagram copies its states.",
+    },
     scaling_probes=SCALING_PROBES,
     seed_hooks=(
         SeedHook("demo", "late_records", "app.modules.architecture.seed_demo:seed_late_records", 80),

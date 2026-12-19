@@ -903,7 +903,7 @@ def update_row(
         column = by_key.get(key)
         if column is None or not grid_editable(column):
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "That column cannot be edited here.")
-    record = _find_record(db, project, provider, code)
+    record = find_record(db, project, provider, code)
     if record is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, f"No record with the code {code} in this project.")
     prepared = provider.prepare(db, project, [record]) if provider.prepare is not None else None
@@ -1063,7 +1063,7 @@ def _read_rows(data: bytes) -> tuple[list[str], list[dict[str, str]]]:
     return header, rows
 
 
-def _find_record(db: Session, project: Project, provider: RecordTableProvider, code: str) -> Any | None:
+def find_record(db: Session, project: Project, provider: RecordTableProvider, code: str) -> Any | None:
     """The record in **this project** for a code as exported: bare, or qualified with this project's code."""
     found = provider.find(db, project, code)
     if found is None and project.code and code.upper().startswith(f"{project.code.upper()}-"):
@@ -1099,7 +1099,7 @@ def find_many_by_code(model: Any, owner_column: str, *conditions: Any) -> Callab
 def _find_many_exported(
     find_many: Callable[[Session, Any, Sequence[str]], dict[str, Any]], db: Session, owner: Project | Organization, codes: Sequence[str]
 ) -> dict[str, Any]:
-    """`_find_record` / `_find_org_record` for many codes: each as exported (bare, or qualified with the owner's code) in one lookup.
+    """`find_record` / `find_org_record` for many codes: each as exported (bare, or qualified with the owner's code) in one lookup.
 
     Args:
         find_many: The provider's (or organisation tier's) `find_many`.
@@ -1116,7 +1116,7 @@ def _find_many_exported(
     return {up: record for up, stripped in variants.items() if (record := found.get(up) or (found.get(stripped) if stripped else None)) is not None}
 
 
-def _find_org_record(db: Session, organization: Organization, tier: OrganizationRecordTable, code: str) -> Any | None:
+def find_org_record(db: Session, organization: Organization, tier: OrganizationRecordTable, code: str) -> Any | None:
     """The record among **this organisation's own** for a code as exported: qualified with the organisation code, or bare."""
     found = tier.find(db, organization, code)
     if found is None and organization.code and code.upper().startswith(f"{organization.code.upper()}-"):
@@ -1238,7 +1238,7 @@ def run_import(
             *own_columns, *([shared[0]] if shared else []), *([refs_shared[0]] if refs_shared else []),
             *([review_shared[0]] if review_shared else []), *record_extensions.import_columns(db, project, artefact_type),
         ],
-        find=lambda code: _find_record(db, project, provider, code),
+        find=lambda code: find_record(db, project, provider, code),
         find_many=(lambda codes: _find_many_exported(provider_find_many, db, project, codes)) if provider_find_many is not None else None,
         prepare=prepare if shared or refs_shared or review_shared or provider_prepare is not None else None,
         references=refs_shared[1] if refs_shared else None, reviews=review_shared[1] if review_shared else None,
@@ -1285,7 +1285,7 @@ def run_org_import(
     target = _ImportTarget(
         organization=organization, project=None,
         columns=[*own_columns, *([refs_shared[0]] if refs_shared else []), *([review_shared[0]] if review_shared else [])],
-        find=lambda code: _find_org_record(db, organization, tier, code),
+        find=lambda code: find_org_record(db, organization, tier, code),
         find_many=(lambda codes: _find_many_exported(tier_find_many, db, organization, codes)) if tier_find_many is not None else None,
         prepare=prepare if refs_shared or review_shared or tier_prepare is not None else None,
         create=tier.create if may_create else None, update=tier.update if may_update else None,

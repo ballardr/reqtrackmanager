@@ -213,6 +213,7 @@ export function DecisionDetailPage() {
         recordLabel="Decision"
         title={decision.title}
         code={decision.unique_code}
+        copy={{ artefactType: "decision", code: decision.unique_code, projectId }}
         approval={approval.status}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="decision" artefactId={decision.id} /> : undefined}
         back={{ to: `/projects/${projectId}/modules/decisions`, label: "Decisions" }}

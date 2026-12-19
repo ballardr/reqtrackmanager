@@ -35,6 +35,12 @@ export interface RecordColumns {
   importable: boolean;
   can_import: boolean;
   not_importable_reason: string | null;
+  /** Whether the type can be copied at all, and whether the caller may copy it (they may create the type). */
+  copyable: boolean;
+  can_copy: boolean;
+  not_copyable_reason: string | null;
+  /** The column a copy can be pointed at another record through (a change request's requirement), or null. */
+  copy_target: { key: string; label: string } | null;
   filter_params: string[];
   max_rows: number;
   max_bytes: number;
@@ -68,6 +74,24 @@ export interface RecordImportResult {
   ignored_columns: Record<string, string>;
   omitted_sensitivity: string[];
   error_csv: string;
+}
+
+/** What a copy request may change: the copy's title and column values by column key. */
+export interface RecordCopyOptions {
+  title?: string;
+  overrides?: Record<string, string>;
+}
+
+/** A copy that was made (`RecordCopyOut`). */
+export interface RecordCopyResult {
+  id: string;
+  /** The copy's code, bare (the project's or organisation's own). */
+  code: string;
+  artefact_type: string;
+  /** Sensitivity tags whose columns the policy left out of the copy. */
+  omitted_sensitivity: string[];
+  tags: number;
+  places: number;
 }
 
 /** One column of the bulk edit grid (`GridColumnOut`). */
@@ -141,6 +165,12 @@ export interface RecordTablesApi {
    * someone else changed since is refused (409) instead of overwritten. Resolves to the row as it is now.
    */
   saveRow: (projectId: string, recordType: string, code: string, cells: Record<string, string>, expected: Record<string, string>) => Promise<GridRow>;
+  /**
+   * Makes a draft copy of one record by its code. `title` replaces the default "<source title> (copy)" and `overrides`
+   * gives column values for the copy by column key (a change request's `requirement`). Resolves to the new record;
+   * rejects with the server's message when the type cannot be copied or the caller may not create it.
+   */
+  copyRow: (owner: RecordOwner, recordType: string, code: string, options?: RecordCopyOptions) => Promise<RecordCopyResult>;
 }
 
 /**
@@ -166,6 +196,11 @@ export const recordTablesApi: RecordTablesApi = {
     api.get<RecordGridData>(`${base({ projectId }, recordType)}/grid${filters ? `?${filters}` : ""}`),
   saveRow: (projectId, recordType, code, cells, expected) =>
     api.patch<GridRow>(`${base({ projectId }, recordType)}/rows/${encodeURIComponent(code)}`, { cells, expected }),
+  copyRow: (owner, recordType, code, options) =>
+    api.post<RecordCopyResult>(`${base(owner, recordType)}/rows/${encodeURIComponent(code)}/copy`, {
+      ...(options?.title ? { title: options.title } : {}),
+      ...(options?.overrides && Object.keys(options.overrides).length > 0 ? { overrides: options.overrides } : {}),
+    }),
 };
 
 /** The one-line note for columns the policy left out, or an empty string when none were. */

@@ -131,7 +131,7 @@ export const DrawsStatesMarkersAndTransitionsFromTheModel: Story = {
     await expect(within(canvas.getByLabelText("Idle, node")).getByText(/entry \/ stop motor/)).toBeInTheDocument();
     await expect(canvas.getByText("Describes", { exact: false })).toBeInTheDocument();
     await expect(currentLifecycleStep(canvasElement)).toBe("Draft");
-    await expect((await recordActionNames(canvas, "State machine diagram")).slice(0, 3)).toEqual(["Promote to Proposed", "Activate directly", "Reject"]);
+    await expect((await recordActionNames(canvas, "State machine diagram")).slice(0, 4)).toEqual(["Promote to Proposed", "Copy", "Activate directly", "Reject"]);
   },
 };
 

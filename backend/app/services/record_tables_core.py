@@ -844,8 +844,12 @@ CORE_NOT_IMPORTABLE: dict[str, str] = {
     ),
 }
 
+#: `{core artefact type: reason}` for a core type that cannot be copied (none: a change request is copied through
+#: `services.change_request_copy`).
+CORE_NOT_COPYABLE: dict[str, str] = {}
+
 __all__ = [
-    "CORE_NOT_IMPORTABLE", "CORE_RECORD_TABLES", "bool_cell", "bool_parser", "cached_lookup", "date_parser", "enum_filter",
+    "CORE_NOT_COPYABLE", "CORE_NOT_IMPORTABLE", "CORE_RECORD_TABLES", "bool_cell", "bool_parser", "cached_lookup", "date_parser", "enum_filter",
     "enum_parser", "instant_cell", "int_parser", "label_map", "list_cell", "list_parser", "person_parser", "text_parser",
     "uuid_filter",
 ]

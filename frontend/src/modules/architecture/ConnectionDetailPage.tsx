@@ -159,6 +159,7 @@ export function ConnectionDetailPage() {
         recordLabel="Connection"
         title={connection.name || `${connection.source_element_name} → ${connection.target_element_name}`}
         code={connection.unique_code}
+        copy={{ artefactType: "architecture_connection", code: connection.unique_code, projectId }}
         tags={<RecordTags projectId={projectId} artefactType="architecture_connection" artefactId={connection.id} />}
         back={{ to: architectureTabPath(projectId, "connections"), label: "Connections" }}
         badges={

@@ -256,6 +256,7 @@ export function StrategyDetailPage() {
         recordLabel="Strategy"
         title={strategy.title}
         code={strategy.unique_code}
+        copy={{ artefactType: "strategy", code: strategy.unique_code, projectId, organizationId }}
         approval={approval.status}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="strategy" artefactId={strategy.id} /> : organizationId ? <RecordReviewControl scope={{ organizationId }} artefactType="strategy" artefactId={strategy.id} /> : undefined}
         codeOwner={codeOwner}

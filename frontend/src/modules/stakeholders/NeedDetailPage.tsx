@@ -175,6 +175,7 @@ export function NeedDetailPage() {
         recordLabel="Stakeholder Need"
         title={need.name}
         code={need.unique_code}
+        copy={{ artefactType: "stakeholder_need", code: need.unique_code, projectId }}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="stakeholder_need" artefactId={need.id} /> : undefined}
         back={{ to: `/projects/${projectId}/modules/stakeholders/needs`, label: "Needs" }}
         badges={

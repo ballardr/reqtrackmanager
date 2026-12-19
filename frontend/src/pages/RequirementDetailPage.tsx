@@ -614,6 +614,7 @@ export function RequirementDetailPage() {
         back={projectId ? { to: `/projects/${projectId}/requirements`, label: strings.requirements.title } : undefined}
         title={requirement.name}
         code={requirement.unique_code}
+        copy={{ artefactType: "requirement", code: requirement.unique_code, projectId }}
         approval={approval.status}
         tags={projectId && requirementId ? <RecordTags projectId={projectId} artefactType="requirement" artefactId={requirementId} /> : undefined}
         badges={requirement.is_archived ? <Badge>{strings.requirements.archivedBadge}</Badge> : undefined}

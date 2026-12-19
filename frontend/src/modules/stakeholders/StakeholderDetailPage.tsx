@@ -274,6 +274,7 @@ export function StakeholderDetailPage() {
         recordLabel="Stakeholder"
         title={stakeholder.name}
         code={stakeholder.unique_code}
+        copy={{ artefactType: "stakeholder", code: stakeholder.unique_code, projectId, organizationId }}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="stakeholder" artefactId={stakeholder.id} /> : undefined}
         codeOwner={codeOwner}
         back={{ to: listPath, label: backLabel }}

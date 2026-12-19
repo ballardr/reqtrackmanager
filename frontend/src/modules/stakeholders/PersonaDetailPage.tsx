@@ -227,6 +227,7 @@ export function PersonaDetailPage() {
         recordLabel="Persona"
         title={persona.name}
         code={persona.unique_code}
+        copy={{ artefactType: "persona", code: persona.unique_code, projectId, organizationId }}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="persona" artefactId={persona.id} /> : undefined}
         codeOwner={codeOwner}
         back={{ to: backLink, label: backLabel }}

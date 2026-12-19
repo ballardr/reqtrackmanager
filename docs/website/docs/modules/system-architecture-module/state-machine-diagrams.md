@@ -94,6 +94,10 @@ A note is text placed on this state machine diagram only, with a tone and any nu
 
 Choose **Add note** in the **Add to diagram** menu, or turn on **Note** in the toolbar beside **Comment** and click empty canvas to place a note there; Escape or the same button turns the mode off, and Note and Comment are never on together. A note is part of the drawing, so it is saved with **Save**, and **Undo** and **Redo** act on it. The **Delete** key removes a selected note or leader at once (no question is asked, as Undo brings it back). Deleting the state or transition a leader points at removes that leader and keeps the note. A note is a remark about the drawing: the checks do not read it, and it does not change the behaviour described. The **Outline** lists the notes and what each leader points at.
 
+## Copying a state machine diagram
+
+**Copy** in the diagram's **actions** menu makes a new draft diagram with its own states (new codes), transitions and notes. See [Copying a record](../../workflows/copying-a-record.md).
+
 ## Undo and Redo
 
 **Undo** and **Redo** act on the unsaved drawing (positions, sizes, nesting, attach points and vertices). The keys are Cmd+Z and Cmd+Shift+Z on a Mac, and Ctrl+Z with Ctrl+Shift+Z or Ctrl+Y elsewhere. They work when the cursor is not in a text box and no dialog is open. A state or transition added from the diagram is created at once, so Undo does not remove it.

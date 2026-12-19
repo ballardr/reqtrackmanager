@@ -100,7 +100,7 @@ export const ChangeStateOffersTheServersMoves: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("button", { name: "Next step: Proposed" })).toBeInTheDocument();
-    await expect((await recordActionNames(canvas, "Element")).slice(0, 3)).toEqual(["Promote to Proposed", "Activate directly", "Reject"]);
+    await expect((await recordActionNames(canvas, "Element")).slice(0, 4)).toEqual(["Promote to Proposed", "Copy", "Activate directly", "Reject"]);
   },
 };
 

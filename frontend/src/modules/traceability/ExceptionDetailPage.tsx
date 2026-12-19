@@ -121,6 +121,7 @@ export function ExceptionDetailPage() {
         recordLabel="Traceability exception"
         title={exception.title}
         code={exception.unique_code}
+        copy={{ artefactType: "traceability_exception", code: exception.unique_code, projectId }}
         approval={approval.status}
         tags={<RecordTags projectId={projectId} artefactType="traceability_exception" artefactId={exception.id} />}
         back={{ to: exceptionListPath(projectId), label: "Traceability exceptions" }}

@@ -157,9 +157,32 @@ def _audit(db: Session, diagram_id: uuid.UUID, action: str, actor: User, project
 # --- Checks ----------------------------------------------------------------
 
 
+def _element_refusal(element: ArchitectureElement | None, viewer: Viewer) -> str | None:
+    """Why `element` cannot be newly placed (or used as a scope), or `None` when it can; `None` for the element means the
+    viewer cannot read it."""
+    if element is None or element.is_archived:
+        return "An element is not available for this project."
+    if element.project_id != viewer.project_id and element.status in INACTIVE_STATUSES:
+        return "A retired element of another owner cannot be newly added."
+    return None
+
+
+def _readable_elements(db: Session, viewer: Viewer, element_ids: set[uuid.UUID]) -> dict[uuid.UUID, ArchitectureElement]:
+    """The elements among `element_ids` the viewer may read, by id (an unreadable one is absent)."""
+    readable = visible_element_ids(db, viewer, element_ids)
+    return {e.id: e for e in db.scalars(select(ArchitectureElement).where(ArchitectureElement.id.in_(readable)))} if readable else {}
+
+
+def placeable_element_ids(db: Session, viewer: Viewer, element_ids: Iterable[uuid.UUID]) -> set[uuid.UUID]:
+    """The elements among `element_ids` that can be newly placed (or used as a scope): readable by the viewer, not
+    archived, and not a retired element of another owner."""
+    wanted = set(element_ids)
+    rows = _readable_elements(db, viewer, wanted) if wanted else {}
+    return {element_id for element_id in wanted if _element_refusal(rows.get(element_id), viewer) is None}
+
+
 def _check_new_element(db: Session, viewer: Viewer, element_ids: Iterable[uuid.UUID]) -> None:
-    """Checks that every element can be newly placed (or used as a scope): readable by the viewer, not archived, and
-    not a retired element of another owner.
+    """Checks that every element can be newly placed (or used as a scope): see `placeable_element_ids`.
 
     Raises:
         RuleError: 400 otherwise (an element the viewer cannot see looks the same as one that does not exist).
@@ -167,14 +190,11 @@ def _check_new_element(db: Session, viewer: Viewer, element_ids: Iterable[uuid.U
     wanted = set(element_ids)
     if not wanted:
         return
-    readable = visible_element_ids(db, viewer, wanted)
-    rows = {e.id: e for e in db.scalars(select(ArchitectureElement).where(ArchitectureElement.id.in_(readable)))} if readable else {}
+    rows = _readable_elements(db, viewer, wanted)
     for element_id in wanted:
-        element = rows.get(element_id)
-        if element is None or element.is_archived:
-            raise RuleError("An element is not available for this project.", 400)
-        if element.project_id != viewer.project_id and element.status in INACTIVE_STATUSES:
-            raise RuleError("A retired element of another owner cannot be newly added.", 400)
+        refusal = _element_refusal(rows.get(element_id), viewer)
+        if refusal is not None:
+            raise RuleError(refusal, 400)
 
 
 def _check_box(placement: PlacementIn | NoteIn | BoundaryIn) -> None:

@@ -463,8 +463,8 @@ def _process() -> list[McpToolDefinition]:
         _tool(
             "copy_workflow",
             "Makes a draft workflow that starts as a copy of another workflow's lanes, areas, stages and steps (fresh step "
-            "codes; links, comments and tags are not copied). With `replaces`, the copy also replaces the source: approving "
-            "the copy archives the source. Then link what it addresses with `workflow_capture_link_addresses`.",
+            "codes; links and comments are not copied, tags and places are). With `replaces`, the copy also replaces the "
+            "source: approving the copy archives the source. Then link what it addresses with `workflow_capture_link_addresses`.",
             "POST", "/workflows/copy",
             [_body("source_workflow_id", "uuid", "The workflow to copy.", required=True),
              _body("title", "string", "The copy's title; by default the source's with \" (copy)\"."),

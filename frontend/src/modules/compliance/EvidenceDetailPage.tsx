@@ -114,6 +114,7 @@ export function EvidenceDetailPage() {
         recordLabel="Evidence"
         title={evidence.title}
         code={evidence.unique_code}
+        copy={{ artefactType: "compliance_evidence", code: evidence.unique_code, projectId }}
         tags={<RecordTags projectId={projectId} artefactType="compliance_evidence" artefactId={evidence.id} />}
         back={{ to: projectCompliancePath(projectId, "evidence"), label: "Evidence" }}
         badges={

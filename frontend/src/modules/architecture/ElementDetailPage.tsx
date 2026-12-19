@@ -177,6 +177,7 @@ export function ElementDetailPage() {
         recordLabel="Element"
         title={element.name}
         code={element.unique_code}
+        copy={{ artefactType: "architecture_element", code: element.unique_code, projectId }}
         codeOwner={ownerCode}
         tags={<RecordTags projectId={projectId} artefactType="architecture_element" artefactId={element.id} />}
         back={{ to: architectureTabPath(projectId, "elements"), label: "Elements" }}

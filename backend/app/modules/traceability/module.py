@@ -79,6 +79,7 @@ from app.modules.registry import (
     ModuleSubComponentDefinition,
     PerfDatasetGenerator,
     PrincipalReference,
+    RecordCopier,
     SeedHook,
 )
 from app.modules.seams import (
@@ -374,6 +375,7 @@ MODULE_DEFINITION = ModuleDefinition(
     record_attachments=exception_records.RECORD_ATTACHMENTS,
     markdown_fields=exception_records.MARKDOWN_FIELDS,
     record_tables=exception_records.RECORD_TABLES,
+    record_copiers={EXCEPTION_ARTEFACT_TYPE: RecordCopier(target="record")},
     scaling_probes=exception_records.SCALING_PROBES,
     seed_hooks=(
         SeedHook("demo", "records", "app.modules.traceability.seed_demo:seed_records", 20),

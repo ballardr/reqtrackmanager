@@ -732,6 +732,54 @@ async def get_record_list_report(
     return response.json()
 
 
+@mcp.tool
+async def copy_record(
+    project_id: str | None = None,
+    *,
+    record_type: str,
+    code: str,
+    title: str | None = None,
+    overrides: dict[str, str] | None = None,
+) -> dict:
+    """Makes a new draft record that starts as a copy of one of the project's own records, of any record type that can be copied.
+
+    The copy carries the content a person edits, its tags and its components and categories. It never carries comments,
+    links, subscribers, external references, review dates, approval or status, or versions: it is a new record with its own
+    code, at its type's first status, which you then link and take through its own approval. A diagram copy also carries the
+    layout, notes and toggles; a state machine diagram copy its states and transitions; a workflow copy its lanes and steps
+    (use `workflow_capture_copy_workflow` to copy a workflow from the draft revision or to replace the source). A change
+    request copy proposes the same change, which is how to raise it against another requirement.
+
+    Args:
+        project_id: The project's UUID (from `list_projects`).
+        record_type: The registered record type, for example "requirement", "pain_point" or "architecture_diagram".
+        code: The source record's code, for example "RSK-003" (from `get_record_by_code` or the type's list).
+            It must be a record of this project.
+        title: Optional title for the copy; by default the source's title followed by " (copy)".
+        overrides: Optional values for the copy, by column key, replacing the source's. A change request takes
+            `{"requirement": "REQ-004"}` (the requirement it is raised against, which must be approved), a
+            traceability exception `{"record": "REQ-004"}`; a type copied through its table accepts any importable
+            column of its export, for example `{"owner": "ada@example.com"}`. An unknown column is refused.
+
+    Returns:
+        The copy: `id`, `code`, `artefact_type`, `omitted_sensitivity` (sensitivity tags whose columns your
+        policy left out of the copy), `tags` and `places` (how many it carries). A type that cannot be copied (a
+        part of another record, a record derived from a standard) is refused with the reason; creating the type needs
+        its create permission.
+    """
+    pid = _require_project_id(project_id)
+    _require_artefact_type(record_type, "record_type")
+    if not code.strip():
+        raise ValueError("code must not be empty.")
+    body: dict = {"title": title} if title is not None else {}
+    if overrides:
+        body["overrides"] = overrides
+    response = await _call_backend(
+        "POST", f"/api/v1/projects/{pid}/records/{record_type}/rows/{quote(code.strip(), safe='')}/copy", json=body,
+    )
+    return response.json()
+
+
 def _require_places(places: list[dict] | None, name: str) -> list[dict] | None:
     """A list of `{"component_id", "category_id"}` places with both ids validated, or `None` when not given."""
     if places is None:

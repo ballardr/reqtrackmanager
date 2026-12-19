@@ -94,7 +94,7 @@ _HAND_WRITTEN_BY_TOOLSET: dict[str, tuple[str, ...]] = {
         "add_artefact_external_reference", "update_artefact_external_reference", "remove_artefact_external_reference",
         "get_artefact_link_graph", "list_artefact_link_types", "search_artefact_link_candidates",
         "list_artefact_link_browse", "list_link_candidate_projects", "create_artefact_link", "delete_artefact_link",
-        "search_records", "get_record_by_code", "list_notifications", "list_my_reviews_due", "list_project_reviews_due",
+        "search_records", "get_record_by_code", "copy_record", "list_notifications", "list_my_reviews_due", "list_project_reviews_due",
     ),
     "reports": (
         "get_record_list_report", "list_report_layouts", "get_report_layout", "create_report_layout",

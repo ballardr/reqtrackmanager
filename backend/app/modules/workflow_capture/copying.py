@@ -11,7 +11,8 @@ Responsibilities:
 Design decisions:
 - A separate workflow, not a variant or a version: it has its own owner, lifecycle, approval, links, tags and history. The
   only trace of the source is the version that records the copy and, when asked, a *Supersedes* link (`supersession`).
-- No step lineage: every record is new, so a step gets a code of its own. Links, comments, tags, places and the
+  The copy starts with the source's tags and component places, as a copy of any record does (`services.record_copy`).
+- No step lineage: every record is new, so a step gets a code of its own. Links, comments and the
   attachments other than the pictures the text shows stay with the source. Steps are numbered afresh because a copy
   removes, combines and adds steps, so a mapping from old to new steps would be wrong as often as right.
 - The source may be the same project's, an ancestor's or a descendant's that the person can open, or the organisation's
@@ -34,13 +35,15 @@ from __future__ import annotations
 
 import copy
 import uuid
+from collections.abc import Mapping
 from typing import Any
 
+from fastapi import HTTPException
 from sqlalchemy.orm import Session
 
 from app.models.principal import PrincipalType
 from app.models.user import User
-from app.modules.registry import is_module_subcomponent_enabled
+from app.modules.registry import RecordImportContext, is_module_subcomponent_enabled
 from app.modules.workflow_capture import actors, content_copy, publish, restore, supersession, versions
 from app.modules.workflow_capture._shared import RecordOwner, organization_workflows_enabled, require_author
 from app.modules.workflow_capture.constants import (
@@ -56,6 +59,7 @@ from app.modules.workflow_capture.enums import PublishSource, VersionEvent, Work
 from app.modules.workflow_capture.errors import RuleError
 from app.modules.workflow_capture.models import Workflow
 from app.modules.workflow_capture.schemas import CopyRequest
+from app.services import record_copy
 from app.services.audit import log_event
 from app.services.link_nesting import can_open_project
 from app.services.principals import PrincipalRef, principal_columns
@@ -124,6 +128,109 @@ def _lane_actors(content: dict[str, Any]) -> set[tuple[str, uuid.UUID]]:
     }
 
 
+def _copy_title(source: Workflow, requested: str | None) -> str:
+    """The copy's title: the one asked for, else the source's with " (copy)".
+
+    Raises:
+        RuleError: 400 for a title longer than `NAME_MAX`.
+    """
+    title = (requested or "").strip() or f"{source.title[: NAME_MAX - len(_SUFFIX)]}{_SUFFIX}"
+    if len(title) > NAME_MAX:
+        raise RuleError(f"A title is at most {NAME_MAX} characters.", 400)
+    return title
+
+
+def _new_workflow(db: Session, owner: RecordOwner, actor: User, title: str) -> Workflow:
+    """Adds the draft workflow a copy starts as, owned by `actor`, flushed and not committed."""
+    created = Workflow(
+        **owner.columns,
+        unique_code=generate_unique_code(db, owner.code_owner, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_CODE_PREFIX),
+        title=title, status=WorkflowStatus.DRAFT.value, creator_id=actor.id,
+        **principal_columns("owner", PrincipalRef(type=PrincipalType.USER, id=actor.id)),
+    )
+    db.add(created)
+    db.flush()
+    return created
+
+
+def _owner_of(ctx: RecordImportContext) -> RecordOwner:
+    """The project or organisation a generic copy is made in."""
+    return RecordOwner.of_project(ctx.project) if ctx.project is not None else RecordOwner.of_organization(ctx.organization)
+
+
+def create_workflow_copy(ctx: RecordImportContext, source: Workflow, title: str | None, overrides: Mapping[str, str]) -> Workflow:
+    """The root of a generic copy (`RecordCopier.create`): an empty draft workflow in the request's project or
+    organisation.
+
+    Args:
+        ctx: The copy's session, project or organisation, and actor.
+        source: The workflow copied from.
+        title: The title asked for, or `None` for the source's with " (copy)".
+        overrides: Unused; a workflow copy takes none.
+
+    Raises:
+        HTTPException: 400 for a source that may not be used here or a title that is too long; 403 without both manage
+            permissions.
+    """
+    owner = _owner_of(ctx)
+    try:
+        require_author(ctx.db, ctx.user, owner, WORKFLOW_MANAGE_PERMISSION)
+        require_author(ctx.db, ctx.user, owner, STEP_MANAGE_PERMISSION)
+        if not may_copy_from(ctx.db, owner, ctx.user, source):
+            raise RuleError(SOURCE_REFUSED, 400)
+        return _new_workflow(ctx.db, owner, ctx.user, _copy_title(source, title))
+    except RuleError as error:
+        raise HTTPException(error.status_code, str(error)) from None
+
+
+def copy_workflow_parts(ctx: RecordImportContext, source: Workflow, created: Workflow) -> None:
+    """The content of a generic copy (`RecordCopier.copy_parts`): the source's approved content, with no replacement.
+
+    Args:
+        ctx: The copy's session, project or organisation, and actor.
+        source: The workflow copied from.
+        created: The draft from `create_workflow_copy`.
+
+    Raises:
+        HTTPException: As the rules refuse (`RuleError` as its status).
+    """
+    try:
+        fill_copy(ctx.db, _owner_of(ctx), ctx.user, source, created, None)
+    except RuleError as error:
+        raise HTTPException(error.status_code, str(error)) from None
+
+
+def fill_copy(
+    db: Session, owner: RecordOwner, actor: User, source: Workflow, created: Workflow, choice: PublishSource | None,
+) -> dict[str, Any]:
+    """Copies the source's content onto the empty draft `created`, with new records and a version that says it is a copy.
+
+    Args:
+        db: Active session.
+        owner: The project or organisation the copy belongs to.
+        actor: Who copies it.
+        source: The workflow copied from.
+        created: The draft (its title is already the copy's).
+        choice: Which of the source's contents to copy, or `None` for the default.
+
+    Returns:
+        What the copy made: `steps`, `pictures`, `actors_cleared` and `type_cleared`, for the audit event.
+
+    Raises:
+        RuleError: 409 for a version the source does not have.
+    """
+    content = copy.deepcopy(_chosen(db, owner, source, choice))
+    kept = actors.existing(db, owner, _lane_actors(content))
+    cleared = len(_lane_actors(content) - kept)
+    content.update(title=created.title)
+    _drop_publish_keys(content)
+    content_copy.remap(content, content_copy.new_ids(content), actor.id)
+    pictures = publish.copy_pictures(db, actor, owner, source, created, content)
+    applied = restore.apply_content(db, owner, actor, created, content, set(), by="copy")
+    versions.keep(db, created, actor.id, VersionEvent.COPIED, source_workflow_id=source.id)
+    return {"steps": len(content["steps"]), "pictures": pictures, "actors_cleared": cleared, "type_cleared": applied.type_cleared}
+
+
 def copy_workflow(db: Session, owner: RecordOwner, actor: User, request: CopyRequest) -> Workflow:
     """Makes a draft workflow that starts as a copy of another, and the link that says it replaces it when asked. The
     caller commits.
@@ -149,35 +256,14 @@ def copy_workflow(db: Session, owner: RecordOwner, actor: User, request: CopyReq
         raise RuleError(SOURCE_REFUSED, 400)
     if request.replaces:
         supersession.require_replaceable(owner, source)
-    content = copy.deepcopy(_chosen(db, owner, source, request.source))
-    title = (request.title or "").strip() or f"{source.title[: NAME_MAX - len(_SUFFIX)]}{_SUFFIX}"
-    if len(title) > NAME_MAX:
-        raise RuleError(f"A title is at most {NAME_MAX} characters.", 400)
-    kept = actors.existing(db, owner, _lane_actors(content))
-    cleared = len(_lane_actors(content) - kept)
-    content.update(title=title)
-    _drop_publish_keys(content)
-    content_copy.remap(content, content_copy.new_ids(content), actor.id)
-
-    created = Workflow(
-        **owner.columns,
-        unique_code=generate_unique_code(db, owner.code_owner, WORKFLOW_ARTEFACT_TYPE, WORKFLOW_CODE_PREFIX),
-        title=title, status=WorkflowStatus.DRAFT.value, creator_id=actor.id,
-        **principal_columns("owner", PrincipalRef(type=PrincipalType.USER, id=actor.id)),
-    )
-    db.add(created)
-    db.flush()
-    pictures = publish.copy_pictures(db, actor, owner, source, created, content)
-    applied = restore.apply_content(db, owner, actor, created, content, set(), by="copy")
-    versions.keep(db, created, actor.id, VersionEvent.COPIED, source_workflow_id=source.id)
+    created = _new_workflow(db, owner, actor, _copy_title(source, request.title))
+    made = fill_copy(db, owner, actor, source, created, request.source)
+    record_copy.carry_shared_parts(db, actor, owner.code_owner, WORKFLOW_ARTEFACT_TYPE, source.id, created.id)
     if request.replaces:
         supersession.supersede(db, owner, actor, created, source)
     log_event(
         db, entity_type=WORKFLOW_ARTEFACT_TYPE, entity_id=created.id, action="copied", actor_id=actor.id,
-        detail={
-            "source_workflow_id": str(source.id), "steps": len(content["steps"]), "pictures": pictures,
-            "actors_cleared": cleared, "replaces": request.replaces, "type_cleared": applied.type_cleared,
-        },
+        detail={"source_workflow_id": str(source.id), **made, "replaces": request.replaces},
         **owner.place,
     )
     db.flush()

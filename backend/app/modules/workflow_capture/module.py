@@ -47,6 +47,7 @@ from app.modules.registry import (
     ModuleSubComponentDefinition,
     PerfDatasetGenerator,
     PrincipalReference,
+    RecordCopier,
     SeedHook,
 )
 from app.modules.seams import ReviewDateSchedule, RuleConditionField
@@ -80,6 +81,7 @@ from app.modules.workflow_capture.constants import (
     WORKFLOW_MANAGE_PERMISSION,
     WORKFLOW_SUBCOMPONENT_KEY,
 )
+from app.modules.workflow_capture.copying import copy_workflow_parts, create_workflow_copy
 from app.modules.workflow_capture.health import HEALTH_PROVIDERS
 from app.modules.workflow_capture.lifecycles import LIFECYCLES
 from app.modules.workflow_capture.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
@@ -206,6 +208,10 @@ MODULE_DEFINITION = ModuleDefinition(
     no_record_attachments=NO_RECORD_ATTACHMENTS,
     record_tables=RECORD_TABLES,
     not_importable=NOT_IMPORTABLE,
+    record_copiers={WORKFLOW_ARTEFACT_TYPE: RecordCopier(create=create_workflow_copy, copy_parts=copy_workflow_parts)},
+    not_copyable={
+        STEP_ARTEFACT_TYPE: "A step is a part of its workflow; copying the workflow copies its steps.",
+    },
     record_comments=RECORD_COMMENTS,
     scaling_probes=SCALING_PROBES,
     seed_hooks=(

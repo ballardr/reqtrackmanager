@@ -526,6 +526,7 @@ export function RequestDetailPage() {
         recordLabel="Request"
         title={request.title}
         code={request.unique_code}
+        copy={{ artefactType: "enhancement_request", code: request.unique_code, projectId, organizationId }}
         codeOwner={codeOwner}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="enhancement_request" artefactId={request.id} references={false} /> : undefined}
         back={{ to: listPath, label: projectId ? "Enhancement requests" : "Request inbox" }}

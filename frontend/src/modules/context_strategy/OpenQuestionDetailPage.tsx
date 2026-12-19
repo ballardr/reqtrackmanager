@@ -245,6 +245,7 @@ export function OpenQuestionDetailPage() {
         recordLabel="Open Question"
         title={markdownPlainText(openQuestion.question, { math: true })}
         code={openQuestion.unique_code}
+        copy={{ artefactType: "open_question", code: openQuestion.unique_code, projectId }}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="open_question" artefactId={openQuestion.id} /> : undefined}
         back={{ to: `/projects/${projectId}/modules/context_strategy/open-questions`, label: "Open questions" }}
         badges={

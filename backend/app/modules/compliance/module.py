@@ -80,7 +80,13 @@ from app.modules.compliance.perf_dataset import (
     generate_required_action_assessments,
 )
 from app.modules.compliance.record_attachments import NO_RECORD_ATTACHMENTS, RECORD_ATTACHMENTS
-from app.modules.compliance.record_tables import NOT_CREATABLE_FROM_LINKS, NOT_IMPORTABLE, NOT_PLACEABLE, RECORD_TABLES
+from app.modules.compliance.record_tables import (
+    NOT_COPYABLE,
+    NOT_CREATABLE_FROM_LINKS,
+    NOT_IMPORTABLE,
+    NOT_PLACEABLE,
+    RECORD_TABLES,
+)
 from app.modules.compliance.report_fields import REPORT_FIELDS
 from app.modules.compliance.report_starters import REPORT_STARTER_SECTIONS
 from app.modules.compliance.reports_definitions import REPORT_DEFINITIONS
@@ -501,6 +507,7 @@ MODULE_DEFINITION = ModuleDefinition(
         "compliance_evidence": PerfDatasetGenerator(generate=generate_evidence, order=230),
     },
     not_importable=NOT_IMPORTABLE,
+    not_copyable=NOT_COPYABLE,
     not_creatable_from_links=NOT_CREATABLE_FROM_LINKS,
     not_placeable=NOT_PLACEABLE,
     artefact_summary_providers=ARTEFACT_SUMMARY_PROVIDERS,

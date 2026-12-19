@@ -293,6 +293,7 @@ export function GuidingPrincipleDetailPage() {
         recordLabel="Guiding Principle"
         title={guidingPrinciple.name}
         code={guidingPrinciple.unique_code}
+        copy={{ artefactType: "guiding_principle", code: guidingPrinciple.unique_code, projectId, organizationId }}
         approval={approval.status}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="guiding_principle" artefactId={guidingPrinciple.id} /> : organizationId ? <RecordReviewControl scope={{ organizationId }} artefactType="guiding_principle" artefactId={guidingPrinciple.id} /> : undefined}
         codeOwner={codeOwner}

@@ -100,6 +100,7 @@ const sidebars: SidebarsConfig = {
         'workflows/organisations-and-projects',
         'workflows/authoring-and-reviewing-requirements',
         'workflows/creating-records',
+        'workflows/copying-a-record',
         'workflows/change-requests',
         'workflows/stages-baselining-and-reviews',
         'workflows/setting-up-stages-and-phases',

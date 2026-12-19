@@ -195,6 +195,7 @@ export function EngagementDetailPage() {
         recordLabel="Engagement"
         title={engagement.title}
         code={engagement.unique_code}
+        copy={{ artefactType: "engagement", code: engagement.unique_code, projectId }}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="engagement" artefactId={engagement.id} /> : undefined}
         back={{ to: `/projects/${projectId}/modules/stakeholders/engagements`, label: "Engagements" }}
         badges={

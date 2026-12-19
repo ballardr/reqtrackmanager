@@ -578,6 +578,7 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
         title={diagram.name}
         titleAddon={<DiagramSwitcher kind="stateMachine" projectId={projectId} currentId={diagram.id} />}
         code={diagram.unique_code}
+        copy={{ artefactType: "architecture_state_machine_diagram", code: diagram.unique_code, projectId }}
         tags={<RecordTags projectId={projectId} artefactType="architecture_state_machine_diagram" artefactId={diagram.id} />}
         back={{ to: architectureTabPath(projectId, "diagrams"), label: "Diagrams" }}
         returnTo={<ReturnToDiagram projectId={projectId} elementId={diagram.element_id} from={searchParams.get("from")} />}

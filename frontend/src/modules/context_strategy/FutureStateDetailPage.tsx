@@ -252,6 +252,7 @@ export function FutureStateDetailPage() {
         recordLabel="Future State"
         title={futureState.title}
         code={futureState.unique_code}
+        copy={{ artefactType: "future_state", code: futureState.unique_code, projectId, organizationId }}
         approval={approval.status}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="future_state" artefactId={futureState.id} /> : organizationId ? <RecordReviewControl scope={{ organizationId }} artefactType="future_state" artefactId={futureState.id} /> : undefined}
         codeOwner={codeOwner}

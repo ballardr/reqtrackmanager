@@ -268,6 +268,7 @@ export function PainPointDetailPage() {
         recordLabel="Pain Point"
         title={painPoint.title}
         code={painPoint.unique_code}
+        copy={{ artefactType: "pain_point", code: painPoint.unique_code, projectId }}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="pain_point" artefactId={painPoint.id} /> : undefined}
         back={{ to: `/projects/${projectId}/modules/context_strategy/pain-points`, label: "Pain points" }}
         badges={

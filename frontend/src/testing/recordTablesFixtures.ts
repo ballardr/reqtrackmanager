@@ -13,6 +13,7 @@ import type {
   RecordGridData,
   RecordColumns,
   RecordImportResult,
+  RecordOwner,
   RecordTablesApi,
 } from "../api/recordTables";
 
@@ -40,6 +41,10 @@ export function buildRecordColumns(overrides: Partial<RecordColumns> = {}): Reco
     importable: true,
     can_import: true,
     not_importable_reason: null,
+    copyable: true,
+    can_copy: true,
+    not_copyable_reason: null,
+    copy_target: null,
     filter_params: ["status", "search"],
     max_rows: 5000,
     max_bytes: 5 * 1024 * 1024,
@@ -85,6 +90,9 @@ export function fakeRecordTables(overrides: Partial<RecordTablesApi> = {}, colum
       const row = buildGrid().rows.find((r) => r.code === code) ?? buildGrid().rows[0];
       return { ...row, cells: { ...row.cells, ...cells } };
     }),
+    copyRow: fn(async (_owner: RecordOwner, recordType: string, code: string) => ({
+      id: "copy-1", code: `${code}-COPY`, artefact_type: recordType, omitted_sensitivity: [], tags: 0, places: 0,
+    })),
     ...overrides,
   };
 }

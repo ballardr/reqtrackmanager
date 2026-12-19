@@ -111,7 +111,7 @@ Read from the source on 2026-12-19, after the Phase 2i fixes. Editors: the Syste
 | Comments on the canvas | `useCanvasComments` | `useCanvasComments` | `GraphCanvasPin`, pin clusters (BPMN) | none |
 | Export | PNG, SVG, Mermaid | PNG, SVG, Mermaid | BPMN, SVG, PNG | layout file and report outputs |
 | Import | Mermaid | Mermaid | BPMN | policy and layout files |
-| Copy a record | none (no route) | none (no route) | Copy workflow | Duplicate (`ReportDuplicateDialog`) |
+| Copy a record | Copy row (generic route, `useCopyAction`) | the same | Copy workflow dialog, and the generic Copy through the API | Duplicate (`ReportDuplicateDialog`) |
 | Version history and compare | baselines (project snapshots), no per-diagram history | the same | versions, Compare | versions and Compare |
 
 ```mermaid
@@ -139,11 +139,11 @@ The same dimensions read for the editors that are not drawings (rule trees, stag
 | P1 | The Architecture diagram and state machine editors have no auto-save and no browser draft; a layout is lost on in-app navigation (F17). | M | Fixed in Phase 2i: both use `useDrawingSaving` over `useEditorAutoSave`, with `AutoSaveStatus` and a restored draft |
 | P2 | The conflict notice with Reload was written three times (two Architecture pages and `ContentSaveNotices`). | S | Fixed in Phase 2i: `EditorConflictNotice` |
 | P3 | No editor has a Save key. | S | Fixed in Phase 2i: `useSaveShortcut` in the Architecture editors, the Workflow views and the report designer |
-| P4 | Architecture diagrams have no Copy; a Workflow has one. | M | Phase 2j |
+| P4 | Architecture diagrams have no Copy; a Workflow has one. | M | Fixed in Phase 2j: both diagram editors offer Copy through `ModuleDefinition.record_copiers` |
 | P5 | Architecture diagrams have no version history; Workflow and the report designer have. Baselines cover the project-level need. | L | Accepted (**Decided by: Agent**): baselines are the version mechanism of the module |
 | P6 | The report designer has its own Auto-save choice. | none | Accepted: it saves a server draft ahead of a Publish step, which is a different thing from saving the content |
 | P7 | Undo and redo are one shared history (`utils/editHistory`) and one pair of controls; no difference. | none | Accepted |
-| P8 | No record type other than a Workflow and a report layout or pack can be copied. | L | Phase 2j designs one mechanism for diagrams first and states which types follow |
+| P8 | No record type other than a Workflow and a report layout or pack can be copied. | L | Fixed in Phase 2j: one route and one MCP tool serve every type (`record_copiers`, else the record table's `create`); `not_copyable` gives the reason for the rest |
 | P9 | The overview dashboard editor, the report pack editor and the record grid each hold their own unsaved state. | M | Phase 2k reads each against the shared pieces and moves it, or records the reason |
 
 ## Appendix: generated matrices

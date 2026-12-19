@@ -513,6 +513,25 @@ def test_the_list_exports_and_an_import_raises_requests_without_approving(client
     assert unknown["failed"] == 1
 
 
+def test_an_exception_is_copied_for_another_record_as_a_new_request(client, admin_token):
+    s = Scenario(client, admin_token, "Tex Copy Org")
+    made = s.request()
+    s.act(made, "approve")
+    other = s.world.requirement(s.project, "Another unlinked")
+    other_code = client.get(
+        f"/api/v1/projects/{s.project['id']}/requirements/{other}", headers=auth_headers(s.world.token),
+    ).json()["unique_code"]
+    code = s.get(made)["unique_code"]
+    base = f"/api/v1/projects/{s.project['id']}/records/{TYPE}/rows/{code}/copy"
+    resp = client.post(base, json={"overrides": {"record": other_code}}, headers=auth_headers(s.member.token))
+    assert resp.status_code == 201, resp.text
+    copied = s.get({"id": resp.json()["id"]})
+    assert (copied["status"], copied["record"]["id"], copied["reason"]) == ("requested", str(other), "Accepted by the customer.")
+    assert s.get(made)["status"] == "approved"
+    refused = client.post(base, json={"overrides": {"record": "SW-PERF-999"}}, headers=auth_headers(s.member.token))
+    assert refused.status_code == 422
+
+
 def test_exceptions_travel_in_the_project_bundle(client, admin_token):
     s = Scenario(client, admin_token, "Tex Bundle Org")
     made = s.request(expires_on=_day(30))

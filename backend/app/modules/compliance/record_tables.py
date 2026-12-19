@@ -119,6 +119,15 @@ NOT_IMPORTABLE = {
     ),
 }
 
+#: Why each derived type is not copyable (`ModuleDefinition.not_copyable`).
+NOT_COPYABLE = {
+    ARTEFACT_TYPE_COMPLIANCE_REQUIREMENT: "A standard's requirements belong to the version of the standard they are authored in.",
+    ARTEFACT_TYPE_PROJECT_COMPLIANCE_REQUIREMENT: (
+        "A project's assessment follows the requirement it assesses; a second one would assess the same clause twice."
+    ),
+    ARTEFACT_TYPE_REQUIRED_ACTION_ASSESSMENT: "A required-action assessment is produced when a standard is assigned; it is not authored.",
+}
+
 #: Why each derived type cannot be created from the Links panel (`ModuleDefinition.not_creatable_from_links`).
 NOT_CREATABLE_FROM_LINKS = {
     ARTEFACT_TYPE_COMPLIANCE_REQUIREMENT: "A standard's requirements are authored in a draft version of the standard, not beside another record.",

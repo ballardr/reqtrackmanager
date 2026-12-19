@@ -197,6 +197,12 @@ def calculate_total(items: list[Item]) -> Decimal:
 - The text searched for is never logged, audited or traced, and never put in a URL the server logs (the search API is a POST); a new log line or metric label in the search path carries counts and keys only.
 - Reason: a type nobody can find is a type whose records get duplicated and lost, and a per-module search UI is the inconsistency this one mechanism replaces.
 
+## Every Item Type Is Copyable
+
+- Every registered artefact type (core and module) is copied through the one route and the `copy_record` MCP tool, with no per-type route: a type whose content is its record-table columns needs nothing (its `create` is the copier); a type that needs more declares `ModuleDefinition.record_copiers[type] = RecordCopier(create, copy_parts, target)` (a root the table cannot make, the rows the record owns, the column a copy may be pointed at another record through), never a copier that repeats the title, numbering, tags, audit or commit the engine does; a type that cannot be copied (a part of another record, a record derived from a standard) declares `ModuleDefinition.not_copyable[type]` with a structural or safety reason, never one of convenience. `backend/tests/test_record_copy.py` fails for a type with none of them. A copy is a new draft that carries content, tags and places and never comments, links, status, approval or versions.
+- A record page passes `copy` to `RecordHeader` (the Copy row of its actions menu) or its file is named, with the reason, in `scripts/check_record_copy.py`'s `EXEMPT`. See the style guide's "Pattern: copy a record" and `docs/modules.md` section 4l35.
+- Reason: a record that cannot be copied is retyped, and a per-type copy route drifts from the others in what it carries.
+
 ## Every Item Type Is Placeable
 
 - Every registered artefact type (core and module) can sit in the project's component/category tree through the one shared `artefact_placements` table (`services/placements.py`, `docs/modules.md` §4l3), with no per-module code. A new type needs nothing for the table, the API, the list filter (`TagFilter`'s `component_id`/`category_id`), the shared `placements` export/import column, the search field or the report field; they come with its registration. Do not add a component or category column to a new type, and do not write a per-type placement endpoint.

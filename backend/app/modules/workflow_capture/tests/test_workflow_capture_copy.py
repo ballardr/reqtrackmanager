@@ -329,3 +329,29 @@ def test_an_unapproved_replacement_archives_nothing_until_it_is_approved(client,
     approved = approve(client, token, base, new["id"])
     assert approved["archive_outcomes"][0]["archived"] is True
     assert detail(client, token, base, old["id"])["status"] == "archived"
+
+
+def test_a_copy_carries_the_tags_of_its_source_and_the_generic_copy_route_makes_the_same_copy(client, admin_token):
+    _, project, token = setup(client, admin_token, "WF Copy Generic Co")
+    base, headers = project_base(project["id"]), auth_headers(token)
+    source = _approved(client, token, base, "Order goods")
+    tagged = client.put(
+        f"/api/v1/projects/{project['id']}/artefacts/workflow/{source['id']}/tags", json={"tags": ["finance"]}, headers=headers,
+    )
+    assert tagged.status_code in (200, 201), tagged.text
+
+    dedicated = _copied(client, token, base, source["id"])
+    resp = client.post(
+        f"/api/v1/projects/{project['id']}/records/workflow/rows/{source['unique_code']}/copy", json={}, headers=headers,
+    )
+    assert resp.status_code == 201, resp.text
+    generic = resp.json()
+    assert generic["tags"] == 1
+
+    for copy_id in (dedicated["id"], generic["id"]):
+        names = client.get(f"/api/v1/projects/{project['id']}/artefacts/workflow/{copy_id}/tags", headers=headers).json()["tags"]
+        assert [t["name"] for t in names] == ["finance"]
+    made = detail(client, token, base, generic["id"])
+    assert made["status"] == "draft" and made["title"] == "Order goods (copy)"
+    assert [s["name"] for s in made["content"]["steps"]] == [s["name"] for s in dedicated["content"]["steps"]]
+    assert _links_of("workflow", generic["id"]) == 0

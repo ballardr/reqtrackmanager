@@ -5,6 +5,7 @@ import { expect, fn, userEvent, within } from "storybook/test";
 import { Badge } from "./Badge";
 import { RecordHeader } from "./RecordHeader";
 import { ReturnLink } from "./ReturnLink";
+import { buildRecordColumns, fakeRecordTables } from "../testing/recordTablesFixtures";
 import { buildApprovalStatus } from "../testing/approvalSeparationFixtures";
 import { orphanedControlViolations } from "../testing/orphanedControls";
 import { STRESS_TEXT, expectStressStable, stressText } from "../testing/stressFixtures";
@@ -279,5 +280,55 @@ export const ReturnLinkBesideTheBackLink: Story = {
     await expect(returning).toHaveAttribute("href", "/diagrams/dgm-1");
     await expect(back.parentElement).toBe(returning.parentElement);
     await expect(back.compareDocumentPosition(returning) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  },
+};
+
+/** Copy is the row after Promote; choosing it copies the record and confirms with the copy's code and an Open action. */
+export const CopyRowMakesACopy: Story = {
+  args: { copy: { artefactType: "persona", code: "PER-001", projectId: "project-1" }, copyTables: fakeRecordTables() },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Persona actions" }));
+    const rows = await within(document.body).findAllByRole("menuitem");
+    await expect(rows.map((row) => row.textContent?.trim())).toEqual(["Promote to Approved", "Copy", "Archive"]);
+    await userEvent.click(within(document.body).getByRole("menuitem", { name: "Copy" }));
+    await expect(args.copyTables?.copyRow).toHaveBeenCalledWith({ projectId: "project-1" }, "persona", "PER-001");
+    await expect(await within(document.body).findByText("Persona PER-001-COPY copied.")).toBeInTheDocument();
+    await expect(within(document.body).getByRole("button", { name: "Open PER-001-COPY" })).toBeInTheDocument();
+  },
+};
+
+/** The row is absent, never unavailable, when the server says the person may not copy or the type cannot be copied. */
+export const NoCopyRowWhenNotAllowed: Story = {
+  args: {
+    copy: { artefactType: "persona", code: "PER-001", projectId: "project-1" },
+    copyTables: fakeRecordTables({}, buildRecordColumns({ can_copy: false, not_copyable_reason: "Not copied." })),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Persona actions" }));
+    const rows = await within(document.body).findAllByRole("menuitem");
+    await expect(rows.map((row) => row.textContent?.trim())).toEqual(["Promote to Approved", "Archive"]);
+    await expect(args.copyTables?.copyRow).not.toHaveBeenCalled();
+  },
+};
+
+/** A type whose copy can be pointed at another record opens a dialog for it first; an empty code keeps the original's. */
+export const CopyRowOpensADialogForATarget: Story = {
+  args: {
+    copy: { artefactType: "change_request", code: "CR-001", projectId: "project-1" },
+    copyTables: fakeRecordTables({}, buildRecordColumns({ copy_target: { key: "requirement", label: "Requirement" } })),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("button", { name: "Persona actions" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Copy" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Copy persona" }));
+    await userEvent.type(dialog.getByRole("textbox", { name: "Requirement" }), "REQ-004");
+    await userEvent.click(dialog.getByRole("button", { name: "Copy" }));
+    await expect(args.copyTables?.copyRow).toHaveBeenCalledWith({ projectId: "project-1" }, "change_request", "CR-001", {
+      overrides: { requirement: "REQ-004" },
+    });
+    await expect(await within(document.body).findByText("Persona CR-001-COPY copied.")).toBeInTheDocument();
   },
 };

@@ -2053,6 +2053,33 @@ class RecordTableProvider:
 
 
 @dataclass(frozen=True)
+class RecordCopier:
+    """How a record type is copied when the generic copy (the source's columns passed to the table's `create`) is not
+    enough: a type whose table has no `create`, whose content includes rows of its own (a diagram's boxes and notes, a
+    workflow's steps), or that can be pointed at another record when copied.
+
+    The engine (`services.record_copy`) owns authorisation, the savepoint, the copy of the tags and places, the audit
+    event and the commit. A copier supplies only the type's own part and never carries comments, links, approval state
+    or versions.
+
+    Attributes:
+        create: `(ctx, source, title, overrides) -> record`: makes the new draft record from `source` in the request's
+            project or organisation, flushed and not committed. `title` is the person's title for the copy, or `None`
+            for the type's default (the source's with " (copy)"); `overrides` are the column values the person chose
+            for the copy (checked against `target`). Raises `HTTPException` for a refusal. `None` makes the engine create
+            the root record through the table's `create`.
+        copy_parts: `(ctx, source, copy) -> None`: copies the rows the record owns onto the new record, after the root
+            exists. `None` for a type with none.
+        target: The key of the column that says which record this one is about (a change request's requirement, an
+            exception's record). A copy may be pointed at another with `overrides[target]`; `None` allows no override.
+    """
+
+    create: Callable[[RecordImportContext, Any, str | None, Mapping[str, str]], Any] | None = None
+    copy_parts: Callable[[RecordImportContext, Any, Any], None] | None = None
+    target: str | None = None
+
+
+@dataclass(frozen=True)
 class PerfDatasetGenerator:
     """How a module's own records are generated in bulk for the performance tooling (`perf/`), so a dataset
     scaled to thousands of requirements also scales this module's records and their links.
@@ -2884,6 +2911,11 @@ class ModuleDefinition:
             list exportable (CSV, PDF, Word) and, where the provider has
             `create`/`update`, importable. Export has no exemption; a type that
             cannot be imported gives its reason.
+        record_copiers / not_copyable: `RecordCopier`s for a type that needs more than the generic copy (a table with
+            no `create`, rows of its own to copy such as a diagram's boxes, or a column a copy may be pointed at
+            another record through); every other type with a `RecordTableProvider.create` is copied through it, and a
+            type that cannot be copied gives its reason in `not_copyable` (`get_record_copiers`,
+            `get_not_copyable_types`).
         record_comments: Maps an artefact type to a `RecordCommentProvider` giving
             its records the generic comments (`get_record_comment_providers`).
         baseline_snapshots: Maps an artefact type to a `BaselineSnapshotProvider`
@@ -3072,6 +3104,8 @@ class ModuleDefinition:
     report_snippets: tuple[ReportSnippet, ...] = field(default=())
     record_tables: dict[str, RecordTableProvider] = field(default_factory=dict)
     not_importable: dict[str, str] = field(default_factory=dict)
+    record_copiers: dict[str, RecordCopier] = field(default_factory=dict)
+    not_copyable: dict[str, str] = field(default_factory=dict)
     not_linkable: dict[str, str] = field(default_factory=dict)
     not_creatable_from_links: dict[str, str] = field(default_factory=dict)
     not_placeable: dict[str, str] = field(default_factory=dict)
@@ -5000,6 +5034,28 @@ def get_not_importable_types() -> dict[str, str]:
     reasons: dict[str, str] = dict(CORE_NOT_IMPORTABLE)
     for definition in get_module_registry().values():
         reasons.update(definition.not_importable)
+    return reasons
+
+
+def get_record_copiers() -> dict[str, RecordCopier]:
+    """Every `RecordCopier` by artefact type: the core types' and each module's (a type claimed twice keeps the first)."""
+    from app.services.change_request_copy import CHANGE_REQUEST_COPIER
+
+    merged: dict[str, RecordCopier] = {"change_request": CHANGE_REQUEST_COPIER}
+    for definition in get_module_registry().values():
+        for artefact_type, copier in definition.record_copiers.items():
+            merged.setdefault(artefact_type, copier)
+    return merged
+
+
+def get_not_copyable_types() -> dict[str, str]:
+    """`{artefact type: reason}` for every type left without Copy: a core type's
+    (`services.record_tables_core.CORE_NOT_COPYABLE`) and each module's `not_copyable`."""
+    from app.services.record_tables_core import CORE_NOT_COPYABLE
+
+    reasons: dict[str, str] = dict(CORE_NOT_COPYABLE)
+    for definition in get_module_registry().values():
+        reasons.update(definition.not_copyable)
     return reasons
 
 

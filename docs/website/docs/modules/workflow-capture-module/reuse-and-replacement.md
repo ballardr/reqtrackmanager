@@ -43,13 +43,13 @@ A step's **Calls** field names the workflow carried out as that step. The step i
 | Steps the replacement drops that have links or comments | **Keep them**, or **Delete them and their links** |
 
 - The copy arrives as **Draft**, so the organisation's flow check and approval apply before anyone can rely on it. Where a separate approver is required, the person who published it may not approve it.
-- Links, comments, tags, other attachments and the project's own actors are not copied; a lane keeps its name and loses a project actor, and organisation records are kept. The preview states that every organisation member who can open the module can read the result.
+- Links, comments, other attachments and the project's own actors are not copied; a lane keeps its name and loses a project actor, and organisation records are kept. The preview states that every organisation member who can open the module can read the result.
 - The copy shows **Published from**, and the source lists its **Organisation copies**. Editing either never changes the other, and deleting the source never blocks anything.
 - One audit event records the source, the copy and counts, never content.
 
 ## Copying a workflow
 
-**Copy workflow** makes a new Draft from another workflow's lanes, areas, stages and steps, with fresh step codes. Links, comments and tags are not copied. The dialog takes a title (empty means the source's title followed by *(copy)*) and, where the source has a draft revision, whether to copy the **Approved content** or the **Draft content**. For a project workflow it also offers **Replaces this workflow**, unchecked by default so a copy kept as a variant is the default.
+**Copy workflow** makes a new Draft from another workflow's lanes, areas, stages and steps, with fresh step codes. Links and comments are not copied; the tags and the component and category places are. The dialog takes a title (empty means the source's title followed by *(copy)*) and, where the source has a draft revision, whether to copy the **Approved content** or the **Draft content**. Every other kind of record is copied from its own page; see [Copying a record](../../workflows/copying-a-record.md). For a project workflow the dialog also offers **Replaces this workflow**, unchecked by default so a copy kept as a variant is the default.
 
 ## Replacing a workflow
 

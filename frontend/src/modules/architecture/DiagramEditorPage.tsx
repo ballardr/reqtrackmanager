@@ -956,6 +956,7 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
         title={<Tooltip label={scopeLabel} wrap>{diagram.name}</Tooltip>}
         titleAddon={<DiagramSwitcher kind="block" projectId={projectId} currentId={diagram.id} />}
         code={diagram.unique_code}
+        copy={{ artefactType: "architecture_diagram", code: diagram.unique_code, projectId }}
         tags={<RecordTags projectId={projectId} artefactType="architecture_diagram" artefactId={diagram.id} />}
         back={{ to: architectureTabPath(projectId, "diagrams"), label: "Diagrams" }}
         badges={

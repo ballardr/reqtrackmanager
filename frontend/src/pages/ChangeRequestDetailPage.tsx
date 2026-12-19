@@ -349,6 +349,7 @@ export function ChangeRequestDetailPage() {
         back={projectId ? { to: `/projects/${projectId}/change-requests`, label: strings.changeRequests.title } : undefined}
         title={title}
         code={cr.unique_code}
+        copy={{ artefactType: "change_request", code: cr.unique_code, projectId }}
         approval={approval.status}
         tags={projectId ? <RecordTags projectId={projectId} artefactType="change_request" artefactId={cr.id} /> : undefined}
         actions={[

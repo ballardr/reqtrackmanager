@@ -67,6 +67,7 @@ why it stays core; the second refers to several modules, so it tests a core mech
 | `scripts/check_every_column_sortable.py` | traceability, workflow_capture |
 | `scripts/check_headed_section.py` | compliance, context_strategy, stakeholders |
 | `scripts/check_optional_columns.py` | product_feedback, workflow_capture |
+| `scripts/check_record_copy.py` | architecture, compliance, traceability, workflow_capture |
 | `scripts/check_sortable_columns.py` | traceability, workflow_capture |
 | `tests/playwright/tests/e2e-workflows/fourth-review-display.spec.ts` | context_strategy, stakeholders |
 | `tests/playwright/tests/e2e-workflows/grid-long-text.spec.ts` | architecture, stakeholders |
@@ -75,6 +76,7 @@ why it stays core; the second refers to several modules, so it tests a core mech
 | `tests/playwright/tests/e2e-workflows/organisation-record-codes.spec.ts` | context_strategy, stakeholders |
 | `tests/playwright/tests/e2e-workflows/project-overview-total-records.spec.ts` | risk_management, stakeholders |
 | `tests/playwright/tests/e2e-workflows/project-record-codes.spec.ts` | compliance, context_strategy, stakeholders |
+| `tests/playwright/tests/e2e-workflows/record-copy.spec.ts` | architecture, stakeholders |
 | `tests/playwright/tests/lifecycle-states.spec.ts` | context_strategy, decisions |
 | `tests/playwright/tests/modules/detail-page-card-order.spec.ts` | decisions, stakeholders |
 | `tests/playwright/tests/modules/link-permission.spec.ts` | decisions, stakeholders |

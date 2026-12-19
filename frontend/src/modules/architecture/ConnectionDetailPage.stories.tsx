@@ -39,7 +39,7 @@ export const TheLifecycleTrackPromotesAndTheMenuOffersTheOtherMoves: Story = {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("button", { name: "Next step: Proposed" })).toBeInTheDocument();
     await expect(currentLifecycleStep(canvasElement)).toBe("Draft");
-    await expect((await recordActionNames(canvas, "Connection")).slice(0, 3)).toEqual(["Promote to Proposed", "Activate directly", "Reject"]);
+    await expect((await recordActionNames(canvas, "Connection")).slice(0, 4)).toEqual(["Promote to Proposed", "Copy", "Activate directly", "Reject"]);
   },
 };
 

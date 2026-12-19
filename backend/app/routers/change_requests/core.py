@@ -218,6 +218,32 @@ def create_change_request(
     project = db.get(Project, project_id)
     if project is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Project not found.")
+    cr, version = draft_change_request(db, project, current_user, payload)
+    db.commit()
+    db.refresh(cr)
+    return _to_out(db, cr, version, current_user.id)
+
+
+def draft_change_request(
+    db: Session, project: Project, current_user: User, payload: ChangeRequestCreate,
+) -> tuple[ChangeRequest, ChangeRequestVersion]:
+    """Validates `payload` and adds a draft change request with its first version, flushed and not committed (the
+    create route and the Copy engine both end the transaction).
+
+    Args:
+        db: Active session.
+        project: The project the request is raised in.
+        current_user: Who raises it; needs the right to submit change requests here.
+        payload: The request's kind, target requirement and proposed content.
+
+    Returns:
+        The change request and its first version.
+
+    Raises:
+        HTTPException: 403 without the right to submit; 400 for content that cannot be proposed (an unknown or
+            unlocked requirement, a missing field, a link or attachment that cannot be used).
+    """
+    project_id = project.id
     _require_can_create_change_request(db, current_user, project)
     if payload.kind == ChangeRequestKind.MODIFY_REQUIREMENT:
         if payload.requirement_id is None:
@@ -442,9 +468,8 @@ def create_change_request(
     log_event(db, entity_type="change_request", entity_id=cr.id, action="created",
               actor_id=current_user.id, project_id=project_id,
               detail={"proposed_links": len(payload.proposed_links)} if payload.proposed_links else None)
-    db.commit()
-    db.refresh(cr)
-    return _to_out(db, cr, version, current_user.id)
+    db.flush()
+    return cr, version
 
 
 def _sort_value(item: ChangeRequestOut, sort: str) -> Any:

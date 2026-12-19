@@ -4165,6 +4165,8 @@ const en = {
       "The letters new records of this type start their code with, for example ADR for ADR-006. Two to five letters; the prefix is different for every record type. Only records created after the change use it: existing codes never change and the numbering carries on without reusing a number. A {project} follows its parent {project}, then the organisation, until it sets its own; clearing it returns to that inherited value.",
     navLabelName:
       "The name shown for this entry in the navigation, as the page title and as the back link from its records. Leave it empty to use the name inherited from the parent {project} or the organisation, or the built-in name. Record names such as {requirement} are set under Terminology.",
+    recordCopyTarget:
+      "The code of the record the copy is raised against, for example REQ-004. Leave it empty to keep the original's.",
     stageWorkflowChoice:
       "The workflow this {stage} follows. It can be changed only while the {stage} is in an Open status and has no baseline.",
     componentPhasesMode:
@@ -5353,6 +5355,12 @@ const en = {
     importFailed: "Could not import the file.",
   },
   // Filter-panel captions shared by several lists; a caption used on one list alone stays with its list.
+  recordCopy: {
+    label: "Copy",
+    copied: "copied",
+    failed: (record: string) => `Could not copy the ${record.toLowerCase()}.`,
+    title: (record: string) => `Copy ${record.toLowerCase()}`,
+  },
   createdToast: {
     created: "created",
     open: (code: string) => (code ? `Open ${code}` : "Open"),

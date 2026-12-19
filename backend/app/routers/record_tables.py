@@ -11,6 +11,8 @@ The generic table routes of every record type, one set for all of them:
   grid, with the list's own filters.
 - `PATCH /api/v1/projects/{project_id}/records/{record_type}/rows/{code}`: saves the changed cells of one grid row
   through the type's own update path.
+- `POST /api/v1/projects/{project_id}/records/{record_type}/rows/{code}/copy`: a new draft record that starts from
+  the content of one of the project's own records (`services.record_copy`).
 - `GET  /api/v1/projects/{project_id}/records/{record_type}/extensions`: the named filters and read-only columns
   modules add to the list (`services.record_extensions`), with the values of the records asked about.
 
@@ -37,6 +39,7 @@ from app.schemas.record_tables import (
     ContributedCellOut,
     ContributedColumnOut,
     ContributedReferenceOut,
+    CopyTargetOut,
     ExtensionRowOut,
     GridColumnOut,
     GridRowOut,
@@ -44,6 +47,8 @@ from app.schemas.record_tables import (
     ImportResultOut,
     RecordColumnOut,
     RecordColumnsOut,
+    RecordCopyIn,
+    RecordCopyOut,
     RecordExtensionsOut,
     RecordFilterOut,
     RecordGridOut,
@@ -54,6 +59,7 @@ from app.services.downloads import filename_safe
 from app.services.list_sort import ListSort, list_sort
 from app.services.project_scope import ProjectScope
 from app.services.rbac import require_project_view
+from app.services.record_copy import copy_capability, copy_record, copy_target
 from app.services.record_policy import TagDecision, tag_decisions
 from app.services.record_tables import (
     CODE_COLUMN,
@@ -65,6 +71,7 @@ from app.services.record_tables import (
     audit_export,
     build_grid,
     build_table,
+    creatable_record_types,
     grid_editable,
     import_capability,
     may_import,
@@ -91,7 +98,8 @@ def _project(db: Session, project_id: UUID) -> Project:
 
 def columns_out(
     label: str, columns: list[RecordColumn], kept: list[RecordColumn], omitted: list[str], decisions: dict[str, TagDecision],
-    *, reason: str | None, can_import: bool, filter_params: frozenset[str],
+    *, reason: str | None, can_import: bool, filter_params: frozenset[str], copy_reason: str | None, can_copy: bool,
+    target: tuple[str, str] | None = None,
 ) -> RecordColumnsOut:
     """The columns listing both tiers answer (`RecordColumnsOut`): every column, which the policy lets through, and the import rules."""
     kept_keys = {c.key for c in kept}
@@ -114,6 +122,10 @@ def columns_out(
         importable=reason is None,
         can_import=reason is None and can_import,
         not_importable_reason=reason,
+        copyable=copy_reason is None,
+        can_copy=copy_reason is None and can_copy,
+        not_copyable_reason=copy_reason,
+        copy_target=CopyTargetOut(key=target[0], label=target[1]) if target is not None and copy_reason is None else None,
         filter_params=sorted(filter_params),
         max_rows=MAX_IMPORT_ROWS,
         max_bytes=MAX_IMPORT_BYTES,
@@ -149,10 +161,13 @@ def record_columns(
         db, current_user, columns, organization_id=project.organization_id, project_id=project.id, purpose="export",
     )
     reason = import_capability(provider, record_type)
+    copy_reason = copy_capability(provider, record_type)
     return columns_out(
         provider.label, columns, kept, omitted, tag_decisions(db, current_user, project.organization_id, project.id),
         reason=reason, can_import=reason is None and may_import(db, current_user, project, record_type, provider),
-        filter_params=provider.filter_params,
+        filter_params=provider.filter_params, copy_reason=copy_reason,
+        can_copy=copy_reason is None and record_type in creatable_record_types(db, current_user, project, [record_type]),
+        target=copy_target(record_type, columns),
     )
 
 
@@ -322,3 +337,28 @@ def save_grid_row(
     provider = provider_for(db, project, record_type)
     require_view(db, current_user, project, record_type)
     return _grid_row_out(update_row(db, current_user, project, record_type, provider, code, payload.cells, payload.expected))
+
+
+@router.post("/rows/{code}/copy", response_model=RecordCopyOut, status_code=status.HTTP_201_CREATED)
+def copy_row(
+    project_id: UUID, record_type: str, code: str, payload: RecordCopyIn | None = None,
+    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
+) -> RecordCopyOut:
+    """Copies one of the project's own records into a new draft: its content, tags and places, never its comments, links,
+    status, approval or versions. The copy's title is `title`, else the source's with " (copy)".
+
+    Raises:
+        HTTPException: 404 the type, project or record is not found or the module is off; 403 no `view` or create
+            permission; 422 a type that cannot be copied or a value that cannot be copied; 409 the database refuses it.
+    """
+    project = _project(db, project_id)
+    provider = provider_for(db, project, record_type)
+    require_view(db, current_user, project, record_type)
+    copied = copy_record(
+        db, current_user, project, record_type, provider, code, title=payload.title if payload is not None else None,
+        overrides=payload.overrides if payload is not None else None,
+    )
+    return RecordCopyOut(
+        id=copied.id, code=copied.code, artefact_type=copied.artefact_type, omitted_sensitivity=copied.omitted_sensitivity,
+        tags=copied.tags, places=copied.places,
+    )

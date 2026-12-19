@@ -57,6 +57,14 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string), `requirement_id*` (string)
 
+## `copy_record` (read)
+
+Makes a new draft record that starts as a copy of one of the project's own records, of any record type that can be copied.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `code*` (string), `title` (string), `overrides` (object)
+
 ## `copy_reports` (write)
 
 Copies report layouts, packs, folders and module-report placements from one project to another project of the same organisation. Needs the layout-management permission in BOTH projects. Preview first (the default), then apply.

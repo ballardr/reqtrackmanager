@@ -254,6 +254,7 @@ export function ActionDetailPage() {
         back={projectId ? { to: `/projects/${projectId}/actions`, label: strings.actions.title } : undefined}
         title={action.title}
         code={action.unique_code}
+        copy={{ artefactType: "requirement_action", code: action.unique_code, projectId }}
         tags={projectId && actionId ? <RecordTags projectId={projectId} artefactType="requirement_action" artefactId={actionId} /> : undefined}
         badges={action.is_archived ? <Badge>{strings.actions.archived}</Badge> : undefined}
         actions={[archiveAction.item]}
