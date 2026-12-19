@@ -76,6 +76,18 @@ These need only the **Traceability matrices** part, on every record list, export
 
 A title that your organisation's [personal data policy](../../core-features/reports-and-export.md) leaves out of record exports is left out of a matrix file too, and the record is named by its code.
 
+## Reports
+
+The **Reports** page offers the same figures as three reports, so they can be saved, embedded as tables in a [custom report layout](../../core-features/custom-reports/overview.md), included in a report pack and read by an AI assistant. Each applies the permissions of the person who runs it, so a record type you may not view is neither counted nor named.
+
+| Report | Contents | Options |
+| --- | --- | --- |
+| **Traceability matrices** | Each matrix in effect as a table, laid out as in a PDF or Word file | Matrix, Layout (Chain or Grid), Gaps only |
+| **Traceability coverage** | Record types with their orphans and rule standing, the rules in effect and the reach of each matrix | none |
+| **Traceability exceptions** | Each [exception](./exceptions.md) with its status, record, rule, expiry, review date, decision and whether it is in force | Status, Open only, Include archived |
+
+A matrix larger than a document allows (see Limits) is left out of the matrices report with a note; generate it on screen or download its CSV.
+
 ## Limits
 
 | Output | Limit |

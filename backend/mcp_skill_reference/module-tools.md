@@ -360,6 +360,7 @@ Rules and gotchas:
 - Delete tools (`compliance_delete_*`) are destructive: name the item and confirm first. Prefer the `archive_*` tools, which can be undone with `unarchive_*`.
 - A standard `owner`, a review `owner` and a required action `assignee` are `{"type": "user" | "org_group" | "project_group", "id": ...}`, so a team can be accountable; responses return the same shape plus `label`. A standard and a standard-level review take users and organisation groups only; project reviews and assessments also take that project's groups. `null` clears an optional one; a standard always has an owner.
 - Standard member/group role assignment, bulk import and evidence file upload are not available through MCP.
+- **Reports.** `compliance_get_compliance_assessment_report` (a project's assessments with the evidence register, review history and mappings; optional `standard_id`, `standard_version_id`, `requirement_id`, `include_archived`) and `compliance_get_compliance_roll_up_report` (each project's assigned standards, then non-compliant requirements, pending approvals and expiring evidence) read the same figures as the downloads. They are read-only. The roll-up needs the organisation Compliance Manager role. Use `compliance_get_compliance_roll_up_report` for "what is outstanding across projects" before listing each project.
 
 ### Tool list
 
@@ -872,6 +873,18 @@ Parameters: `project_id*` (uuid, in path), `evidence_id*` (uuid, in path)
 Lists the required action assessments of one project requirement.
 
 Parameters: `project_id*` (uuid, in path), `project_compliance_id*` (uuid, in path), `pcr_id*` (uuid, in path)
+
+#### `compliance_get_compliance_assessment_report` (read)
+
+Compliance assessment: A project's assessments against its assigned standards, with the evidence register, review history and cross-standard mappings.
+
+Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `include_archived` (boolean, in query), `standard_id` (uuid, in query), `standard_version_id` (uuid, in query), `requirement_id` (uuid, in query)
+
+#### `compliance_get_compliance_roll_up_report` (read)
+
+Compliance roll-up: Each project's assigned standards with their compliance, then the non-compliant requirements, pending approvals and expiring evidence.
+
+Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `standard_id` (uuid, in query), `standard_version_id` (uuid, in query), `requirement_id` (uuid, in query)
 
 ## Decision Management (`decisions`)
 
@@ -2817,6 +2830,7 @@ Traceability:
 - Orphan means no link at all; a missing required link is a rule status. An excepted record is not complete: report the two apart.
 - A matrix cell with `not_shown` links to records you may not open: do not report it as a gap.
 - `traceability_request_traceability_exception` only asks. There is no tool to approve, reject or revoke an exception, or to change or delete a rule or matrix: a person does that in the application. Do not create a Required rule without confirming with the user, because it can refuse baselines and approvals.
+- **Reports.** `traceability_get_traceability_matrices_report` (each matrix in effect as a table; `matrix_id`, `layout`, `gaps_only`), `traceability_get_traceability_coverage_report` (orphans, standing against the rules and matrix reach, for the record types the caller may read) and `traceability_get_traceability_exceptions_report` (each exception with its approval, expiry and whether it is in force; `status`, `open_only`, `include_archived`) return tables a report layout can embed. They are read-only. A matrix too large for a document is left out with a note; use `traceability_get_traceability_matrix` and its paging for it.
 
 ### Tool list
 
@@ -3179,6 +3193,24 @@ Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 Creates a matrix a profile gives every project it applies to.
 
 Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `name*` (string, in body), `definition*` (object, in body), `description` (string, in body)
+
+#### `traceability_get_traceability_matrices_report` (read)
+
+Traceability matrices: Each traceability matrix in effect for the project, as a table of the records and the links between them.
+
+Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `matrix_id` (string, in query), `layout` (string, in query), `gaps_only` (boolean, in query)
+
+#### `traceability_get_traceability_coverage_report` (read)
+
+Traceability coverage: How many records of each type are linked and complete against the rules, and how far each matrix is reached.
+
+Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
+
+#### `traceability_get_traceability_exceptions_report` (read)
+
+Traceability exceptions: The accepted departures from traceability rules, with their approval, expiry and whether each is in force.
+
+Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `status` (string, in query), `open_only` (boolean, in query), `include_archived` (boolean, in query)
 
 ## Workflow Capture (`workflow_capture`)
 

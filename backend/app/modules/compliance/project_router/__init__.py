@@ -24,6 +24,7 @@ from app.modules.compliance.project_router import (
     required_action_assessments,
     reviews,
 )
+from app.modules.compliance.reports_definitions import REPORT_ROUTERS
 
 _PREFIX = "/api/v1/projects/{project_id}/modules/compliance"
 
@@ -34,3 +35,4 @@ router.include_router(assessment_workflow.router, prefix=_PREFIX)
 router.include_router(required_action_assessments.router, prefix=_PREFIX)
 router.include_router(evidence.router, prefix=_PREFIX)
 router.include_router(reviews.router, prefix=_PREFIX)
+router.include_router(REPORT_ROUTERS.project, prefix=_PREFIX)

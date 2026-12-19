@@ -149,6 +149,7 @@ from app.modules.traceability.models import (
     GovernanceReviewPolicy,
     TraceabilityException,
 )
+from app.modules.traceability.reports_definitions import REPORT_DEFINITIONS
 from app.services.project_definitions import LIFECYCLE_KIND, STAGE_WORKFLOW_KIND
 
 # Hand-written agent usage guidance, embedded in the MCP skill (see ModuleDefinition.mcp_guidance).
@@ -414,6 +415,7 @@ MODULE_DEFINITION = ModuleDefinition(
     record_column_contributors=(record_lists.LINK_COLUMNS,),
     scheduled_jobs=(ModuleScheduledJob(job_id="health_snapshots", hour=None, minute=7, run=health.run_scheduled_refresh),),
     mcp_tools=build_mcp_tools(),
+    reports=REPORT_DEFINITIONS,
     mcp_guidance=_MCP_GUIDANCE,
     configuration_sections=CONFIGURATION_SECTIONS,
     mcp_id_sources={

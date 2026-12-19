@@ -11,7 +11,7 @@ Dependencies: `enums`.
 
 from __future__ import annotations
 
-from app.modules.traceability.enums import ExceptionStatus, RecordTraceabilityStatus, RuleLevel
+from app.modules.traceability.enums import ExceptionNoCoverReason, ExceptionStatus, RecordTraceabilityStatus, RuleLevel
 
 RECORD_STATUS_LABEL: dict[str, str] = {
     RecordTraceabilityStatus.COMPLETE.value: "Complete",
@@ -33,6 +33,14 @@ EXCEPTION_STATUS_LABEL: dict[str, str] = {
     ExceptionStatus.REJECTED.value: "Rejected",
     ExceptionStatus.WITHDRAWN.value: "Withdrawn",
     ExceptionStatus.REVOKED.value: "Revoked",
+}
+
+EXCEPTION_NO_COVER_REASON_LABEL: dict[str, str] = {
+    ExceptionNoCoverReason.NOT_APPROVED.value: "Not approved",
+    ExceptionNoCoverReason.ARCHIVED.value: "Archived",
+    ExceptionNoCoverReason.EXPIRED.value: "Expired",
+    ExceptionNoCoverReason.RULE_REMOVED.value: "Rule removed",
+    ExceptionNoCoverReason.NEEDS_ORGANISATION_APPROVAL.value: "Needs organisation approval",
 }
 
 EXCEPTION_STATUS_TONE: dict[str, str] = {

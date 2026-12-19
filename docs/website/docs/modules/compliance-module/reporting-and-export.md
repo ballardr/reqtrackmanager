@@ -28,6 +28,17 @@ Evidence is named by its code in both reports (`EVD-001 Test certificate`, with 
 
 In the Word, ODT and HTML versions a requirement is one cell: its section path in italics, its title in bold, then each of reasoning, clarification, justification and notes behind a bold label, separated by dots. The PDF shows the same text on separate lines in the cell.
 
+## Reports in the Reports page
+
+The same data is also offered as two reports in the project's **Reports** page (and in the organisation's, for the roll-up), so a report can be run on screen, saved, embedded as a table in a [custom report layout](../../core-features/custom-reports/overview.md), included in a report pack and read by an AI assistant.
+
+| Report | Answers | Options |
+| --- | --- | --- |
+| **Compliance assessment** | The project's assessments against its assigned standards, then the evidence register, review history and cross-standard mappings | Include archived assignments, Standard, Standard version, Requirement section |
+| **Compliance roll-up** | Each project's assigned standards with their compliance, then the non-compliant requirements, pending approvals and expiring or expired evidence | Standard, Standard version, Requirement section |
+
+The roll-up covers every project of the organisation and is restricted to Compliance Managers, as the organisation **Export** is. A requirement is one line in these reports: its section path, title and any reasoning, clarification, justification and notes behind a label. The **Export** control on the Compliance pages is unchanged.
+
 ## Export/import bundles
 
 Compliance content is included in ReqTrackManager's existing project/organisation export-and-import bundles, at the level the data actually belongs to:

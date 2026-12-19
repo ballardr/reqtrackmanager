@@ -28,6 +28,8 @@ from __future__ import annotations
 
 from app.modules.registry import McpToolDefinition
 from app.modules.traceability._shared import TRACEABILITY_MODULE_KEY
+from app.modules.traceability.reports_definitions import REPORT_DEFINITIONS
+from app.services.report_framework import report_mcp_tools
 
 _ORG = f"/api/v1/orgs/{{organization_id}}/modules/{TRACEABILITY_MODULE_KEY}"
 _PROJECT = f"/api/v1/projects/{{project_id}}/modules/{TRACEABILITY_MODULE_KEY}"
@@ -126,7 +128,9 @@ _BASELINE_SETTINGS = [
 
 def build_mcp_tools() -> tuple[McpToolDefinition, ...]:
     """The module's MCP tools: project health and policy, the organisation's profiles and policy, then traceability."""
-    return (*_governance_tools(), *_traceability_tools())
+    return (
+        *_governance_tools(), *_traceability_tools(), *report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PROJECT),
+    )
 
 
 def _governance_tools() -> tuple[McpToolDefinition, ...]:

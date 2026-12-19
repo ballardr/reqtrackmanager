@@ -261,6 +261,8 @@ class ComplianceReportEvidenceRow:
     linked_requirement_count: int
     code: str = ""
     tags: str = ""
+    unique_code: str = ""
+    project_id: uuid.UUID | None = None
 
 
 def _evidence_codes(db: Session, project: Project, evidence: list[ComplianceEvidence], *, own_project: bool) -> tuple[dict, dict]:
@@ -523,6 +525,7 @@ def collect_project_compliance_report(
         linked_count = len(evidence_outs[evidence.id].linked_requirement_ids)
         data.evidence_rows.append(ComplianceReportEvidenceRow(
             code=register_codes[evidence.id], tags=register_tags.get(evidence.id, ""),
+            unique_code=evidence.unique_code, project_id=project.id,
             title=evidence.title, issuing_organisation=evidence.issuing_organisation or "",
             issued_date=_fmt_date(evidence.issued_date), expiry_date=_fmt_date(evidence.expiry_date),
             validity_state=compute_evidence_validity_state(evidence).value, provided_by_email=evidence_provider_emails.get(evidence.provided_by, ""),
@@ -929,6 +932,7 @@ def collect_org_compliance_report(
             evidence_out = expiring_outs[evidence.id]
             data.expiring_evidence_rows.append((project.name, ComplianceReportEvidenceRow(
                 code=expiring_codes[evidence.id], tags=expiring_tags.get(evidence.id, ""),
+                unique_code=evidence.unique_code, project_id=project.id,
                 title=evidence.title, issuing_organisation=evidence.issuing_organisation or "",
                 issued_date=_fmt_date(evidence.issued_date), expiry_date=_fmt_date(evidence.expiry_date),
                 validity_state=evidence_out.validity_state.value, provided_by_email="", is_archived=evidence.is_archived,

@@ -35,7 +35,7 @@ Rank follows user-visible impact first, then how much later work the difference 
 | F5 | **How an approved record is changed differs.** Decision: content locks, change by superseding. Strategy, Future State, Guiding Principle, Persona, Stakeholder, Need, Risk, Enhancement Request: a new version in place. Workflow: a revision draft that replaces the approved version. Pain Point and Open Question: edited in place, no history. | Matrix "Own tables for shared concerns" (own version tables: 0 for Decision, Traceability, Architecture); module data models | M to decide, L to change | 3b tabulates every type; add this as a column |
 | F6 | **Decision Types are project-only.** Every other type vocabulary (Risk, Persona, Stakeholder, Pain Point, Compliance action, Workflow, Request channel) is owned by the organisation and reaches projects as defaults a project can hide and restore; Decision Types have no organisation tier, so an organisation cannot set them once. | Matrix "Vocabularies"; `DecisionTypeDefinition` has `project_id` only | M | none |
 | F7 | **Review dates exist for four record types.** Only Requirement, Risk, Compliance review, Traceability exception and the two stage reviews register a `ReviewAdapter`; a Decision, Strategy, Persona, Workflow or Architecture record cannot be given a review date or a review schedule. | Matrix "Governance mechanisms" | L per type; the engine is generic | none |
-| F8 | **Compliance and Traceability sit outside the report designer.** Neither registers a `ReportDefinition`, so no saved run, layout, pack or MCP report tool exists for them; Compliance has its own PDF and CSV generator and Traceability its own matrix output. The other seven modules have 4 to 9 reports each. | Matrix "Modules" (Reports column); `modules/compliance/reports.py` | L | none |
+| F8 | **Compliance and Traceability sit outside the report designer (fixed in Phase 2g: two Compliance and three Traceability `ReportDefinition`s, `docs/modules.md` §4l32).** Neither registered a `ReportDefinition`, so no saved run, layout, pack or MCP report tool existed for them; Compliance has its own PDF and CSV generator and Traceability its own matrix output. The other seven modules have 4 to 9 reports each. | Matrix "Modules" (Reports column); `modules/compliance/reports.py` | L | none |
 | F9 | **Role naming has four patterns.** Organisation roles are `org_<x>` (four modules), `<x>_org_<verb>` (Architecture, Traceability), unprefixed (`compliance_manager`, `*_type_admin`, `feedback_list_admin`) or both; the verb varies (owner, manager, admin, triager, author, officer, architect, acceptor, resolver); the role prefix is not the module key for Product Feedback (`feedback_`), Architecture (`architect`), Traceability (`governance_`, `traceability_`) and Compliance (`standards_`); one display name abbreviates ("Architecture Org Admin"); Context & Strategy registers `org_reports_viewer`, a generic name for a role that grants only its own organisation reports. | Matrix "Roles" | S display name; M to rename keys (assigned roles are released data) | none |
 | F10 | **Navigation labels mix number and case.** Rail entries are plural for Decisions, Risks, Workflows and Engagements, singular for Strategy, Future State, Pain Point, Guiding Principle, Open Question and Compliance, and sentence case for "Enhancement requests"; the rail label differs from the module name (People, Strategy). Sub-components inside one module mix forms ("Strategy", "Future State" beside "Pain Points", "Guiding Principles"; "Research extras"). Project addresses put the list at the module root for Decisions, Workflows, Architecture and Compliance and under a noun elsewhere (`/risks`, `/requests`, `/strategies`), and Traceability uses `/overview`. | Matrices "Modules", "Navigation and settings", "Administration sections" | S labels | Part: Phase 7 changes the Context & Strategy and Decisions entries |
 | F11 | **Settings location and names are not one pattern.** Six modules put their sections in a named group (Pain Points, Personas and Stakeholders, Risk Management, Product Feedback, System Architecture, Governance) and Decisions, Workflows and Compliance have none; Compliance settings are a separate page (`/standards/settings`), not in administration; a group is named after the module (Risk Management, Product Feedback, System Architecture), the people it concerns (Personas and Stakeholders), one type (Pain Points) or a purpose (Governance); section labels are Title Case ("Decision Types", "Pain Point Types", "Request Channels") or sentence case ("Project policies", "Required groups", "Submission policy", "Approval policy"). The style guide has no rule for label case. | Matrix "Administration sections"; `docs/ux-style-guide.md` has no case rule | S to M | Phase 12 sweeps forms, not section labels |
@@ -103,14 +103,14 @@ Registered modules and how each presents and configures itself.
 
 | Key | Name | Default | Rail entry (entries) | Sub-components | Roles project / other | Configuration sections | MCP tools | Reports | Notification types | Record types |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| compliance | Compliance | on | Compliance (1) | 0 | 3 / 1 | 1 | 85 | 0 | 0 | 4 |
+| compliance | Compliance | on | Compliance (1) | 0 | 3 / 1 | 1 | 87 | 2 | 0 | 4 |
 | decisions | Decision Management | off | Decisions (1) | 0 | 2 / 0 | 1 | 17 | 4 | 0 | 1 |
 | context_strategy | Context & Strategy | off | Strategies (5) | 5 | 9 / 8 | 2 | 75 | 9 | 0 | 5 |
 | stakeholders | Stakeholders & Personas | off | People (2) | 4 | 4 / 4 | 2 | 80 | 5 | 0 | 6 |
 | risk_management | Risk Management | off | Risks (1) | 1 | 2 / 1 | 1 | 19 | 4 | 3 | 1 |
 | product_feedback | Product Feedback | off | Enhancement requests (1) | 3 | 1 / 2 | 2 | 32 | 5 | 0 | 1 |
 | architecture | System Architecture | off | System Architecture (1) | 5 | 2 / 1 | 3 | 58 | 7 | 0 | 5 |
-| traceability | Traceability & Governance | off | Traceability (1) | 10 | 2 / 2 | 4 | 60 | 0 | 5 | 1 |
+| traceability | Traceability & Governance | off | Traceability (1) | 10 | 2 / 2 | 4 | 63 | 3 | 5 | 1 |
 | workflow_capture | Workflow Capture | off | Workflows (1) | 2 | 2 / 2 | 5 | 48 | 5 | 0 | 2 |
 
 ### Navigation and settings
@@ -136,7 +136,7 @@ Sections each module registers on the frontend, with the settings group they sha
 | Module | Settings group | Project administration | Organisation administration | Organisation resources | Project routes |
 | --- | --- | --- | --- | --- | --- |
 | compliance | none | - | - | - | 2 |
-| decisions | none | Decision types | - | Decision templates | 2 |
+| decisions | none | Decision types | Decision types | Decision templates | 2 |
 | context_strategy | Pain points | Pain point types; Pain point submission; Pain point scoring | Pain point types; Pain point submission; Pain point scoring | Strategies; Future states; Guiding principles | 10 |
 | stakeholders | Personas and stakeholders | Persona types; Stakeholder types; Stakeholder scoring | Persona types; Stakeholder types; Stakeholder scoring | Personas; Stakeholders; Stakeholder groups | 10 |
 | risk_management | Risk Management | Risk types; Risk scoring | Risk types; Risk scoring | - | 2 |
@@ -233,14 +233,14 @@ Which mechanisms of the governance engine each module uses.
 | Module | Lifecycles | Review adapters | Approval gates | Health providers | Baseline checks | Baseline snapshots | Profile contributors | Sub-type sources |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | compliance | project_compliance_requirement | - | project_compliance_requirement | 0 | 0 | - | 0 | 0 |
-| decisions | decision | - | - | 1 | 0 | - | 0 | 1 |
-| context_strategy | future_state, guiding_principle, open_question, pain_point, strategy | - | - | 4 | 0 | - | 0 | 0 |
+| decisions | decision | decision | - | 1 | 0 | - | 0 | 1 |
+| context_strategy | future_state, guiding_principle, open_question, pain_point, strategy | strategy, future_state, guiding_principle | - | 4 | 0 | - | 0 | 0 |
 | stakeholders | persona, stakeholder, stakeholder_need | - | - | 0 | 0 | - | 0 | 0 |
 | risk_management | risk | risk | - | 1 | 0 | - | 0 | 0 |
 | product_feedback | enhancement_request | - | - | 0 | 0 | - | 0 | 0 |
 | architecture | architecture_connection, architecture_diagram, architecture_element, architecture_state_machine_diagram | - | - | 0 | 0 | architecture_element, architecture_connection, architecture_diagram, architecture_state_machine_diagram | 0 | 0 |
 | traceability | traceability_exception | traceability_exception | - | 1 | 3 | - | 8 | 0 |
-| workflow_capture | workflow | - | - | 1 | 0 | - | 0 | 1 |
+| workflow_capture | workflow | workflow | - | 1 | 0 | - | 0 | 1 |
 
 ### Vocabularies
 
@@ -250,7 +250,7 @@ Definition tables each module owns and who owns a row (an organisation-owned voc
 | --- | --- | --- |
 | compliance | ComplianceActionTypeDefinition | organization |
 | compliance | ComplianceMappingRelationshipTypeDefinition | organization |
-| decisions | DecisionTypeDefinition | project |
+| decisions | DecisionTypeDefinition | organization |
 | decisions | DecisionTemplateDefinition | organization |
 | context_strategy | PainPointTypeDefinition | organization |
 | stakeholders | PersonaTypeDefinition | organization |
@@ -336,14 +336,14 @@ Tools of each module by verb.
 
 | Module | Tools | Write tools | list | get | create | update | delete / archive | Other verbs | Guidance |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| compliance | 85 | 64 | 18 | 3 | 11 | 13 | 10 | 28 | yes |
+| compliance | 87 | 64 | 18 | 5 | 11 | 13 | 10 | 28 | yes |
 | decisions | 17 | 6 | 6 | 5 | 1 | 1 | 0 | 3 | yes |
 | context_strategy | 75 | 48 | 12 | 15 | 13 | 5 | 0 | 26 | yes |
 | stakeholders | 80 | 48 | 23 | 9 | 6 | 7 | 1 | 8 | yes |
 | risk_management | 19 | 6 | 6 | 7 | 1 | 1 | 0 | 2 | yes |
 | product_feedback | 32 | 13 | 8 | 11 | 2 | 2 | 0 | 4 | yes |
 | architecture | 58 | 33 | 8 | 17 | 5 | 6 | 9 | 10 | yes |
-| traceability | 60 | 27 | 9 | 19 | 6 | 1 | 0 | 8 | yes |
+| traceability | 63 | 27 | 9 | 22 | 6 | 1 | 0 | 8 | yes |
 | workflow_capture | 48 | 31 | 5 | 10 | 1 | 6 | 6 | 10 | yes |
 
 ### Bundles, seeds and profiling
@@ -390,14 +390,14 @@ Tests, stories, browser specifications and documentation pages of each module.
 
 | Module | Backend tests | Stories | Browser specs | Docs pages | Docs screenshots | Docs diagrams | Known limitations page | MCP page | Reports page |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| compliance | 29 | 35 | 13 | 8 | 3 | 4 | yes | yes | yes |
-| decisions | 14 | 6 | 9 | 6 | 4 | 5 | yes | yes | yes |
-| context_strategy | 24 | 25 | 19 | 12 | 26 | 13 | yes | yes | yes |
+| compliance | 30 | 35 | 14 | 8 | 3 | 4 | yes | yes | yes |
+| decisions | 17 | 7 | 12 | 6 | 4 | 5 | yes | yes | yes |
+| context_strategy | 26 | 25 | 21 | 12 | 26 | 13 | yes | yes | yes |
 | stakeholders | 27 | 42 | 16 | 12 | 9 | 12 | yes | yes | yes |
 | risk_management | 13 | 10 | 4 | 9 | 7 | 6 | yes | yes | yes |
 | product_feedback | 18 | 18 | 10 | 9 | 5 | 7 | yes | yes | yes |
 | architecture | 79 | 71 | 49 | 10 | 5 | 13 | no | no | yes |
-| traceability | 34 | 66 | 7 | 17 | 28 | 30 | yes | yes | no |
-| workflow_capture | 36 | 54 | 5 | 12 | 13 | 8 | yes | yes | yes |
+| traceability | 35 | 66 | 8 | 17 | 28 | 30 | yes | yes | no |
+| workflow_capture | 37 | 54 | 5 | 12 | 13 | 8 | yes | yes | yes |
 
 <!-- END GENERATED -->

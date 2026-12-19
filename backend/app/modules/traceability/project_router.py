@@ -69,6 +69,7 @@ from app.modules.traceability._shared import (
 from app.modules.traceability.enums import ProfileMode, ProfileOutcome
 from app.modules.traceability.models import GovernanceProfile
 from app.modules.traceability.profile_access import announce
+from app.modules.traceability.reports_definitions import REPORT_ROUTERS
 from app.modules.traceability.router import (
     access_change_outs,
     approval_policy_out,
@@ -138,6 +139,7 @@ router.include_router(health_router.project_routes)
 router.include_router(rules_router.project_routes)
 router.include_router(exception_router.project_routes)
 router.include_router(matrix_router.project_routes)
+router.include_router(REPORT_ROUTERS.project)
 router.include_router(policy_file_router.project_routes)
 router.include_router(setup_file_routers[1])
 router.include_router(

@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e and 2f are done; the triage of Phase 2 added Phases 2c to 2i. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f and 2g are done; the triage of Phase 2 added Phases 2c to 2i. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-9 / 32 phases complete. Next: Phase 2g (Compliance and Traceability reports).
+10 / 32 phases complete. Next: Phase 2h (module route coverage check and the missing browser specifications).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -19,7 +19,7 @@
 | 2d.2 | Consistency fixes: subscribers on every record; a first comment subscribes the commenter | 4, 16 | [x] |
 | 2e | Consistency fixes: Decision Types get an organisation tier | 4, 16 | [x] |
 | 2f | Consistency fixes: review dates for the approved-record types | 4, 16 | [x] |
-| 2g | Consistency fixes: Compliance and Traceability reports in the report designer | 4, 16 | [ ] |
+| 2g | Consistency fixes: Compliance and Traceability reports in the report designer | 4, 16 | [x] |
 | 2h | Consistency fixes: module route coverage check and the missing browser specifications | 4, 16 | [ ] |
 | 2i | Consistency fixes: behaviour parity of editors and record actions (survey, triage, fixes) | 4, 16 | [ ] |
 | 3 | Traceability rules: conditions on the record at the other end of a link (owner scope, approval state) | 1, 5, 12 | [ ] |
@@ -252,6 +252,7 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Risk:** two report generators to maintain; a move that changes released output.
 - **Outcome:** the Compliance project and organisation reports and the Traceability matrices, coverage and exceptions are `ReportDefinition`s with a collector, parameters and starter sections; the existing PDF and CSV outputs keep their content and remain reachable from the same screens; the module MCP guidance and tool reference are regenerated.
 - **Tests:** per report: collector tests on seeded data, output parity with the earlier PDF and CSV, `test_report_record_codes.py`; Playwright for each export entry.
+- **Done 2026-12-19:** see `docs/decisions.md` ("Phase 2g, Compliance and Traceability reports") and `docs/modules.md` section 4l32. Five definitions (Compliance assessment and roll-up; Traceability matrices, coverage and exceptions) read the same data layer as the downloads, which keep their routes and files; parity is tested against that data layer and the matrix CSV export rather than by comparing PDF bytes.
 
 ### Phase 2h. Consistency fixes: route coverage and browser specifications
 

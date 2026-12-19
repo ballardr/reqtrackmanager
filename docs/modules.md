@@ -4627,6 +4627,32 @@ flowchart LR
 - **Surfaces.** The record header's tag row shows `RecordReviewChip` (date, Overdue badge, Record review, Change); an organisation page uses `RecordReviewControl`; a create form shows `ReviewField` inside `TagField` and `useCommitTags` sets the date once the record exists. The shared `review_date` column of `RecordTableProvider` exports and imports the date (a person or group reviewer travels in the project and organisation bundles, `record_review_entry` and `restore_record_review`), and the shared `review_date` report field prints and groups it.
 - **Search.** The date is not a searchable text field, so no `SearchField` is declared. A deleted record removes its row (`forget_record_review`) and deleting a reviewer group clears the reviewer (`PrincipalReference` "record reviewers").
 
+### 4l32. Compliance and Traceability reports
+
+Compliance (`modules/compliance/reports_definitions.py`) and Traceability (`modules/traceability/reports_definitions.py`) declare `ReportDefinition`s like every other module (section 4g), so each report has a saved run, a layout widget, a report pack entry and a generated MCP tool.
+
+```mermaid
+flowchart LR
+    D["Data layer<br/>reports.py, matrix_output, coverage, exception_views"] --> F["Download files<br/>PDF, Word, CSV: the Export on the screens"]
+    D --> C["Collectors<br/>reports_definitions.py"]
+    C --> R["ReportResult sections"]
+    R --> S["Reports page, saved runs, layouts, packs, MCP tools"]
+```
+
+| Report | Slug | Scope | Tables (`parts`) |
+| --- | --- | --- | --- |
+| C1 Compliance assessment | `compliance-assessment` | project | `assessments`, `evidence`, `reviews`, `mappings` |
+| C2 Compliance roll-up | `compliance-roll-up` | project and organisation (`compliance_manager`, every project) | `assignments`, `non_compliant`, `pending_approvals`, `expiring_evidence` |
+| T1 Traceability matrices | `traceability-matrices` | project (`traceability_matrices` part) | one table per matrix, `matrix_<n>` (data-dependent, not embeddable) |
+| T2 Traceability coverage | `traceability-coverage` | project (`traceability_matrices` part) | `types`, `rules`, `matrices` |
+| T3 Traceability exceptions | `traceability-exceptions` | project (`traceability_exceptions` part) | `exceptions` |
+
+- **One data layer.** A collector calls the code the screens and downloads use (`collect_project_compliance_report`, `collect_org_compliance_report`, `matrix_output.export_result`, `coverage.type_coverage` and `matrix_coverage`, `exception_views.rows_out`), so a figure is computed once. The downloadable files keep their own writers (the compliance PDF's requirement cell is a multi-line narrative), and the screens' Export is unchanged.
+- **Access follows the viewer.** Traceability collectors need `ReportContext.viewer_id` and return no rows without it. A matrix whose first column type the viewer may not read is left out and named in a note; coverage counts and exceptions cover only types the viewer may view.
+- **Codes.** Evidence and exception codes go through `ReportContext.code`; the evidence row carries `unique_code` and `project_id` for it.
+- **Documents.** A matrix is laid out with the document limits (5,000 rows, 40 columns); a larger one is left out with a note, not truncated.
+- **Parameters.** A parameter that takes its choices from a provider (`matrix_id`) is a string, not a `uuid`, because the registry rejects both together.
+
 ---
 
 ## Where to go next

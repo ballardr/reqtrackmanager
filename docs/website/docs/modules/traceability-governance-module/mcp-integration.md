@@ -4,7 +4,7 @@ sidebar_position: 62
 
 # AI assistant (MCP) integration
 
-Traceability & Governance contributes 60 tools to ReqTrackManager's [MCP server](../../api-integrations/ai-assistants-mcp/overview.md), the same mechanism an AI assistant like Claude Code uses to read and update the other modules. They register automatically when the module is enabled for an organisation. Tool names start with `traceability_`. Tools for a [sub-component](./overview.md#parts-of-the-module) that is switched off answer *not found*.
+Traceability & Governance contributes 63 tools to ReqTrackManager's [MCP server](../../api-integrations/ai-assistants-mcp/overview.md), the same mechanism an AI assistant like Claude Code uses to read and update the other modules. They register automatically when the module is enabled for an organisation. Tool names start with `traceability_`. Tools for a [sub-component](./overview.md#parts-of-the-module) that is switched off answer *not found*.
 
 Writes follow the usual MCP write mode: the server must have writes enabled, and the signed-in account's own permission decides what it may change. A governance tool needs **Manage project governance** or **Manage organisation governance**; creating a traceability rule or matrix needs **Manage project traceability** or **Manage organisation traceability**. Requesting an exception needs only the right to read the record.
 
@@ -30,6 +30,8 @@ The approval policy tools can name roles and groups, can set **Only these may ap
 | You ask | Tool it maps to |
 | --- | --- |
 | "How healthy is this project?" | `get_governance_health` |
+| "Show every traceability matrix, or how far each is reached." | `get_traceability_matrices_report`, `get_traceability_coverage_report` |
+| "List the traceability exceptions and whether each is in force." | `get_traceability_exceptions_report` |
 | "Which profiles apply to this project, and why?" | `list_project_governance_profiles` |
 | "Who may approve a Decision here, and from which profile?" | `get_project_approval_policies` |
 | "Would a stage baseline pass right now?" | `preview_baseline_checks` |

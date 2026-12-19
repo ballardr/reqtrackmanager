@@ -83,6 +83,7 @@ from app.modules.compliance.record_attachments import NO_RECORD_ATTACHMENTS, REC
 from app.modules.compliance.record_tables import NOT_CREATABLE_FROM_LINKS, NOT_IMPORTABLE, NOT_PLACEABLE, RECORD_TABLES
 from app.modules.compliance.report_fields import REPORT_FIELDS
 from app.modules.compliance.report_starters import REPORT_STARTER_SECTIONS
+from app.modules.compliance.reports_definitions import REPORT_DEFINITIONS
 from app.modules.compliance.review_adapter import COMPLIANCE_REVIEW_ADAPTER, REVIEW_ARTEFACT_TYPE
 from app.modules.compliance.scaling_probes import SCALING_PROBES
 from app.modules.compliance.search import SEARCH_PROVIDERS, SEARCH_SCOPES
@@ -115,6 +116,7 @@ from app.modules.registry import (
     PrincipalReference,
     SeedHook,
 )
+from app.services.report_framework import report_mcp_tools
 
 if TYPE_CHECKING:
     from app.models.file import FileAsset
@@ -1764,6 +1766,7 @@ MODULE_DEFINITION = ModuleDefinition(
                 {"name": "evidence_id", "type": "uuid", "required": True, "in": "path", "description": "The evidence to unlink."},
             ],
         ),
-    ) + LOOKUP_TOOLS,
+    ) + LOOKUP_TOOLS + report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PROJECT_ROUTER_PREFIX),
+    reports=REPORT_DEFINITIONS,
     mcp_id_sources=ID_SOURCES,
 )
