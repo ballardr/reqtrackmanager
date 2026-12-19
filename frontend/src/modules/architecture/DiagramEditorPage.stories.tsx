@@ -20,6 +20,10 @@ import { DiagramEditorPage } from "./DiagramEditorPage";
 import type { ConnectionType } from "./types";
 import { chooseMenuRow } from "../../testing/menuTree";
 import { expectTextRows } from "../../testing/menuRows";
+import { isApplePlatform } from "../../utils/platform";
+import { removeEditorDraft, writeEditorDraft } from "../../utils/editorDrafts";
+import { diagramDraftKey } from "./useDiagramEditor";
+import { layoutFromView } from "./diagramEditorModel";
 
 const BASE = `/api/v1/projects/${PROJECT_ID}/modules/architecture`;
 const ELEMENTS = [
@@ -32,6 +36,8 @@ const ELEMENTS = [
 const meta: Meta<typeof DiagramEditorPage> = {
   title: "Modules/Architecture/DiagramEditorPage",
   component: DiagramEditorPage,
+  // Automatic saving waits far longer than a story, so an edit stays unsaved until a story saves it.
+  args: { autoSaveDelayMs: 600_000 },
   decorators: [
     withAuth(buildUser({ id: "user-1" })),
     withRouter(`/projects/${PROJECT_ID}/modules/architecture/diagrams/dgm-1`, "/projects/:projectId/modules/architecture/diagrams/:diagramId"),
@@ -311,9 +317,8 @@ export const AStaleVersionOffersAReloadInsteadOfOverwriting: Story = {
     await userEvent.keyboard("{ArrowRight}");
     await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
     await userEvent.click(canvas.getByRole("button", { name: "Save diagram" }));
-    const alert = await canvas.findByRole("alert");
-    await expect(alert).toHaveTextContent(/Someone else saved this diagram/);
-    await expect(within(alert).getByRole("button", { name: "Reload diagram" })).toBeInTheDocument();
+    await expect(await canvas.findByText(/This diagram was changed by someone else\./)).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Reload diagram" })).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled();
   },
 };
@@ -576,7 +581,7 @@ export const AddingAnElementDrawsItsConnectionsBeforeSaving: Story = {
     await expect(await canvas.findByLabelText("Cache, node")).toBeInTheDocument();
     await expect(await canvas.findByLabelText("Connection from Gateway to Cache")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled();
-    await expect(canvas.getByRole("status")).toHaveTextContent("Unsaved changes.");
+    await expect(canvas.getByRole("status", { name: "Save status" })).toHaveTextContent("Saving…");
   },
 };
 
@@ -1474,7 +1479,7 @@ export const UnsavedEditsAndTheSelectionSurviveAChangeOfTab: Story = {
     await openTab(canvas, "Drawing");
     await expect(await canvas.findByLabelText("Gateway, node")).toBeInTheDocument();
     await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled();
-    await expect(canvas.getByRole("status")).toHaveTextContent("Unsaved changes.");
+    await expect(canvas.getByRole("status", { name: "Save status" })).toHaveTextContent("Saving…");
     await expect(await canvas.findByRole("region", { name: "Selection" })).toHaveTextContent(/Gateway/);
   },
 };
@@ -1499,7 +1504,7 @@ export const AnEditMadeWhileASaveIsReadBackIsKept: Story = {
     await select(canvas, "Gateway");
     await userEvent.keyboard("{ArrowRight}");
     release();
-    await waitFor(() => expect(canvas.getByRole("status")).toHaveTextContent("Unsaved changes."));
+    await waitFor(() => expect(canvas.getByRole("status", { name: "Save status" })).toHaveTextContent("Saving…"));
     await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled();
     // Only the second move is unsaved: undoing it returns to what was stored.
     await userEvent.click(canvas.getByRole("button", { name: "Undo" }));
@@ -2012,7 +2017,7 @@ export const PinnedCommentsShowAsMarkersAndNeverMakeTheLayoutDirty: Story = {
     await expect(thread.getByText("Needs rate limiting.")).toBeInTheDocument();
     await userEvent.keyboard("{Escape}");
     await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled();
-    await expect(canvas.queryByText("Unsaved changes.")).toBeNull();
+    await expect(canvas.getByRole("status", { name: "Save status" })).toHaveTextContent("No unsaved changes");
   },
 };
 
@@ -2558,5 +2563,85 @@ export const ApplyingATextReadsTheDiagramAgain: Story = {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringContaining("/text/apply"), expect.objectContaining({ confirm_removals: false })));
     const reads = (api.get as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([path]) => String(path).endsWith("/diagrams/dgm-1/view"));
     await expect(reads.length).toBeGreaterThan(1);
+  },
+};
+
+const SAVE_KEYS = isApplePlatform() ? "{Meta>}s{/Meta}" : "{Control>}s{/Control}";
+
+/** Seeds the browser draft of a layout with the Gateway moved right, made against `baseVersion`; the cleanup removes it. */
+function seedDiagramDraft(baseVersion: number): () => void {
+  const stored = layoutFromView(buildDiagramView());
+  const moved = { ...stored, boxes: stored.boxes.map((box) => (box.elementId === "el-1" ? { ...box, x: box.x + 60 } : box)) };
+  writeEditorDraft("user-1", diagramDraftKey("dgm-1"), { baseVersion, value: moved });
+  return () => removeEditorDraft("user-1", diagramDraftKey("dgm-1"));
+}
+
+/** With Auto-save on, an edit is stored once editing pauses, with no press of Save, and the status line says so. */
+export const AnEditIsSavedAutomaticallyOnceEditingPauses: Story = {
+  args: { autoSaveDelayMs: 200 },
+  beforeEach: () => { spyOn(api, "put").mockResolvedValue(buildDiagram({ version: 4 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await select(canvas, "Gateway");
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${BASE}/diagrams/dgm-1/layout`, expect.objectContaining({ version: 3 })));
+    await waitFor(() => expect(canvas.getByRole("status", { name: "Save status" })).toHaveTextContent(/^Saved /));
+  },
+};
+
+/** With Auto-save off, the edit stays unsaved (kept as a draft in this browser) until Save is pressed. */
+export const WithAutoSaveOffAnEditWaitsForSave: Story = {
+  args: { autoSaveDelayMs: 200 },
+  decorators: [withAuth(buildUser({ id: "user-1", ui_preferences: { "editor-autosave": false } }))],
+  beforeEach: () => { spyOn(api, "put").mockResolvedValue(buildDiagram({ version: 4 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.getByRole("switch", { name: "Auto-save" })).not.toBeChecked();
+    await select(canvas, "Gateway");
+    await userEvent.keyboard("{ArrowRight}");
+    await expect(canvas.getByRole("status", { name: "Save status" })).toHaveTextContent("Unsaved changes kept in this browser");
+    await new Promise((done) => setTimeout(done, 600));
+    await expect(api.put).not.toHaveBeenCalled();
+    await userEvent.click(canvas.getByRole("button", { name: "Save diagram" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledTimes(1));
+  },
+};
+
+/** Unsaved edits kept in the browser come back when the diagram is opened again. */
+export const AKeptDraftIsRestoredOnOpening: Story = {
+  beforeEach: () => seedDiagramDraft(3),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await expect(canvas.queryByRole("button", { name: "Reload diagram" })).toBeNull();
+  },
+};
+
+/** A draft made against an older version is restored but never stored over the newer save: the editor offers a reload. */
+export const ADraftOfAnOlderVersionOffersAReload: Story = {
+  args: { autoSaveDelayMs: 200 },
+  beforeEach: () => {
+    spyOn(api, "put").mockResolvedValue(buildDiagram({ version: 4 }) as never);
+    return seedDiagramDraft(2);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("button", { name: "Reload diagram" })).toBeInTheDocument();
+    await new Promise((done) => setTimeout(done, 600));
+    await expect(api.put).not.toHaveBeenCalled();
+    await expect(canvas.getByRole("button", { name: "Save diagram" })).toBeDisabled();
+  },
+};
+
+/** Command or Control with S stores the layout. */
+export const TheSaveKeyStoresTheLayout: Story = {
+  beforeEach: () => { spyOn(api, "put").mockResolvedValue(buildDiagram({ version: 4 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await select(canvas, "Gateway");
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await userEvent.keyboard(SAVE_KEYS);
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${BASE}/diagrams/dgm-1/layout`, expect.objectContaining({ version: 3 })));
   },
 };

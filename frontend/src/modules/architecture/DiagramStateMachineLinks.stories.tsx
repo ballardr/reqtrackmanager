@@ -55,6 +55,8 @@ const MACHINES = `/projects/${PROJECT_ID}/modules/architecture/state-machine-dia
 const meta: Meta<typeof DiagramEditorPage> = {
   title: "Modules/Architecture/DiagramEditorPage/State machine links",
   component: DiagramEditorPage,
+  // Automatic saving waits far longer than a story, so an edit stays unsaved until a story saves it.
+  args: { autoSaveDelayMs: 600_000 },
   decorators: [withStatefulAuth(buildUser({ id: "user-1", ui_preferences: {} })), editorAt, withToast(), withThemeProvider()],
   loaders: [async () => { await import("../../components/GraphCanvasView"); return {}; }],
   beforeEach: () => { mockArchitectureReads({ elements: ELEMENTS, diagramModel: MODEL }); },

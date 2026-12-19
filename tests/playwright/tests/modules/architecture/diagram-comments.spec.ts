@@ -59,7 +59,7 @@ test.describe("System Architecture: diagram comments", () => {
       expect((await stored).ok()).toBeTruthy();
       await expect(marker(page, 1)).toBeVisible();
       await expect(page.getByRole("button", { name: "Save diagram", exact: true })).toBeDisabled();
-      await expect(page.getByText("Unsaved changes.")).toHaveCount(0);
+      await expect(page.getByRole("status", { name: "Save status" })).toHaveText("No unsaved changes");
     });
 
     await test.step("a second person replies and the count shows", async () => {

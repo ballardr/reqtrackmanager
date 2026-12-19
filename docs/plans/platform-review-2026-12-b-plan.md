@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g and 2h are done; the triage of Phase 2 added Phases 2c to 2i. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h and 2i are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-11 / 32 phases complete. Next: Phase 2i (behaviour parity of editors and record actions).
+12 / 34 phases complete. Next: Phase 2j (copy a diagram and the copy mechanism).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -21,7 +21,9 @@
 | 2f | Consistency fixes: review dates for the approved-record types | 4, 16 | [x] |
 | 2g | Consistency fixes: Compliance and Traceability reports in the report designer | 4, 16 | [x] |
 | 2h | Consistency fixes: module route coverage check and the missing browser specifications | 4, 16 | [x] |
-| 2i | Consistency fixes: behaviour parity of editors and record actions (survey, triage, fixes) | 4, 16 | [ ] |
+| 2i | Consistency fixes: behaviour parity of editors and record actions (survey, triage, auto-save, conflict notice, Save key) | 4, 16 | [x] |
+| 2j | Consistency fixes: copy a diagram, and one copy mechanism for records | 4, 16 | [ ] |
+| 2k | Consistency fixes: the editors that hold their own unsaved state (overview dashboard, report pack, record grid) | 4, 16 | [ ] |
 | 3 | Traceability rules: conditions on the record at the other end of a link (owner scope, approval state) | 1, 5, 12 | [ ] |
 | 3b | Standard end states (Completed, Withdrawn with a reason, Cancelled), for every record type: design and sign-off | 15, 16 | [ ] |
 | 3c | Standard end states: build and migration, every record type | 15, 16 | [ ] |
@@ -58,7 +60,9 @@ flowchart LR
     P2f --> P2g["2g Reports"]
     P2g --> P2h["2h Route coverage"]
     P2h --> P2i["2i Editor parity"]
-    P2i --> P3["3 Link conditions"]
+    P2i --> P2j["2j Copy"]
+    P2j --> P2k["2k Other editors"]
+    P2k --> P3["3 Link conditions"]
     P3 --> P3b["3b End states design"]
     P3b --> P3c["3c End states build"]
     P3c --> P3d["3d Links to withdrawn records"]
@@ -264,10 +268,25 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 
 ### Phase 2i. Consistency fixes: behaviour parity of editors and record actions
 
-- **Why:** the first pass compared structure and shared components, not behaviour; Workflow Capture autosaves its drawings while the System Architecture editors only have a Save button (F17), and other behaviours a person expects of any editor or record action may differ the same way.
+- **Why:** the first pass compared structure and shared components, not behaviour; Workflow Capture autosaves its drawings while the System Architecture editors only had a Save button (F17), and other behaviours a person expects of any editor or record action may differ the same way.
 - **Risk:** an open-ended survey; a fix that copies one module's behaviour instead of using a shared mechanism.
-- **Outcome:** (a) a parity survey added to `docs/consistency-report.md` as a matrix of every editor (Architecture diagram, state machine diagram and element editors, Workflow drawings and outline, report designer) and record action (copy or duplicate, export formats, import, comments on the canvas, version compare, keyboard shortcuts, zoom and fit, autosave, unsaved-change guard, undo and redo, conflict handling), each cell read from the code; (b) your triage of the matrix (fix, defer with a reason, accept); (c) the fixes chosen, starting with autosave for the Architecture editors through `useEditorAutoSave` and `AutoSaveStatus`, each through the shared piece, never a second copy; a missing shared piece is extracted and the existing call sites move to it.
-- **Tests:** per fix: Storybook and a Playwright specification (autosave after an edit, the version-conflict path, leaving with unsaved changes); a registry or source check where a behaviour can be asserted for every editor.
+- **Outcome:** (a) a parity survey in `docs/consistency-report.md` (every editor and record action, each cell read from the code); (b) your triage (**Decided by: User**): auto-save, one shared conflict notice, a Save key and Copy a diagram are fixed, Auto-save is on by default for the Architecture editors under the one shared `editor-autosave` choice, and the survey is widened to the non-drawing modules; the rest is split into Phases 2j and 2k; (c) fixes: `useDrawingSaving` (over `useEditorAutoSave`, with `AutoSaveStatus` and a browser draft restored on opening, a draft of an older version restored with the conflict notice) for both Architecture editors, `EditorConflictNotice` for the two Architecture pages and the Workflow views, `useSaveShortcut` for the Architecture editors, the Workflow views and the report designer.
+- **Tests:** Storybook for the shared pieces and for each editor (automatic save, kept draft, older draft, Save key); a Playwright specification `diagram-autosave.spec.ts`; the existing Architecture specifications updated for the status line and the notice.
+- **Done 2026-12-19:** see `docs/decisions.md` ("Phase 2i, editor behaviour parity") and the style guide's "Pattern: editor saving".
+
+### Phase 2j. Consistency fixes: copy a diagram
+
+- **Why:** a Workflow and a report layout or pack can be copied; a block diagram and a state machine diagram cannot, and no other record type can (P4, P8).
+- **Risk:** a copy that carries links, comments or approval state it should not; a per-type copy route repeated in every module instead of one mechanism.
+- **Outcome:** a design recorded in `docs/decisions.md` of what a copy carries (content, tags and places, never comments, links, approval state or versions), whether one generic mechanism (`ModuleDefinition`) serves every type, and which types follow; then Copy for block and state machine diagrams as a row of the actions menu, the route, the MCP tool and its skill reference, the project bundle needing no change.
+- **Tests:** backend route and isolation tests, a copy of a diagram with notes, anchors and boundaries compared with its source, Storybook and Playwright.
+
+### Phase 2k. Consistency fixes: the editors that hold their own unsaved state
+
+- **Why:** the overview dashboard editor, the report pack editor and the record grid each hold unsaved state and warn on a closed tab in their own way (P9).
+- **Risk:** a fourth variation of saving beside the shared pieces; moving an editor that has its own reason to differ.
+- **Outcome:** each is read against `useEditorAutoSave`, `AutoSaveStatus`, `EditorConflictNotice` and `useSaveShortcut`; where it fits it moves to them (and its call sites with it); where it does not, the reason is recorded in the consistency report.
+- **Tests:** Storybook and Playwright for each change.
 
 ### Phase 3. Conditions on the record at the other end of a link (items 5, 12)
 

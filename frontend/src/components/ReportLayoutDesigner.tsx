@@ -55,6 +55,7 @@ import { toErrorMessage, useToast } from "../context/ToastContext";
 import { DRAFT_AUTOSAVE_DELAY_MS, useLayoutDraft } from "../hooks/useLayoutDraft";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { useRequestSequence } from "../hooks/useRequestSequence";
+import { useSaveShortcut } from "../hooks/useSaveShortcut";
 import { useSnippetToast } from "../hooks/useSnippetToast";
 import { useTallerThanViewport } from "../hooks/useTallerThanViewport";
 import { useUiPreference } from "../hooks/useUiPreference";
@@ -378,6 +379,8 @@ export function ReportLayoutDesigner({
     window.addEventListener("beforeunload", warn);
     return () => window.removeEventListener("beforeunload", warn);
   }, [dirty]);
+
+  useSaveShortcut(() => void saveDraft(), dirty && !session.saving);
 
   if (loadFailed && !detail) return <p className="text-muted" role="alert">{loadFailed}</p>;
   if (!detail) return <Spinner />;

@@ -39,6 +39,8 @@ import { useEscapeToLeaveMode } from "../../hooks/useEscapeToLeaveMode";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { Badge } from "../../components/Badge";
 import { DetailLayout } from "../../components/DetailLayout";
+import { AutoSaveStatus } from "../../components/AutoSaveStatus";
+import { EditorConflictNotice } from "../../components/EditorConflictNotice";
 import { EditHistoryButtons } from "../../components/EditHistoryButtons";
 import { useCanvasComments } from "../../components/CanvasCommentLayer";
 import { useAttachPointVisibility } from "../../hooks/useAttachPointVisibility";
@@ -85,6 +87,8 @@ import { outerSide } from "./diagramResolver";
 import { toggleStates } from "./diagramExport";
 import { DiagramExportMenu } from "./DiagramExportMenu";
 import { useDiagramExport } from "./useDiagramExport";
+import { useDrawingSaving } from "./useDrawingSaving";
+import { useSaveShortcut } from "../../hooks/useSaveShortcut";
 import { DiagramCommentsPanel } from "./DiagramCommentsPanel";
 import { blockPinDescriber, pinAnchorOf, pinPlaceOf } from "./diagramComments";
 import { DiagramFormModal } from "./DiagramFormModal";
@@ -132,7 +136,8 @@ function drawnLines(lines: readonly DiagramViewEdge[], drawn: ReadonlySet<string
 
 const NO_LINES: ResolvedDiagram = { edges: [], hidden: new Set(), internal: new Map() };
 
-export function DiagramEditorPage() {
+/** @param autoSaveDelayMs How long editing must pause before an automatic save (a story shortens it). */
+export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: number }) {
   const { projectId = "", diagramId = "" } = useParams<{ projectId: string; diagramId: string }>();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -150,6 +155,8 @@ export function DiagramEditorPage() {
   const tab: EditorTab = tabChoice || "drawing";
   const editor = useDiagramEditor(projectId, diagramId);
   const { diagram, view, model, layout, dirty } = editor;
+  const saving = useDrawingSaving(editor, "Diagram saved.", autoSaveDelayMs);
+  useSaveShortcut(() => void saving.saveNow(), editor.draftKey !== null && dirty && !editor.saving && !editor.conflict);
   const textTab = useDiagramTextTab(diagramId, dirty, editor.save, () => editor.reload(true));
   const textApi = useMemo(() => diagramApi.textApi(diagramId), [diagramApi, diagramId]);
 
@@ -215,14 +222,6 @@ export function DiagramEditorPage() {
     capabilitiesApi.get(projectId).then((c) => { if (live) setCanManageTypes(c.manage_types); }).catch(() => { if (live) setCanManageTypes(false); });
     return () => { live = false; };
   }, [projectId]);
-
-  // Unsaved layout edits are lost on leaving the page, so the browser is asked before it closes or reloads.
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
 
   /**
    * Stores changed fields of an element from the Selection card, then reads the lists and the diagram again (the pending layout
@@ -525,10 +524,6 @@ export function DiagramEditorPage() {
   /** Stores a pending layout before an action that writes to the model; false when it could not be stored. */
   async function ensureSaved(): Promise<boolean> {
     return !dirty || (await editor.save());
-  }
-
-  async function saveLayout() {
-    if (await editor.save()) showToast("Diagram saved.");
   }
 
   async function startConnection(source: string, target: string, drawn?: DrawnEnds) {
@@ -851,39 +846,44 @@ export function DiagramEditorPage() {
   }
 
   const toolbar = (
-    <div className="row" role="toolbar" aria-label="Diagram editing" style={{ alignItems: "center", gap: "var(--space-2)" }}>
-      <EditHistoryButtons editable={editable} canUndo={editor.canUndo} canRedo={editor.canRedo} undo={editor.undo} redo={editor.redo} />
-      <button
-        type="button" className="btn btn-primary btn-sm" disabled={!editable || !dirty || editor.saving || editor.conflict}
-        onClick={() => void saveLayout()} aria-label="Save diagram"
-      >
-        Save
-      </button>
-      <DiagramAddMenu
-        elementTypes={elementTypes} domains={reference.domains} disabled={!editable}
-        onAddType={(typeId) => void addElementAt(typeId, nextFreePosition(layout))}
-        onAddExisting={() => setAdding(true)} onAddNote={addNewNote}
-        outerConnections={outerChoices.map((c) => ({ id: c.connection.id, label: `${c.connection.unique_code} · ${boundaryOutsideName(c.box)}` }))}
-        onAddOuter={addOuter}
-        onSetup={canManageTypes ? () => (dirty ? setLeaveForSetup(true) : navigate(SETUP_PATH(projectId))) : undefined}
+    <div className="row" style={{ alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap" }}>
+      <div className="row" role="toolbar" aria-label="Diagram editing" style={{ alignItems: "center", gap: "var(--space-2)" }}>
+        <EditHistoryButtons editable={editable} canUndo={editor.canUndo} canRedo={editor.canRedo} undo={editor.undo} redo={editor.redo} />
+        <button
+          type="button" className="btn btn-primary btn-sm" disabled={!editable || !dirty || editor.saving || editor.conflict}
+          onClick={() => void saving.saveNow()} aria-label="Save diagram"
+        >
+          Save
+        </button>
+        <DiagramAddMenu
+          elementTypes={elementTypes} domains={reference.domains} disabled={!editable}
+          onAddType={(typeId) => void addElementAt(typeId, nextFreePosition(layout))}
+          onAddExisting={() => setAdding(true)} onAddNote={addNewNote}
+          outerConnections={outerChoices.map((c) => ({ id: c.connection.id, label: `${c.connection.unique_code} · ${boundaryOutsideName(c.box)}` }))}
+          onAddOuter={addOuter}
+          onSetup={canManageTypes ? () => (dirty ? setLeaveForSetup(true) : navigate(SETUP_PATH(projectId))) : undefined}
+        />
+        <AutoArrangeMenu disabled={!editable || editor.saving} routesSet={blockRoutesSet(layout)} onArrange={arrangeDiagram} />
+        <DiagramExportMenu disabled={exporting} onExport={(kind) => void exportDiagram(kind)} />
+        {tab === "drawing" && <NoteModeToggle on={placingNote} onChange={chooseNoteMode} disabled={!editable} />}
+        {tab === "drawing" && <CommentModeToggle on={commentLayer.commentMode} onChange={chooseCommentMode} />}
+        <DiagramSettingsButton
+          connectionDetail={diagram.connection_detail} disabled={!editable || editor.saving}
+          onConnectionDetailChange={(next) => void editor.updateFields({ connection_detail: next })}
+          lineHops={diagram.line_hops} onLineHopsChange={(next) => void editor.updateFields({ line_hops: next })}
+          showConnectionNames={diagram.show_connection_names} onShowConnectionNamesChange={(next) => void editor.updateFields({ show_connection_names: next })}
+          lineShape={diagram.line_shape} onLineShapeChange={(next) => void editor.updateFields({ line_shape: next })}
+          showNotes={showNotes} onShowNotesChange={setShowNotes}
+          showComments={commentLayer.showComments} onShowCommentsChange={commentLayer.setShowComments}
+          showResolved={commentLayer.showResolved} onShowResolvedChange={commentLayer.setShowResolved}
+          snapToGrid={snap.on} onSnapToGridChange={snap.setOn}
+          attachPointsAlways={attachPoints.always} onAttachPointsAlwaysChange={attachPoints.setAlways}
+        />
+      </div>
+      <AutoSaveStatus
+        statusLabel="Save status" status={saving.status} problem={saving.problem}
+        autosave={saving.autosave} onAutosave={saving.setAutosave} toggleLabel="Auto-save" help={ARCHITECTURE_HELP.autosave}
       />
-      <AutoArrangeMenu disabled={!editable || editor.saving} routesSet={blockRoutesSet(layout)} onArrange={arrangeDiagram} />
-      <DiagramExportMenu disabled={exporting} onExport={(kind) => void exportDiagram(kind)} />
-      {tab === "drawing" && <NoteModeToggle on={placingNote} onChange={chooseNoteMode} disabled={!editable} />}
-      {tab === "drawing" && <CommentModeToggle on={commentLayer.commentMode} onChange={chooseCommentMode} />}
-      <DiagramSettingsButton
-        connectionDetail={diagram.connection_detail} disabled={!editable || editor.saving}
-        onConnectionDetailChange={(next) => void editor.updateFields({ connection_detail: next })}
-        lineHops={diagram.line_hops} onLineHopsChange={(next) => void editor.updateFields({ line_hops: next })}
-        showConnectionNames={diagram.show_connection_names} onShowConnectionNamesChange={(next) => void editor.updateFields({ show_connection_names: next })}
-        lineShape={diagram.line_shape} onLineShapeChange={(next) => void editor.updateFields({ line_shape: next })}
-        showNotes={showNotes} onShowNotesChange={setShowNotes}
-        showComments={commentLayer.showComments} onShowCommentsChange={commentLayer.setShowComments}
-        showResolved={commentLayer.showResolved} onShowResolvedChange={commentLayer.setShowResolved}
-        snapToGrid={snap.on} onSnapToGridChange={snap.setOn}
-        attachPointsAlways={attachPoints.always} onAttachPointsAlwaysChange={attachPoints.setAlways}
-      />
-      {dirty && <span className="text-muted" role="status">Unsaved changes.</span>}
     </div>
   );
   const selectionColumn = (
@@ -973,17 +973,7 @@ export function DiagramEditorPage() {
       {archive.dialog}
       {remove.dialog}
 
-      {editor.conflict && (
-        <div role="alert" className="card stack">
-          <p>
-            Someone else saved this diagram after you opened it, so your changes were not stored. Reload to continue from
-            their version; your unsaved changes will be lost.
-          </p>
-          <button type="button" className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => void editor.reload(true)}>
-            Reload diagram
-          </button>
-        </div>
-      )}
+      {editor.conflict && <EditorConflictNotice record="diagram" onReload={() => void editor.reload(true)} />}
       {editor.saveError && !editingDiagram && <p role="alert" style={{ color: "var(--color-danger)" }}>{editor.saveError}</p>}
 
       <Tabs

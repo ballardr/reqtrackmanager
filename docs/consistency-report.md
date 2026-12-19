@@ -91,7 +91,60 @@ Decided on 2026-12-18 (**Decided by: User**, except where marked Agent); the rec
 | F14 Documentation depth | Covered; System Architecture gains Known limitations and MCP pages | Phase 16 |
 | F15 Browser specifications | Check, then fill the gaps | Phase 2h (done: `scripts/check_route_specs.py`, `docs/modules.md` section 4l33) |
 | F16 Backend layout | Accepted (Agent: not visible to a user, and a move of released module files would churn imports and history for no behaviour) | none |
-| F17 Editor behaviour | Survey every editor and record action, triage, then fix; autosave for the Architecture editors first | Phase 2i |
+| F17 Editor behaviour | Survey every editor and record action, triage, then fix; autosave for the Architecture editors first | Phase 2i (done: P1 to P3); Copy in Phase 2j; the remaining editors in Phase 2k |
+
+## Editor and record action parity (Phase 2i survey)
+
+Read from the source on 2026-12-19, after the Phase 2i fixes. Editors: the System Architecture block diagram and state machine diagram editors, the Workflow Capture BPMN and Blueprint views (one editor, `useWorkflowEditor`), and the report layout designer. A cell says what the code does.
+
+| Behaviour | Architecture diagram | State machine diagram | Workflow (BPMN, Blueprint) | Report layout designer |
+| --- | --- | --- | --- | --- |
+| Save | Save and Auto-save (`useDrawingSaving`) | the same | Save and Auto-save (`useContentSaving`) | Auto-save of a server draft; Publish stores a version |
+| Auto-save choice | `editor-autosave`, one choice for every editor that uses `useEditorAutoSave` | the same | the same | `report_designer_autosave`, its own choice (a server draft, not the content) |
+| Browser draft of unsaved edits (`utils/editorDrafts`) | yes | yes | yes | no (the draft is on the server) |
+| Leaving with unsaved edits | edits are saved on leaving, or kept as a draft; `beforeunload` only when the draft could not be kept | the same | the same | `beforeunload` while a draft write is pending |
+| Status line | `AutoSaveStatus` | `AutoSaveStatus` | `AutoSaveStatus` | `LayoutDraftStatus` |
+| Conflict (newer version stored) | `EditorConflictNotice`; a draft made against an older version is restored with the notice | the same | `EditorConflictNotice` | rebase offer |
+| Undo and redo, keys | `EditHistoryButtons`, `useHistoryShortcuts`, `utils/editHistory` | the same | the same | Ctrl+Z in the Blocks view only |
+| Save key (Ctrl or Cmd+S) | `useSaveShortcut` | `useSaveShortcut` | `useSaveShortcut` | `useSaveShortcut` (writes the draft) |
+| Zoom and fit | `GraphCanvasView` | `GraphCanvasView` | `GraphCanvasView` (BPMN), `ZoomControls` (Blueprint) | not a canvas |
+| Comments on the canvas | `useCanvasComments` | `useCanvasComments` | `GraphCanvasPin`, pin clusters (BPMN) | none |
+| Export | PNG, SVG, Mermaid | PNG, SVG, Mermaid | BPMN, SVG, PNG | layout file and report outputs |
+| Import | Mermaid | Mermaid | BPMN | policy and layout files |
+| Copy a record | none (no route) | none (no route) | Copy workflow | Duplicate (`ReportDuplicateDialog`) |
+| Version history and compare | baselines (project snapshots), no per-diagram history | the same | versions, Compare | versions and Compare |
+
+```mermaid
+flowchart LR
+    E["Edit"] --> H["History (utils/editHistory)"]
+    H --> A["useEditorAutoSave: browser draft, pause, save"]
+    A --> S["Stored; draft removed"]
+    A --> C["Newer version stored"]
+    C --> N["EditorConflictNotice: Reload"]
+```
+
+### Other parts of the app
+
+The same dimensions read for the editors that are not drawings (rule trees, stage workflows, policies, scoring bands, project navigation, the overview dashboard, the record grid) and for record actions on every detail page:
+
+- Every one of those editors saves through a dialog (guarded by `useDialogGuard`: Escape, the close button and a closed tab ask first) or per row, except the overview dashboard editor, the report pack editor and the record grid, which hold their own unsaved state and warn before the tab closes.
+- No record type except a Workflow and a report layout or pack can be copied.
+- A record is archived, not deleted, on every detail page except where a type already allows deleting its own comments; no difference to report.
+- Undo and redo exist only in the drawing editors and the report designer's Blocks view; no other editor holds a history.
+
+### Differences found
+
+| # | Difference | Effort | Verdict |
+| --- | --- | --- | --- |
+| P1 | The Architecture diagram and state machine editors have no auto-save and no browser draft; a layout is lost on in-app navigation (F17). | M | Fixed in Phase 2i: both use `useDrawingSaving` over `useEditorAutoSave`, with `AutoSaveStatus` and a restored draft |
+| P2 | The conflict notice with Reload was written three times (two Architecture pages and `ContentSaveNotices`). | S | Fixed in Phase 2i: `EditorConflictNotice` |
+| P3 | No editor has a Save key. | S | Fixed in Phase 2i: `useSaveShortcut` in the Architecture editors, the Workflow views and the report designer |
+| P4 | Architecture diagrams have no Copy; a Workflow has one. | M | Phase 2j |
+| P5 | Architecture diagrams have no version history; Workflow and the report designer have. Baselines cover the project-level need. | L | Accepted (**Decided by: Agent**): baselines are the version mechanism of the module |
+| P6 | The report designer has its own Auto-save choice. | none | Accepted: it saves a server draft ahead of a Publish step, which is a different thing from saving the content |
+| P7 | Undo and redo are one shared history (`utils/editHistory`) and one pair of controls; no difference. | none | Accepted |
+| P8 | No record type other than a Workflow and a report layout or pack can be copied. | L | Phase 2j designs one mechanism for diagrams first and states which types follow |
+| P9 | The overview dashboard editor, the report pack editor and the record grid each hold their own unsaved state. | M | Phase 2k reads each against the shared pieces and moves it, or records the reason |
 
 ## Appendix: generated matrices
 

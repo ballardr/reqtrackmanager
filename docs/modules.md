@@ -4672,6 +4672,20 @@ flowchart LR
 - **A settings screen.** `expectScreenOpens(page, address, label)` (`tests/playwright/tests/modules/moduleScreens.ts`) opens a section, requires its menu entry to be the current page and fails on an API error status or an uncaught page error while it loads. A new section is added to the module's `settings-screens.spec.ts`.
 - **Limits.** The check proves an address is opened, not what the specification asserts; a tab or `?view=` of a screen is not an address of its own.
 
+### 4l34. Editors save through shared pieces
+
+An editor that holds unsaved changes (the System Architecture diagram and state machine diagram editors, the Workflow Capture views) stores them through `hooks/useEditorAutoSave`, shows them through `components/AutoSaveStatus`, reports a newer stored version through `components/EditorConflictNotice` and answers the Save key through `hooks/useSaveShortcut`. A module wraps the first in its own hook (`modules/architecture/useDrawingSaving.ts`); no module adds its own timer, draft store or notice. See the style guide's "Pattern: editor saving".
+
+```mermaid
+flowchart LR
+    E["Editor hook<br/>signature, version, draftKey, save"] --> W["Module saving hook"]
+    W --> A["useEditorAutoSave<br/>draft, pause, save"]
+    A --> D["utils/editorDrafts"]
+    W --> S["AutoSaveStatus"]
+    W --> C["EditorConflictNotice"]
+    K["useSaveShortcut"] --> W
+```
+
 ---
 
 ## Where to go next

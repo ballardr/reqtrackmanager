@@ -105,7 +105,7 @@ A connection can carry a label, such as the condition under which it is taken. T
 
 ## Saving
 
-All views edit one local copy of the workflow. **Save**, **Undo**, **Redo** and the [flow check](./flow-check.md) are above the tabs and cover every view. **Auto-save** (a personal setting that applies to every workflow) saves a few seconds after editing stops; with it off, changes are kept in the browser as a draft until **Save**, and **Discard changes** puts the saved content back. Only the differences are sent, each with the row version of the record, so two people editing at once are told, never overwritten. An [Approved](./approval-and-versions.md) workflow is read-only until a revision is started.
+All views edit one local copy of the workflow. **Save**, **Undo**, **Redo** and the [flow check](./flow-check.md) are above the tabs and cover every view. **Auto-save** (a personal setting that applies to every workflow and to the System Architecture diagram editors) saves a few seconds after editing stops; with it off, changes are kept in the browser as a draft until **Save**, and **Discard changes** puts the saved content back. Only the differences are sent, each with the row version of the record, so two people editing at once are told, never overwritten. An [Approved](./approval-and-versions.md) workflow is read-only until a revision is started.
 
 ```mermaid
 flowchart LR

@@ -17,6 +17,10 @@ import {
 import { StateMachineEditorPage } from "./StateMachineEditorPage";
 import { chooseMenuRow } from "../../testing/menuTree";
 import { expectTextRows } from "../../testing/menuRows";
+import { isApplePlatform } from "../../utils/platform";
+import { removeEditorDraft, writeEditorDraft } from "../../utils/editorDrafts";
+import { stateMachineDraftKey } from "./useStateMachineEditor";
+import { layoutFromModel } from "./stateMachineModel";
 
 const BASE = `/api/v1/projects/${PROJECT_ID}/modules/architecture`;
 const MACHINE = `${BASE}/state-machine-diagrams/smd-1`;
@@ -24,6 +28,8 @@ const MACHINE = `${BASE}/state-machine-diagrams/smd-1`;
 const meta: Meta<typeof StateMachineEditorPage> = {
   title: "Modules/Architecture/StateMachineEditorPage",
   component: StateMachineEditorPage,
+  // Automatic saving waits far longer than a story, so an edit stays unsaved until a story saves it.
+  args: { autoSaveDelayMs: 600_000 },
   decorators: [
     withAuth(buildUser({ id: "user-1" })),
     withRouter(
@@ -1618,5 +1624,66 @@ export const ApplyingATextReadsTheDiagramAgain: Story = {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(expect.stringContaining("/text/apply"), expect.objectContaining({ confirm_removals: false })));
     const reads = (api.get as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter(([path]) => String(path).endsWith("/state-machine-diagrams/smd-1/model"));
     await expect(reads.length).toBeGreaterThan(1);
+  },
+};
+
+const SAVE_KEYS = isApplePlatform() ? "{Meta>}s{/Meta}" : "{Control>}s{/Control}";
+
+/** Seeds the browser draft of a drawing with Idle moved right, made against `baseVersion`; the cleanup removes it. */
+function seedMachineDraft(baseVersion: number): () => void {
+  const stored = layoutFromModel(buildStateMachineModel());
+  const moved = { ...stored, boxes: stored.boxes.map((box) => (box.id === "ste-1" ? { ...box, x: box.x + 60 } : box)) };
+  writeEditorDraft("user-1", stateMachineDraftKey("smd-1"), { baseVersion, value: moved });
+  return () => removeEditorDraft("user-1", stateMachineDraftKey("smd-1"));
+}
+
+/** With Auto-save on, an edit is stored once editing pauses, with no press of Save. */
+export const AnEditIsSavedAutomaticallyOnceEditingPauses: Story = {
+  args: { autoSaveDelayMs: 200 },
+  beforeEach: () => { spyOn(api, "put").mockResolvedValue(buildStateMachine({ version: 6 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await select(canvas, "Idle");
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${MACHINE}/layout`, expect.objectContaining({ version: 5 })));
+    await waitFor(() => expect(canvas.getByRole("status", { name: "Save status" })).toHaveTextContent(/^Saved /));
+  },
+};
+
+/** Unsaved edits kept in the browser come back when the diagram is opened again. */
+export const AKeptDraftIsRestoredOnOpening: Story = {
+  beforeEach: () => seedMachineDraft(5),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await expect(canvas.queryByRole("button", { name: "Reload state machine diagram" })).toBeNull();
+  },
+};
+
+/** A draft made against an older version is restored but never stored over the newer save: the editor offers a reload. */
+export const ADraftOfAnOlderVersionOffersAReload: Story = {
+  args: { autoSaveDelayMs: 200 },
+  beforeEach: () => {
+    spyOn(api, "put").mockResolvedValue(buildStateMachine({ version: 6 }) as never);
+    return seedMachineDraft(4);
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await canvas.findByRole("button", { name: "Reload state machine diagram" })).toBeInTheDocument();
+    await new Promise((done) => setTimeout(done, 600));
+    await expect(api.put).not.toHaveBeenCalled();
+  },
+};
+
+/** Command or Control with S stores the drawing. */
+export const TheSaveKeyStoresTheDrawing: Story = {
+  beforeEach: () => { spyOn(api, "put").mockResolvedValue(buildStateMachine({ version: 6 }) as never); },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await select(canvas, "Idle");
+    await userEvent.keyboard("{ArrowRight}");
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Save diagram" })).toBeEnabled());
+    await userEvent.keyboard(SAVE_KEYS);
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(`${MACHINE}/layout`, expect.objectContaining({ version: 5 })));
   },
 };

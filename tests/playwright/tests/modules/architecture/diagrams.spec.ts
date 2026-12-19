@@ -75,7 +75,7 @@ test.describe("System Architecture: diagram editor", () => {
       await dialog.getByRole("checkbox", { name: `Add ${orders}` }).check();
       await dialog.getByRole("button", { name: "Add selected (2)" }).click();
       await expect(page.getByLabel(`${gateway}, node`, { exact: true })).toBeVisible();
-      await expect(page.getByText(/Unsaved changes/)).toBeVisible();
+      await expect(page.getByRole("status", { name: "Save status" })).not.toHaveText("No unsaved changes");
       // The line is drawn from the model data in the browser, so it is there before anything is stored. (A straight line has
       // no area, so it is attached rather than "visible".)
       await expect(page.getByLabel(`Connection from ${gateway} to ${orders}`, { exact: true })).toBeAttached();
@@ -310,10 +310,10 @@ test.describe("System Architecture: diagram editor", () => {
     await selectNode(page, gateway);
     await page.keyboard.press("ArrowRight");
     await page.getByRole("button", { name: "Save diagram", exact: true }).click();
-    const alert = page.getByRole("alert").filter({ hasText: "Someone else saved this diagram" });
-    await expect(alert).toBeVisible();
-    await alert.getByRole("button", { name: "Reload diagram" }).click();
-    await expect(alert).toHaveCount(0);
+    const notice = page.getByText("This diagram was changed by someone else.");
+    await expect(notice).toBeVisible();
+    await page.getByRole("button", { name: "Reload diagram" }).click();
+    await expect(notice).toHaveCount(0);
     await expect(page.getByText(/Changed elsewhere/)).toBeVisible();
   });
 
@@ -449,7 +449,7 @@ test.describe("System Architecture: diagram editor", () => {
       await page.mouse.move(to.x + to.width / 2, to.y + to.height / 2, { steps: 8 });
       await page.mouse.up();
       await expect(ends).toHaveValue("top");
-      await expect(page.getByText(/Unsaved changes/)).toBeVisible();
+      await expect(page.getByRole("status", { name: "Save status" })).not.toHaveText("No unsaved changes");
       await page.getByRole("button", { name: "Save diagram", exact: true }).click();
       await expect(page.getByText("Diagram saved.").last()).toBeVisible();
     });

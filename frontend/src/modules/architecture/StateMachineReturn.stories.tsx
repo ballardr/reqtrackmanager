@@ -40,6 +40,8 @@ const editorAt: Decorator = (Story, context) => {
 const meta: Meta<typeof StateMachineEditorPage> = {
   title: "Modules/Architecture/StateMachineEditorPage/Return to the block diagram",
   component: StateMachineEditorPage,
+  // Automatic saving waits far longer than a story, so an edit stays unsaved until a story saves it.
+  args: { autoSaveDelayMs: 600_000 },
   decorators: [withAuth(buildUser({ id: "user-1" })), editorAt, withToast(), withThemeProvider()],
   loaders: [async () => { await import("../../components/GraphCanvasView"); return {}; }],
   beforeEach: () => { mockArchitectureReads({ elements: [buildElement()], recordDiagrams: BLOCKS }); },

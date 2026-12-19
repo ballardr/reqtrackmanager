@@ -2,6 +2,7 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, fn, userEvent, within } from "storybook/test";
 
 import { clickThatCloses } from "../../testing/clickThatCloses";
+import { isApplePlatform } from "../../utils/platform";
 import { ContentSaveControls, ContentSaveNotices } from "./ContentSaving";
 import type { ContentSaving } from "./useContentSaving";
 
@@ -43,6 +44,15 @@ export const AutoSaveOff: Story = {
     const dialog = within(await within(document.body).findByRole("dialog", { name: "Discard your changes?" }));
     clickThatCloses(dialog.getByRole("button", { name: "Discard changes" }));
     await expect(args.saving.discard).toHaveBeenCalled();
+  },
+};
+
+/** The platform's Save key stores the content while there are changes, and only then. */
+export const TheSaveKeyStoresTheContent: Story = {
+  args: { saving: saving() },
+  play: async ({ args }) => {
+    await userEvent.keyboard(isApplePlatform() ? "{Meta>}s{/Meta}" : "{Control>}s{/Control}");
+    await expect(args.saving.save).toHaveBeenCalledTimes(1);
   },
 };
 

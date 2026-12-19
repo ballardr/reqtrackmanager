@@ -98,6 +98,8 @@ Choose **Add note** in the **Add to diagram** menu, or turn on **Note** in the t
 
 **Undo** and **Redo** act on the unsaved drawing (positions, sizes, nesting, attach points and vertices). The keys are Cmd+Z and Cmd+Shift+Z on a Mac, and Ctrl+Z with Ctrl+Shift+Z or Ctrl+Y elsewhere. They work when the cursor is not in a text box and no dialog is open. A state or transition added from the diagram is created at once, so Undo does not remove it.
 
+**Save** stores the drawing. **Auto-save** (a personal setting that applies to every diagram and workflow editor, on until you turn it off) saves a few seconds after editing stops, and the status line beside the toolbar says where the work is. With it off, changes stay as a draft in this browser, restored when you open the diagram again, until you choose **Save** or press Cmd+S (Mac) or Ctrl+S. If someone else saved the state machine diagram first, the editor says so and offers **Reload state machine diagram**, which discards your unsaved changes.
+
 **Delete** (or Backspace, which is the key labelled Delete on a Mac) deletes the selected state or transition after asking, in the same confirmation as the **Delete** button: a state names what goes with it and needs its code typed, and **Cancel** keeps everything. A selected note or note line is removed at once and **Undo** puts it back. The key works wherever the cursor is except in a text box or while a dialog is open; after adding a state and typing its name, press **Escape** to leave the text box with the state still selected, then Delete.
 
 ## Aligning states

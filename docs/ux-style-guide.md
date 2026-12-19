@@ -2259,6 +2259,14 @@ The issues a check found on a record's content (a state machine diagram's valida
 - **A list opened from another control** passes `anchorRef` and no button is drawn: a record whose content can no longer change (an Approved workflow) shows the problems from the status badge that reports them (`FilterBadge` with a tooltip), with no check action, since there is nothing to check again.
 - **The page owns the open state**, so a refused move (a refused activation) or another control can open the list, optionally at a subject (`focusSubject` marks its rows).
 
+## Pattern: editor saving
+
+- **An editor that holds unsaved changes saves them with the one shared set of pieces**, never its own copy: `useEditorAutoSave` (the person's Auto-save choice, the browser draft, the pause), `AutoSaveStatus` (the status line and the Auto-save switch, placed beside the editing toolbar, not in it), `EditorConflictNotice` (the "changed by someone else" notice with one Reload) and `useSaveShortcut` (Cmd or Ctrl+S). A drawing editor wraps the first in a hook that gives its signature, stored version and `save` (`useDrawingSaving`, `useContentSaving`).
+- **Auto-save is on by default** and is one choice for every editor that uses the hook; with it off, changes stay as a draft in this browser until Save.
+- **A draft made against an older version is restored with the conflict notice**, never stored over the newer save; Reload discards it.
+- **The browser is asked before it closes only when the draft could not be kept.**
+- **A new editor** takes all four pieces; one that cannot (it saves a server draft ahead of a Publish step, like the report designer) states why in the consistency report.
+
 ## Pattern: text view of a record or diagram
 
 - **A text editor lists its problems with `TextProblemList`** (`components/TextProblemList.tsx`), never a hand-written list: a heading with the count, one row per problem worded "Line 3, column 5: message", and a jump that puts the caret on the line (`utils/focusLine.ts`). A problem about the whole text has no line and is plain text. The report layout designer, the snippet dialog and the diagram Text tab all use it.

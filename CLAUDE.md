@@ -297,6 +297,13 @@ def calculate_total(items: list[Item]) -> Decimal:
 - Plain text is for text drawn in a shape or fixed layout, configuration text shown in a picker or tooltip, a version's one-line change note and system-generated messages; anything else authored as prose is Markdown. See the style guide's "Pattern: Markdown fields".
 - Reason: a field left plain beside formatted ones is an inconsistent product, a field added later with neither decision reads as raw marks in lists, and a value with no declared limit is stored by whichever path validates least.
 
+## Editors Save Through the Shared Pieces
+
+- An editor that holds unsaved changes (a drawing, a workflow view, a designer) stores them with the shared pieces, never its own timer, draft store, status line or notice: `useEditorAutoSave` (the person's one `editor-autosave` choice, on by default; the browser draft; the pause), `AutoSaveStatus` (the status line and Auto-save switch, placed beside the editing toolbar, never inside it), `EditorConflictNotice` (the "changed by someone else" notice with one Reload) and `useSaveShortcut` (Cmd or Ctrl+S). A module wraps the first in its own hook that gives its signature, stored version, draft key and `save` (`useDrawingSaving`, `useContentSaving`).
+- The draft key follows the record the editor has loaded, never the address, so a change of address cannot keep or save the old content under the new record. A draft made against an older version is restored with the conflict notice and is never stored over the newer save.
+- An editor that cannot use them (it saves a server draft ahead of a Publish step, like the report designer) states why in `docs/consistency-report.md`. A story for such an editor sets a long `autoSaveDelayMs` so an edit stays unsaved until the story saves it.
+- Reason: the Architecture editors held edits until Save and lost them on in-app navigation while Workflow Capture auto-saved, and the conflict notice was written three times. See the style guide's "Pattern: editor saving" and `docs/modules.md` section 4l34.
+
 ## Form Header
 
 - Every form in a `Modal` or `SidePanel` shows a header row with the title and the form's actions (Cancel, Save, and Save and activate where allowed), and a scrollable body beneath it, so Save is reachable however long the form is. Create and edit forms are identical in this. The actions come from `FormActions` through the dialog's header slot and submit the form with the `form` attribute; do not render a second Save at the foot, and do not hand-write a header. There is no short-form exception (**Decided by: Agent**: all 44 forms that use `FormActions` sit in a `Modal` or `SidePanel` except three inline panels, so one rule is simpler than a threshold).

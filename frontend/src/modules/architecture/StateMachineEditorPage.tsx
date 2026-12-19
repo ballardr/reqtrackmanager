@@ -39,6 +39,8 @@ import { CommentModeToggle } from "../../components/CommentModeToggle";
 import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { DetailCard } from "../../components/DetailCard";
 import { DetailLayout } from "../../components/DetailLayout";
+import { AutoSaveStatus } from "../../components/AutoSaveStatus";
+import { EditorConflictNotice } from "../../components/EditorConflictNotice";
 import { EditHistoryButtons } from "../../components/EditHistoryButtons";
 import { GraphCanvas, type GraphCanvasSelection, type GraphLeaderTarget } from "../../components/GraphCanvas";
 import type { AttachPoint } from "../../components/graphAttachPoints";
@@ -73,6 +75,9 @@ import { AutoArrangeMenu } from "./AutoArrangeMenu";
 import { centreOf, type ArrangeDirection } from "./diagramArrange";
 import { DiagramExportMenu } from "./DiagramExportMenu";
 import { useDiagramExport } from "./useDiagramExport";
+import { useDrawingSaving } from "./useDrawingSaving";
+import { useSaveShortcut } from "../../hooks/useSaveShortcut";
+import { ARCHITECTURE_HELP } from "./help";
 import {
   PALETTE_KIND_PREFIX, addStateBox, boxOfState, canvasEdges, canvasLeaders, canvasNodes, defaultSize, frameAt, growAround, markerOffsets, moveStates,
   nextFreeSpot, resizeStates, setParent, setTransitionPoints,
@@ -116,7 +121,8 @@ type PendingDelete =
   | { kind: "state"; state: ArchitectureState; impact: { transitions: number; links: number } }
   | { kind: "transition"; transition: StateTransition };
 
-export function StateMachineEditorPage() {
+/** @param autoSaveDelayMs How long editing must pause before an automatic save (a story shortens it). */
+export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: number }) {
   const { projectId = "", diagramId = "" } = useParams<{ projectId: string; diagramId: string }>();
   const { showToast } = useToast();
   const navigate = useNavigate();
@@ -129,6 +135,8 @@ export function StateMachineEditorPage() {
   const tab: EditorTab = tabChoice || "drawing";
   const editor = useStateMachineEditor(projectId, diagramId);
   const { model, layout, dirty } = editor;
+  const saving = useDrawingSaving(editor, "State machine diagram saved.", autoSaveDelayMs);
+  useSaveShortcut(() => void saving.saveNow(), editor.draftKey !== null && dirty && !editor.saving && !editor.conflict);
   const textTab = useDiagramTextTab(diagramId, dirty, editor.save, () => editor.reload(true));
   const diagramRecord = model?.diagram ?? null;
   const stateMachineApi = useMemo(() => projectStateMachineApi(projectId), [projectId]);
@@ -170,14 +178,6 @@ export function StateMachineEditorPage() {
       setSelection({ kind: "node", id: linkedState });
     }
   }, [linkedState, model]);
-
-  // Unsaved drawing edits are lost on leaving the page, so the browser is asked before it closes or reloads.
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
 
   useEffect(() => {
     if (!projectId || !editingDiagram) return;
@@ -257,10 +257,6 @@ export function StateMachineEditorPage() {
   if (model === null || diagram === null) return <Spinner />;
 
   const editable = !diagram.is_archived;
-
-  async function saveDrawing() {
-    if (await editor.save()) showToast("State machine diagram saved.");
-  }
 
   /**
    * Adds a state of `kind` to the diagram at once, with a default name that is not in use: at `at` (the centre of a drop; a
@@ -496,38 +492,43 @@ export function StateMachineEditorPage() {
   }
 
   const toolbar = (
-    <div className="row" role="toolbar" aria-label="State machine diagram editing" style={{ alignItems: "center", gap: "var(--space-2)" }}>
-      <EditHistoryButtons editable={editable} canUndo={editor.canUndo} canRedo={editor.canRedo} undo={editor.undo} redo={editor.redo} />
-      <button
-        type="button" className="btn btn-primary btn-sm" disabled={!editable || !dirty || editor.saving || editor.conflict}
-        onClick={() => void saveDrawing()} aria-label="Save diagram"
-      >
-        Save
-      </button>
-      <StateMachineAddMenu
-        disabled={!editable || editor.saving} onAdd={(kind) => void addState(kind, null)}
-        onAddNote={() => addNoteAt(nextFreeSpot(layout, { width: NOTE_WIDTH, height: NOTE_HEIGHT }))}
-      />
-      <AutoArrangeMenu disabled={!editable || editor.saving || !model} routesSet={stateRoutesSet(layout)} onArrange={arrangeDiagram} />
-      <DiagramExportMenu disabled={exporting} onExport={(kind) => void exportDiagram(kind)} />
-      {tab === "drawing" && <NoteModeToggle on={placingNote} onChange={chooseNoteMode} disabled={!editable} />}
-      {tab === "drawing" && <CommentModeToggle on={commentLayer.commentMode} onChange={chooseCommentMode} />}
-      {model && (
-        <ValidationButton
-          issues={model.validation} open={validation.open} focusSubject={validation.subject}
-          onOpenChange={(open) => setValidation({ open, subject: null })}
-          onSelect={(code) => {
-            const state = model.states.find((st) => st.unique_code === code);
-            if (state) setSelection({ kind: "node", id: state.id });
-          }}
+    <div className="row" style={{ alignItems: "center", gap: "var(--space-3)", flexWrap: "wrap" }}>
+      <div className="row" role="toolbar" aria-label="State machine diagram editing" style={{ alignItems: "center", gap: "var(--space-2)" }}>
+        <EditHistoryButtons editable={editable} canUndo={editor.canUndo} canRedo={editor.canRedo} undo={editor.undo} redo={editor.redo} />
+        <button
+          type="button" className="btn btn-primary btn-sm" disabled={!editable || !dirty || editor.saving || editor.conflict}
+          onClick={() => void saving.saveNow()} aria-label="Save diagram"
+        >
+          Save
+        </button>
+        <StateMachineAddMenu
+          disabled={!editable || editor.saving} onAdd={(kind) => void addState(kind, null)}
+          onAddNote={() => addNoteAt(nextFreeSpot(layout, { width: NOTE_WIDTH, height: NOTE_HEIGHT }))}
         />
-      )}
-      <StateMachineSettingsButton
-        lineHops={diagram?.line_hops ?? false} disabled={!editable || editor.saving}
-        onLineHopsChange={(next) => void editor.updateFields({ line_hops: next })}
-        lineShape={diagram?.line_shape ?? "curved"} onLineShapeChange={(next) => void editor.updateFields({ line_shape: next })}
-        snapToGrid={snap.on} onSnapToGridChange={snap.setOn} attachPointsAlways={attachPoints.always} onAttachPointsAlwaysChange={attachPoints.setAlways} />
-      {dirty && <span className="text-muted" role="status">Unsaved changes.</span>}
+        <AutoArrangeMenu disabled={!editable || editor.saving || !model} routesSet={stateRoutesSet(layout)} onArrange={arrangeDiagram} />
+        <DiagramExportMenu disabled={exporting} onExport={(kind) => void exportDiagram(kind)} />
+        {tab === "drawing" && <NoteModeToggle on={placingNote} onChange={chooseNoteMode} disabled={!editable} />}
+        {tab === "drawing" && <CommentModeToggle on={commentLayer.commentMode} onChange={chooseCommentMode} />}
+        {model && (
+          <ValidationButton
+            issues={model.validation} open={validation.open} focusSubject={validation.subject}
+            onOpenChange={(open) => setValidation({ open, subject: null })}
+            onSelect={(code) => {
+              const state = model.states.find((st) => st.unique_code === code);
+              if (state) setSelection({ kind: "node", id: state.id });
+            }}
+          />
+        )}
+        <StateMachineSettingsButton
+          lineHops={diagram?.line_hops ?? false} disabled={!editable || editor.saving}
+          onLineHopsChange={(next) => void editor.updateFields({ line_hops: next })}
+          lineShape={diagram?.line_shape ?? "curved"} onLineShapeChange={(next) => void editor.updateFields({ line_shape: next })}
+          snapToGrid={snap.on} onSnapToGridChange={snap.setOn} attachPointsAlways={attachPoints.always} onAttachPointsAlwaysChange={attachPoints.setAlways} />
+      </div>
+      <AutoSaveStatus
+        statusLabel="Save status" status={saving.status} problem={saving.problem}
+        autosave={saving.autosave} onAutosave={saving.setAutosave} toggleLabel="Auto-save" help={ARCHITECTURE_HELP.autosave}
+      />
     </div>
   );
 
@@ -597,17 +598,7 @@ export function StateMachineEditorPage() {
       {archive.dialog}
       {remove.dialog}
 
-      {editor.conflict && (
-        <div role="alert" className="card stack">
-          <p>
-            Someone else saved this state machine diagram after you opened it, so your changes were not stored. Reload to continue from
-            their version; your unsaved changes will be lost.
-          </p>
-          <button type="button" className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => void editor.reload(true)}>
-            Reload state machine diagram
-          </button>
-        </div>
-      )}
+      {editor.conflict && <EditorConflictNotice record="state machine diagram" onReload={() => void editor.reload(true)} />}
       {editor.saveError && !editingState && !editingTransition && !editingDiagram && (
         <p role="alert" style={{ color: "var(--color-danger)" }}>{editor.saveError}</p>
       )}

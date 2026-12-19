@@ -10,13 +10,18 @@
  *   the page offers a reload instead of overwriting a newer save.
  * - Layout edits are local until Save (one undo step each). Toggles and the connection-detail switch are diagram settings,
  *   stored when changed; the hook keeps the version current so a later layout save is not stale by its own doing.
+ * - Unsaved layout edits are kept as a browser draft (`utils/editorDrafts`, written by `useDrawingSaving`) and put back when
+ *   the diagram is opened again; a draft made against an older version is restored and marks the editor `conflict`, so it is
+ *   never stored over a newer save.
  * - A save clears the undo history (the stored layout is the new baseline, notes take their stored ids); an edit made while
  *   the saved layout is read back is kept and stays unsaved.
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import { ApiError } from "../../api/client";
+import { useAuth } from "../../context/AuthContext";
 import { toErrorMessage } from "../../context/ToastContext";
+import { readEditorDraft } from "../../utils/editorDrafts";
 import { projectDiagramApi } from "./api";
 import { modelWithConnection } from "./diagramModelEdit";
 import {
@@ -37,8 +42,14 @@ export interface DiagramEditor {
   loadError: string | null;
   /** The last refusal from a store call that is not a conflict, or null. */
   saveError: string | null;
-  /** True once another save advanced the diagram; the page offers to reload. */
+  /** True once another save advanced the diagram, or a restored draft was made against an older version; the page offers to reload. */
   conflict: boolean;
+  /** What a save of the layout would send, as text, for telling whether it changed. */
+  signature: string;
+  /** The stored version the layout was edited against. */
+  baseVersion: number;
+  /** Names the diagram's browser draft; null while loading or when the diagram cannot be changed. */
+  draftKey: string | null;
   saving: boolean;
   dirty: boolean;
   canUndo: boolean;
@@ -78,12 +89,23 @@ export interface DiagramEditor {
 /** @param layout A layout. @returns What a save of it would send, as text, for telling whether it changed. */
 const signatureOf = (layout: EditorLayout): string => JSON.stringify(layoutToSave(layout));
 
+const isLayout = (value: unknown): value is EditorLayout => {
+  const layout = value as Partial<EditorLayout> | null;
+  return !!layout && Array.isArray(layout.boxes) && Array.isArray(layout.notes) && Array.isArray(layout.anchors)
+    && Array.isArray(layout.boundaries);
+};
+
+/** @param diagramId A diagram. @returns The key of its browser draft. */
+export const diagramDraftKey = (diagramId: string): string => `architecture.diagram.${diagramId}`;
+
 /**
  * @param projectId The diagram's project.
  * @param diagramId The diagram.
  */
 export function useDiagramEditor(projectId: string, diagramId: string): DiagramEditor {
   const api = useMemo(() => projectDiagramApi(projectId), [projectId]);
+  const userId = useAuth().user?.id ?? "";
+  const [stale, setStale] = useState(false);
   const [diagram, setDiagramState] = useState<ArchitectureDiagram | null>(null);
   // The diagram and the history as last set, which a call made before the next render (`editAndSave` just after a read) relies on.
   const diagramRef = useRef<ArchitectureDiagram | null>(null);
@@ -124,7 +146,16 @@ export function useDiagramEditor(projectId: string, diagramId: string): DiagramE
         const justSaved = typeof discard === "object" ? discard : null;
         const replace = discard === true || !loaded.current || (justSaved !== null && signatureOf(latest.current) === signatureOf(justSaved));
         if (replace) {
-          setHistory(startHistory(layoutFromView(resolved)));
+          const stored = startHistory(layoutFromView(resolved));
+          const draft = discard !== true && !loaded.current && !record.is_archived
+            ? readEditorDraft(userId, diagramDraftKey(diagramId), isLayout) : null;
+          if (draft && signatureOf(draft.value) !== signatureOf(stored.present)) {
+            setHistory(commit(stored, mergeView(draft.value, resolved)));
+            setStale(draft.baseVersion !== record.version);
+          } else {
+            setHistory(stored);
+            setStale(false);
+          }
           setConflict(false);
         } else {
           setHistory((h) => {
@@ -137,7 +168,7 @@ export function useDiagramEditor(projectId: string, diagramId: string): DiagramE
       .catch((err) => {
         if (mine === request.current) setLoadError(toErrorMessage(err, "This diagram could not be found, or you do not have access to it."));
       });
-  }, [api, diagramId, setDiagram, setHistory]);
+  }, [api, diagramId, userId, setDiagram, setHistory]);
 
   // A different diagram (opening an element's inside from a diagram reuses this page) starts from its own stored layout,
   // never merged into the previous diagram's boxes.
@@ -194,8 +225,12 @@ export function useDiagramEditor(projectId: string, diagramId: string): DiagramE
     return true;
   }, [store, read, api, diagramId]);
 
+  const signature = useMemo(() => signatureOf(history.present), [history.present]);
   return {
-    diagram, view, model, layout: history.present, loadError, saveError, conflict, saving,
+    diagram, view, model, layout: history.present, loadError, saveError, conflict: conflict || stale, saving,
+    signature, baseVersion: diagram?.version ?? 0,
+    // Only while the diagram held is the one asked for: after a change of address the old layout is never kept or saved under the new one.
+    draftKey: diagram && diagram.id === diagramId && !diagram.is_archived ? diagramDraftKey(diagramId) : null,
     dirty: isDirty(history), canUndo: history.past.length > 0, canRedo: history.future.length > 0,
     edit: (change) => setHistory((h) => commit(h, change(h.present))),
     editAndSave: (change) => {
