@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f and 2g are done; the triage of Phase 2 added Phases 2c to 2i. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g and 2h are done; the triage of Phase 2 added Phases 2c to 2i. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-10 / 32 phases complete. Next: Phase 2h (module route coverage check and the missing browser specifications).
+11 / 32 phases complete. Next: Phase 2i (behaviour parity of editors and record actions).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -20,7 +20,7 @@
 | 2e | Consistency fixes: Decision Types get an organisation tier | 4, 16 | [x] |
 | 2f | Consistency fixes: review dates for the approved-record types | 4, 16 | [x] |
 | 2g | Consistency fixes: Compliance and Traceability reports in the report designer | 4, 16 | [x] |
-| 2h | Consistency fixes: module route coverage check and the missing browser specifications | 4, 16 | [ ] |
+| 2h | Consistency fixes: module route coverage check and the missing browser specifications | 4, 16 | [x] |
 | 2i | Consistency fixes: behaviour parity of editors and record actions (survey, triage, fixes) | 4, 16 | [ ] |
 | 3 | Traceability rules: conditions on the record at the other end of a link (owner scope, approval state) | 1, 5, 12 | [ ] |
 | 3b | Standard end states (Completed, Withdrawn with a reason, Cancelled), for every record type: design and sign-off | 15, 16 | [ ] |
@@ -260,6 +260,7 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Risk:** a screen changed with no end-to-end test; a check with a large baseline that is never burned down.
 - **Outcome:** `scripts/check_route_specs.py` lists every module route (frontend `routes`, project and organisation) that no specification visits, in the CI `docs` job and `.githooks/pre-commit`; its baseline is written empty by adding the missing specifications for the three modules; any other module's gap found is closed here.
 - **Tests:** the check's own test; the new specifications; `check_playwright_shards.py`.
+- **Done 2026-12-19:** see `docs/decisions.md` ("Phase 2h, module screen coverage") and `docs/modules.md` section 4l33. The check reads administration and organisation resource sections as well as routes (56 gaps: 7 routes, 49 sections); a `settings-screens.spec.ts` per module and four route specifications close them, and the baseline is empty.
 
 ### Phase 2i. Consistency fixes: behaviour parity of editors and record actions
 

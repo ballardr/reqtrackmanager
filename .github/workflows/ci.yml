@@ -1503,6 +1503,9 @@ jobs:
       - name: Check module labels are in sentence case
         working-directory: .
         run: python3 scripts/check_label_case.py
+      - name: Check every module screen is opened by a browser specification
+        working-directory: .
+        run: python3 scripts/check_route_specs.py
       - name: Check health probes use 127.0.0.1
         working-directory: .
         run: python3 scripts/check_health_probes.py

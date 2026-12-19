@@ -89,7 +89,7 @@ Decided on 2026-12-18 (**Decided by: User**, except where marked Agent); the rec
 | F12 Evidence tag filter | Fix | Done in Phase 2b |
 | F13 MCP shapes | Covered | Phase 11 |
 | F14 Documentation depth | Covered; System Architecture gains Known limitations and MCP pages | Phase 16 |
-| F15 Browser specifications | Check, then fill the gaps | Phase 2h |
+| F15 Browser specifications | Check, then fill the gaps | Phase 2h (done: `scripts/check_route_specs.py`, `docs/modules.md` section 4l33) |
 | F16 Backend layout | Accepted (Agent: not visible to a user, and a move of released module files would churn imports and history for no behaviour) | none |
 | F17 Editor behaviour | Survey every editor and record action, triage, then fix; autosave for the Architecture editors first | Phase 2i |
 

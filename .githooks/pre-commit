@@ -76,6 +76,14 @@ if staged_matches '^(frontend/src|backend/app|mcp-server|docs/website/docs)/|^(R
   }
 fi
 
+# A screen a module registers is opened by a browser specification; see scripts/check_route_specs.py.
+if staged_matches '^frontend/src/modules/[^/]+/module\.ts$|^tests/playwright/tests/.*\.ts$|^scripts/check_route_specs\.py$'; then
+  python3 "$(git rev-parse --show-toplevel)/scripts/check_route_specs.py" || {
+    echo "pre-commit: add a specification that opens the screen (or a 'route-spec: <address>' comment where a click reaches it), re-stage, and retry." >&2
+    exit 1
+  }
+fi
+
 # A label a module registers is in sentence case; see scripts/check_label_case.py.
 if staged_matches '^frontend/src/modules/[^/]+/module\.ts$|^backend/app/modules/[^/]+/module\.py$|^scripts/check_label_case\.py$'; then
   python3 "$(git rev-parse --show-toplevel)/scripts/check_label_case.py" || {

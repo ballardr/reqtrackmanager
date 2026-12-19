@@ -4653,6 +4653,25 @@ flowchart LR
 - **Documents.** A matrix is laid out with the document limits (5,000 rows, 40 columns); a larger one is left out with a note, not truncated.
 - **Parameters.** A parameter that takes its choices from a provider (`matrix_id`) is a string, not a `uuid`, because the registry rejects both together.
 
+### 4l33. Every module screen is opened by a specification
+
+A module registers screens through `TierAModuleDefinition`: `routes` and `globalRoutes`, and the sections of the administration and organisation resource pages (`orgAdminSections`, `projectAdminSections`, `orgResourceSections`). `scripts/check_route_specs.py` (pre-commit, the CI `docs` job, `backend/tests/test_route_specs.py`) fails a registered screen that no specification under `tests/playwright/tests/` opens, so a screen cannot be added or moved without end-to-end coverage.
+
+```mermaid
+flowchart LR
+    M["module.ts<br/>routes, sections"] --> A["Screen addresses"]
+    S["Specifications<br/>goto, toHaveURL, expectScreenOpens"] --> V["Visited addresses"]
+    A --> C{"Every screen<br/>visited?"}
+    V --> C
+    C -- "no" --> F["Fail: names the screen"]
+    C -- "yes" --> P["Pass"]
+```
+
+- **Matching.** An address matches a screen segment by segment: a static segment must be equal and a screen parameter takes any interpolated segment, so a visit of `.../items/${id}` opens the detail screen and never `.../items/compare`. Optional trailing parameters may be absent. A literal that starts with an interpolation the file cannot resolve matches the tail of a route, and only for a specification inside the same module's directory.
+- **A click-through.** A screen reached only by a click carries `route-spec: <address>` in its specification; an address no module registers is a finding.
+- **A settings screen.** `expectScreenOpens(page, address, label)` (`tests/playwright/tests/modules/moduleScreens.ts`) opens a section, requires its menu entry to be the current page and fails on an API error status or an uncaught page error while it loads. A new section is added to the module's `settings-screens.spec.ts`.
+- **Limits.** The check proves an address is opened, not what the specification asserts; a tab or `?view=` of a screen is not an address of its own.
+
 ---
 
 ## Where to go next

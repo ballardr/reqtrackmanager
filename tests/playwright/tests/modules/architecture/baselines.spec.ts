@@ -47,6 +47,7 @@ test.describe("System Architecture: baselines", () => {
 
     await test.step("the baseline lists its records and opens one as it stood", async () => {
       await page.getByRole("link", { name: baselineName }).click();
+      await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/architecture/baselines/[0-9a-f-]+$`));
       const elements = page.getByRole("table", { name: "Elements" });
       await expect(elements.getByText(gateway)).toBeVisible();
       await expect(elements.getByText(cloud)).toBeVisible();
