@@ -2275,7 +2275,10 @@ The issues a check found on a record's content (a state machine diagram's valida
 - **Auto-save is on by default** and is one choice for every editor that uses the hook; with it off, changes stay as a draft in this browser until Save.
 - **A draft made against an older version is restored with the conflict notice**, never stored over the newer save; Reload discards it.
 - **The browser is asked before it closes only when the draft could not be kept.**
-- **A new editor** takes all four pieces; one that cannot (it saves a server draft ahead of a Publish step, like the report designer) states why in the consistency report.
+- **An editor that must not save by itself still keeps a draft.** A save that publishes to every viewer, stores a version with a note or writes one audited update per record is chosen by the person, never by a timer: the report pack editor, the record grid and (by the person's choice) the overview editor. Such an editor keeps its unsaved changes with `useEditorDraft` (the browser draft, without Auto-save), puts them back when it is opened again (a draft made against changed content is dropped or shown with the conflict notice, never saved over it), offers the Save key, and leaves without asking while the draft is kept. `useEditorAutoSave` is `useEditorDraft` plus the Auto-save choice.
+- **The browser is asked before a tab closes through `useUnsavedWarning` only**, never a hand-written `beforeunload` listener (`scripts/check_unsaved_warning.py`, empty baseline). The status sentence of an editor with a draft comes from `saveStatusLine` (`utils/editorStatus.ts`), so the wording is the same in every editor.
+- **Auto-save changes the controls.** With it on, the editor's primary button is **Done** (it stores what is waiting and leaves) and there is no Cancel (`FormActions hideCancel`); with it off, Save and Cancel as in any form. A dialog around such an editor asks to discard only while Auto-save is off.
+- **A new editor** takes the pieces that fit it; one that cannot (it saves a server draft ahead of a Publish step, like the report designer) states why in the consistency report.
 
 ## Pattern: text view of a record or diagram
 

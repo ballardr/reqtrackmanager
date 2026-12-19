@@ -5,19 +5,20 @@
  *
  * Responsibilities:
  * - The person's Auto-save choice, one for every editor that uses this hook, on until they change it.
- * - Keep unsaved changes as a browser draft (`utils/editorDrafts`) and remove it once nothing is unsaved.
+ * - Keep unsaved changes as a browser draft and remove it once nothing is unsaved (`useEditorDraft`).
  * - With Auto-save on, save once editing pauses, and save what is waiting when the editor is left.
  *
  * Design decisions:
  * - The caller says when saving must wait (`paused`): a newer version on the server, a question that needs the person's
  *   answer, or content the server has refused. The draft is kept meanwhile.
  *
- * Dependencies: `utils/editorDrafts`, `useUiPreference`, `useAuth`.
+ * Dependencies: `useEditorDraft`, `utils/editorDrafts`, `useUiPreference`, `useAuth`.
  */
-import { useEffect, useSyncExternalStore } from "react";
+import { useEffect } from "react";
 
 import { useAuth } from "../context/AuthContext";
-import { editorDraftFailed, removeEditorDraft, subscribeEditorDrafts, writeEditorDraft } from "../utils/editorDrafts";
+import { removeEditorDraft } from "../utils/editorDrafts";
+import { useEditorDraft } from "./useEditorDraft";
 import { useLatest } from "./useLatest";
 import { useUiPreference } from "./useUiPreference";
 
@@ -53,14 +54,8 @@ export function useEditorAutoSave<T>({
 }): { autosave: boolean; setAutosave: (next: boolean) => void; draftKept: boolean } {
   const userId = useAuth().user?.id ?? "";
   const [autosave, setAutosave] = useUiPreference<boolean>(AUTOSAVE_PREFERENCE, true);
-  const latestValue = useLatest(value);
+  const { draftKept } = useEditorDraft({ draftKey, value, baseVersion, signature, dirty });
   const latest = useLatest({ draftKey, userId, due: autosave && dirty && !paused && !saving, onSave });
-
-  useEffect(() => {
-    if (!userId || !draftKey || latestValue.current === null) return;
-    if (dirty) writeEditorDraft(userId, draftKey, { baseVersion, value: latestValue.current });
-    else removeEditorDraft(userId, draftKey);
-  }, [userId, draftKey, baseVersion, signature, dirty, latestValue]);
 
   useEffect(() => {
     if (!autosave || !dirty || paused || saving || !draftKey) return;
@@ -75,8 +70,5 @@ export function useEditorAutoSave<T>({
     void save().then((stored) => { if (stored) removeEditorDraft(user, key); });
   }, [latest]);
 
-  const failed = useSyncExternalStore(
-    subscribeEditorDrafts, () => draftKey !== null && editorDraftFailed(userId, draftKey),
-  );
-  return { autosave, setAutosave, draftKept: !failed };
+  return { autosave, setAutosave, draftKept };
 }

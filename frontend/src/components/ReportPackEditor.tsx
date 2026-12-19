@@ -7,8 +7,12 @@
  * - Loads a pack and edits its definition as structured parts (`ReportPackEntriesEditor`,
  *   `ReportPackVariablesEditor`) held as one draft; Save sends the whole definition with the version the author
  *   started from, so a concurrent save is reported (409) instead of overwritten, and the server's positioned
- *   problems are listed. Client-only draft ids are dropped on save. Save is held back while a JSON box is invalid
- *   or nothing has changed, and leaving with unsaved changes warns.
+ *   problems are listed. Client-only draft ids are dropped on save. Save is held back while a JSON box is invalid,
+ *   nothing has changed or a newer version is stored.
+ * - Keeps unsaved changes as a browser draft (`useEditorDraft`) and puts them back when the pack is opened again; a draft
+ *   made against an older version is restored with `EditorConflictNotice`. Cmd or Ctrl+S opens the note popover of Save
+ *   new version. There is no Auto-save: every save is a new version with a note, so saving by itself would fill the
+ *   history.
  * - Shows a pack shared from elsewhere read-only (with "make a copy"), while its saved sets can still be overridden
  *   for this project (`ReportPackSetsPanel`). Saved sets belong to the pack, not a version, so a new version leaves
  *   them untouched.
@@ -30,12 +34,17 @@ import {
 import { reportDuplicateApi, type DuplicateResult, type ReportDuplicateApi } from "../api/reportDuplicate";
 import { reportsApi } from "../api/reports";
 import { conflictVersion } from "../api/reportLayouts";
+import { useAuth } from "../context/AuthContext";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
+import { useEditorDraft } from "../hooks/useEditorDraft";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
+import { readEditorDraft, removeEditorDraft } from "../utils/editorDrafts";
+import { saveStatusLine } from "../utils/editorStatus";
 import { canonicalJson, newUid, type LayoutChoice } from "../utils/reportPackDraft";
 import { Badge } from "./Badge";
 import { ConfirmDialog } from "./ConfirmDialog";
+import { EditorConflictNotice } from "./EditorConflictNotice";
 import { FileNameField } from "./FileNameField";
 import { RecordHeader } from "./RecordHeader";
 import { ReportDuplicateDialog } from "./ReportDuplicateDialog";
@@ -48,7 +57,20 @@ import { Spinner } from "./Spinner";
 import { Tabs, tabPanelProps, type TabDef } from "./Tabs";
 
 type Tab = "reports" | "variables" | "sets" | "history";
-type Dialog = "details" | "delete" | "reload" | "leave" | "duplicate";
+type Dialog = "details" | "delete" | "discard" | "leave" | "duplicate";
+
+/** What the browser keeps of an unsaved pack. */
+interface PackDraft {
+  entries: DraftEntry[];
+  variables: DraftVariable[];
+  fileName: string;
+}
+
+/** @returns Whether `value` has the shape of a kept pack draft. */
+function isPackDraft(value: unknown): value is PackDraft {
+  const draft = value as Partial<PackDraft> | null;
+  return typeof draft === "object" && draft !== null && Array.isArray(draft.entries) && Array.isArray(draft.variables) && typeof draft.fileName === "string";
+}
 
 /** The definition a draft stands for (client ids dropped, empty parts left out). */
 function definitionOf(entries: DraftEntry[], variables: DraftVariable[], fileName: string): ReportPackDefinition {
@@ -73,6 +95,7 @@ export function ReportPackEditor({
 }: { api: ReportPackApi; packId: string; backTo: string; duplicateApi?: ReportDuplicateApi }) {
   const strings = useStrings();
   const text = strings.reportPacks;
+  const userId = useAuth().user?.id ?? "";
   const { showToast } = useToast();
   const navigate = useNavigate();
   const duplicateApi = useMemo(() => duplicateApiProp ?? reportDuplicateApi(api.scope), [duplicateApiProp, api.scope]);
@@ -91,17 +114,20 @@ export function ReportPackEditor({
   const [reports, setReports] = useState<ReportChoice[]>([]);
   const [catalogue, setCatalogue] = useState<ReportFieldCatalogue | null>(null);
   const [versions, setVersions] = useState<ReportPackVersionSummary[] | null>(null);
+  const draftKey = `report-pack.${api.scope.kind}.${api.scope.id}.${packId}`;
   const inProject = api.scope.kind === "project";
 
-  const load = useCallback(async () => {
+  /** Reads the pack; `restore` puts back the browser draft of unsaved changes, if there is one. */
+  const load = useCallback(async (restore: boolean) => {
     try {
       const loaded = await api.get(packId);
       const definition = loaded.current.definition;
+      const draft = restore && loaded.editable ? readEditorDraft(userId, draftKey, isPackDraft) : null;
       setDetail(loaded);
-      setEntries(definition.entries.map((entry) => ({ uid: newUid(), entry })));
-      setVariables((definition.variables ?? []).map((variable) => ({ uid: newUid(), variable })));
-      setFileName(definition.file_name ?? "");
-      setConflict(false);
+      setEntries(draft?.value.entries ?? definition.entries.map((entry) => ({ uid: newUid(), entry })));
+      setVariables(draft?.value.variables ?? (definition.variables ?? []).map((variable) => ({ uid: newUid(), variable })));
+      setFileName(draft?.value.fileName ?? definition.file_name ?? "");
+      setConflict(draft !== null && draft.baseVersion !== loaded.current_version);
       setProblems([]);
       setInvalid(new Set());
       setLoadFailed(null);
@@ -109,7 +135,7 @@ export function ReportPackEditor({
     } catch (err) {
       setLoadFailed(toErrorMessage(err, strings.common.error));
     }
-  }, [api, packId, strings.common.error]);
+  }, [api, packId, userId, draftKey, strings.common.error]);
 
   const loadTools = useCallback(async () => {
     const layoutCalls = reportLayoutApi(api.scope);
@@ -126,18 +152,19 @@ export function ReportPackEditor({
     if (fields.status === "fulfilled") setCatalogue(fields.value);
   }, [api.scope]);
 
-  useLoadOnChange(load, [api.scope.kind, api.scope.id, packId]);
+  useLoadOnChange(() => load(true), [api.scope.kind, api.scope.id, packId]);
   useLoadOnChange(loadTools, [api.scope.kind, api.scope.id]);
 
   const definition = useMemo(() => definitionOf(entries, variables, fileName), [entries, variables, fileName]);
   const dirty = detail !== null && signature(definition) !== signature(detail.current.definition);
 
-  useEffect(() => {
-    if (!dirty) return undefined;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  const draftValue = useMemo<PackDraft>(() => ({ entries, variables, fileName }), [entries, variables, fileName]);
+  const { draftKept } = useEditorDraft({
+    draftKey: detail?.editable ? draftKey : null, value: draftValue, baseVersion: detail?.current_version ?? 0,
+    signature: signature(definition), dirty,
+  });
+  const [savedAt, setSavedAt] = useState<Date | null>(null);
+  const canSave = dirty && invalid.size === 0 && !conflict && !saving && detail?.editable === true;
 
   useEffect(() => {
     if (tab !== "history" || versions !== null) return;
@@ -160,6 +187,7 @@ export function ReportPackEditor({
       showToast(result.current_version === detail.current_version ? text.noChanges : text.saved(result.current_version));
       setDetail(result);
       setVersions(null);
+      setSavedAt(new Date());
       return true;
     } catch (err) {
       const newer = conflictVersion(err);
@@ -173,9 +201,25 @@ export function ReportPackEditor({
     }
   }
 
+  /** Leaves for the list; asks first only when the browser could not keep the unsaved changes. */
   function leave() {
-    if (dirty) setDialog("leave");
+    if (dirty && !draftKept) setDialog("leave");
     else navigate(backTo);
+  }
+
+  /** Drops the unsaved changes and the browser draft and shows the stored pack. */
+  function reload() {
+    removeEditorDraft(userId, draftKey);
+    void load(false);
+  }
+
+  /** Reads the pack's own details after an edit of its name or description, keeping unsaved changes. */
+  async function refreshDetails() {
+    try {
+      setDetail(await api.get(packId));
+    } catch (err) {
+      showToast(toErrorMessage(err, strings.common.error), "error");
+    }
   }
 
   /** Opens the copy the server made, in its editor at the tier it landed in. */
@@ -228,12 +272,7 @@ export function ReportPackEditor({
       {!editable && tab !== "sets" && (
         <div className="card" role="note"><span className="text-muted">{text.readOnlyNotice(originLabel.toLowerCase())}</span></div>
       )}
-      {conflict && (
-        <div className="card stack" role="alert">
-          <span style={{ color: "var(--color-danger)" }}>{text.conflict}</span>
-          <div><button type="button" className="btn" onClick={() => setDialog("reload")}>{text.reload}</button></div>
-        </div>
-      )}
+      {conflict && <EditorConflictNotice record="report pack" onReload={reload} />}
       {problems.length > 0 && (
         <div className="card stack" role="alert">
           <strong>{text.problemsHeading}</strong>
@@ -286,8 +325,16 @@ export function ReportPackEditor({
 
       {editable && (tab === "reports" || tab === "variables") && (
         <div className="row" style={{ alignItems: "flex-end", flexWrap: "wrap" }}>
-          <SaveVersionButton disabled={!dirty || invalid.size > 0} saving={saving} onSave={save} />
+          <SaveVersionButton disabled={!canSave} saving={saving} onSave={save} shortcut />
+          {dirty && (
+            <button type="button" className="btn" disabled={saving} onClick={() => setDialog("discard")}>{text.discard}</button>
+          )}
           {invalid.size > 0 && <span className="text-muted">{text.needsInvalidFix}</span>}
+          {dirty && !draftKept && (
+            <span role="status" aria-label={text.saveStatus} style={{ color: "var(--color-danger)" }}>
+              {saveStatusLine({ notSaved: null, saving, autosave: false, dirty, draftKept, savedAt }).status}
+            </span>
+          )}
         </div>
       )}
 
@@ -298,7 +345,7 @@ export function ReportPackEditor({
           onClose={() => setDialog(null)}
           onSaved={() => {
             showToast(text.detailsSaved);
-            void load();
+            void refreshDetails();
           }}
         />
       )}
@@ -324,13 +371,13 @@ export function ReportPackEditor({
           note={dirty ? strings.reportDuplicate.unsavedNote : undefined} onClose={() => setDialog(null)} onDuplicated={openDuplicate}
         />
       )}
-      {dialog === "reload" && (
+      {dialog === "discard" && (
         <ConfirmDialog
-          title={text.reloadTitle}
-          message={text.reloadMessage}
-          confirmLabel={text.reload}
+          title={text.discardTitle}
+          message={text.discardMessage}
+          confirmLabel={text.discard}
           onCancel={() => setDialog(null)}
-          onConfirm={() => { setDialog(null); void load(); }}
+          onConfirm={() => { setDialog(null); reload(); }}
         />
       )}
       {dialog === "leave" && (

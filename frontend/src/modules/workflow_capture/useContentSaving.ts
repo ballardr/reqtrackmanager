@@ -13,12 +13,13 @@
  * - Content the server refused is not sent again until it changes, and nothing is sent automatically while a question
  *   is waiting for an answer or the stored content is newer.
  *
- * Dependencies: `hooks/useEditorAutoSave`.
+ * Dependencies: `hooks/useEditorAutoSave`, `utils/editorStatus`.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { useToast } from "../../context/ToastContext";
 import { useEditorAutoSave } from "../../hooks/useEditorAutoSave";
+import { saveStatusLine } from "../../utils/editorStatus";
 import type { ContentEditor } from "./contentEditor";
 
 export interface ContentSaving {
@@ -35,8 +36,6 @@ export interface ContentSaving {
   discard: () => void;
   reload: () => void;
 }
-
-const time = (at: Date) => at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
 
 export function useContentSaving<M>(editor: ContentEditor<M>, delayMs?: number): ContentSaving {
   const { showToast } = useToast();
@@ -79,32 +78,10 @@ export function useContentSaving<M>(editor: ContentEditor<M>, delayMs?: number):
     onSave: () => run(undefined, true),
   });
 
-  // A reload or closed tab loses nothing that the browser draft holds, so the browser asks only when it could not.
-  const atRisk = dirty && !draftKept;
-  useEffect(() => {
-    if (!atRisk) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [atRisk]);
-
-  let status = savedAt ? `Saved ${time(savedAt)}` : "No unsaved changes";
-  let problem = false;
-  if (conflict) {
-    status = "Not saved: the workflow was changed by someone else";
-    problem = true;
-  } else if (dirty && unanswered) {
-    status = "Not saved: removed steps have links or comments";
-    problem = true;
-  } else if (failure !== null) {
-    status = `Not saved: ${failure}`;
-    problem = true;
-  } else if (saving || (autosave && dirty)) {
-    status = "Saving…";
-  } else if (dirty) {
-    status = draftKept ? "Unsaved changes kept in this browser" : "Unsaved changes could not be kept in this browser";
-    problem = !draftKept;
-  }
+  const notSaved = conflict ? "the workflow was changed by someone else"
+    : dirty && unanswered ? "removed steps have links or comments"
+    : failure;
+  const { status, problem } = saveStatusLine({ notSaved, saving, autosave, dirty, draftKept, savedAt });
 
   return {
     autosave, setAutosave, status, problem, conflict, choosing,

@@ -20,6 +20,17 @@ export const SaveAndCancelReportClicks: Story = {
   },
 };
 
+/** A form that saves as it goes has Done as its one way out, and no Cancel. */
+export const AFormThatSavesAsItGoesHasOnlyDone: Story = {
+  args: { onCancel: fn(), onSave: fn(), saveLabel: "Done", hideCancel: true },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.queryByRole("button", { name: "Cancel" })).not.toBeInTheDocument();
+    await userEvent.click(canvas.getByRole("button", { name: "Done" }));
+    await expect(args.onSave).toHaveBeenCalledTimes(1);
+  },
+};
+
 export const InvalidFormDisablesSave: Story = {
   args: { onCancel: fn(), onSave: fn(), saveDisabled: true },
   play: async ({ canvasElement }) => {

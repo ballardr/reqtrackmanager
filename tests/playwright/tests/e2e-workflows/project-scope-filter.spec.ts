@@ -1,6 +1,6 @@
 import { expect, type APIRequestContext, test } from "@playwright/test";
 
-import { deleteOrgOnCleanup, installCleanupHook, loginAs, PASSWORD } from "./helpers";
+import { deleteOrgOnCleanup, finishOverviewEdit, installCleanupHook, loginAs, PASSWORD } from "./helpers";
 
 // Deletes this file's disposable orgs after each test (see deleteOrgOnCleanup).
 installCleanupHook();
@@ -182,8 +182,7 @@ test.describe("list scope filter across nested projects", () => {
       await expect(page.getByRole("combobox", { name: SCOPE_LABEL })).toHaveCount(0);
       await page.getByRole("button", { name: "Customise overview" }).click();
       await page.getByRole("combobox", { name: SCOPE_LABEL }).selectOption({ label: "This + parent projects" });
-      await page.getByRole("button", { name: "Save" }).click();
-      await expect(page.getByText("Overview saved.")).toBeVisible();
+      await finishOverviewEdit(page);
       const totals = page.locator('[data-widget-id="record-totals"]');
       await expect(totals.locator(".card", { hasText: "Total records" })).toContainText(/Requirements\s*2(?!\d)/);
       // A figure read beyond this project says so.

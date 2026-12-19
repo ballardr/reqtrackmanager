@@ -4,14 +4,16 @@ import { expect, type MockInstance, spyOn, within } from "storybook/test";
 import { api } from "../api/client";
 import { buildFieldCatalogue, buildLayoutSummary } from "../testing/reportLayoutFixtures";
 import { buildForm, buildPackDetail } from "../testing/reportPackFixtures";
-import { withRouter, withToast } from "../testing/storybook-helpers";
+import { withEditorChoices, withRouter, withToast } from "../testing/storybook-helpers";
+import { clearEditorDrafts } from "../utils/editorDrafts";
 import { ReportPackPage } from "./ReportPackPage";
 
 /** The editor of one pack, opened by URL for a project or for an organisation. */
 const meta: Meta<typeof ReportPackPage> = {
   title: "Pages/ReportPackPage",
   component: ReportPackPage,
-  decorators: [withToast()],
+  decorators: [withToast(), withEditorChoices(false)],
+  beforeEach: () => { clearEditorDrafts(); },
 };
 export default meta;
 

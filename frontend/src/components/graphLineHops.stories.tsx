@@ -61,24 +61,29 @@ export const TheLaterLineHopsWhateverTheListOrder: Story = {
   },
 };
 
-/** Crossing lines: `pairs` horizontal and `pairs` vertical, each horizontal crossing every vertical. */
-function crossingLines(pairs: number): HopLine[] {
+/** `clusters` separate crossings (one horizontal and one vertical line each, 300 units apart), so each line crosses one other whatever the count. */
+function crossingClusters(clusters: number): HopLine[] {
   const lines: HopLine[] = [];
-  for (let i = 0; i < pairs; i += 1) {
-    lines.push({ id: `h${String(i).padStart(3, "0")}`, start: { x: 0, y: i * 20 }, points: [], end: { x: 4000, y: i * 20 + 7 }, shape: "straight" });
-    lines.push({ id: `v${String(i).padStart(3, "0")}`, start: { x: i * 40, y: 0 }, points: [], end: { x: i * 40 + 5, y: 2100 }, shape: "straight" });
+  for (let i = 0; i < clusters; i += 1) {
+    const x = (i % 10) * 300;
+    const y = Math.floor(i / 10) * 300;
+    const id = String(i).padStart(3, "0");
+    lines.push({ id: `h${id}`, start: { x, y: y + 50 }, points: [], end: { x: x + 200, y: y + 50 }, shape: "straight" });
+    lines.push({ id: `v${id}`, start: { x: x + 100, y }, points: [], end: { x: x + 100, y: y + 100 }, shape: "straight" });
   }
   return lines;
 }
 
-/** The cost of 200 lines (10,000 crossings) grows far slower than testing every pair of lines would (a ratio, so a busy machine does not fail it). */
+/** Four times the lines cost about four times as much, far short of the sixteen times that comparing every pair of lines would take (a ratio, so a busy machine does not fail it). */
 export const IsFastOnAManyLineDrawing: Story = {
   play: async () => {
-    const small = crossingLines(25);
-    const large = crossingLines(100);
-    const { ratio } = growthRatio(() => lineHops(small), () => lineHops(large));
+    const small = crossingClusters(250);
+    const large = crossingClusters(1000);
+    const { ratio, smallMs } = growthRatio(() => lineHops(small), () => lineHops(large));
     const paths = lineHops(large);
+    // The small drawing must take long enough to time, or the ratio is noise.
+    await expect(smallMs).toBeGreaterThan(0.05);
     await expect(ratio).toBeLessThan(RATIO_LIMIT);
-    await expect(paths.size).toBeGreaterThan(90);
+    await expect(paths.size).toBe(1000);
   },
 };

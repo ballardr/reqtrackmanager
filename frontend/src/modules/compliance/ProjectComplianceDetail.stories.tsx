@@ -3,7 +3,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
 import { buildRecordColumns } from "../../testing/recordTablesFixtures";
-import { withToast } from "../../testing/storybook-helpers";
+import { withRouter, withToast } from "../../testing/storybook-helpers";
 import { ProjectComplianceDetail } from "./ProjectComplianceDetail";
 import type { ProjectCompliance, ProjectComplianceStatus } from "./types";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
@@ -53,7 +53,7 @@ function mockApis() {
 const meta: Meta<typeof ProjectComplianceDetail> = {
   title: "Modules/Compliance/ProjectComplianceDetail",
   component: ProjectComplianceDetail,
-  decorators: [withToast()],
+  decorators: [withToast(), withRouter("/")],
 };
 export default meta;
 

@@ -3,7 +3,8 @@ import { expect, spyOn, userEvent, within } from "storybook/test";
 
 import { ApiError, api } from "../api/client";
 import type { ChangeEntry, OverviewLayout, OverviewMetricResult, OverviewMetricSpec, ProjectMetrics } from "../api/types";
-import { buildChangeEntry, buildProject, buildProjectListItem, withRouter, withTerminology } from "../testing/storybook-helpers";
+import { buildChangeEntry, buildProject, buildProjectListItem, withEditorChoices, withRouter, withTerminology } from "../testing/storybook-helpers";
+import { clearEditorDrafts } from "../utils/editorDrafts";
 import { ProjectOverviewPage } from "./ProjectOverviewPage";
 
 const metrics: ProjectMetrics = {
@@ -87,7 +88,8 @@ const activity: ChangeEntry[] = [buildChangeEntry({ action: "updated", actor_dis
 const meta: Meta<typeof ProjectOverviewPage> = {
   title: "Pages/ProjectOverviewPage",
   component: ProjectOverviewPage,
-  decorators: [withRouter("/projects/project-1", "/projects/:projectId"), withTerminology()],
+  decorators: [withRouter("/projects/project-1", "/projects/:projectId"), withTerminology(), withEditorChoices(false)],
+  beforeEach: () => { clearEditorDrafts(); },
 };
 export default meta;
 

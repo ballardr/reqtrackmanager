@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i and 2j are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j and 2k are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-13 / 34 phases complete. Next: Phase 2k (the editors that hold their own unsaved state).
+14 / 34 phases complete. Next: Phase 3 (conditions on the record at the other end of a link).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -23,7 +23,7 @@
 | 2h | Consistency fixes: module route coverage check and the missing browser specifications | 4, 16 | [x] |
 | 2i | Consistency fixes: behaviour parity of editors and record actions (survey, triage, auto-save, conflict notice, Save key) | 4, 16 | [x] |
 | 2j | Consistency fixes: copy a diagram, and one copy mechanism for records | 4, 16 | [x] |
-| 2k | Consistency fixes: the editors that hold their own unsaved state (overview dashboard, report pack, record grid) | 4, 16 | [ ] |
+| 2k | Consistency fixes: the editors that hold their own unsaved state (overview dashboard, report pack, record grid) | 4, 16 | [x] |
 | 3 | Traceability rules: conditions on the record at the other end of a link (owner scope, approval state) | 1, 5, 12 | [ ] |
 | 3b | Standard end states (Completed, Withdrawn with a reason, Cancelled), for every record type: design and sign-off | 15, 16 | [ ] |
 | 3c | Standard end states: build and migration, every record type | 15, 16 | [ ] |
@@ -288,6 +288,7 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Risk:** a fourth variation of saving beside the shared pieces; moving an editor that has its own reason to differ.
 - **Outcome:** each is read against `useEditorAutoSave`, `AutoSaveStatus`, `EditorConflictNotice` and `useSaveShortcut`; where it fits it moves to them (and its call sites with it); where it does not, the reason is recorded in the consistency report.
 - **Tests:** Storybook and Playwright for each change.
+- **Done 2026-12-19:** see `docs/decisions.md` ("Phase 2k, editors that hold their own unsaved state") and the style guide's "Pattern: editor saving". The user chose a browser draft, the Save key and one warning for all three, and Auto-save for the overview editor; the pack and the grid have none, for the reasons in the consistency report.
 
 ### Phase 3. Conditions on the record at the other end of a link (items 5, 12)
 

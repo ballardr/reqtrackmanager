@@ -4674,14 +4674,17 @@ flowchart LR
 
 ### 4l34. Editors save through shared pieces
 
-An editor that holds unsaved changes (the System Architecture diagram and state machine diagram editors, the Workflow Capture views) stores them through `hooks/useEditorAutoSave`, shows them through `components/AutoSaveStatus`, reports a newer stored version through `components/EditorConflictNotice` and answers the Save key through `hooks/useSaveShortcut`. A module wraps the first in its own hook (`modules/architecture/useDrawingSaving.ts`); no module adds its own timer, draft store or notice. See the style guide's "Pattern: editor saving".
+An editor that holds unsaved changes (the System Architecture diagram and state machine diagram editors, the Workflow Capture views, the overview editor) stores them through `hooks/useEditorAutoSave`, shows them through `components/AutoSaveStatus` and `utils/editorStatus`, reports a newer stored version through `components/EditorConflictNotice` and answers the Save key through `hooks/useSaveShortcut`. A module wraps the first in its own hook (`modules/architecture/useDrawingSaving.ts`); no module adds its own timer, draft store or notice. An editor whose save must be the person's own act (the report pack editor, the record grid) keeps its draft with `hooks/useEditorDraft` and takes the other pieces that fit. Every editor warns before a tab closes through `hooks/useUnsavedWarning` only. See the style guide's "Pattern: editor saving".
 
 ```mermaid
 flowchart LR
     E["Editor hook<br/>signature, version, draftKey, save"] --> W["Module saving hook"]
-    W --> A["useEditorAutoSave<br/>draft, pause, save"]
-    A --> D["utils/editorDrafts"]
-    W --> S["AutoSaveStatus"]
+    W --> A["useEditorAutoSave<br/>Auto-save choice, pause, save"]
+    A --> R["useEditorDraft<br/>draft, kept or not"]
+    P["Pack editor, record grid"] --> R
+    R --> D["utils/editorDrafts"]
+    R --> U["useUnsavedWarning"]
+    W --> S["AutoSaveStatus + saveStatusLine"]
     W --> C["EditorConflictNotice"]
     K["useSaveShortcut"] --> W
 ```

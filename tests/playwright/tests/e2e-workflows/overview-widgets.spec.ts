@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 
 import { chooseMarkdownView, markdownField } from "../markdownViews";
 import {
-  apiHeaders, createDisposableProject, ensureExpanded, installCleanupHook, loginAs, onCleanup, ORG_NAMES, PASSWORD, PERSONAS, selectOrgAdminGroup,
+  apiHeaders, createDisposableProject, ensureExpanded, finishOverviewEdit, installCleanupHook, loginAs, onCleanup, ORG_NAMES, PASSWORD, PERSONAS, selectOrgAdminGroup,
 } from "./helpers";
 
 const API = "http://localhost:8000/api/v1";
@@ -49,7 +49,7 @@ test.describe("project overview widgets", () => {
     await test.step("Customise overview turns the page into the editor, with the actions in a bar that stays on screen", async () => {
       await page.getByRole("button", { name: "Customise overview" }).click();
       const editor = page.locator('[data-overview-editor="project"]');
-      await expect(editor.getByRole("button", { name: "Save" })).toBeVisible();
+      await expect(editor.getByRole("button", { name: "Save", exact: true }).or(editor.getByRole("button", { name: "Done", exact: true }))).toBeVisible();
       const counter = editor.getByText(/^\d+ of 24 widgets$/);
       await expect(counter).toBeVisible();
       initialWidgets = Number((await counter.innerText()).match(/^\d+/)![0]);
@@ -117,8 +117,7 @@ test.describe("project overview widgets", () => {
     });
 
     await test.step("saving shows the layout to everyone: the tiles swapped, the note, and no rejected-change-requests tile", async () => {
-      await page.locator('[data-overview-editor="project"]').getByRole("button", { name: "Save" }).click();
-      await expect(page.getByText("Overview saved.")).toBeVisible();
+      await finishOverviewEdit(page, page.locator('[data-overview-editor="project"]'));
       await expect(page.locator(".overview-widget").first()).toHaveAttribute("data-widget-id", "file-count");
       await expect(page.locator('[data-widget-id="cr-rejected"]')).toHaveCount(0);
       await page.reload();
@@ -164,8 +163,7 @@ test.describe("project overview widgets", () => {
     });
 
     await test.step("saved, the note is formatted for everyone and the diagram is an image, not live markup", async () => {
-      await editor.getByRole("button", { name: "Save" }).click();
-      await expect(page.getByText("Overview saved.")).toBeVisible();
+      await finishOverviewEdit(page, editor);
       await page.reload();
       const widget = page.locator('[data-widget-type="text"]');
       await expect(widget.getByRole("heading", { name: "Release plan" })).toBeVisible();
@@ -243,13 +241,26 @@ test.describe("project overview widgets", () => {
       const editor = dialog.locator('[data-overview-editor="organisation"]');
       // The default has no data of its own: each widget is a labelled block.
       await expect(editor.locator("[data-placeholder]").first()).toBeVisible();
+      // With Auto-save on, closing stores what is waiting and never asks; the prompt belongs to saving by Save, so the
+      // choice is turned off here (its switch is in the dialog header) and put back afterwards.
+      const switchOn = await dialog.getByRole("switch", { name: "Auto-save" }).getAttribute("aria-checked");
+      if (switchOn === "true") {
+        const stored = page.waitForResponse((r) => r.url().includes("/auth/me/preferences") && r.ok());
+        await dialog.getByRole("switch", { name: "Auto-save" }).click();
+        await stored;
+        onCleanup(async (request) => {
+          await request.patch(`${API}/auth/me/preferences`, {
+            headers: await apiHeaders(request, email), data: { ui_preferences: { "editor-autosave": true } },
+          });
+        });
+      }
       await editor.getByRole("button", { name: "Hide Files", exact: true }).click();
       // Closing with unsaved changes asks first; keeping the edits leaves the dialog open.
       await page.keyboard.press("Escape");
       await expect(page.getByRole("dialog", { name: /Discard/ })).toBeVisible();
       await page.getByRole("dialog", { name: /Discard/ }).getByRole("button", { name: "Keep editing" }).click();
       await expect(dialog).toBeVisible();
-      await dialog.getByRole("button", { name: "Save" }).click();
+      await dialog.getByRole("button", { name: "Save", exact: true }).click();
       await expect(page.getByText("Overview saved.")).toBeVisible();
       await expect(dialog).toBeHidden();
       await expect(page.getByText(/^Customised: \d+ widgets?$/)).toBeVisible();

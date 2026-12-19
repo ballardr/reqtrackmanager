@@ -5,13 +5,17 @@ import { MemoryRouter } from "react-router-dom";
 
 import { ApiError } from "../api/client";
 import { buildGrid, failing, fakeRecordTables } from "../testing/recordTablesFixtures";
+import { keptDraft } from "../testing/draftHelpers";
+import { pressSaveKey } from "../testing/saveShortcut";
 import { buildUser, withStatefulAuth } from "../testing/storybook-helpers";
+import { clearEditorDrafts, writeEditorDraft } from "../utils/editorDrafts";
 import { RecordGrid } from "./RecordGrid";
 
 const meta: Meta<typeof RecordGrid> = {
   title: "Components/RecordGrid",
   component: RecordGrid,
-  decorators: [(Story) => <MemoryRouter><Story /></MemoryRouter>, withStatefulAuth(buildUser({ ui_preferences: {} }))],
+  decorators: [(Story) => <MemoryRouter><Story /></MemoryRouter>, withStatefulAuth(buildUser({ id: "user-1", ui_preferences: {} }))],
+  beforeEach: () => { clearEditorDrafts(); },
   args: {
     projectId: "project-1",
     recordType: "pain_point",
@@ -24,6 +28,8 @@ const meta: Meta<typeof RecordGrid> = {
 export default meta;
 
 type Story = StoryObj<typeof RecordGrid>;
+
+const DRAFT_KEY = "record-grid.project-1.pain_point";
 
 /** The grid loads the list with the page's filters and shows the editable columns beside the code and title. */
 export const LoadsTheListWithThePagesFilters: Story = {
@@ -278,5 +284,64 @@ export const ToolbarRendersInThePagesRow: Story = {
     await expect(canvas.getByTestId("host").nextElementSibling!.getBoundingClientRect().left).toBeGreaterThan(host.getByRole("separator").getBoundingClientRect().right);
     // Not duplicated in the grid itself.
     await expect(canvas.getAllByRole("button", { name: "Columns" })).toHaveLength(1);
+  },
+};
+
+/** Unsaved changes are kept as a browser draft while they exist and removed once they are saved. */
+export const ChangesAreKeptAsADraftUntilSaved: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.selectOptions(await canvas.findByRole("combobox", { name: "Severity for PNP-001" }), "Blocker");
+    await waitFor(() => expect(keptDraft(DRAFT_KEY)?.value).toEqual({
+      edits: { r1: { severity: "Blocker" } }, base: { r1: { severity: "" } },
+    }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save 1 change" }));
+    await waitFor(() => expect(args.tables!.saveRow).toHaveBeenCalledTimes(1));
+    await waitFor(() => expect(keptDraft(DRAFT_KEY)).toBeNull());
+  },
+};
+
+/** A draft kept from an earlier visit is put back when the records still hold the values it was made from. */
+export const AKeptDraftIsRestored: Story = {
+  beforeEach: () => {
+    writeEditorDraft("user-1", DRAFT_KEY, { baseVersion: 0, value: { edits: { r1: { severity: "Blocker" } }, base: { r1: { severity: "" } } } });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const severity = await canvas.findByRole("combobox", { name: "Severity for PNP-001" });
+    await waitFor(() => expect(severity).toHaveValue("Blocker"));
+    await expect(severity.closest("td")).toHaveClass("record-grid__cell--changed");
+    await expect(canvas.getByRole("button", { name: "Save 1 change" })).toBeEnabled();
+  },
+};
+
+/** A change whose record changed since the draft was made is not restored, and the person is told. */
+export const AChangeToARecordThatChangedIsNotRestored: Story = {
+  beforeEach: () => {
+    writeEditorDraft("user-1", DRAFT_KEY, {
+      baseVersion: 0,
+      value: { edits: { r1: { severity: "Blocker" }, r2: { priority: "Low" } }, base: { r1: { severity: "Minor" }, r2: { priority: "High" } } },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(await within(document.body).findByText("1 unsaved change was not restored because the record changed.")).toBeInTheDocument();
+    await expect(canvas.getByRole("combobox", { name: "Severity for PNP-001" })).toHaveValue("");
+    await expect(canvas.getByRole("combobox", { name: "Priority for PNP-002" })).toHaveValue("Low");
+    await expect(canvas.getByRole("button", { name: "Save 1 change" })).toBeEnabled();
+  },
+};
+
+/** The Save key saves the changes like the Save button, and does nothing when there are none. */
+export const TheSaveKeySavesTheChanges: Story = {
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    const severity = await canvas.findByRole("combobox", { name: "Severity for PNP-001" });
+    await pressSaveKey();
+    await expect(args.tables!.saveRow).not.toHaveBeenCalled();
+    await userEvent.selectOptions(severity, "Blocker");
+    await pressSaveKey();
+    await waitFor(() => expect(args.tables!.saveRow).toHaveBeenCalledTimes(1));
+    await expect(await within(document.body).findByText("1 saved.")).toBeInTheDocument();
   },
 };

@@ -7,7 +7,10 @@ import { saveVersion } from "../testing/saveVersionHelpers";
 import { buildFieldCatalogue, buildLayoutSummary } from "../testing/reportLayoutFixtures";
 import { buildDuplicateApi } from "../testing/reportDuplicateFixtures";
 import { buildDefinition, buildForm, buildPackApi, buildPackSummary } from "../testing/reportPackFixtures";
-import { withToast } from "../testing/storybook-helpers";
+import { keptDraft } from "../testing/draftHelpers";
+import { pressSaveKey } from "../testing/saveShortcut";
+import { withEditorChoices, withToast } from "../testing/storybook-helpers";
+import { clearEditorDrafts, writeEditorDraft } from "../utils/editorDrafts";
 import { ReportPackEditor } from "./ReportPackEditor";
 
 /** The editor of one pack: its reports, variables, saved sets and history. */
@@ -17,6 +20,7 @@ const meta: Meta<typeof ReportPackEditor> = {
   args: { packId: "pack-1", backTo: "/back" },
   decorators: [
     withToast(),
+    withEditorChoices(false),
     (Story) => (
       <MemoryRouter initialEntries={["/pack"]}>
         <Routes>
@@ -27,6 +31,7 @@ const meta: Meta<typeof ReportPackEditor> = {
     ),
   ],
   beforeEach: () => {
+    clearEditorDrafts();
     spyOn(api, "get").mockImplementation(async (path: string) => {
       if (path.endsWith("/report-layouts")) return [buildLayoutSummary({ name: "Requirements overview" }), buildLayoutSummary({ id: "l2", name: "Requirement rows", family: "table" })];
       if (path.endsWith("/report-layouts/fields")) return buildFieldCatalogue();
@@ -40,6 +45,7 @@ export default meta;
 
 type Story = StoryObj<typeof ReportPackEditor>;
 
+const DRAFT_KEY = "report-pack.project.project-1.pack-1";
 const sharedPack = buildPackSummary({ origin: "organization", editable: false, project_id: null });
 
 export const ShowsThePackAndItsReports: Story = {
@@ -122,7 +128,8 @@ export const AConflictAsksForAReload: Story = {
     const first = within(await view.findByRole("region", { name: "Report 1" }));
     await userEvent.type(first.getByRole("textbox", { name: "File name" }), "x");
     await saveVersion(view.getByRole("button", { name: "Save new version" }));
-    await expect(await view.findByText(/Someone saved a newer version/)).toBeInTheDocument();
+    await expect(await view.findByText(/This report pack was changed by someone else/)).toBeInTheDocument();
+    await expect(view.getByRole("button", { name: "Save new version" })).toBeDisabled();
   },
 };
 
@@ -168,13 +175,91 @@ export const AnEmptyPackInvitesAddingReports: Story = {
   },
 };
 
-export const LeavingWithUnsavedChangesAsksFirst: Story = {
+/** The unsaved changes are kept as a browser draft, so leaving loses nothing and asks nothing. */
+export const LeavingKeepsTheChangesAsADraft: Story = {
   args: { api: buildPackApi([buildPackSummary()], { stateful: false }) },
   play: async ({ canvasElement }) => {
     const view = within(canvasElement);
     const first = within(await view.findByRole("region", { name: "Report 1" }));
     await userEvent.type(first.getByRole("textbox", { name: "File name" }), "x");
+    await waitFor(() => expect(keptDraft(DRAFT_KEY)).not.toBeNull());
+    await userEvent.click(view.getByRole("button", { name: /Report packs/ }));
+    await expect(await screen.findByText("Back at the list")).toBeInTheDocument();
+    await expect(screen.queryByRole("dialog", { name: "Leave without saving?" })).not.toBeInTheDocument();
+  },
+};
+
+/** When the browser cannot keep the draft, leaving asks first and the status line says so. */
+export const LeavingAsksWhenTheDraftCouldNotBeKept: Story = {
+  args: { api: buildPackApi([buildPackSummary()], { stateful: false }) },
+  beforeEach: () => {
+    spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("full"); });
+  },
+  play: async ({ canvasElement }) => {
+    const view = within(canvasElement);
+    const first = within(await view.findByRole("region", { name: "Report 1" }));
+    await userEvent.type(first.getByRole("textbox", { name: "File name" }), "x");
+    await expect(await view.findByRole("status", { name: "Save status" })).toHaveTextContent("Unsaved changes could not be kept in this browser");
     await userEvent.click(view.getByRole("button", { name: /Report packs/ }));
     await expect(await screen.findByRole("dialog", { name: "Leave without saving?" })).toBeInTheDocument();
+  },
+};
+
+/** A draft kept from an earlier visit is put back; Discard changes drops it. */
+export const AKeptDraftIsRestoredAndCanBeDiscarded: Story = {
+  args: { api: buildPackApi([buildPackSummary()], { stateful: false }) },
+  beforeEach: () => {
+    const pack = buildPackSummary();
+    const definition = buildDefinition();
+    writeEditorDraft("user-1", DRAFT_KEY, {
+      baseVersion: pack.current_version,
+      value: { entries: definition.entries.map((entry, index) => ({ uid: `kept-${index}`, entry: { ...entry, filename: "kept-name" } })), variables: [], fileName: "" },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const view = within(canvasElement);
+    const first = within(await view.findByRole("region", { name: "Report 1" }));
+    await expect(first.getByRole("textbox", { name: "File name" })).toHaveValue("kept-name");
+    await expect(await view.findByText("Unsaved changes")).toBeInTheDocument();
+    await userEvent.click(view.getByRole("button", { name: "Discard changes" }));
+    await userEvent.click(within(await screen.findByRole("dialog", { name: "Discard your changes?" })).getByRole("button", { name: "Discard changes" }));
+    await waitFor(() => expect(within(view.getByRole("region", { name: "Report 1" })).getByRole("textbox", { name: "File name" })).not.toHaveValue("kept-name"));
+    await expect(keptDraft(DRAFT_KEY)).toBeNull();
+  },
+};
+
+/** A draft made against an older version is restored with the conflict notice and cannot be saved. */
+export const ADraftOfAnOlderVersionShowsTheConflictNotice: Story = {
+  args: { api: buildPackApi([buildPackSummary()], { stateful: false }) },
+  beforeEach: () => {
+    const definition = buildDefinition();
+    writeEditorDraft("user-1", DRAFT_KEY, {
+      baseVersion: 1,
+      value: { entries: definition.entries.map((entry, index) => ({ uid: `kept-${index}`, entry: { ...entry, filename: "kept-name" } })), variables: [], fileName: "" },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const view = within(canvasElement);
+    await expect(await view.findByText(/This report pack was changed by someone else/)).toBeInTheDocument();
+    await expect(view.getByRole("button", { name: "Save new version" })).toBeDisabled();
+    await userEvent.click(view.getByRole("button", { name: "Reload report pack" }));
+    await waitFor(() => expect(view.queryByText(/changed by someone else/)).not.toBeInTheDocument());
+    await expect(keptDraft(DRAFT_KEY)).toBeNull();
+  },
+};
+
+/** The Save key opens the note popover of Save new version; saving from it stores a version. */
+export const TheSaveKeyOpensTheNotePopover: Story = {
+  args: { api: buildPackApi([buildPackSummary()], { stateful: false }) },
+  play: async ({ canvasElement, args }) => {
+    const view = within(canvasElement);
+    const first = within(await view.findByRole("region", { name: "Report 1" }));
+    await userEvent.type(first.getByRole("textbox", { name: "File name" }), "-v2");
+    await userEvent.click(canvasElement.ownerDocument.body);
+    await pressSaveKey();
+    const popover = await screen.findByRole("dialog");
+    await userEvent.type(within(popover).getByRole("textbox"), "From the key");
+    await userEvent.keyboard("{Enter}");
+    await waitFor(() => expect(args.api!.save).toHaveBeenCalledWith("pack-1", expect.objectContaining({ comment: "From the key" })));
   },
 };

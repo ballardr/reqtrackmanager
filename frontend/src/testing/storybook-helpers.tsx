@@ -645,6 +645,14 @@ export function withStatefulAuth(initialUser: User, overrides: Partial<AuthConte
   );
 }
 
+/**
+ * Wraps a story of an editor that keeps a browser draft in a signed-in user with the given Auto-save choice. Pair it with
+ * `clearEditorDrafts` in the story file's `beforeEach` so a draft left by one story is not restored in the next.
+ */
+export function withEditorChoices(autosave: boolean): Decorator {
+  return withStatefulAuth(buildUser({ id: "user-1", ui_preferences: { "editor-autosave": autosave } }));
+}
+
 /** Wraps a story in `TerminologyContext`'s `ProjectContext` with fixed term
  * overrides, bypassing the real per-project fetch effect. */
 export function withTerminology(terminology: Record<string, string> = {}): Decorator {

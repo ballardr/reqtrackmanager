@@ -59,6 +59,7 @@ import { useSaveShortcut } from "../hooks/useSaveShortcut";
 import { useSnippetToast } from "../hooks/useSnippetToast";
 import { useTallerThanViewport } from "../hooks/useTallerThanViewport";
 import { useUiPreference } from "../hooks/useUiPreference";
+import { useUnsavedWarning } from "../hooks/useUnsavedWarning";
 import {
   aliasesInScope, asBlock, insertAt, insertionRange, lineOfOffset, offsetOfLine,
 } from "../utils/reportLayoutText";
@@ -373,12 +374,7 @@ export function ReportLayoutDesigner({
 
   /** The editor holds changes the shared draft does not (with autosave on, only while a write is pending or has failed). */
   const dirty = loaded && session.pending;
-  useEffect(() => {
-    if (!dirty) return;
-    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [dirty]);
+  useUnsavedWarning(dirty);
 
   useSaveShortcut(() => void saveDraft(), dirty && !session.saving);
 

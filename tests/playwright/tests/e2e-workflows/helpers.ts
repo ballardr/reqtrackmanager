@@ -620,6 +620,19 @@ export async function apiHeaders(
 }
 
 /**
+ * Finishes an edit of the overview: the primary button is Save while the person's Auto-save is off and Done while it is on,
+ * and either way the page says "Overview saved." once the layout is stored.
+ * @param scope Where the editor's buttons are (the page, or the dialog that holds the editor).
+ */
+export async function finishOverviewEdit(page: Page, scope: Page | Locator = page): Promise<void> {
+  const save = scope.getByRole("button", { name: "Save", exact: true });
+  const done = scope.getByRole("button", { name: "Done", exact: true });
+  await expect(save.or(done)).toBeVisible();
+  await (await save.count() > 0 ? save : done).click();
+  await expect(page.getByText("Overview saved.")).toBeVisible();
+}
+
+/**
  * Moves a stage to the named phase of its own workflow (`POST .../transition`) and returns the response, so a
  * caller can assert a refusal. The phase is found by name in the stage's workflow, whatever the ids are.
  */

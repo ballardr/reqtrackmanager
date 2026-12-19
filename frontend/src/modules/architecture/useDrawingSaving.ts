@@ -7,19 +7,20 @@
  * Responsibilities:
  * - Run a save and report it: a toast for Save, the status line for an automatic save.
  * - Say, in one sentence, where the work is (`status`).
- * - Ask the browser before it closes only when the draft could not be kept.
+ * - Ask the browser before it closes only when the draft could not be kept (`useEditorDraft` does it).
  *
  * Design decisions:
  * - One hook for both editors: each gives its signature, version and `save`, so the two cannot drift.
  * - Content the server refused is not sent again until it changes, and nothing is sent automatically while the stored
  *   diagram is newer.
  *
- * Dependencies: `hooks/useEditorAutoSave`.
+ * Dependencies: `hooks/useEditorAutoSave`, `utils/editorStatus`.
  */
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { useToast } from "../../context/ToastContext";
 import { useEditorAutoSave } from "../../hooks/useEditorAutoSave";
+import { saveStatusLine } from "../../utils/editorStatus";
 
 /** What a diagram editor gives for its layout to be saved automatically. */
 export interface SavableDrawing<T> {
@@ -52,8 +53,6 @@ export interface DrawingSaving {
   saveNow: () => Promise<boolean>;
 }
 
-const time = (at: Date) => at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
 /**
  * @param editor The diagram editor.
  * @param savedMessage The toast for a Save that stored the layout.
@@ -85,29 +84,9 @@ export function useDrawingSaving<T>(editor: SavableDrawing<T>, savedMessage: str
     onSave: () => run(true),
   });
 
-  // A reload or closed tab loses nothing that the browser draft holds, so the browser asks only when it could not.
-  const atRisk = dirty && !draftKept;
-  useEffect(() => {
-    if (!atRisk) return;
-    const warn = (event: BeforeUnloadEvent) => { event.preventDefault(); };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [atRisk]);
-
-  let status = savedAt ? `Saved ${time(savedAt)}` : "No unsaved changes";
-  let problem = false;
-  if (conflict) {
-    status = "Not saved: the diagram was changed by someone else";
-    problem = true;
-  } else if (refused) {
-    status = `Not saved: ${saveError ?? "the changes were refused"}`;
-    problem = true;
-  } else if (saving || (autosave && dirty)) {
-    status = "Saving…";
-  } else if (dirty) {
-    status = draftKept ? "Unsaved changes kept in this browser" : "Unsaved changes could not be kept in this browser";
-    problem = !draftKept;
-  }
+  const notSaved = conflict ? "the diagram was changed by someone else"
+    : refused ? (saveError ?? "the changes were refused") : null;
+  const { status, problem } = saveStatusLine({ notSaved, saving, autosave, dirty, draftKept, savedAt });
 
   return { autosave, setAutosave, status, problem, saveNow: () => run(false) };
 }

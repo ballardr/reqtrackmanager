@@ -69,6 +69,7 @@ why it stays core; the second refers to several modules, so it tests a core mech
 | `scripts/check_optional_columns.py` | product_feedback, workflow_capture |
 | `scripts/check_record_copy.py` | architecture, compliance, traceability, workflow_capture |
 | `scripts/check_sortable_columns.py` | traceability, workflow_capture |
+| `tests/playwright/tests/e2e-workflows/editor-drafts.spec.ts` | context_strategy, stakeholders |
 | `tests/playwright/tests/e2e-workflows/fourth-review-display.spec.ts` | context_strategy, stakeholders |
 | `tests/playwright/tests/e2e-workflows/grid-long-text.spec.ts` | architecture, stakeholders |
 | `tests/playwright/tests/e2e-workflows/list-export-risk-decisions-compliance.spec.ts` | compliance, decisions, risk_management, stakeholders |

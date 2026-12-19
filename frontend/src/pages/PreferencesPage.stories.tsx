@@ -277,7 +277,7 @@ export const NotificationsTabLabelsModuleTypes: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Notification preferences" }));
     await waitFor(() => expect(canvas.getByText("Risk review due soon")).toBeInTheDocument());
-    await expect(canvas.getByText("New comment on a followed item")).toBeInTheDocument();
+    await expect(canvas.getByText("New comment on a record you follow, own or commented on")).toBeInTheDocument();
   },
 };
 

@@ -16,6 +16,7 @@
  */
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
+import { useUnsavedWarning } from "../hooks/useUnsavedWarning";
 import { DiscardChangesDialog } from "./DiscardChangesDialog";
 import type { DialogGuardFrame } from "./DialogHeader";
 
@@ -90,14 +91,7 @@ export function useDialogGuard(onClose: () => void, dirty?: boolean, dismissOnBa
   }, [dirty]);
 
   const guarded = dirty !== undefined || hasForm;
-  useEffect(() => {
-    if (!guarded) return;
-    const warn = (event: BeforeUnloadEvent) => {
-      if (isDirty()) event.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    return () => window.removeEventListener("beforeunload", warn);
-  }, [guarded, isDirty]);
+  useUnsavedWarning(guarded, isDirty);
 
   const requestClose = useCallback(() => {
     if (isDirty()) setAsking(true);

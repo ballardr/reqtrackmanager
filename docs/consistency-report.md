@@ -123,11 +123,23 @@ flowchart LR
     C --> N["EditorConflictNotice: Reload"]
 ```
 
+### The editors that hold unsaved state on a page
+
+| Behaviour | Overview editor | Report pack editor | Record grid |
+| --- | --- | --- | --- |
+| Save | Auto-save (the one `editor-autosave` choice) with **Done**, or **Save** and **Cancel** with it off | **Save new version** with a note | **Save N changes**, one request per record |
+| Why no Auto-save, or why it is on | on by the person's choice (**Decided by: User**); every stored change is visible to all viewers, so the switch sits beside the controls | a version per save would fill the history | one audited update per record, partly refused rows |
+| Browser draft | yes (`useEditorAutoSave`) | yes (`useEditorDraft`) | yes (`useEditorDraft`, each change with the value it was made from) |
+| Conflict | a draft made against a different stored layout is held back with `EditorConflictNotice` (the layout has no version, so a fingerprint of it stands in) | `EditorConflictNotice`; Save is held while a newer version is stored | a change whose record changed since is not restored and the person is told; the version lock refuses the rest |
+| Save key | `useSaveShortcut` | `useSaveShortcut` (opens the note window) | `useSaveShortcut` |
+| Leaving | stores what is waiting (Auto-save), else keeps the draft | keeps the draft, asks only if it could not be kept | keeps the draft |
+| Tab close | `useUnsavedWarning` (only if the draft could not be kept) | the same | the same |
+
 ### Other parts of the app
 
 The same dimensions read for the editors that are not drawings (rule trees, stage workflows, policies, scoring bands, project navigation, the overview dashboard, the record grid) and for record actions on every detail page:
 
-- Every one of those editors saves through a dialog (guarded by `useDialogGuard`: Escape, the close button and a closed tab ask first) or per row, except the overview dashboard editor, the report pack editor and the record grid, which hold their own unsaved state and warn before the tab closes.
+- Every one of those editors saves through a dialog (guarded by `useDialogGuard`: Escape, the close button and a closed tab ask first) or per row, except the overview editor, the report pack editor and the record grid, which hold unsaved state on a page (read in the next table).
 - No record type except a Workflow and a report layout or pack can be copied.
 - A record is archived, not deleted, on every detail page except where a type already allows deleting its own comments; no difference to report.
 - Undo and redo exist only in the drawing editors and the report designer's Blocks view; no other editor holds a history.
@@ -144,7 +156,8 @@ The same dimensions read for the editors that are not drawings (rule trees, stag
 | P6 | The report designer has its own Auto-save choice. | none | Accepted: it saves a server draft ahead of a Publish step, which is a different thing from saving the content |
 | P7 | Undo and redo are one shared history (`utils/editHistory`) and one pair of controls; no difference. | none | Accepted |
 | P8 | No record type other than a Workflow and a report layout or pack can be copied. | L | Fixed in Phase 2j: one route and one MCP tool serve every type (`record_copiers`, else the record table's `create`); `not_copyable` gives the reason for the rest |
-| P9 | The overview dashboard editor, the report pack editor and the record grid each hold their own unsaved state. | M | Phase 2k reads each against the shared pieces and moves it, or records the reason |
+| P9 | The overview editor, the report pack editor and the record grid each held their own unsaved state and a hand-written tab-close warning, with no draft, Save key or shared conflict notice. | M | Fixed in Phase 2k: all three keep a browser draft (`useEditorDraft`), have the Save key and warn through `useUnsavedWarning`; the overview also has Auto-save (**Decided by: User**); the pack uses `EditorConflictNotice`; the pack and the grid have no Auto-save, for the reasons in the table below |
+| P10 | Seven places wrote their own `beforeunload` listener and three wrote the same status sentences. | S | Fixed in Phase 2k: `useUnsavedWarning` and `saveStatusLine`; `scripts/check_unsaved_warning.py` fails a new listener |
 
 ## Appendix: generated matrices
 

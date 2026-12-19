@@ -77,7 +77,8 @@ flowchart LR
 
 Read left to right: each changed Pain Point is saved on its own, so one refusal never stops the others.
 
-- Changed cells are tinted and counted on the **Save N changes** button. The undo button discards the changes and puts the saved values back. The grid has no Reload button; refresh the page to read the list again.
+- Changed cells are tinted and counted on the **Save N changes** button, and Cmd+S (Mac) or Ctrl+S saves them. The undo button discards the changes and puts the saved values back. The grid has no Reload button; refresh the page to read the list again.
+- Changes that are not saved stay as a draft in this browser and come back when you open the grid again. A change is not restored when its Pain Point has changed since; a message says how many were left out. The grid never saves by itself, because each changed Pain Point is its own saved update.
 - Switching to the grid leaves the filter panel as it was. Collapse it to give the table the full width; the **Filters** button beside the list actions menu brings it back, and collapsing never clears a filter. Every list page's filter panel has a round collapse button in its header.
 - The **Editing** column says whether each row can be edited (**Editable**, **Partly editable** or **Read-only**) with the reason on hover, next to the Pain Point's **Status**. The **Columns** button (table icon), the undo button and **Save** sit on the same row as the List and Grid buttons, before them. The **Columns** button opens a menu that chooses which columns show, including read-only ones such as Source or Impact; your choice is remembered.
 - The grid edits the **General** scores of every criterion the project offers; persona overrides are set on the Pain Point and are left as they are when a General cell is saved. A Pain Point at a terminal outcome is read-only, with the reason on hover.

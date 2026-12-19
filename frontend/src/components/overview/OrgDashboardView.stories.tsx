@@ -3,7 +3,8 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { ApiError, api } from "../../api/client";
 import type { OrgDashboardLayout, OverviewWidget } from "../../api/types";
-import { withRouter, withToast } from "../../testing/storybook-helpers";
+import { withEditorChoices, withRouter, withToast } from "../../testing/storybook-helpers";
+import { clearEditorDrafts } from "../../utils/editorDrafts";
 import { OrgDashboardView } from "./OrgDashboardView";
 
 const ORG_ID = "org-1";
@@ -31,7 +32,8 @@ function mockApis(loaded: OrgDashboardLayout) {
 const meta: Meta<typeof OrgDashboardView> = {
   title: "Components/Overview/OrgDashboardView",
   component: OrgDashboardView,
-  decorators: [withRouter("/"), withToast()],
+  decorators: [withRouter("/"), withToast(), withEditorChoices(false)],
+  beforeEach: () => { clearEditorDrafts(); },
   args: { orgId: ORG_ID, dashboardId: "overview" },
 };
 export default meta;

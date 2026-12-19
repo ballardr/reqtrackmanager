@@ -10,6 +10,8 @@ A **report pack** is a list of several reports you hand over together, each in i
 | --- |
 | ![The report pack editor showing two reports, each with its layout, format and file name](../../../static/img/screenshots/report-packs-editor.png) |
 
+A pack is edited in its own page. **Save new version** stores the changes as the next version of the pack, with an optional note; Cmd+S (Mac) or Ctrl+S opens the same note window. A pack never saves by itself, because every save is a version. Changes that are not saved stay as a draft in this browser, so leaving the page or reloading does not lose them, and they come back when you open the pack again; **Discard changes** returns the pack to its last saved version. If someone else saved a newer version, the page says so and offers **Reload report pack**, which discards your draft.
+
 ```mermaid
 flowchart LR
     V["Your choices<br/>(variables or a saved set)"] --> P["Preview<br/>records per report"]
