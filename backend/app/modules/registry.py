@@ -42,10 +42,13 @@ from app.modules.seams import (
     HealthProvider,
     ManagedGroupProvider,
     ModuleAdministrativePermission,
+    ModuleDemand,
+    ModuleDemandProvider,
     ModuleHold,
     ModuleHoldProvider,
     PolicyResolver,
     ProfileContributor,
+    ProjectConfigurationCheck,
     ProjectDefinitionKind,
     RecordColumnContributor,
     RecordListFilter,
@@ -3088,6 +3091,11 @@ class ModuleDefinition:
             (`get_managed_group_providers`; granted and locked by `services.managed_grants`).
         hold_provider: A `ModuleHoldProvider` naming the projects in which the module stays switched on, with why
             (`project_module_hold`).
+        module_demands: `ModuleDemandProvider`s: the modules and parts a policy source of this module asks to be on in a
+            project. The binding ones are merged into each demanded module's hold (`project_module_hold`) and the rest are
+            reported (`project_module_demands`).
+        configuration_checks: `ProjectConfigurationCheck`s: facts about a project's configuration a policy can require
+            (`get_configuration_checks`; evaluated by `services.configuration_requirements`).
         definition_kinds: `ProjectDefinitionKind`s: the kinds of policy a project defines for itself that this module owns,
             so what limits project definitions covers them (`services.project_definitions`).
     """
@@ -3205,6 +3213,8 @@ class ModuleDefinition:
     stage_workflow_references: Callable[[Session, uuid.UUID], list[str]] | None = None
     managed_group_providers: tuple[ManagedGroupProvider, ...] = field(default=())
     hold_provider: ModuleHoldProvider | None = None
+    module_demands: tuple[ModuleDemandProvider, ...] = field(default=())
+    configuration_checks: tuple[ProjectConfigurationCheck, ...] = field(default=())
     definition_kinds: tuple[ProjectDefinitionKind, ...] = field(default=())
     setup_file: SetupFileDefinition | None = None
     configuration_sections: tuple[ConfigurationSection, ...] = field(default=())
@@ -3237,12 +3247,16 @@ class ModuleDefinition:
         named += [(c.sub_component, f"profile contributor {c.key!r}") for c in self.profile_contributors]
         named += [(h.sub_component, f"health provider {h.key!r}") for h in self.health_providers]
         named += [(f.sub_component, f"rule condition field {f.key!r}") for f in self.rule_condition_fields]
+        named += [(c.sub_component, f"configuration check {c.key!r}") for c in self.configuration_checks]
         for sub_key, what in named:
             if sub_key is not None and sub_key not in declared:
                 raise ValueError(f"Module {self.key!r}: {what} names undeclared sub-component {sub_key!r}.")
         check_keys = [c.key for c in self.baseline_check_providers]
         if len(set(check_keys)) != len(check_keys):
             raise ValueError(f"Module {self.key!r}: duplicate baseline check key.")
+        configuration_check_keys = [c.key for c in self.configuration_checks]
+        if len(set(configuration_check_keys)) != len(configuration_check_keys):
+            raise ValueError(f"Module {self.key!r}: duplicate configuration check key.")
         health_keys = [h.key for h in self.health_providers]
         if len(set(health_keys)) != len(health_keys):
             raise ValueError(f"Module {self.key!r}: duplicate health provider key.")
@@ -3672,9 +3686,42 @@ def is_module_enabled_for_project(db: Session, project_id: uuid.UUID, module_key
 
 
 @lookup_memo
+def project_module_demands(db: Session, project_id: uuid.UUID) -> dict[str, ModuleDemand]:
+    """What the policy sources of every module ask to be on in the project (`ModuleDefinition.module_demands`), merged per
+    demanded module: the sources of every provider, the union of the parts asked for, and binding when any source is.
+
+    Args:
+        db: An active database session.
+        project_id: The project.
+
+    Returns:
+        `{module key: demand}`, for the registered modules only; empty when no provider asks anything.
+    """
+    merged: dict[str, ModuleDemand] = {}
+    for definition in get_module_registry().values():
+        for provider in definition.module_demands:
+            for module_key, demand in provider.for_project(db, project_id).items():
+                if get_module(module_key) is not None:
+                    merged[module_key] = merged_demand(merged.get(module_key), demand, provider.source_label)
+    return merged
+
+
+def merged_demand(first: ModuleDemand | None, second: ModuleDemand, provider_label: str) -> ModuleDemand:
+    """Two demands on one module as one: sources in order without repeats, parts united, binding when either is."""
+    if first is None:
+        return ModuleDemand(
+            second.sources, second.sub_components, second.binding, second.source_label or provider_label,
+        )
+    return ModuleDemand(
+        tuple(dict.fromkeys((*first.sources, *second.sources))), first.sub_components | second.sub_components,
+        first.binding or second.binding, first.source_label,
+    )
+
+
+@lookup_memo
 def project_module_hold(db: Session, project_id: uuid.UUID, module_key: str) -> ModuleHold | None:
-    """What keeps `module_key` switched on in the project (`ModuleDefinition.hold_provider`), with the sub-components
-    kept on and everything they require.
+    """What keeps `module_key` switched on in the project (`ModuleDefinition.hold_provider` and the binding demands of
+    `ModuleDefinition.module_demands`), with the sub-components kept on and everything they require.
 
     The organisation's floor is not judged here: a caller that needs the effective state asks
     `is_module_enabled_for_project`, which applies the floor first.
@@ -3685,15 +3732,27 @@ def project_module_hold(db: Session, project_id: uuid.UUID, module_key: str) -> 
         module_key: The module's registry key.
 
     Returns:
-        The hold, or `None` when nothing keeps the module on or it declares no `hold_provider`.
+        The hold, or `None` when nothing keeps the module on.
     """
     definition = get_module(module_key)
-    if definition is None or definition.hold_provider is None:
+    if definition is None:
         return None
-    hold = definition.hold_provider.for_project(db, project_id)
-    if hold is None:
+    own = definition.hold_provider.for_project(db, project_id) if definition.hold_provider is not None else None
+    demand = project_module_demands(db, project_id).get(module_key)
+    if demand is not None and not demand.binding:
+        demand = None
+    if own is None and demand is None:
         return None
-    return ModuleHold(hold.sources, with_required_sub_components(definition, hold.sub_components), hold.source_label)
+    if own is None:
+        assert demand is not None
+        return ModuleHold(demand.sources, with_required_sub_components(definition, demand.sub_components), demand.source_label)
+    if demand is None:
+        return ModuleHold(own.sources, with_required_sub_components(definition, own.sub_components), own.source_label)
+    sources = tuple(dict.fromkeys((*own.sources, *demand.sources)))
+    return ModuleHold(
+        sources, with_required_sub_components(definition, own.sub_components | demand.sub_components),
+        own.source_label if own.source_label == demand.source_label else None,
+    )
 
 
 def with_required_sub_components(definition: ModuleDefinition, keys: Collection[str]) -> frozenset[str]:
@@ -5782,6 +5841,14 @@ def get_review_date_schedules() -> dict[str, tuple[str, ReviewDateSchedule]]:
 def get_baseline_check_providers() -> list[tuple[str, BaselineCheckProvider]]:
     """Every module's `baseline_check_providers` as `(module_key, provider)` in registry order."""
     return [(key, provider) for key, definition in get_module_registry().items() for provider in definition.baseline_check_providers]
+
+
+def get_configuration_checks() -> dict[str, tuple[str, ProjectConfigurationCheck]]:
+    """Every module's `configuration_checks` as `{"<module key>:<check key>": (module key, check)}` in registry order."""
+    return {
+        f"{key}:{check.key}": (key, check)
+        for key, definition in get_module_registry().items() for check in definition.configuration_checks
+    }
 
 
 def get_health_providers() -> list[tuple[str, HealthProvider]]:

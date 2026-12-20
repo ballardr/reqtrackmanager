@@ -49,7 +49,7 @@ test.describe("Governance", () => {
     });
 
     await test.step("give the profile a review interval for requirements", async () => {
-      await page.getByRole("tab", { name: "Review" }).click();
+      await page.getByRole("tab", { name: "Review", exact: true }).click();
       await page.getByRole("button", { name: "Actions for Requirement" }).click();
       await page.getByRole("menuitem", { name: "Edit review settings" }).click();
       const dialog = page.getByRole("dialog", { name: "Edit review settings: Requirement" });
@@ -866,7 +866,7 @@ test.describe("Policy files", () => {
       await page.goto(orgAdminUrl(org.id));
       await selectOrgAdminGroup(page, "Profiles", "Governance");
       await createProfile(page, profileName, "Default");
-      await page.getByRole("tab", { name: "Review" }).click();
+      await page.getByRole("tab", { name: "Review", exact: true }).click();
       await page.getByRole("button", { name: "Actions for Requirement" }).click();
       await page.getByRole("menuitem", { name: "Edit review settings" }).click();
       const dialog = page.getByRole("dialog", { name: "Edit review settings: Requirement" });
@@ -936,7 +936,7 @@ test.describe("Setup files", () => {
       await page.goto(orgAdminUrl(org.id));
       await selectOrgAdminGroup(page, "Profiles", "Governance");
       await createProfile(page, profileName, "Default");
-      await page.getByRole("tab", { name: "Review" }).click();
+      await page.getByRole("tab", { name: "Review", exact: true }).click();
       await page.getByRole("button", { name: "Actions for Requirement" }).click();
       await page.getByRole("menuitem", { name: "Edit review settings" }).click();
       const dialog = page.getByRole("dialog", { name: "Edit review settings: Requirement" });

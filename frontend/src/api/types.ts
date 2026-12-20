@@ -2823,6 +2823,10 @@ export interface ProjectModuleEnablement {
    * the project's own switch decides. `kept_on_label` says what the names are. */
   kept_on_by?: string[];
   kept_on_label?: string | null;
+  /** The names of what asks for the module to be on without keeping it on, so switching it off leaves a requirement
+   * unmet; `required_by_label` says what the names are. */
+  required_by?: string[];
+  required_by_label?: string | null;
 }
 
 /** Who actively uses a module or part in an organisation — `GET /orgs/{id}/modules/{module_key}/use-summary`. */
@@ -2830,6 +2834,9 @@ export interface ModuleUse {
   project_count: number;
   kept_on_by: string[];
   kept_on_label: string | null;
+  /** What asks for the module to be on in some of those projects without keeping it on. */
+  required_by?: string[];
+  required_by_label?: string | null;
 }
 
 /** One organisation that would lose a module it uses (the `.../preview` routes of the server module settings).
@@ -2872,6 +2879,8 @@ export interface ProjectModuleSubComponent {
   /** As on `ProjectModuleEnablement`. */
   kept_on_by?: string[];
   kept_on_label?: string | null;
+  required_by?: string[];
+  required_by_label?: string | null;
 }
 
 /** One currently-enabled module, as returned by `GET /projects/{id}/enabled-

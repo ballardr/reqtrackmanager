@@ -277,6 +277,18 @@ def seed_project_baseline_policy(headers: dict, project_id: str) -> None:
     ).raise_for_status()
 
 
+def seed_project_configuration_requirements(headers: dict, project_id: str) -> None:
+    """Gives a project its own configuration requirement: a compliance standard is assigned (a warning), so governance health
+    counts it and the status table shows how it stands."""
+    web.put(
+        f"{BASE}/projects/{project_id}/modules/traceability/configuration-requirements",
+        json={"rows": [
+            {"kind": "check", "key": "compliance:standard_assigned", "sub_component": None, "level": "warning"},
+        ]},
+        headers=headers, timeout=30,
+    ).raise_for_status()
+
+
 def seed_requirement_failing_checks(headers: dict, project_id: str, component_id: str, category_id: str) -> dict:
     """Adds a draft requirement with no description, which the required-fields baseline check fails: governance health
     counts it and the baseline preview names it. It is added after the last stage baseline of the project, which it
@@ -408,6 +420,7 @@ def seed_records(ctx: SeedContext) -> None:
     add_required_group_member(h_pm, drone["id"], "Engineering review board", demo_engineer["user_id"])
     print("Setting Falcon-3's own baseline policy and taking the Preliminary Design baseline under it...")
     seed_project_baseline_policy(h_pm, drone["id"])
+    seed_project_configuration_requirements(h_pm, drone["id"])
     # A baseline that fails a check is refused with a 409, so this stops the seed if the demonstration data does not pass.
     transition_stage(h_pm, drone["id"], drone_preliminary["id"], "review")
     transition_stage(h_pm, drone["id"], drone_preliminary["id"], "approved")

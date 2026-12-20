@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c and 3d are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d and 4 are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-18 / 37 phases complete. Next: Phase 4 (required modules and registered configuration checks).
+19 / 37 phases complete. Next: Phase 4b (governance profiles force and set project configuration).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -28,7 +28,7 @@
 | 3b | Standard end states (Completed, Withdrawn with a reason, Cancelled), for every record type: design and sign-off | 15, 16 | [x] |
 | 3c | Standard end states: build and migration, every record type | 15, 16 | [x] |
 | 3d | Links to withdrawn records: marks, review and policy | 15 | [x] |
-| 4 | Traceability: required modules and registered configuration checks | 1, 9 | [ ] |
+| 4 | Traceability: required modules and registered configuration checks | 1, 9 | [x] |
 | 4b | Governance profiles force and set project configuration (apply and lock on the Phase 4 registry) | 17 | [ ] |
 | 5 | Traceability: refuse a link that breaks a rule when it is made (option per rule, strict by default) | 12 | [ ] |
 | 6 | Project creation: optional modules step | 2 | [ ] |
@@ -341,6 +341,7 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Risk:** a profile that appears to enforce something it silently skips; a per-module edit of the traceability code.
 - **Outcome:** (a) a generic registry seam, `ModuleDefinition.module_demands` (a policy source names modules and parts that must be on in a project; the registry merges demands from every module into the hold it already applies), so the Traceability profile contributor `required_modules` keeps another module on, shows the source on the module switches (as `hold` does) and warns before an organisation switches a module off. (b) A generic **project-configuration check registry** (D9), `ModuleDefinition.configuration_checks` (`ConfigurationCheck`: key, formal name, `check(db, project)` returning failures, optional sub-component), separate from `BaselineCheckProvider` and `HealthProvider`, which stay record-shaped and are not extended. A profile owns rows that enable a check and set its level (a Traceability `ProfileContributor`, so counts, bundles and policy files follow); a check is evaluated in governance health, as a refusal before a baseline when its level is Required, and as a warning when a module switch would break it. One file each in the owning module: `compliance:standard_assigned` (a project has at least one standard assigned, optionally a named one) and `workflow_capture:diagram_present` (every workflow has at least one diagram). The phase starts by designing the registry's shape and records it in `docs/decisions.md`, including whether a project's own rows (not only a profile's) are allowed and the nested-project fallback decision for them. (c) A check of a module that is off but required reports "module not enabled" and is never skipped silently.
 - **Tests:** a profile with `required_modules` holds Compliance on at creation and after a project switch attempt; the check fails, passes and reports on a project with and without a standard; skipped-silently regression; bundle and policy-file round trip of the new rows; a module-boundary test that core imports no module.
+- **Done 2026-12-20:** see `docs/decisions.md` ("Phase 4, required modules and configuration checks") and `docs/modules.md` section 4l38. Your answers (**Decided by: User**): only Enforced profiles hold a required module on, every other source (a Default or opt-in profile, a project's own rows, the module of a required check) reports "module not enabled"; a project may define its own rows with nested fallback; Required refuses stage and manual baselines only; levels are Informational, Warning and Required. **Deviation:** the check parameter "optionally a named standard" is not built (the standard check passes with any assigned standard). Phase 4b builds on this registry.
 
 ### Phase 4b. Governance profiles force and set project configuration (item 17)
 

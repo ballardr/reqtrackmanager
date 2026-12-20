@@ -1419,3 +1419,127 @@ class ProjectLinkReviewOut(BaseModel):
     effective: list[LinkReviewSourcedRuleOut]
     record_types: list[LinkReviewRecordTypeOut]
     link_types: list[LinkReviewLinkTypeOut]
+
+
+class ConfigurationRequirementIO(BaseModel):
+    """One configuration requirement of a policy.
+
+    Attributes:
+        kind: `module` (a module, or a part of one, is on) or `check` (a registered configuration check passes).
+        key: The module's registry key, or the namespaced check key.
+        sub_component: For a `module` requirement, the part that must be on; `None` for the whole module and for a check.
+        level: `informational`, `warning` or `required` (`required` refuses stage and manual baselines).
+    """
+
+    kind: Literal["module", "check"]
+    key: str = Field(max_length=128)
+    sub_component: str | None = Field(default=None, max_length=64)
+    level: Literal["informational", "warning", "required"] = "required"
+
+
+class ConfigurationRequirementsSet(BaseModel):
+    """The requirements a profile or a project gives, replacing its present ones.
+
+    Attributes:
+        rows: The requirements; a project sends `null` to follow its nearest ancestor project instead.
+    """
+
+    rows: list[ConfigurationRequirementIO] | None = Field(default=None, max_length=100)
+
+
+class ConfigurationPartOut(BaseModel):
+    """A part of a module a requirement may name."""
+
+    key: str
+    name: str
+
+
+class ConfigurationModuleOut(BaseModel):
+    """A module a requirement may name, with its parts."""
+
+    key: str
+    name: str
+    parts: list[ConfigurationPartOut]
+
+
+class ConfigurationCheckOut(BaseModel):
+    """A configuration check a requirement may name: what it looks at and which module provides it."""
+
+    key: str
+    name: str
+    description: str
+    module_name: str
+
+
+class ConfigurationSourcedRowOut(BaseModel):
+    """A requirement in effect and where it came from (a profile name, `project` or `parent_project`)."""
+
+    requirement: ConfigurationRequirementIO
+    source: str
+
+
+class ConfigurationFindingOut(BaseModel):
+    """One way a requirement is not met.
+
+    Attributes:
+        message: What is missing.
+        artefact_type: The record that falls short, `None` for a fact about the project.
+        artefact_id: That record's id.
+        code: That record's code.
+    """
+
+    message: str
+    artefact_type: str | None = None
+    artefact_id: UUID | None = None
+    code: str = ""
+
+
+class ConfigurationResultOut(BaseModel):
+    """How one requirement stands in a project.
+
+    Attributes:
+        kind / key / sub_component / level: The requirement.
+        name: What is required, as a person reads it.
+        sources: What asks for it (profile names, the project's own rows), the strictest level applying.
+        state: `met`, `not_met`, `module_off` (the module it needs is not enabled) or `unavailable` (no module provides
+            the check).
+        failures: What is missing.
+    """
+
+    kind: Literal["module", "check"]
+    key: str
+    sub_component: str | None = None
+    level: str
+    name: str
+    sources: list[str]
+    state: Literal["met", "not_met", "module_off", "unavailable"]
+    failures: list[ConfigurationFindingOut]
+
+
+class ProfileConfigurationOut(BaseModel):
+    """A profile's configuration requirements with the modules and checks a row may name."""
+
+    rows: list[ConfigurationRequirementIO]
+    modules: list[ConfigurationModuleOut]
+    checks: list[ConfigurationCheckOut]
+
+
+class ProjectConfigurationOut(BaseModel):
+    """A project's configuration requirements.
+
+    Attributes:
+        can_manage: Whether the caller may change the project's own rows and read what each requirement finds.
+        own: The project's own rows, `None` when it follows its nearest ancestor project.
+        inherited_from: The name of the ancestor project whose rows apply, `None` otherwise.
+        effective: Every row in effect, with its source.
+        results: How each requirement stands now; empty for a caller who may not manage the project's governance, since a
+            failure names records.
+    """
+
+    can_manage: bool
+    own: list[ConfigurationRequirementIO] | None
+    inherited_from: str | None
+    effective: list[ConfigurationSourcedRowOut]
+    results: list[ConfigurationResultOut]
+    modules: list[ConfigurationModuleOut]
+    checks: list[ConfigurationCheckOut]

@@ -258,6 +258,7 @@ const sidebars: SidebarsConfig = {
                 'modules/traceability-governance-module/review-policies',
                 'modules/traceability-governance-module/link-review-policies',
                 'modules/traceability-governance-module/baseline-policies',
+                'modules/traceability-governance-module/configuration-requirements',
                 'modules/traceability-governance-module/governance-health',
               ],
             },

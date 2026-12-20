@@ -8,6 +8,9 @@
  */
 import { api } from "../../api/client";
 import type {
+  ConfigurationRequirement,
+  ProfileConfiguration,
+  ProjectConfiguration,
   AccessPreview,
   ApprovalPolicyValues,
   BaselineFields,
@@ -119,6 +122,12 @@ export const profileApi = {
   setLinkReview: (organizationId: string, profileId: string, rules: LinkReviewRule[]) =>
     api.put<ProfileLinkReview>(`${profileUrl(organizationId, profileId)}/link-review`, { rules }),
 
+  configuration: (organizationId: string, profileId: string) =>
+    api.get<ProfileConfiguration>(`${profileUrl(organizationId, profileId)}/configuration`),
+  /** Replaces the profile's configuration requirements. */
+  setConfiguration: (organizationId: string, profileId: string, rows: ConfigurationRequirement[]) =>
+    api.put<ProfileConfiguration>(`${profileUrl(organizationId, profileId)}/configuration`, { rows }),
+
   baseline: (organizationId: string, profileId: string) =>
     api.get<ProfileBaseline>(`${profileUrl(organizationId, profileId)}/baseline`),
   setBaseline: (organizationId: string, profileId: string, settings: BaselineSettings) =>
@@ -180,6 +189,11 @@ export const projectGovernanceApi = {
   /** Replaces the project's own link review rows; `null` follows the nearest ancestor project. */
   setLinkReview: (projectId: string, rules: LinkReviewRule[] | null) =>
     api.put<ProjectLinkReview>(`${projectBase(projectId)}/link-review-policies`, { rules }),
+
+  configuration: (projectId: string) => api.get<ProjectConfiguration>(`${projectBase(projectId)}/configuration-requirements`),
+  /** Replaces the project's own configuration requirements; `null` follows the nearest ancestor project. */
+  setConfiguration: (projectId: string, rows: ConfigurationRequirement[] | null) =>
+    api.put<ProjectConfiguration>(`${projectBase(projectId)}/configuration-requirements`, { rows }),
 
   baseline: (projectId: string) => api.get<ProjectBaseline>(`${projectBase(projectId)}/baseline-policy`),
   /** Sets the project's own baseline policy; `null` follows the nearest ancestor project. */

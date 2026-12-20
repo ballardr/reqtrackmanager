@@ -26237,3 +26237,70 @@ The link review policy joins the baseline policy's one-statement `may_apply` pro
 ### Verification
 
 Backend: `tests/test_link_review.py` (marking by withdraw, archive and reject, clearing by restart and reinstate, creation-time mark, confirm, replace, remove and their refusals, the notice and its recipients, the flat statement count over many links, a hidden far record) and `modules/traceability/tests/test_link_review_policy.py` (rows, validation, nesting, profile rows, the rule set-aside, the archived far record, the approval check, the health measure, bundle round trips and the template key). Frontend: Storybook stories for each new piece (with `LongText` variants for the policy screens) and `tests/playwright/tests/link-review.spec.ts`.
+
+
+## Platform review, December 2026 (second review): Phase 4, required modules and configuration checks (2026-12-20)
+
+Items 1 and 9: a profile can say that a project must have a module on or pass a registered check on its configuration, and a requirement is never skipped silently because its module is off. Built as two generic extension points (`ModuleDefinition.module_demands`, `ModuleDefinition.configuration_checks`), one Traceability seam (`GovernanceSeam.CONFIGURATION_REQUIREMENTS`) and one set of rows, so no core file names a module.
+
+```mermaid
+flowchart LR
+    R["Rows: profile and project"] --> P["Traceability policy resolver"]
+    P --> D["module_demands"]
+    P --> E["evaluate"]
+    C["configuration_checks (Compliance, Workflow Capture)"] --> E
+    D -->|"Enforced profile only"| H["Hold: module stays on"]
+    D -->|"every other source"| W["Warn before an organisation switches it off"]
+    E --> S["Status now: met, not met, module not enabled, unavailable"]
+    E --> HM["Health figure"]
+    E -->|"Required level"| B["Stage and manual baseline refused"]
+```
+
+### Decisions
+
+| Decision | Outcome | Decided by |
+| --- | --- | --- |
+| Which sources keep a module on | Only a module row of an **Enforced** profile holds the module on. A Default or opt-in profile, a project's own rows and the module of a required check report "module not enabled" and can refuse a baseline at the Required level. | User |
+| A project's own rows | Allowed, gated by the organisation's project definition control (kind `configuration_requirements`). A child project with no rows follows its nearest ancestor; own rows replace the ancestor's as a whole (the Action Types rule). | User |
+| What Required refuses | A stage baseline and a manual baseline. Approvals and record moves are not refused. | User |
+| Levels | The words of a traceability rule: Informational, Warning, Required. | User |
+| Registry shape (D9) | A new registry (`configuration_checks`), not an extension of `BaselineCheckProvider` or `HealthProvider`, which stay record-shaped. A refusal is a second list beside the record checks (`baseline.configuration_failures`), with the check key `configuration:<kind>:<key>` and a project-level failure carrying the project as its record. | User |
+| Check parameters | The plan's "optionally a named standard" is **not built**. The standard check passes with any active, non-archived assigned standard. A parameter would need a per-row value, a picker over another module's records and a bundle key per check; no one asked for a named standard beyond the plan text. This is a deviation from the plan outcome. | Agent |
+| "Has a diagram" | A workflow has a diagram when it has at least one non-removed step and at least one of the BPMN or service blueprint views is not hidden. Archived and withdrawn workflows are not judged. | Agent |
+| Health | A `HealthProvider` (`configuration_requirements`, completion, open to members) counts met requirements. It consumes the registry and extends nothing. | Agent |
+| Who reads results | The rows in force are read by anyone who may view the baseline policy. The results, with the codes and messages of what fails, are returned only to a caller holding `manage_project_governance`. | Agent |
+| Organisation switch-off warning | `required_by` counts only projects where the module is in effect; `kept_on_by` is unchanged. The org-level reading ignores the definition control's refusal of a project's own rows, so it can name a project row the control would ignore (a deliberate over-warning). | Agent |
+| A module that is off | A module row or the module of a check that is off reports `module_off` and, at Required, refuses. A check that no registered module provides reports `unavailable` and neither counts nor refuses. | Agent |
+
+### What was built
+
+| Area | Outcome |
+| --- | --- |
+| Seams | `ModuleDemandProvider`/`ModuleDemand` (binding or not), `ProjectConfigurationCheck`/`ConfigurationFailure`, `ConfigurationRequirement(Policy)` and `ConfigurationLevel` in `modules/seams.py`; registry `project_module_demands`, `merged_demand`, `get_configuration_checks`; `project_module_hold` merges `hold_provider` with binding demands. |
+| Service | `services/configuration_requirements.py` (`evaluate`, `baseline_failures`, `figure`); `services/module_use.py` (`kept_on_by` now includes binding demands; `required_by` and `project_required_by` for the rest); `services/baseline.py` (`configuration_failures`, wired into stage, manual and preview). |
+| Data | Migration `0246` (`governance_configuration_requirements`, one owner per row, unique per owner, kind, key and part). Written once: the branch is unreleased. |
+| Traceability | `configuration_policy.py` (rows, validation, merge by strictest level, nesting, demands, contributor, bundle), `configuration_health.py`, routes `GET`/`PUT /profiles/{id}/configuration` and `/configuration-requirements`, the `configuration_requirements` definition kind, bundle and template keys. |
+| Checks | `compliance:standard_assigned` and `workflow_capture:diagram_present`, one file in each owning module. |
+| MCP | Four Traceability tools (`get_/set_project_configuration_requirements`, `get_/set_profile_configuration_requirements`), guidance and the generated reference. |
+| Frontend | A Configuration tab on the profile and a Configuration requirements section in Project Administration over one `ConfigurationSettingsFields`; "Required by" notes on the project module switches and in the organisation's switch-off dialog. |
+| Seeds | The demonstration project Falcon-3 requires an assigned compliance standard at Warning. The end-to-end dataset has no governance content and is unchanged. |
+
+### Nested projects
+
+The new table is a project-scoped definition table, so the nested-project question applies: **a child project with no rows of its own follows its nearest ancestor's rows** (`project_definitions.effective_chain`), the same rule as Action Types; `rows: null` on the project route returns the project to following its parent. Rows are not seeded on creation, so the fallback is live from the first parent configuration. (**Decided by: User**.)
+
+### Security review (identify, verify, remediate)
+
+| Area | Check | Result |
+| --- | --- | --- |
+| Authorization of writes | Profile rows need the organisation's governance right and `baseline_policies`; project rows need `manage_project_governance`, the definition control and the sub-component; each replaces a whole list and is audited with counts and keys only. | Route-gate walker and policy tests. |
+| A project cannot hold a module on | Only an Enforced profile's module row is binding, so a project manager cannot keep a module on for others and a profile cannot be forged by project rows. | Tested (`test_an_enforced_profile_keeps_a_required_module_on_and_the_switch_is_locked` and `test_a_default_profile_and_a_project_report_a_required_module_that_is_off_and_never_keep_it_on`). |
+| Module and tenant isolation | A row may name only a module the organisation is entitled to and has on; options list only those; a check of an unavailable module is refused at write. | Tested. |
+| Disclosure | Failing record codes are returned only to a caller who manages the project's governance; a reader gets rows in force and no results. | Tested (member without the right). |
+| Bundle import | Rows are validated as for a write (kinds, keys, levels, count); a row naming a module, part or check the destination organisation lacks is skipped with a warning, never widened. | Tested (round trip). |
+| Audit | Each profile and project change writes one event with counts only; a baseline refusal names the requirement, never data. | Tested. |
+| Logging and secrets | No new secret and no Restricted-classified value. | Reviewed. |
+
+### Verification
+
+Backend: `modules/traceability/tests/test_configuration_requirements.py` (rows and validation, options, nesting, the merge of levels, the Enforced hold, report-only for other sources, a module that is off never skipped, an unavailable check, both checks, baseline refusal and preview, the health figure, a member without the right, bundle round trip, profile delete and the registry) and a policy-file round trip in `test_governance_policy_files.py`. Frontend: Storybook stories for the profile tab, the project panel and the required-by notes (with `LongText` variants), and `tests/playwright/tests/modules/traceability/configuration-requirements.spec.ts`.

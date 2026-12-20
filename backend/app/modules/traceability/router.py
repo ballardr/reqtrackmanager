@@ -40,10 +40,11 @@ from app.models.enums import OrgRole
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.seams import ApproverRole, LinkReviewRule
+from app.modules.seams import ApproverRole, ConfigurationRequirement, LinkReviewRule
 from app.modules.traceability import (
     approval_policy,
     baseline_policy,
+    configuration_policy,
     cross_project_router,
     definition_router,
     grant_authority,
@@ -64,6 +65,7 @@ from app.modules.traceability._shared import (
     APPROVAL_POLICIES,
     BASELINE_DEFINITION_KIND,
     BASELINE_POLICIES,
+    CONFIGURATION_DEFINITION_KIND,
     LIFECYCLE_POLICIES,
     LINK_REVIEW_DEFINITION_KIND,
     MANAGE_ORG_GOVERNANCE,
@@ -93,6 +95,11 @@ from app.modules.traceability.schemas import (
     BaselineSettingsIn,
     BaselineSettingsOut,
     BaselineTypeOut,
+    ConfigurationCheckOut,
+    ConfigurationModuleOut,
+    ConfigurationPartOut,
+    ConfigurationRequirementIO,
+    ConfigurationRequirementsSet,
     ExemptionSet,
     GrantAuthorityGroupOut,
     GrantAuthorityOut,
@@ -108,6 +115,7 @@ from app.modules.traceability.schemas import (
     ProfileApprovalOut,
     ProfileApprovalTypeOut,
     ProfileBaselineOut,
+    ProfileConfigurationOut,
     ProfileContributionOut,
     ProfileCreate,
     ProfileDetailOut,
@@ -910,6 +918,61 @@ def _baseline_out(db: Session, profile: GovernanceProfile) -> ProfileBaselineOut
         types=baseline_types_out(baseline_policy.required_field_types(db, profile.organization_id)),
         subtype_options=baseline_policy.subtype_options_by_type(db, profile.organization_id),
     )
+
+
+def configuration_requirement_out(row: ConfigurationRequirement) -> ConfigurationRequirementIO:
+    """A configuration requirement as the API shape."""
+    return ConfigurationRequirementIO(kind=row.kind, key=row.key, sub_component=row.sub_component, level=row.level)
+
+
+def configuration_requirement_in(row: ConfigurationRequirementIO) -> ConfigurationRequirement:
+    """A configuration requirement from the API shape."""
+    return ConfigurationRequirement(row.kind, row.key, row.level, row.sub_component)
+
+
+def configuration_options_out(db: Session, organization_id: UUID) -> tuple[list[ConfigurationModuleOut], list[ConfigurationCheckOut]]:
+    """The modules and checks a configuration requirement may name, as the API shape."""
+    modules, checks = configuration_policy.options(db, organization_id)
+    return (
+        [
+            ConfigurationModuleOut(key=m.key, name=m.name, parts=[ConfigurationPartOut(key=k, name=n) for k, n in m.parts])
+            for m in modules
+        ],
+        [ConfigurationCheckOut(key=c.key, name=c.name, description=c.description, module_name=c.module_name) for c in checks],
+    )
+
+
+def _configuration_out(db: Session, profile: GovernanceProfile) -> ProfileConfigurationOut:
+    """The profile's configuration requirements as the API shape."""
+    modules, checks = configuration_options_out(db, profile.organization_id)
+    return ProfileConfigurationOut(
+        rows=[configuration_requirement_out(r) for r in configuration_policy.profile_rows(db, profile)],
+        modules=modules, checks=checks,
+    )
+
+
+@router.get("/profiles/{profile_id}/configuration", response_model=ProfileConfigurationOut, dependencies=_baseline_guards)
+def get_profile_configuration(
+    organization_id: UUID, profile_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProfileConfigurationOut:
+    """The modules and configuration checks the profile requires of the projects it applies to."""
+    return _configuration_out(db, _profile_or_404(db, organization_id, profile_id))
+
+
+@router.put("/profiles/{profile_id}/configuration", response_model=ProfileConfigurationOut, dependencies=_baseline_guards)
+def set_profile_configuration(
+    organization_id: UUID, profile_id: UUID, payload: ConfigurationRequirementsSet,
+    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProfileConfigurationOut:
+    """Replaces the configuration requirements of a profile (none removes its policy)."""
+    profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, CONFIGURATION_DEFINITION_KIND)
+    configuration_policy.set_profile_rows(
+        db, profile=profile, rows=[configuration_requirement_in(r) for r in payload.rows or []], actor_id=current_user.id,
+    )
+    announce(db, profile, current_user, "has changed configuration requirements")
+    db.commit()
+    return _configuration_out(db, profile)
 
 
 @router.get("/profiles/{profile_id}/baseline", response_model=ProfileBaselineOut, dependencies=_baseline_guards)

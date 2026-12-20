@@ -77,7 +77,8 @@ class ModuleAdministrativePermission:
 class GovernanceSeam(str, Enum):
     """The core engine seams a module's policy can take part in. The set is closed because each seam is core code
     (`services.lifecycles.check_move`, the approval check, the review engine, the baseline check, the stage workflow choice,
-    and `services.project_definitions`: whether a project's own policy of a kind takes effect)."""
+    `services.project_definitions`: whether a project's own policy of a kind takes effect, and
+    `services.configuration_requirements`: the modules and configuration checks a project is required to have)."""
 
     LIFECYCLE = "lifecycle"
     APPROVAL = "approval"
@@ -86,6 +87,7 @@ class GovernanceSeam(str, Enum):
     STAGE_WORKFLOW = "stage_workflow"
     PROJECT_DEFINITION = "project_definition"
     LINK_REVIEW = "link_review"
+    CONFIGURATION_REQUIREMENTS = "configuration_requirements"
 
 
 @dataclass(frozen=True)
@@ -881,6 +883,135 @@ class ModuleHoldProvider:
     source_label: str
     for_project: Callable[[Session, uuid.UUID], ModuleHold | None]
     for_organization: Callable[[Session, uuid.UUID], Mapping[uuid.UUID, ModuleHold]]
+
+
+#: The levels a configuration requirement has, from the weakest: reported, highlighted, and refusing a baseline. The same
+#: words as a traceability rule's level.
+ConfigurationLevel = Literal["informational", "warning", "required"]
+CONFIGURATION_LEVELS: tuple[ConfigurationLevel, ...] = ("informational", "warning", "required")
+
+
+def configuration_level(value: str) -> ConfigurationLevel | None:
+    """`value` as a configuration level, or `None` when it is not one."""
+    return next((level for level in CONFIGURATION_LEVELS if level == value), None)
+
+
+@dataclass(frozen=True)
+class ModuleDemand:
+    """What a policy source asks of one module in one project: that it is on, and which of its parts.
+
+    Attributes:
+        sources: The names of the sources that ask, in display order; never empty.
+        sub_components: The module's own sub-component keys asked for. Whatever they require is asked for too.
+        binding: Whether the module is kept on (an Enforced source) or only reported when it is off.
+        source_label: What the sources are called, when not the provider's `source_label`.
+    """
+
+    sources: tuple[str, ...]
+    sub_components: frozenset[str] = frozenset()
+    binding: bool = False
+    source_label: str | None = None
+
+
+@dataclass(frozen=True)
+class ModuleDemandProvider:
+    """A module's demands on other modules (`ModuleDefinition.module_demands`): the modules and parts a policy source
+    asks to be on in a project. The registry merges the binding demands into each module's hold, so the hold shows on
+    the module switches and the warnings before an organisation switches the module off, and reports the rest.
+
+    The functions read the database only and must not ask whether a module or sub-component is enabled, which would
+    recurse into the resolution that is asking.
+
+    Attributes:
+        source_label: What one source is, in formal words ("Enforced governance profile").
+        for_project: `(db, project_id)` returns `{module key: demand}` for the project. It is asked only when a
+            module's stored state is off, so it must cost one read for an organisation with nothing to demand.
+        for_organization: `(db, organization_id)` returns `{project id: {module key: demand}}` for every project of the
+            organisation with a demand, in a number of reads that does not grow with the number of projects.
+    """
+
+    source_label: str
+    for_project: Callable[[Session, uuid.UUID], Mapping[str, ModuleDemand]]
+    for_organization: Callable[[Session, uuid.UUID], Mapping[uuid.UUID, Mapping[str, ModuleDemand]]]
+
+
+@dataclass(frozen=True)
+class ConfigurationFailure:
+    """One way a project's configuration falls short of what a check asks.
+
+    Attributes:
+        message: Formal sentence naming what is missing; carries no personal data.
+        artefact_type: The registered type of the record that falls short, or `None` for a fact about the project.
+        artefact_id: That record's id; set with `artefact_type`.
+        code: The record's own code, shown beside the message; empty when there is none.
+    """
+
+    message: str
+    artefact_type: str | None = None
+    artefact_id: uuid.UUID | None = None
+    code: str = ""
+
+
+@dataclass(frozen=True)
+class ProjectConfigurationCheck:
+    """A fact about how a project is configured that a policy can require (`ModuleDefinition.configuration_checks`):
+    a standard is assigned, every workflow has a diagram. Unlike a `BaselineCheckProvider`, which judges the records a
+    baseline holds, it judges the project.
+
+    Attributes:
+        key: Stable identifier, unique within its module; the registry namespaces it as `<module key>:<key>`.
+        name: Formal display name of what is required ("A standard is assigned").
+        description: One or two sentences saying what the check looks at and when it passes, for the screen that
+            chooses it.
+        check: `check(db, project_id)` returns every failure, none when the check passes. It reads only, in a number of
+            statements that does not grow with the records, and never commits.
+        sub_component: A sub-component of the registering module that must be in effect for the check to run; while it
+            is not, the requirement reports that the module is not enabled.
+        artefact_types: The registered record types the check reads. A health figure is shown only to a person who may
+            read all of them, so a count never reveals records they cannot open.
+        audit_entity_types: The audit entity types whose events change the answer, so a stored health snapshot goes
+            stale when one is recorded.
+    """
+
+    key: str
+    name: str
+    description: str
+    check: Callable[[Session, uuid.UUID], Sequence[ConfigurationFailure]]
+    sub_component: str | None = None
+    artefact_types: tuple[str, ...] = ()
+    audit_entity_types: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ConfigurationRequirement:
+    """One thing a project is required to have: a module (or a part of one) on, or a configuration check passing.
+
+    Attributes:
+        kind: `module` or `check`.
+        key: The module's registry key, or the namespaced check key.
+        level: One of `CONFIGURATION_LEVELS`.
+        sub_component: For a `module` requirement, the part that must be on; `None` for the module as a whole.
+        sources: The names of what asks for it (profiles, `project`), in display order; the strictest level of them
+            applies.
+    """
+
+    kind: Literal["module", "check"]
+    key: str
+    level: ConfigurationLevel
+    sub_component: str | None = None
+    sources: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class ConfigurationRequirementPolicy:
+    """The answer of `GovernanceSeam.CONFIGURATION_REQUIREMENTS` for a project (`services.configuration_requirements`
+    reads it).
+
+    Attributes:
+        requirements: Every requirement that applies, one per kind, key and part with the strictest level of its sources.
+    """
+
+    requirements: tuple[ConfigurationRequirement, ...] = ()
 
 
 @dataclass(frozen=True)

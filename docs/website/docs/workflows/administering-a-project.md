@@ -89,7 +89,7 @@ The picker used to add someone (or an organisation-level group) directly to the 
 
 ## Modules
 
-**Project Admin → Modules** has one on/off switch per module (sub-components behind a collapsed summary). A new project starts with the organisation's defaults; later changes to those defaults don't affect it. A hint shows when this project differs from the organisation's default for new projects. A module or sub-component the organisation has turned **Off** is greyed out with an explanation — only an org admin can make it available again. A module or sub-component that is **kept on**, for example by an [Enforced governance profile](../modules/traceability-governance-module/profiles.md#an-enforced-profile-keeps-the-module-on), shows as on with its switch unavailable, and names what keeps it on.
+**Project Admin → Modules** has one on/off switch per module (sub-components behind a collapsed summary). A new project starts with the organisation's defaults; later changes to those defaults don't affect it. A hint shows when this project differs from the organisation's default for new projects. A module or sub-component the organisation has turned **Off** is greyed out with an explanation — only an org admin can make it available again. A module or sub-component that is **kept on**, for example by an [Enforced governance profile](../modules/traceability-governance-module/profiles.md#an-enforced-profile-keeps-the-module-on), shows as on with its switch unavailable, and names what keeps it on. A module that a governance policy only requires stays switchable and shows **Required by** with the policy that asks for it ([Configuration requirements](../modules/traceability-governance-module/configuration-requirements.md)).
 
 | Project admin: Modules |
 | --- |

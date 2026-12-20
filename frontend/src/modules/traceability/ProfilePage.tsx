@@ -36,17 +36,18 @@ import { ProfileLifecycleTab } from "./ProfileLifecycleTab";
 import { ProfileMatricesTab } from "./ProfileMatricesTab";
 import { ProfileOverviewTab } from "./ProfileOverviewTab";
 import { ProfileRequiredGroupsTab } from "./ProfileRequiredGroupsTab";
+import { ProfileConfigurationTab } from "./ProfileConfigurationTab";
 import { ProfileLinkReviewTab } from "./ProfileLinkReviewTab";
 import { ProfileReviewTab } from "./ProfileReviewTab";
 import { ProfileRulesTab } from "./ProfileRulesTab";
 import { PROFILE_MODE_LABEL, PROFILE_MODE_TONE, type ProfileDetail } from "./types";
 
-type TabKey = "overview" | "groups" | "lifecycle" | "approval" | "review" | "link_review" | "baseline" | "rules" | "matrices";
+type TabKey = "overview" | "groups" | "lifecycle" | "approval" | "review" | "link_review" | "baseline" | "configuration" | "rules" | "matrices";
 
 /** The address parameter that names the opened profile in a project's Own profiles section. */
 export const OWN_PROFILE_PARAM = "own_profile";
 
-const TAB_KEYS: readonly TabKey[] = ["overview", "groups", "lifecycle", "approval", "review", "link_review", "baseline", "rules", "matrices"];
+const TAB_KEYS: readonly TabKey[] = ["overview", "groups", "lifecycle", "approval", "review", "link_review", "baseline", "configuration", "rules", "matrices"];
 
 /** Every tab with its label and the sub-component that has to be on for it (none for Overview). */
 const TABS: { key: TabKey; label: string; subComponent: string | null }[] = [
@@ -57,6 +58,7 @@ const TABS: { key: TabKey; label: string; subComponent: string | null }[] = [
   { key: "review", label: "Review", subComponent: "review_policies" },
   { key: "link_review", label: "Link review", subComponent: "review_policies" },
   { key: "baseline", label: "Baseline", subComponent: "baseline_policies" },
+  { key: "configuration", label: "Configuration", subComponent: "baseline_policies" },
   { key: "rules", label: "Rules", subComponent: "traceability_rules" },
   { key: "matrices", label: "Matrices", subComponent: "traceability_matrices" },
 ];
@@ -134,6 +136,7 @@ export function ProfilePage({
         {active === "review" && <ProfileReviewTab orgId={orgId} profileId={profileId} />}
         {active === "link_review" && <ProfileLinkReviewTab orgId={orgId} profileId={profileId} />}
         {active === "baseline" && <ProfileBaselineTab orgId={orgId} profileId={profileId} />}
+        {active === "configuration" && <ProfileConfigurationTab orgId={orgId} profileId={profileId} />}
         {active === "rules" && <ProfileRulesTab orgId={orgId} profileId={profileId} />}
         {active === "matrices" && <ProfileMatricesTab orgId={orgId} profileId={profileId} />}
       </div>

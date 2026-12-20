@@ -534,7 +534,9 @@ class ProjectModuleEnablementOut(BaseModel):
     `moduleNotEntitledHint`/`moduleNotImplementedHint`).
 
     `kept_on_by` names what keeps the module on in this project (`kept_on_label` says what those are), so its
-    switch cannot be turned off; empty when the project's own switch decides.
+    switch cannot be turned off; empty when the project's own switch decides. `required_by` names what asks for the
+    module to be on without keeping it on (`required_by_label` says what those are), so switching it off is allowed and
+    leaves a requirement unmet.
     """
 
     module_key: str
@@ -546,6 +548,8 @@ class ProjectModuleEnablementOut(BaseModel):
     project_override_enabled: bool | None = None
     kept_on_by: list[str] = []
     kept_on_label: str | None = None
+    required_by: list[str] = []
+    required_by_label: str | None = None
 
 
 class ProjectModuleEnablementUpdate(BaseModel):
@@ -616,6 +620,8 @@ class ProjectModuleSubComponentOut(BaseModel):
     blocked_by: list[str] = []
     kept_on_by: list[str] = []
     kept_on_label: str | None = None
+    required_by: list[str] = []
+    required_by_label: str | None = None
 
 
 class ProjectModuleSubComponentEnablementUpdate(BaseModel):
@@ -629,11 +635,14 @@ class ProjectModuleSubComponentEnablementUpdate(BaseModel):
 class ModuleUseOut(BaseModel):
     """Who actively uses a module, or one of its parts, in an organisation
     (`GET /orgs/{id}/modules/{module_key}/use-summary`): the number of active projects it is in effect in, and the
-    names of what keeps it on in some of them (`kept_on_label` says what those are)."""
+    names of what keeps it on in some of them (`kept_on_label` says what those are) and of what asks for it to be on
+    without keeping it on (`required_by_label` says what those are)."""
 
     project_count: int
     kept_on_by: list[str] = []
     kept_on_label: str | None = None
+    required_by: list[str] = []
+    required_by_label: str | None = None
 
 
 class ModuleUseLossOut(BaseModel):

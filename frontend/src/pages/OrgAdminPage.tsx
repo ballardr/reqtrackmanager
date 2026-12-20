@@ -1304,7 +1304,7 @@ export function OrgAdminPage() {
     try {
       const query = subcomponentKey ? `?subcomponent_key=${encodeURIComponent(subcomponentKey)}` : "";
       const use = await api.get<ModuleUse>(`/api/v1/orgs/${orgId}/modules/${moduleKey}/use-summary${query}`);
-      if (use.kept_on_by.length === 0) return apply();
+      if (use.kept_on_by.length === 0 && (use.required_by?.length ?? 0) === 0) return apply();
       const filterValue = subcomponentKey ? `${moduleKey}:${subcomponentKey}` : moduleKey;
       setSwitchOff({ what, filterValue, use, apply });
     } catch (err) {

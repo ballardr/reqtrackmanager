@@ -1009,6 +1009,8 @@ const en = {
     switchOffConfirm: "Switch off",
     keptOn: (what: string, label: string, names: string[]) =>
       `${what} is kept on in {projects} by the ${label}${names.length === 1 ? "" : "s"} ${names.join(", ")}. Switching it off here stops ${names.length === 1 ? "it" : "them"} applying.`,
+    requiredBy: (what: string, label: string, names: string[]) =>
+      `${what} is required in {projects} by the ${label}${names.length === 1 ? "" : "s"} ${names.join(", ")}. Switching it off here leaves ${names.length === 1 ? "its requirement" : "their requirements"} unmet.`,
     inUse: (count: number) => (count === 1 ? "1 {project} uses it." : `${count} {projects} use it.`),
     showProjects: (count: number) => `Show ${count} ${count === 1 ? "{project}" : "{projects}"} (opens in a new tab)`,
     showProjectsOf: (count: number, of: string) => `Show ${count} ${count === 1 ? "{project}" : "{projects}"} of ${of} (opens in a new tab)`,
@@ -5857,6 +5859,8 @@ const en = {
     moduleSubComponentBlocked: (names: string[]) => `Inactive until ${names.join(" and ")} ${names.length === 1 ? "is" : "are"} on.`,
     // A module or sub-component whose switch is locked on, and what locks it.
     moduleKeptOn: (label: string, names: string[]) => `Kept on by the ${label}${names.length === 1 ? "" : "s"} ${names.join(", ")}.`,
+    // What asks for a module or sub-component to be on without keeping it on.
+    moduleRequiredBy: (label: string, names: string[]) => `Required by the ${label}${names.length === 1 ? "" : "s"} ${names.join(", ")}.`,
   },
 };
 

@@ -45,7 +45,7 @@ from app.modules.registry import (
     memoize_module_state,
 )
 from app.modules.seams import BaselineCheckContext, BaselineCheckProvider, BaselinePolicy, GovernanceSeam
-from app.services import approval_separation, governance_seams
+from app.services import approval_separation, configuration_requirements, governance_seams
 from app.services.component_stages import tracked_component_ids
 from app.services.lifecycles import moves_checked
 from app.services.rbac import can_manage_project_settings, get_effective_permissions, permission_satisfied
@@ -54,6 +54,12 @@ from app.services.requirements import apply_new_version, check_status_move, get_
 REQUIREMENT_ITEM_TYPE = "requirement"
 
 BaselineKindName = Literal["stage", "manual", "approval", "move"]
+
+#: The first part of the check key of a failure that comes from a project configuration requirement
+#: (`services.configuration_requirements`) rather than a baseline check.
+CONFIGURATION_CHECK_PREFIX = "configuration"
+#: The artefact type a requirement's failure carries when it is a fact about the project, not a record.
+PROJECT_ARTEFACT_TYPE = "project"
 
 
 @dataclass(frozen=True)
@@ -93,13 +99,20 @@ class BaselineRefused(Exception):
 
 
 def refusal_message(failures: Sequence[BaselineFailure]) -> str:
-    """The sentence that opens a refusal: how many records fail how many checks."""
-    records = len({(f.artefact_type, f.artefact_id) for f in failures})
-    checks = len({f.check_key for f in failures})
-    return (
-        f"The baseline was refused: {records} record{'s' if records != 1 else ''} failed "
-        f"{checks} baseline check{'s' if checks != 1 else ''}. Nothing was approved or stored."
-    )
+    """The sentence that opens a refusal: how many records fail how many checks, and how many configuration requirements
+    of the project are not met."""
+    record_failures = [f for f in failures if f.check_key.split(":", 1)[0] != CONFIGURATION_CHECK_PREFIX]
+    requirements = len({f.check_key for f in failures} - {f.check_key for f in record_failures})
+    records = len({(f.artefact_type, f.artefact_id) for f in record_failures})
+    checks = len({f.check_key for f in record_failures})
+    reasons = []
+    if record_failures:
+        reasons.append(
+            f"{records} record{'s' if records != 1 else ''} failed {checks} baseline check{'s' if checks != 1 else ''}"
+        )
+    if requirements:
+        reasons.append(f"{requirements} configuration requirement{'s' if requirements != 1 else ''} not met")
+    return f"The baseline was refused: {' and '.join(reasons)}. Nothing was approved or stored."
 
 
 #: The failures named in an approval refusal's opening sentence; the response lists every one.
@@ -126,6 +139,29 @@ def refusal_detail(refused: BaselineRefused) -> dict[str, object]:
             for f in refused.failures
         ],
     }
+
+
+def configuration_failures(db: Session, project: Project) -> list[BaselineFailure]:
+    """The failures of the project's configuration requirements at the `required` level, which refuse a stage or manual
+    baseline. A failure that is a fact about the project names the project as its record.
+
+    Args:
+        db: An active database session (read only).
+        project: The project being baselined.
+
+    Returns:
+        One failure per way a requirement is not met, ordered by requirement and then record code; empty when the policy
+        states no requirement or all are met.
+    """
+    failures: list[BaselineFailure] = []
+    for result in configuration_requirements.baseline_failures(db, project.id):
+        key = f"{CONFIGURATION_CHECK_PREFIX}:{result.requirement.kind}:{result.requirement.key}"
+        for failure in result.failures:
+            failures.append(BaselineFailure(
+                key, result.name, failure.artefact_type or PROJECT_ARTEFACT_TYPE, failure.artefact_id or project.id,
+                failure.code, failure.message,
+            ))
+    return sorted(failures, key=lambda f: (f.check_key, f.artefact_type, f.code, str(f.artefact_id)))
 
 
 def active_checks(
@@ -306,8 +342,9 @@ def preview_checks(
         ValueError: A `stage` preview names no stage of the project.
     """
     checks = active_checks(db, project, kind)
+    configuration = configuration_failures(db, project)
     if not checks:
-        return [], []
+        return [], configuration
     if kind == "stage":
         stage = db.get(ProjectStage, stage_id) if stage_id is not None else None
         if stage is None or stage.project_id != project.id:
@@ -319,7 +356,9 @@ def preview_checks(
     else:
         context, providers, requirement_ids = _manual_scope(db, project, actor)
     module_ids = _module_record_ids(db, project, context, providers)
-    return checks, check_baseline(db, project, kind, actor.id, _record_ids(requirement_ids, module_ids), checks=checks)
+    return checks, [
+        *configuration, *check_baseline(db, project, kind, actor.id, _record_ids(requirement_ids, module_ids), checks=checks),
+    ]
 
 
 def _manual_scope(
@@ -421,14 +460,17 @@ def create_baseline_for_stage(
     providers = enabled_snapshot_providers(db, project)
     checked: dict[str, list[UUID]] | None = None
     checks = active_checks(db, project, "stage", automated=automated)
+    configuration = configuration_failures(db, project)
     if checks:
         checked = _module_record_ids(db, project, context, providers)
-        failures = check_baseline(
+        failures = [*configuration, *check_baseline(
             db, project, "stage", actor.id, _record_ids([r.id for r in requirements], checked), checks=checks,
             automated=automated,
-        )
+        )]
         if failures:
             raise BaselineRefused(failures)
+    elif configuration:
+        raise BaselineRefused(configuration)
     _check_approved_moves(db, project, [r.id for r in requirements])
     baseline = Baseline(
         project_id=project.id, kind=BaselineKind.STAGE, stage_id=stage.id, component_id=component_id, label=label,
@@ -621,11 +663,16 @@ def create_manual_baseline(
     requirement_ids, rows = _manual_requirement_rows(db, project) if REQUIREMENT_ITEM_TYPE in item_types else ([], [])
     checked: dict[str, list[UUID]] | None = None
     checks = active_checks(db, project, "manual")
+    configuration = configuration_failures(db, project)
     if checks:
         checked = _module_record_ids(db, project, context, providers)
-        failures = check_baseline(db, project, "manual", actor.id, _record_ids(requirement_ids, checked), checks=checks)
+        failures = [
+            *configuration, *check_baseline(db, project, "manual", actor.id, _record_ids(requirement_ids, checked), checks=checks),
+        ]
         if failures:
             raise BaselineRefused(failures)
+    elif configuration:
+        raise BaselineRefused(configuration)
     baseline = Baseline(project_id=project.id, kind=BaselineKind.MANUAL, label=label, created_by=actor.id)
     db.add(baseline)
     db.flush()

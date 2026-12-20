@@ -1094,3 +1094,94 @@ export interface SetupImportChoices {
   replace: boolean;
   options: Record<string, unknown>;
 }
+
+// --- Configuration requirements -----------------------------------------------------------------------------------
+
+export type ConfigurationLevel = "informational" | "warning" | "required";
+
+/** The levels, weakest first. */
+export const CONFIGURATION_LEVELS: readonly ConfigurationLevel[] = ["informational", "warning", "required"];
+
+export const CONFIGURATION_LEVEL_LABEL: Record<ConfigurationLevel, string> = {
+  informational: "Informational",
+  warning: "Warning",
+  required: "Required",
+};
+
+/** One configuration requirement: a module (or a part of one) is on, or a registered configuration check passes. */
+export interface ConfigurationRequirement {
+  kind: "module" | "check";
+  /** The module's key, or the namespaced check key. */
+  key: string;
+  /** For a module row, the part that must be on; `null` for the whole module and for a check. */
+  sub_component: string | null;
+  level: ConfigurationLevel;
+}
+
+export interface ConfigurationPart {
+  key: string;
+  name: string;
+}
+
+export interface ConfigurationModule {
+  key: string;
+  name: string;
+  parts: ConfigurationPart[];
+}
+
+export interface ConfigurationCheck {
+  key: string;
+  name: string;
+  description: string;
+  module_name: string;
+}
+
+export interface ProfileConfiguration {
+  rows: ConfigurationRequirement[];
+  modules: ConfigurationModule[];
+  checks: ConfigurationCheck[];
+}
+
+export interface ConfigurationSourcedRow {
+  requirement: ConfigurationRequirement;
+  /** A profile's name, `project` or `parent_project`. */
+  source: string;
+}
+
+export type ConfigurationState = "met" | "not_met" | "module_off" | "unavailable";
+
+export const CONFIGURATION_STATE_LABEL: Record<ConfigurationState, string> = {
+  met: "Met",
+  not_met: "Not met",
+  module_off: "Module not enabled",
+  unavailable: "Check not available",
+};
+
+export interface ConfigurationFinding {
+  message: string;
+  artefact_type: string | null;
+  artefact_id: string | null;
+  code: string;
+}
+
+export interface ConfigurationResult {
+  kind: "module" | "check";
+  key: string;
+  sub_component: string | null;
+  level: ConfigurationLevel;
+  name: string;
+  sources: string[];
+  state: ConfigurationState;
+  failures: ConfigurationFinding[];
+}
+
+export interface ProjectConfiguration {
+  can_manage: boolean;
+  own: ConfigurationRequirement[] | null;
+  inherited_from: string | null;
+  effective: ConfigurationSourcedRow[];
+  /** How each requirement stands now; empty for a reader who may not manage the project's governance. */
+  results: ConfigurationResult[];
+  modules: ConfigurationModule[];
+  checks: ConfigurationCheck[];
+}

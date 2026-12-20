@@ -1903,6 +1903,24 @@ export const ModulesTabLocksWhatIsKeptOn: Story = {
   },
 };
 
+/** A module a policy only requires stays switchable and says what requires it. */
+export const ModulesTabNamesWhatRequiresAModule: Story = {
+  beforeEach: () => {
+    const required = { required_by: ["Assurance"], required_by_label: "governance policy" };
+    mockProjectAdminApis({
+      projectModules: [{ ...usingOrgDefaultModule, ...required }],
+      projectModuleSubComponents: { fake_module: [{ ...usingOrgDefaultSubComponent, module_key: "fake_module", ...required }] },
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Modules" }));
+    const toggle = await canvas.findByRole("switch", { name: "Enable Fake Module for this project" });
+    await expect(toggle).toBeEnabled();
+    await expect(canvas.getByText("Required by the governance policy Assurance.")).toBeInTheDocument();
+  },
+};
+
 /** One switch per module; a module whose value differs from the org's
  * default for new projects says so in a hint. Sub-components start
  * collapsed behind a summary and expand to their own switches. */

@@ -1,0 +1,175 @@
+/**
+ * Module: modules/traceability/ProjectConfigurationPanel
+ *
+ * The "Configuration requirements" section of Project Administration: how each requirement stands now, the requirements in
+ * force with where each comes from, and whether the project holds its own or follows its parent project.
+ *
+ * Responsibilities:
+ * - For a person who may manage the project's governance, show how each requirement stands (met, not met, module not
+ *   enabled) with what is missing, naming records by code.
+ * - Show the requirements in force with their sources (a governance profile, this project or the parent project).
+ * - For a person who may manage the project's governance, edit the project's own rows (`ConfigurationSettingsFields`), or
+ *   return to the parent project's rows. Read-only for everyone else.
+ *
+ * Dependencies: `projectGovernanceApi`, `ConfigurationSettingsFields`, `useProjectDefinition`.
+ */
+import { useCallback, useState } from "react";
+
+import { CellText } from "../../components/CellText";
+import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
+import { HeadedSection } from "../../components/HeadedSection";
+import { LoadFailed } from "../../components/LoadFailed";
+import { OverridePill } from "../../components/OverridePill";
+import { ProjectDefinitionNotice } from "../../components/ProjectDefinitionNotice";
+import { SettingsForm } from "../../components/SettingsForm";
+import { Spinner } from "../../components/Spinner";
+import { cycleSort } from "../../components/sortState";
+import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useLoadOnChange } from "../../hooks/useLoadOnChange";
+import { useProjectDefinition } from "../../hooks/useProjectDefinition";
+import { useUrlSort } from "../../hooks/useUrlFilter";
+import { sortRows, type SortValue } from "../../utils/sortRows";
+import { projectGovernanceApi } from "./api";
+import { ConfigurationSettingsFields } from "./ConfigurationSettingsFields";
+import { requirementName, sameConfiguration, sourceLabel } from "./policyText";
+import {
+  CONFIGURATION_LEVEL_LABEL, CONFIGURATION_STATE_LABEL, type ConfigurationRequirement, type ConfigurationResult,
+  type ConfigurationSourcedRow, type ProjectConfiguration,
+} from "./types";
+
+/**
+ * @param projectId The project whose configuration requirements are shown.
+ */
+export function ProjectConfigurationPanel({ projectId }: { projectId: string }) {
+  const { showToast } = useToast();
+  const [data, setData] = useState<ProjectConfiguration | null>(null);
+  const [draft, setDraft] = useState<ConfigurationRequirement[]>([]);
+  const [failure, setFailure] = useState<string | null>(null);
+  const definition = useProjectDefinition(projectId, "configuration_requirements");
+
+  const adopt = useCallback((loaded: ProjectConfiguration) => {
+    setData(loaded);
+    setDraft(loaded.own ?? []);
+  }, []);
+
+  const load = useCallback(async () => {
+    try {
+      adopt(await projectGovernanceApi.configuration(projectId));
+      setFailure(null);
+    } catch (err) {
+      setFailure(toErrorMessage(err, "The configuration requirements could not be loaded."));
+    }
+  }, [projectId, adopt]);
+  useLoadOnChange(load, [projectId]);
+
+  async function save() {
+    adopt(await projectGovernanceApi.setConfiguration(projectId, draft));
+    await definition.reload();
+  }
+
+  async function followParent() {
+    try {
+      adopt(await projectGovernanceApi.setConfiguration(projectId, null));
+      showToast("The project now follows the configuration requirements it inherits.");
+      await definition.reload();
+    } catch (err) {
+      showToast(toErrorMessage(err, "The configuration requirements could not be changed."), "error");
+    }
+  }
+
+  if (failure && !data) return <LoadFailed message={failure} onRetry={() => void load()} />;
+  if (!data) return <Spinner />;
+
+  return (
+    <div className="stack">
+      <ProjectDefinitionNotice definition={definition} />
+      {data.can_manage && (
+        <HeadedSection title="Status now">
+          <StatusNow results={data.results} />
+        </HeadedSection>
+      )}
+      <HeadedSection title="Requirements in force">
+        <RequirementsInForce data={data} />
+      </HeadedSection>
+      {data.can_manage && (definition.allowed || data.own !== null) && (
+        <HeadedSection
+          title="Project requirements"
+          titleExtra={(
+            <OverridePill
+              custom={data.own !== null} onReset={() => void followParent()} resetLabel="Use inherited value"
+              defaultLabel={data.inherited_from ? `Inherited from ${data.inherited_from}` : "No requirement set by this project"}
+            />
+          )}
+        >
+          {definition.allowed ? (
+            <SettingsForm dirty={!sameConfiguration(draft, data.own ?? [])} onSave={save} successMessage="Configuration requirements saved.">
+              <ConfigurationSettingsFields rows={draft} onChange={setDraft} modules={data.modules} checks={data.checks} nested />
+            </SettingsForm>
+          ) : (
+            <p style={{ margin: 0 }}>This project's own configuration requirements are kept and are not in effect.</p>
+          )}
+        </HeadedSection>
+      )}
+    </div>
+  );
+}
+
+/**
+ * How each requirement stands now, with what is missing.
+ *
+ * @param results One result per requirement in force.
+ */
+function StatusNow({ results }: { results: ConfigurationResult[] }) {
+  const keys = ["status_name", "status_level", "status_state", "status_missing"] as const;
+  const [sort, setSort] = useUrlSort(keys);
+  const missing = (row: ConfigurationResult) => row.failures.map((f) => (f.code ? `${f.code}: ${f.message}` : f.message)).join(" ");
+  const values: Record<string, (row: ConfigurationResult) => SortValue> = {
+    status_name: (row) => row.name,
+    status_level: (row) => row.level === "required" ? 2 : row.level === "warning" ? 1 : 0,
+    status_state: (row) => CONFIGURATION_STATE_LABEL[row.state],
+    status_missing: (row) => missing(row),
+  };
+  const columns: DirectoryColumn<ConfigurationResult>[] = [
+    { key: "status_name", label: "Requirement", sortable: true, minWidth: "10rem", render: (row) => <CellText lines={2}>{row.name}</CellText> },
+    { key: "status_level", label: "Level", sortable: true, render: (row) => CONFIGURATION_LEVEL_LABEL[row.level] },
+    { key: "status_state", label: "State", sortable: true, render: (row) => CONFIGURATION_STATE_LABEL[row.state] },
+    { key: "status_missing", label: "Missing", sortable: true, render: (row) => <CellText lines={3}>{missing(row)}</CellText> },
+  ];
+  return (
+    <DirectoryTable
+      ariaLabel="Configuration requirement status" columns={columns} rows={sortRows(results, sort, values)}
+      rowKey={(row) => `${row.kind}/${row.key}/${row.sub_component ?? ""}`}
+      sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof keys)[number]))}
+      emptyState={<p className="text-muted">No requirement is set for this project.</p>}
+    />
+  );
+}
+
+/**
+ * The requirements in force, each with where it comes from.
+ *
+ * @param data The project's configuration.
+ */
+function RequirementsInForce({ data }: { data: ProjectConfiguration }) {
+  const keys = ["requirement_name", "requirement_level", "requirement_source"] as const;
+  const [sort, setSort] = useUrlSort(keys);
+  const name = (row: ConfigurationSourcedRow) => requirementName(row.requirement, data.modules, data.checks);
+  const values: Record<string, (row: ConfigurationSourcedRow) => SortValue> = {
+    requirement_name: (row) => name(row),
+    requirement_level: (row) => row.requirement.level === "required" ? 2 : row.requirement.level === "warning" ? 1 : 0,
+    requirement_source: (row) => sourceLabel(row.source),
+  };
+  const columns: DirectoryColumn<ConfigurationSourcedRow>[] = [
+    { key: "requirement_name", label: "Requirement", sortable: true, minWidth: "10rem", render: (row) => <CellText lines={2}>{name(row)}</CellText> },
+    { key: "requirement_level", label: "Level", sortable: true, render: (row) => CONFIGURATION_LEVEL_LABEL[row.requirement.level] },
+    { key: "requirement_source", label: "Source", sortable: true, render: (row) => <CellText lines={2}>{sourceLabel(row.source)}</CellText> },
+  ];
+  return (
+    <DirectoryTable
+      ariaLabel="Configuration requirements in force" columns={columns} rows={sortRows(data.effective, sort, values)}
+      rowKey={(row) => `${row.source}/${row.requirement.kind}/${row.requirement.key}/${row.requirement.sub_component ?? ""}`}
+      sort={sort} onSort={(key) => setSort((current) => cycleSort(current, key as (typeof keys)[number]))}
+      emptyState={<p className="text-muted">No requirement is set for this project.</p>}
+    />
+  );
+}

@@ -118,6 +118,10 @@ A condition, written as text, that must be true for a transition to be taken, fo
 
 The place a record sits in the project's component and category tree. A record other than a requirement can hold several, for example *Hardware / Cooling* and *Software*, and lists, search, reports and exports can be filtered by them. A requirement has one own place and may sit in further places called aliases. See [Core Features → Components on every record](../core-features/components-on-records.md).
 
+#### Configuration requirement
+
+What a project must have set up: a module (or a part of one) that is on, or a configuration check that passes, such as a compliance standard being assigned. Each has a level (Informational, Warning or Required); a Required requirement that is not met refuses a stage or manual baseline. A requirement whose module is off reports "Module not enabled" and is never skipped, and only an Enforced governance profile keeps its module on. See [Configuration requirements](../modules/traceability-governance-module/configuration-requirements.md).
+
 #### Connection
 
 A record of a link between two elements of the architecture, such as a REST API between a gateway and a service. It has a [connection type](#connection-type), an optional protocol, and an optional [port](#port) at each end. See [Elements, ports and connections](../modules/system-architecture-module/elements-ports-and-connections.md).

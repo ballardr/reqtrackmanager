@@ -219,10 +219,13 @@ def test_the_organisation_use_summary_counts_active_projects_and_names_what_hold
     other = create_project(world.client, world.token, world.org_id, "Other")
     archived = create_project(world.client, world.token, world.org_id, "Archived")
     assert world.client.post(f"/api/v1/projects/{archived['id']}/archive", headers=world.headers).status_code in (200, 204)
-    assert _use(world) == {"project_count": 2, "kept_on_by": [], "kept_on_label": None}
+    assert _use(world) == {
+        "project_count": 2, "kept_on_by": [], "kept_on_label": None, "required_by": [], "required_by_label": None,
+    }
     profile = world.profile(name="Safety rules", target_kind="selected_projects", targets=[{"project_id": other["id"]}])
     assert _use(world) == {
         "project_count": 2, "kept_on_by": ["Safety rules"], "kept_on_label": "Enforced governance profile",
+        "required_by": [], "required_by_label": None,
     }
     assert _use(world, part=TRACEABILITY_MATRICES)["kept_on_by"] == ["Safety rules"]
     _update(world, profile["id"], mode="default")

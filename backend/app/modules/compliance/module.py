@@ -63,6 +63,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.compliance.approval import ASSESSMENT_APPROVAL_GATES
 from app.modules.compliance.configuration import CONFIGURATION_SECTIONS
+from app.modules.compliance.configuration_checks import CONFIGURATION_CHECKS
 from app.modules.compliance.lifecycles import LIFECYCLES
 from app.modules.compliance.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.compliance.mcp_lookups import ID_SOURCES, LOOKUP_TOOLS
@@ -442,6 +443,7 @@ MODULE_DEFINITION = ModuleDefinition(
     get_project_router=get_project_router,
     get_global_router=get_global_router,
     approval_gates=ASSESSMENT_APPROVAL_GATES,
+    configuration_checks=CONFIGURATION_CHECKS,
     lifecycles=LIFECYCLES,
     approved_change={"project_compliance_requirement": "reassessment"},
     no_lifecycle={

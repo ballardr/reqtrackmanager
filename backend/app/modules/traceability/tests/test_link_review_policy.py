@@ -92,7 +92,10 @@ def test_a_project_sets_and_reads_its_own_rows_and_the_options(client, admin_tok
     assert saved["effective"][0]["source"] == "project"
     db = SessionLocal()
     try:
-        events = db.scalars(select(AuditEvent).where(AuditEvent.entity_type == "governance_link_review_policy").order_by(AuditEvent.created_at, AuditEvent.id)).all()
+        events = db.scalars(
+            select(AuditEvent).where(AuditEvent.entity_type == "governance_link_review_policy")
+            .order_by(AuditEvent.created_at, AuditEvent.id)
+        ).all()
         assert events, "the change is audited"
     finally:
         db.close()

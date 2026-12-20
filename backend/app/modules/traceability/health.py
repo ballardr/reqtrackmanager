@@ -90,6 +90,7 @@ _POLICY_EVENT_TYPES = (
 #: Events that change what a baseline check finds without changing a governed record: links and traceability rules.
 _CHECK_INPUT_EVENT_TYPES = (
     "artefact_link", "requirement_link", "requirement_action_link", "governance_traceability_rule", "project_module_subcomponent",
+    "project_module",
 )
 #: Project events that move a project in the nesting chain, which changes which cross-project links are live.
 _REPARENT_ACTIONS = ("parented", "detached_by_parent")
@@ -523,7 +524,8 @@ def _snapshot(db: Session, project_id: uuid.UUID) -> GovernanceHealthSnapshot | 
 def _governed_event_types() -> list[str]:
     """The audit entity types whose events change the figures or the check results."""
     providers = {p.artefact_type for _, p in registry.get_health_providers()}
-    return sorted(providers | set(_POLICY_EVENT_TYPES) | set(_CHECK_INPUT_EVENT_TYPES))
+    configuration = {t for _, check in registry.get_configuration_checks().values() for t in check.audit_entity_types}
+    return sorted(providers | configuration | set(_POLICY_EVENT_TYPES) | set(_CHECK_INPUT_EVENT_TYPES))
 
 
 def is_stale(db: Session, project: Project, snapshot: GovernanceHealthSnapshot) -> bool:

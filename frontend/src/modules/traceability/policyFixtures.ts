@@ -10,8 +10,9 @@ import { spyOn } from "storybook/test";
 import { api } from "../../api/client";
 import type { OrgUser, Principal } from "../../api/types";
 import type {
-  BaselineCheckOption, BaselineFieldOption, BaselinePreview, BaselineSettings, BaselineType, LinkReviewRule, ProfileBaseline,
-  ProfileLinkReview, ProfileReview, ProjectBaseline, ProjectLinkReview, ProjectReview,
+  BaselineCheckOption, BaselineFieldOption, BaselinePreview, BaselineSettings, BaselineType, ConfigurationCheck, ConfigurationModule,
+  ConfigurationRequirement, ConfigurationResult, LinkReviewRule, ProfileBaseline, ProfileConfiguration, ProfileLinkReview, ProfileReview,
+  ProjectBaseline, ProjectConfiguration, ProjectLinkReview, ProjectReview,
 } from "./types";
 
 export const ORG_ID = "org-1";
@@ -35,6 +36,50 @@ export const projectBaselineUrl = `/api/v1/projects/${PROJECT_ID}/modules/tracea
 
 export const profileLinkReviewUrl = `/api/v1/orgs/${ORG_ID}/modules/traceability/profiles/${PROFILE_ID}/link-review`;
 export const projectLinkReviewUrl = `/api/v1/projects/${PROJECT_ID}/modules/traceability/link-review-policies`;
+
+export const profileConfigurationUrl = `/api/v1/orgs/${ORG_ID}/modules/traceability/profiles/${PROFILE_ID}/configuration`;
+export const projectConfigurationUrl = `/api/v1/projects/${PROJECT_ID}/modules/traceability/configuration-requirements`;
+
+export const CONFIGURATION_MODULES: ConfigurationModule[] = [
+  { key: "compliance", name: "Compliance", parts: [{ key: "assessments", name: "Assessments" }] },
+  { key: "workflow_capture", name: "Workflow Capture", parts: [] },
+];
+export const CONFIGURATION_CHECKS: ConfigurationCheck[] = [
+  { key: "compliance:standard_assigned", name: "A compliance standard is assigned", description: "At least one active compliance standard is assigned to the project.", module_name: "Compliance" },
+  { key: "workflow_capture:diagram_present", name: "Every workflow has a diagram", description: "Each workflow has a step and shows a BPMN diagram or a service blueprint.", module_name: "Workflow Capture" },
+];
+export const CONFIGURATION_ROWS: ConfigurationRequirement[] = [
+  { kind: "module", key: "compliance", sub_component: null, level: "required" },
+  { kind: "check", key: "compliance:standard_assigned", sub_component: null, level: "warning" },
+];
+export const CONFIGURATION_RESULTS: ConfigurationResult[] = [
+  { kind: "module", key: "compliance", sub_component: null, level: "required", name: "Compliance", sources: ["Assurance profile"], state: "met", failures: [] },
+  {
+    kind: "check", key: "compliance:standard_assigned", sub_component: null, level: "warning", name: "A compliance standard is assigned",
+    sources: ["project"], state: "not_met", failures: [{ message: "No compliance standard is assigned to the project.", artefact_type: "project", artefact_id: PROJECT_ID, code: "" }],
+  },
+  {
+    kind: "check", key: "workflow_capture:diagram_present", sub_component: null, level: "required", name: "Every workflow has a diagram",
+    sources: ["Assurance profile"], state: "module_off", failures: [{ message: "Workflow Capture is not enabled in this project.", artefact_type: null, artefact_id: null, code: "" }],
+  },
+];
+
+export function buildProfileConfiguration(rows: ConfigurationRequirement[] = CONFIGURATION_ROWS): ProfileConfiguration {
+  return { rows, modules: CONFIGURATION_MODULES.map((m) => ({ ...m })), checks: CONFIGURATION_CHECKS.map((c) => ({ ...c })) };
+}
+
+export function buildProjectConfiguration(
+  canManage = true, own: ConfigurationRequirement[] | null = CONFIGURATION_ROWS,
+): ProjectConfiguration {
+  return {
+    can_manage: canManage, own, inherited_from: own ? null : "Programme Atlas",
+    effective: (own ?? CONFIGURATION_ROWS).map((requirement, index) => ({
+      requirement: { ...requirement }, source: own ? "project" : index === 0 ? "Assurance profile" : "parent_project",
+    })),
+    results: canManage ? CONFIGURATION_RESULTS.map((r) => ({ ...r })) : [],
+    modules: CONFIGURATION_MODULES.map((m) => ({ ...m })), checks: CONFIGURATION_CHECKS.map((c) => ({ ...c })),
+  };
+}
 
 export const LINK_REVIEW_RECORD_TYPES = [
   { artefact_type: "requirement", label: "Requirement" },

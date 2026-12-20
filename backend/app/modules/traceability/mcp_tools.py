@@ -61,6 +61,17 @@ _LINK_REVIEW_RULES = [
     ),
 ]
 
+_CONFIGURATION_ROWS = [
+    _body(
+        "rows", "array",
+        "Rows `{kind, key, sub_component, level}`. `kind` is `module` (`key` is the module key and `sub_component` an optional "
+        "part of it) or `check` (`key` is the namespaced check key the policy read lists, such as `compliance:standard_assigned`; "
+        "`sub_component` null). `level` is `informational`, `warning` or `required`; `required` refuses a stage or manual "
+        "baseline while the requirement is not met.",
+        nullable=True,
+    ),
+]
+
 _ORG_ID = _path("organization_id", "uuid", "The organisation.")
 _PROJECT_ID = _path("project_id", "uuid", "The project.")
 _PROFILE_ID = _path("profile_id", "uuid", "The governance profile (`list_governance_profiles`).")
@@ -414,6 +425,25 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             params=[_PROJECT_ID, *_LINK_REVIEW_RULES],
         ),
         McpToolDefinition(
+            name="get_project_configuration_requirements",
+            description=(
+                "The modules and configuration checks the project must have in place: its own rows, the ancestor project it "
+                "follows, every requirement in effect with its source and, for a person who manages the project's governance, how "
+                "each stands now (met, not met, module not enabled or check not available) with what is missing, and the modules "
+                "and checks a row may name."
+            ),
+            method="GET", path_template=f"{_PROJECT}/configuration-requirements", params=[_PROJECT_ID],
+        ),
+        McpToolDefinition(
+            name="set_project_configuration_requirements",
+            description=(
+                "Replaces the project's own configuration requirements; `rows` null follows the nearest ancestor project. "
+                "A project's own rows report a module that is off; only an Enforced governance profile keeps a module on."
+            ),
+            method="PUT", replaces=True, path_template=f"{_PROJECT}/configuration-requirements",
+            params=[_PROJECT_ID, *_CONFIGURATION_ROWS],
+        ),
+        McpToolDefinition(
             name="set_project_review_policy",
             description=(
                 "Sets the review settings the project gives one record type (`settings` null follows the nearest ancestor "
@@ -594,6 +624,23 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             description="Replaces the link review rows a profile gives (none removes them).",
             method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/link-review",
             params=[_ORG_ID, _PROFILE_ID, *_LINK_REVIEW_RULES],
+        ),
+        McpToolDefinition(
+            name="get_profile_configuration_requirements",
+            description=(
+                "The modules and configuration checks a profile requires of its projects, each with a level, and the modules "
+                "and checks a row may name."
+            ),
+            method="GET", path_template=f"{_ORG}/profiles/{{profile_id}}/configuration", params=[_ORG_ID, _PROFILE_ID],
+        ),
+        McpToolDefinition(
+            name="set_profile_configuration_requirements",
+            description=(
+                "Replaces the configuration requirements a profile gives (none removes them). A module row of an Enforced "
+                "profile keeps that module on in the projects it binds."
+            ),
+            method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/configuration",
+            params=[_ORG_ID, _PROFILE_ID, *_CONFIGURATION_ROWS],
         ),
         McpToolDefinition(
             name="get_profile_baseline_policy",

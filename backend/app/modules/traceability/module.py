@@ -94,6 +94,8 @@ from app.modules.traceability import (
     baseline_checks,
     baseline_policy,
     bundle,
+    configuration_health,
+    configuration_policy,
     definition_control,
     exception_governance,
     exception_perf,
@@ -121,6 +123,7 @@ from app.modules.traceability._shared import (
     APPROVE_TRACEABILITY_EXCEPTIONS,
     BASELINE_DEFINITION_KIND,
     BASELINE_POLICIES,
+    CONFIGURATION_DEFINITION_KIND,
     CROSS_PROJECT_SETTING_ENTITY_TYPE,
     CROSS_PROJECT_TRACEABILITY,
     DEFINITION_CONTROL_ENTITY_TYPE,
@@ -230,7 +233,7 @@ MODULE_DEFINITION = ModuleDefinition(
         template_record_keys=frozenset({bundle.EXCEPTIONS_KEY}), template_reset=bundle.reset_for_template,
         template_configuration_keys=frozenset({
             bundle.CHOICES_KEY, bundle.OWN_PROFILES_KEY, bundle.APPROVAL_POLICIES_KEY, bundle.REVIEW_POLICIES_KEY,
-            bundle.LINK_REVIEW_POLICIES_KEY, bundle.BASELINE_POLICY_KEY,
+            bundle.LINK_REVIEW_POLICIES_KEY, bundle.CONFIGURATION_REQUIREMENTS_KEY, bundle.BASELINE_POLICY_KEY,
             bundle.HEALTH_SETTINGS_KEY, bundle.RULES_KEY, bundle.HIDDEN_RULES_KEY, bundle.MATRICES_KEY,
             bundle.HIDDEN_MATRICES_KEY,
         }),
@@ -279,6 +282,10 @@ MODULE_DEFINITION = ModuleDefinition(
             sub_component=REVIEW_POLICIES,
         ),
         PolicyResolver(
+            seam=GovernanceSeam.CONFIGURATION_REQUIREMENTS, resolve_project=configuration_policy.resolve_project_policy,
+            sub_component=BASELINE_POLICIES,
+        ),
+        PolicyResolver(
             seam=GovernanceSeam.STAGE_WORKFLOW, resolve_project=stage_workflow_policy.resolve_project_policy,
             sub_component=LIFECYCLE_POLICIES,
         ),
@@ -314,6 +321,7 @@ MODULE_DEFINITION = ModuleDefinition(
     validate_project_group_deletion=approval_policy.project_group_block_message,
     validate_subtype_removal=_subtype_in_use,
     hold_provider=hold.PROVIDER,
+    module_demands=(configuration_policy.DEMANDS,),
     profile_contributors=(
         ProfileContributor(
             key=REQUIRED_GROUPS, name="Required groups", count_rows=required_groups.count_rows,
@@ -352,6 +360,14 @@ MODULE_DEFINITION = ModuleDefinition(
             sub_component=REVIEW_POLICIES, row_key=link_review_policy.row_key, definition_kind=LINK_REVIEW_DEFINITION_KIND,
             export_project=link_review_policy.export_project, import_project=link_review_policy.import_project_rows,
             remove_rows=link_review_policy.remove_rows, remove_project=link_review_policy.remove_project,
+        ),
+        ProfileContributor(
+            key="configuration_requirements", name="Configuration requirements", count_rows=configuration_policy.count_rows,
+            export_rows=configuration_policy.export_rows, import_rows=configuration_policy.import_rows,
+            sub_component=BASELINE_POLICIES, row_key=configuration_policy.row_key,
+            definition_kind=CONFIGURATION_DEFINITION_KIND, export_project=configuration_policy.export_project,
+            import_project=configuration_policy.import_project_rows, remove_rows=configuration_policy.remove_rows,
+            remove_project=configuration_policy.remove_project,
         ),
         ProfileContributor(
             key="traceability_rules", name="Traceability rules", count_rows=rules.count_rows,
@@ -408,7 +424,7 @@ MODULE_DEFINITION = ModuleDefinition(
     lifecycles=exception_governance.LIFECYCLES,
     approved_change={"traceability_exception": "in_place"},
     review_adapters=exception_governance.REVIEW_ADAPTERS,
-    health_providers=(*exception_governance.HEALTH_PROVIDERS, link_review_health.PROVIDER),
+    health_providers=(*exception_governance.HEALTH_PROVIDERS, link_review_health.PROVIDER, configuration_health.PROVIDER),
     notification_types=(*exceptions.NOTIFICATION_TYPES, *profiles.NOTIFICATION_TYPES),
     rule_condition_fields=rule_fields.FIELDS,
     stage_workflow_references=stage_workflow_policy.references,
@@ -428,7 +444,7 @@ MODULE_DEFINITION = ModuleDefinition(
     ),
     activity_metadata_types={
         "governance_profile": "structure", "governance_approval_policy": "structure", "governance_review_policy": "structure",
-        "governance_link_review_policy": "structure",
+        "governance_link_review_policy": "structure", "governance_configuration_requirement": "structure",
         "governance_baseline_policy": "structure", "governance_traceability_rule": "structure", "governance_health_settings": "structure",
         "governance_health_default": "structure", "governance_health": "structure",
         CROSS_PROJECT_SETTING_ENTITY_TYPE: "structure", matrices.MATRIX_AUDIT_ENTITY_TYPE: "structure",

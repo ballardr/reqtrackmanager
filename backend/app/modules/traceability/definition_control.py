@@ -46,6 +46,7 @@ from app.modules.traceability._shared import (
     APPROVAL_POLICIES,
     BASELINE_DEFINITION_KIND,
     BASELINE_POLICIES,
+    CONFIGURATION_DEFINITION_KIND,
     DEFINITION_CONTROL_ENTITY_TYPE,
     LIFECYCLE_POLICIES,
     LINK_REVIEW_DEFINITION_KIND,
@@ -66,6 +67,7 @@ from app.modules.traceability.models import (
     EXEMPTION_REASON_MAX_LENGTH,
     GovernanceApprovalPolicy,
     GovernanceBaselinePolicy,
+    GovernanceConfigurationRequirement,
     GovernanceDefinitionExemption,
     GovernanceDefinitionRestriction,
     GovernanceLinkReviewPolicy,
@@ -111,6 +113,7 @@ CONTROLLED_KINDS = (
     ControlledKind(REVIEW_DEFINITION_KIND, REVIEW_POLICIES, MANAGE_ORG_GOVERNANCE),
     ControlledKind(LINK_REVIEW_DEFINITION_KIND, REVIEW_POLICIES, MANAGE_ORG_GOVERNANCE),
     ControlledKind(BASELINE_DEFINITION_KIND, BASELINE_POLICIES, MANAGE_ORG_GOVERNANCE),
+    ControlledKind(CONFIGURATION_DEFINITION_KIND, BASELINE_POLICIES, MANAGE_ORG_GOVERNANCE),
     ControlledKind(RULE_DEFINITION_KIND, TRACEABILITY_RULES, MANAGE_ORG_TRACEABILITY),
     ControlledKind(MATRIX_DEFINITION_KIND, TRACEABILITY_MATRICES, MANAGE_ORG_TRACEABILITY),
     ControlledKind(PROFILE_DEFINITION_KIND, None, MANAGE_ORG_GOVERNANCE),
@@ -655,6 +658,10 @@ DEFINITION_KINDS = (
     ProjectDefinitionKind(
         key=LINK_REVIEW_DEFINITION_KIND, label="link review policy", share_permission=MANAGE_PROJECT_GOVERNANCE,
         owned=_as_whole(GovernanceLinkReviewPolicy), item_label=project_definitions.whole_label,
+    ),
+    ProjectDefinitionKind(
+        key=CONFIGURATION_DEFINITION_KIND, label="configuration requirement", share_permission=MANAGE_PROJECT_GOVERNANCE,
+        owned=_as_whole(GovernanceConfigurationRequirement), item_label=project_definitions.whole_label,
     ),
     ProjectDefinitionKind(
         key=BASELINE_DEFINITION_KIND, label="baseline policy", share_permission=MANAGE_PROJECT_GOVERNANCE,

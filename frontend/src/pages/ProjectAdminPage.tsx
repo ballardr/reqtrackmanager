@@ -2030,12 +2030,13 @@ function ProjectAdminSettings() {
                   const keptOn = m.kept_on_by?.length
                     ? strings.common.moduleKeptOn(m.kept_on_label ?? "", m.kept_on_by)
                     : null;
+                  const requiredBy = m.required_by?.length ? strings.common.moduleRequiredBy(m.required_by_label ?? "", m.required_by) : null;
                   return {
                     key: m.module_key,
                     name: m.name,
                     // The API lists only modules the organisation has enabled, so a module here is one this project may
                     // switch unless something keeps it on.
-                    hint: keptOn ?? (m.effective_enabled !== m.org_default_enabled
+                    hint: [keptOn, requiredBy].filter(Boolean).join(" ") || (m.effective_enabled !== m.org_default_enabled
                       ? strings.admin.moduleOrgDefaultHint(m.org_default_enabled)
                       : null),
                     control: (
@@ -2055,6 +2056,7 @@ function ProjectAdminSettings() {
                       hint: [
                         sub.blocked_by.length > 0 ? strings.common.moduleSubComponentBlocked(sub.blocked_by) : null,
                         sub.kept_on_by?.length ? strings.common.moduleKeptOn(sub.kept_on_label ?? "", sub.kept_on_by) : null,
+                        sub.required_by?.length ? strings.common.moduleRequiredBy(sub.required_by_label ?? "", sub.required_by) : null,
                       ].filter(Boolean).join(" ") || undefined,
                       control: (
                         <ToggleSwitch

@@ -181,6 +181,7 @@ def _project_module_out(
     """
     org_hard_enabled = is_module_enabled(db, project.organization_id, definition.key)
     hold = project_module_hold(db, project.id, definition.key) if org_hard_enabled else None
+    required_by, required_label = module_use.project_required_by(db, project.id, definition.key) if org_hard_enabled else ([], None)
     return ProjectModuleEnablementOut(
         module_key=definition.key, name=definition.name,
         effective_enabled=is_module_enabled_for_project(db, project.id, definition.key),
@@ -190,6 +191,7 @@ def _project_module_out(
         project_override_enabled=project_row.enabled if project_row is not None else None,
         kept_on_by=list(hold.sources) if hold is not None else [],
         kept_on_label=module_use.kept_on_label(definition.key, hold) if hold is not None else None,
+        required_by=required_by, required_by_label=required_label,
     )
 
 
@@ -342,6 +344,7 @@ def _project_subcomponent_out(
         db, project.organization_id, module_key, sub.key,
     ) or (False, False)
     hold_sources, hold_label = module_switches.subcomponent_hold(db, project, module_key, sub.key)
+    required_by, required_label = module_use.project_required_by(db, project.id, module_key, sub.key)
     return ProjectModuleSubComponentOut(
         module_key=module_key, subcomponent_key=sub.key, name=sub.name,
         effective_enabled=is_module_subcomponent_enabled(db, project.id, module_key, sub.key),
@@ -350,7 +353,7 @@ def _project_subcomponent_out(
         has_project_override=project_row is not None,
         project_override_enabled=project_row.enabled if project_row is not None else None,
         blocked_by=[needed.name for needed in unmet_subcomponent_requirements(db, project.id, module_key, sub.key)],
-        kept_on_by=hold_sources, kept_on_label=hold_label,
+        kept_on_by=hold_sources, kept_on_label=hold_label, required_by=required_by, required_by_label=required_label,
     )
 
 

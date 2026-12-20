@@ -416,6 +416,49 @@ class GovernanceLinkReviewPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Bas
     notify: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
 
 
+class GovernanceConfigurationRequirement(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """One thing a profile or a project requires of a project's configuration: a module (or a part of one) switched on, or
+    a registered configuration check passing.
+
+    One row per `(owner, kind, key, part)`. A policy only tightens: the rows of every applicable profile and of the
+    project's own policy are all kept (`modules.traceability.configuration_requirements`).
+
+    Attributes:
+        profile_id: The owning profile, or `None` for a project's own policy.
+        project_id: The owning project, or `None` for a profile's policy.
+        kind: `module` or `check`.
+        key: The module's registry key, or the namespaced configuration check key (`<module key>:<check key>`).
+        sub_component: For a `module` row, the part of the module that must be on; `None` for the module as a whole and
+            for a `check` row.
+        level: `informational`, `warning` or `required` (the words of a traceability rule's level). `required` refuses
+            stage and manual baselines.
+    """
+
+    __tablename__ = "governance_configuration_requirements"
+    __table_args__ = (
+        CheckConstraint("(profile_id IS NULL) <> (project_id IS NULL)", name="ck_governance_configuration_requirements_one_owner"),
+        Index(
+            "uq_governance_configuration_requirements_profile", "profile_id", "kind", "key", "sub_component", unique=True,
+            postgresql_where=text("profile_id IS NOT NULL"), postgresql_nulls_not_distinct=True,
+        ),
+        Index(
+            "uq_governance_configuration_requirements_project", "project_id", "kind", "key", "sub_component", unique=True,
+            postgresql_where=text("project_id IS NOT NULL"), postgresql_nulls_not_distinct=True,
+        ),
+    )
+
+    profile_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("governance_profiles.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    kind: Mapped[str] = mapped_column(String(16))
+    key: Mapped[str] = mapped_column(String(128))
+    sub_component: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    level: Mapped[str] = mapped_column(String(16), default="required", server_default="required")
+
+
 class GovernanceStageWorkflowPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """The organisation stage workflow a profile requires of the projects it applies to.
 

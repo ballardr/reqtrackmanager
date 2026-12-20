@@ -51,6 +51,7 @@ const RecordExceptionsCard = lazyComponent(() => import("./RecordExceptionsCard"
 const RecordTraceabilityCard = lazyComponent(() => import("./RecordTraceabilityCard"), "RecordTraceabilityCard", { loading: () => null });
 const TraceabilityPage = lazyComponent(() => import("./TraceabilityPage"), "TraceabilityPage");
 const ProjectReviewPanel = lazyComponent(() => import("./ProjectReviewPanel"), "ProjectReviewPanel");
+const ProjectConfigurationPanel = lazyComponent(() => import("./ProjectConfigurationPanel"), "ProjectConfigurationPanel");
 const ProjectLinkReviewPanel = lazyComponent(() => import("./ProjectLinkReviewPanel"), "ProjectLinkReviewPanel");
 
 /** The module's settings share one expandable entry in the project and organisation admin menus. */
@@ -195,6 +196,13 @@ export const moduleDefinition: TierAModuleDefinition = {
       subComponent: "baseline_policies",
       group: GOVERNANCE_ADMIN_GROUP,
       render: ({ projectId }) => inCard("governance-baseline", "Baseline policy", createElement(ProjectBaselinePanel, { projectId })),
+    },
+    {
+      key: "governance-configuration",
+      label: "Configuration requirements",
+      subComponent: "baseline_policies",
+      group: GOVERNANCE_ADMIN_GROUP,
+      render: ({ projectId }) => inCard("governance-configuration", "Configuration requirements", createElement(ProjectConfigurationPanel, { projectId })),
     },
     {
       key: "traceability-rules",

@@ -60,6 +60,7 @@ from app.modules.workflow_capture.attachments import (
 )
 from app.modules.workflow_capture.comments import RECORD_COMMENTS
 from app.modules.workflow_capture.configuration import CONFIGURATION_SECTIONS
+from app.modules.workflow_capture.configuration_checks import CONFIGURATION_CHECKS
 from app.modules.workflow_capture.constants import (
     ACTOR_LINK_NAME,
     ACTOR_TYPES,
@@ -243,6 +244,7 @@ MODULE_DEFINITION = ModuleDefinition(
     approved_change={"workflow": "revision_draft"},
     no_lifecycle={STEP_ARTEFACT_TYPE: "A step has no status of its own; it follows its workflow."},
     health_providers=HEALTH_PROVIDERS,
+    configuration_checks=CONFIGURATION_CHECKS,
     configuration_sections=CONFIGURATION_SECTIONS,
     activity_action_kinds=_ACTIVITY_ACTION_KINDS,
     activity_metadata_types={

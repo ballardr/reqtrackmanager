@@ -4763,6 +4763,34 @@ flowchart LR
 
 A type needs nothing to take part: the mark is on the polymorphic link, keyed by the registered type strings, and the state kinds the type already declares decide when it marks.
 
+### 4l38. Required modules and configuration checks
+
+A governance profile (or a project) can say that a project must have a **module** on or must pass a **configuration check**, each at a level (Informational, Warning, Required). Two generic extension points carry it, so no core file names a module:
+
+- `ModuleDefinition.module_demands` (`ModuleDemandProvider`): a module contributes the modules and parts a project's policy asks to be on. The registry merges every module's demands into the hold it already applies (`project_module_hold`). A demand is **binding** or not: only a module row of an Enforced profile is binding, so only that keeps the module on and locks its switch; every other source is reported ("module not enabled") and, at Required, refuses a baseline.
+- `ModuleDefinition.configuration_checks` (`ProjectConfigurationCheck`): a check on a project's configuration (`check(db, project)` returns failures), with a formal name, an optional sub-component and the audit entity types that make a stored health snapshot stale. It is separate from `BaselineCheckProvider` and `HealthProvider`, which stay record-shaped. The registry names a check `module:key`.
+
+```mermaid
+flowchart LR
+    ROWS["governance_configuration_requirements (profile or project)"] --> RES["PolicyResolver: strictest level, sources named"]
+    RES --> EV["configuration_requirements.evaluate"]
+    CH["configuration_checks of each module"] --> EV
+    EV --> ST["met / not_met / module_off / unavailable"]
+    ST --> HP["HealthProvider figure"]
+    ST --> BL["baseline.configuration_failures (Required): stage and manual baseline refused"]
+    ROWS --> DM["module_demands: Enforced profile = binding hold, others = warn"]
+```
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Rows | `governance_configuration_requirements` (traceability) | A row names a kind (module or check), a key, an optional part and a level; owned by a profile or a project, replaced as a whole list; a child project with no rows follows its nearest ancestor; an organisation controls project rows through the `configuration_requirements` definition kind. |
+| Evaluation | `services/configuration_requirements.py` | Resolves each row to a state; a module that is off is `module_off`, never skipped; a check no module provides is `unavailable` and neither counts nor refuses; failures name records by code and are returned only to a caller who manages the project's governance. |
+| Baseline | `services/baseline.py` (`configuration_failures`) | Required rows that are not met or whose module is off refuse a stage or manual baseline, with the check key `configuration:<kind>:<key>`; preview lists them. |
+| Module switches | `services/module_use.py` | `kept_on_by` includes binding demands; `required_by` names the other sources, shown on the project's switches and in the organisation's switch-off warning. |
+| Registered checks | `compliance:standard_assigned`, `workflow_capture:diagram_present` | One file in each owning module (`configuration_checks.py`). |
+
+A module adds a check by registering `configuration_checks`; it needs no edit to Traceability. Because a registered check can be asked for in a project where its module is off, its message is the module's name and "is not enabled in this project".
+
 ---
 
 ## Where to go next

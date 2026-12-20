@@ -13,7 +13,9 @@
  * Design decisions: kept apart from the components so each component file exports only components. The limits match
  * the backend schema (`ReviewSettingsIn`: interval 1 to 3650 days, lead 0 to 365 days).
  */
-import type { BaselineSettings, LinkReviewRule, ReviewSettings, ReviewSettingsValues } from "./types";
+import type {
+  BaselineSettings, ConfigurationCheck, ConfigurationModule, ConfigurationRequirement, LinkReviewRule, ReviewSettings, ReviewSettingsValues,
+} from "./types";
 
 /** The longest review interval the API accepts, in days. */
 export const REVIEW_INTERVAL_MAX_DAYS = 3650;
@@ -161,4 +163,36 @@ export function sameLinkReview(left: LinkReviewRule[], right: LinkReviewRule[]):
   const text = (rules: LinkReviewRule[]) =>
     rules.map((r) => `${linkReviewKey(r)}/${r.review_required}/${r.not_valid}/${r.notify}`).sort().join("|");
   return text(left) === text(right);
+}
+
+/**
+ * @param row One configuration requirement.
+ * @returns A key that is the same for two rows of the same kind, key and part, which a policy holds at most once.
+ */
+export function configurationKey(row: Pick<ConfigurationRequirement, "kind" | "key" | "sub_component">): string {
+  return `${row.kind}/${row.key}/${row.sub_component ?? ""}`;
+}
+
+/**
+ * @param left One list of configuration requirements.
+ * @param right Another.
+ * @returns Whether both hold the same rows, ignoring order.
+ */
+export function sameConfiguration(left: ConfigurationRequirement[], right: ConfigurationRequirement[]): boolean {
+  const text = (rows: ConfigurationRequirement[]) => rows.map((r) => `${configurationKey(r)}/${r.level}`).sort().join("|");
+  return text(left) === text(right);
+}
+
+/**
+ * @param row One requirement.
+ * @param modules The modules a row may name.
+ * @param checks The checks a row may name.
+ * @returns What the requirement asks, as a person reads it ("Workflow Capture: Workflows", "Every workflow has a diagram").
+ */
+export function requirementName(row: ConfigurationRequirement, modules: ConfigurationModule[], checks: ConfigurationCheck[]): string {
+  if (row.kind === "check") return checks.find((c) => c.key === row.key)?.name ?? "A check that is no longer available";
+  const module = modules.find((m) => m.key === row.key);
+  if (!module) return "A module that is not available";
+  const part = row.sub_component ? module.parts.find((p) => p.key === row.sub_component)?.name ?? row.sub_component : null;
+  return part ? `${module.name}: ${part}` : module.name;
 }

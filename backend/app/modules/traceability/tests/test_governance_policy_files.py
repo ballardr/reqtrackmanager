@@ -885,3 +885,21 @@ def test_the_counts_of_a_plan_match_its_rows_and_the_data_model_is_untouched_by_
     plan = org.preview(file)
     assert plan["counts"] == {"profile_unchanged": 1, "row_unchanged": 1}
     assert (_count(GovernanceProfileTarget), _count(GovernanceProfileExemption)) == before
+
+
+def test_configuration_requirements_travel_in_a_policy_file(org):
+    """A profile's configuration requirements are exported, previewed as a row and applied again unchanged."""
+    profile = org.profile("Configured", mode="default")
+    resp = org.client.put(
+        org.url(f"/profiles/{profile['id']}/configuration"),
+        json={"rows": [{"kind": "module", "key": "traceability", "sub_component": None, "level": "warning"}]},
+        headers=org.headers,
+    )
+    assert resp.status_code == 200, resp.text
+    file = org.export()
+    assert "traceability:configuration_requirements" in file["profiles"][0]["policies"]
+    assert org.client.delete(org.url(f"/profiles/{profile['id']}"), headers=org.headers).status_code == 204
+    plan = org.preview(file)
+    assert plan["can_apply"] and any(key[0] == "traceability:configuration_requirements" for key in _rows(plan))
+    org.apply(file, plan["digest"])
+    assert org.export() == file
