@@ -59,9 +59,8 @@ from typing import TypeVar
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
-from sqlalchemy import event
+from sqlalchemy import event, select
 from sqlalchemy import inspect as sa_inspect
-from sqlalchemy import select
 from sqlalchemy.orm import DeclarativeBase, Session, aliased
 
 from app import lookup_cache

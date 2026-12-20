@@ -586,7 +586,7 @@ def test_an_untyped_link_from_an_action_satisfies_an_incoming_untyped_leaf(clien
     assert scenario.evaluation(typed_only)["satisfied"] == 0
 
 
-def test_a_link_to_an_archived_or_missing_record_does_not_satisfy_a_rule(client, admin_token):
+def test_a_link_to_an_archived_record_still_counts_until_a_link_review_policy_sets_it_aside(client, admin_token):
     scenario = Scenario(client, admin_token, "Rules Archived Org")
     facts = _derivation(client, scenario)
     token, pid = scenario.world.token, scenario.project["id"]
@@ -594,7 +594,8 @@ def test_a_link_to_an_archived_or_missing_record_does_not_satisfy_a_rule(client,
     assert scenario.evaluation(rule)["satisfied"] == 2
     resp = client.delete(f"/api/v1/projects/{pid}/requirements/{facts['stakeholder']}", headers=auth_headers(token))
     assert resp.status_code in (200, 204), resp.text
-    assert scenario.evaluation(rule)["satisfied"] == 0
+    # An archived far record is out of force, so the link is marked for review; with no link review policy it still counts.
+    assert scenario.evaluation(rule)["satisfied"] == 2
 
 
 def test_an_evaluation_is_counts_only(client, admin_token):

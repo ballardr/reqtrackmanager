@@ -390,6 +390,6 @@ def _probe_create(api: Any, project_id: str, start: int, count: int) -> list[str
 SCALING_PROBES: dict[str, ScalingProbe] = {
     EXCEPTION_ARTEFACT_TYPE: ScalingProbe(
         list_path=f"{_BASE}/exceptions", create=_probe_create,
-        writes=WriteCeilings(create=84, tags=46, steps=(WriteStep("approve", 114, {"comment": "Write guard"}),)),
+        writes=WriteCeilings(create=84, tags=46, steps=(WriteStep("approve", 115, {"comment": "Write guard"}),)),
     ),
 }

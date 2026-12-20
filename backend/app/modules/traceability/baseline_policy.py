@@ -56,13 +56,15 @@ from sqlalchemy.orm import Session, aliased
 from app.models.project import Project
 from app.modules import registry
 from app.modules.seams import BaselinePolicy
-from app.modules.traceability import rule_fields
+from app.modules.traceability import link_review_policy, rule_fields
 from app.modules.traceability._shared import BASELINE_DEFINITION_KIND, removal_actor_id
+from app.modules.traceability.baseline_check_keys import LINKS_REVIEWED_CHECK
 from app.modules.traceability.enums import ApprovalCheckMode
 from app.modules.traceability.models import (
     GovernanceBaselineCheck,
     GovernanceBaselinePolicy,
     GovernanceBaselineRequiredField,
+    GovernanceLinkReviewPolicy,
     GovernanceProfile,
 )
 from app.modules.traceability.profile_resolution import applicable_profiles
@@ -629,17 +631,26 @@ def may_apply(db: Session, project_id: uuid.UUID, scope: str) -> bool:
         return True
     owner = aliased(Project)
     organization_id = select(Project.organization_id).where(Project.id == project_id).scalar_subquery()
-    found = db.scalar(
-        select(GovernanceBaselinePolicy.id)
-        .outerjoin(GovernanceProfile, GovernanceProfile.id == GovernanceBaselinePolicy.profile_id)
-        .outerjoin(owner, owner.id == GovernanceBaselinePolicy.project_id)
+    link_review_rows = (
+        select(GovernanceLinkReviewPolicy.id)
+        .outerjoin(GovernanceProfile, GovernanceProfile.id == GovernanceLinkReviewPolicy.profile_id)
+        .outerjoin(owner, owner.id == GovernanceLinkReviewPolicy.project_id)
         .where(
-            GovernanceBaselinePolicy.applies_to_moves.is_(True),
+            GovernanceLinkReviewPolicy.review_required.is_(True),
             or_(GovernanceProfile.organization_id == organization_id, owner.organization_id == organization_id),
         )
-        .limit(1)
     )
-    return found is not None
+    owner_baseline = aliased(Project)
+    baseline_rows = (
+        select(GovernanceBaselinePolicy.id)
+        .outerjoin(GovernanceProfile, GovernanceProfile.id == GovernanceBaselinePolicy.profile_id)
+        .outerjoin(owner_baseline, owner_baseline.id == GovernanceBaselinePolicy.project_id)
+        .where(
+            GovernanceBaselinePolicy.applies_to_moves.is_(True),
+            or_(GovernanceProfile.organization_id == organization_id, owner_baseline.organization_id == organization_id),
+        )
+    )
+    return bool(db.scalar(select(or_(link_review_rows.exists(), baseline_rows.exists()))))
 
 
 def resolve_project_policy(db: Session, project_id: uuid.UUID) -> BaselinePolicy | None:
@@ -660,6 +671,10 @@ def resolve_project_policy(db: Session, project_id: uuid.UUID) -> BaselinePolicy
     for _, settings in sources:
         for kind in settings.kinds:
             by_kind[kind] |= set(settings.checks)
+    reviewed = link_review_policy.resolve_project_policy(db, project_id)
+    if reviewed is not None and any(rule.review_required for rule in reviewed.rules):
+        for kind in ("stage", "manual", "manual_approval", "automated_approval", "move"):
+            by_kind[kind].add(LINKS_REVIEWED_CHECK)
     if not any(by_kind.values()):
         return None
 

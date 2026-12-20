@@ -50,6 +50,17 @@ def _query(name: str, type_: str, description: str, *, required: bool = False) -
     return {"name": name, "type": type_, "required": required, "in": "query", "description": description}
 
 
+_LINK_REVIEW_RULES = [
+    _body(
+        "rules", "array",
+        "Rows `{artefact_type, link_type_id, review_required, not_valid, notify}`. `artefact_type` is the record that holds "
+        "the link (null for every type) and `link_type_id` the link type (null for every type). `review_required` refuses "
+        "the record's approval, baselines and forward moves while a marked link is unhandled; `not_valid` stops a marked "
+        "link counting towards traceability rules; `notify` false stops the notice to the owner and project managers.",
+        nullable=True,
+    ),
+]
+
 _ORG_ID = _path("organization_id", "uuid", "The organisation.")
 _PROJECT_ID = _path("project_id", "uuid", "The project.")
 _PROFILE_ID = _path("profile_id", "uuid", "The governance profile (`list_governance_profiles`).")
@@ -388,6 +399,21 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             method="GET", path_template=f"{_PROJECT}/review-policies", params=[_PROJECT_ID],
         ),
         McpToolDefinition(
+            name="get_project_link_review_policy",
+            description=(
+                "What the project does with a link whose other record left force (withdrawn, rejected, cancelled or "
+                "archived): its own rows, the ancestor project it follows, every row in effect with its source, and the "
+                "record types and link types a row may name."
+            ),
+            method="GET", path_template=f"{_PROJECT}/link-review-policies", params=[_PROJECT_ID],
+        ),
+        McpToolDefinition(
+            name="set_project_link_review_policy",
+            description="Replaces the project's own link review rows; `rules` null or empty follows the nearest ancestor project.",
+            method="PUT", replaces=True, path_template=f"{_PROJECT}/link-review-policies",
+            params=[_PROJECT_ID, *_LINK_REVIEW_RULES],
+        ),
+        McpToolDefinition(
             name="set_project_review_policy",
             description=(
                 "Sets the review settings the project gives one record type (`settings` null follows the nearest ancestor "
@@ -554,6 +580,20 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             description="Sets the review settings a profile gives one record type (nothing set removes them).",
             method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/review/{{artefact_type}}",
             params=[_ORG_ID, _PROFILE_ID, _TYPE, *_REVIEW_SETTINGS],
+        ),
+        McpToolDefinition(
+            name="get_profile_link_review_policy",
+            description=(
+                "What a profile does with a link whose other record left force (withdrawn, rejected, cancelled or archived): "
+                "one row per dependant record type and link type, with the record types and link types a row may name."
+            ),
+            method="GET", path_template=f"{_ORG}/profiles/{{profile_id}}/link-review", params=[_ORG_ID, _PROFILE_ID],
+        ),
+        McpToolDefinition(
+            name="set_profile_link_review_policy",
+            description="Replaces the link review rows a profile gives (none removes them).",
+            method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/link-review",
+            params=[_ORG_ID, _PROFILE_ID, *_LINK_REVIEW_RULES],
         ),
         McpToolDefinition(
             name="get_profile_baseline_policy",

@@ -37,6 +37,7 @@ from app.schemas.artefact_links import (
     ArtefactLinkOtherEnd,
     ArtefactLinkOtherType,
     ArtefactLinkOut,
+    ArtefactLinkReplace,
     ArtefactLinkTypeOption,
     LinkOrientation,
 )
@@ -48,6 +49,7 @@ from app.services.link_authoring import (
     create_link_for_artefact,
     delete_link_for_artefact,
     related_project_or_404,
+    replace_link_for_artefact,
     require_finder_artefact,
     usable_options,
 )
@@ -381,11 +383,12 @@ def confirm_artefact_link(
     current_user: User = Depends(require_project_view),
     db: Session = Depends(get_db),
 ):
-    """Confirms a carried-over link touching this artefact, removing its note (`link_authoring.confirm_link_for_artefact`).
+    """Confirms a carried-over link, or a link marked for review, touching this artefact, removing its note and mark
+    (`link_authoring.confirm_link_for_artefact`).
 
     Raises:
         HTTPException: 404 the artefact is not visible or the link does not touch it; 403 neither `link` nor `manage`
-            held, or the default role on an approved requirement; 409 the link carries no note.
+            held, or the default role on an approved requirement; 409 the link carries no note and no review mark.
     """
     project = _project_or_404(db, project_id)
     confirm_link_for_artefact(
@@ -393,6 +396,34 @@ def confirm_artefact_link(
         link_id=link_id,
     )
     db.commit()
+
+
+@router.post("/{artefact_type}/{artefact_id}/links/{link_id}/replace", response_model=ArtefactLinkOut)
+def replace_artefact_link(
+    project_id: UUID,
+    artefact_type: str,
+    artefact_id: UUID,
+    link_id: UUID,
+    payload: ArtefactLinkReplace,
+    current_user: User = Depends(require_project_view),
+    db: Session = Depends(get_db),
+) -> ArtefactLinkOut:
+    """Replaces a link marked for review with a link of the same type and direction to another record
+    (`link_authoring.replace_link_for_artefact`).
+
+    Raises:
+        HTTPException: 404 the artefact, link or new record is not visible; 403 neither `link` nor `manage` held; 400 the
+            new link is not allowed (as when creating one); 409 the link is not marked, the artefact is the record that
+            left force, the new link duplicates one, or a change request is required for an approved requirement.
+    """
+    project = _project_or_404(db, project_id)
+    created = replace_link_for_artefact(
+        db, project=project, user_id=current_user.id, artefact_type=artefact_type, artefact_id=artefact_id,
+        link_id=link_id, other_type=payload.other_type, other_id=payload.other_id,
+        other_project_id=payload.other_project_id,
+    )
+    db.commit()
+    return _link_out(created)
 
 
 @router.delete("/{artefact_type}/{artefact_id}/links/{link_id}", status_code=status.HTTP_204_NO_CONTENT)

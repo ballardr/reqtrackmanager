@@ -19,7 +19,6 @@ from app.database import SessionLocal
 from app.models.audit import AuditEvent
 from app.models.enums import RequirementStatus
 from app.models.requirement import Requirement, RequirementVersion
-from app.models.requirement_action import RequirementAction
 from app.modules.registry import (
     RECORD_SENSITIVITY_TAGS,
     get_all_registered_artefact_types,

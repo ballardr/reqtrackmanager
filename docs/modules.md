@@ -4732,6 +4732,37 @@ flowchart LR
 
 A type that moves through the withdrawal service gives the person's right as its entry guard for the Withdrawn state, so a withdrawal is an approval act; it never crosses an organisation, and an organisation reason name carries no behaviour. A type's own state function accepts `via_withdrawal` so the overlay and audit event are written once, by the service.
 
+
+### 4l37. Links to records that left force
+
+When a record enters a Withdrawn, Rejected or Cancelled state, or is archived, every typed link that points at it is **marked for review**: the link carries a nullable mark (the end that left force, why, the state entered, when). One path marks: `services.lifecycles.check_move` calls `services.link_review.after_move` for every state move, and `services.withdrawal.archive_record` calls `after_archive_change`. A Completed record does not mark. A link whose type has a dedicated endpoint (Supersedes) and an untyped structural link is never marked. A link made to a record that has already ended is marked at creation (`mark_new_link`); a record that returns to force (Reinstate, Restart, unarchive) clears its marks, and a link whose other end is still out of force keeps the mark for that end. A named successor of a Superseded record is exempt from the mark of that withdrawal.
+
+```mermaid
+flowchart LR
+    M["Record leaves force"] -->|"check_move or archive"| K["Links marked"]
+    K --> N["Owner and project managers told"]
+    K --> P["Policy row for the dependant"]
+    P -->|"review_required"| B["Approval, baseline and forward move refused"]
+    P -->|"not_valid"| R["Rule sets the link aside"]
+    K -->|"Confirm, Replace or Remove"| C["Mark cleared, audited"]
+    M -->|"Reinstate, Restart or unarchive"| C
+```
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Mark | `artefact_links.review_end/review_kind/review_state/review_marked_at` | Four nullable columns with a constraint that they are all set or all empty; a partial index lists the marked links. |
+| Service | `services/link_review.py` | Marks and clears in one statement per end, defers the notice through `after_commit`, reads the policy (`policy_for`, `effect_for`) and serves the bundle mark (`mark_to_bundle`, `restore_mark`). |
+| Policy seam | `GovernanceSeam.LINK_REVIEW`, `LinkReviewPolicy` (`modules/seams.py`) | A resolver contributes rows of `(record type, link type) -> review_required, not_valid, notify`; with no row the link is marked and the owner and project managers are told, and nothing is refused. |
+| Policy tables | `governance_link_review_policies` (traceability) | Profile rows and project rows, replaced as a whole list; a project with no rows follows its nearest ancestor; an organisation controls whether a project defines its own (`link_review` definition kind). |
+| Check | `traceability:links_reviewed` | A baseline and approval check that refuses a record with a marked link a `review_required` row names; added to every check set when any row requires review. |
+| Rules | `rule_evaluation._leaf_counts` | A marked link a `not_valid` row names is set aside (`LeafResult.set_aside`); an archived far record counts unless the policy sets it aside. |
+| Graph | `services/link_graph.py` | Each edge carries `review` (kind, state, ended side, the visible successor); `review_count` includes marked links to records the viewer cannot open and `hidden_review_count` counts them without naming them. |
+| Actions | `services/link_authoring.py`, `routers/artefact_links.py` | Confirm (clears the mark), Replace (a same-type, same-direction link to another record, the old one removed) and Remove, each audited. |
+| Health | `link_review_health.PROVIDER` | The count of links still to review. |
+| Frontend | `ArtefactLinksPanel`, `LinkReviewNote`, `ProfileLinkReviewTab`, `ProjectLinkReviewPanel` | The "Review required" pill and the row menu, the header note, and the profile and project policy screens. |
+
+A type needs nothing to take part: the mark is on the polymorphic link, keyed by the registered type strings, and the state kinds the type already declares decide when it marks.
+
 ---
 
 ## Where to go next

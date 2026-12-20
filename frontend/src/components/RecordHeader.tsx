@@ -34,6 +34,7 @@ import { LifecycleTrack, type LifecycleTrackProps } from "./LifecycleTrack";
 import { SelfApprovedBadge } from "./SelfApprovedBadge";
 import { useStrings } from "../context/TerminologyContext";
 import { withDetailRank } from "./detailCardOrder";
+import { LinkReviewNote } from "./LinkReviewNote";
 import { RecordOutcomeNote } from "./RecordOutcomeNote";
 import type { RecordTablesApi } from "../api/recordTables";
 import { useCopyAction, type CopyTarget } from "../hooks/useCopyRecord";
@@ -159,6 +160,7 @@ export function RecordHeader({
       )}
       {subtitle && <p className="text-muted" style={{ margin: 0 }}>{subtitle}</p>}
       <RecordOutcomeNote outcome={endActions.endState?.outcome ?? null} />
+      {endState && <LinkReviewNote count={endActions.endState?.links_to_review ?? 0} recordId={endState.recordId} />}
       {lifecycle && <LifecycleTrack {...lifecycle} />}
       {copyAction.dialog}
       {endActions.dialog}

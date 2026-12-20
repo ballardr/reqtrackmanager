@@ -66,7 +66,8 @@ class OutcomeOut(BaseModel):
 
 
 class EndStateOut(BaseModel):
-    """What a record's end-state moves are right now: its state kind, its overlay and the moves the caller may make."""
+    """What a record's end-state moves are right now: its state kind, its overlay and the moves the caller may make, and how
+    many of its links point to a record that left force and wait for a person (`links_to_review`)."""
 
     state: str
     kind: str | None
@@ -75,6 +76,7 @@ class EndStateOut(BaseModel):
     can_reinstate: bool
     can_restart: bool
     reopen_to: list[str]
+    links_to_review: int = 0
 
 
 class ReinstateWindowIn(BaseModel):

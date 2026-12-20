@@ -27,6 +27,7 @@ import { CommentConfirmDialog } from "../components/CommentConfirmDialog";
 import { WithdrawDialog } from "../components/WithdrawDialog";
 import { toErrorMessage, useToast } from "../context/ToastContext";
 import { t } from "../i18n/strings";
+import { useRecordRelationsVersion } from "../api/recordChanges";
 import { useLoadOnChange } from "./useLoadOnChange";
 
 const strings = t();
@@ -77,7 +78,8 @@ export function useEndStateActions(
     }
   }, [projectId, organizationId, artefactType, recordId, calls, hasOwner]);
 
-  useLoadOnChange(read, [projectId, organizationId, artefactType, recordId, refreshKey]);
+  const relationsVersion = useRecordRelationsVersion();
+  useLoadOnChange(read, [projectId, organizationId, artefactType, recordId, refreshKey, relationsVersion]);
 
   useEffect(() => {
     if (open?.kind !== "withdraw" || !projectId) return undefined;

@@ -67,6 +67,7 @@ CROSS_PROJECT_SETTING_ENTITY_TYPE = "governance_cross_project_setting"
 #: The module's kinds of project policy (core registers lifecycle settings and stage workflows).
 APPROVAL_DEFINITION_KIND = "approval"
 REVIEW_DEFINITION_KIND = "review"
+LINK_REVIEW_DEFINITION_KIND = "link_review"
 BASELINE_DEFINITION_KIND = "baseline"
 RULE_DEFINITION_KIND = "traceability_rule"
 MATRIX_DEFINITION_KIND = "traceability_matrix"

@@ -278,6 +278,82 @@ export const ConfirmsACarriedOverLinkThatCannotBeRemovedHere: Story = {
   },
 };
 
+const REVIEW_MARK = {
+  kind: "withdrawn" as const, state: "withdrawn", marked_at: "2026-12-01T09:00:00Z", ended_side: "to" as const,
+};
+
+export const MarksALinkWhoseRecordLeftForce: Story = {
+  args: { api: buildLinksApi({ graph: fn(async () => buildGraph([[DECISION, { review: REVIEW_MARK }]], { review_count: 1 })) }) },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("Review required")).toBeInTheDocument());
+    await expect(canvas.getByText("Review required")).toHaveAttribute(
+      "title", "The linked record is withdrawn and no longer in force. Confirm the link, replace it or remove it.",
+    );
+  },
+};
+
+export const ConfirmsAMarkedLinkFromTheRowMenu: Story = {
+  args: { api: buildLinksApi({ graph: fn(async () => buildGraph([[DECISION, { review: REVIEW_MARK }]])) }) },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Actions for link:/ }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Confirm link" }));
+    await waitFor(() => expect(args.api!.confirm).toHaveBeenCalledWith(LINKS_PROJECT_ID, "requirement", LINKS_ARTEFACT_ID, "link-dec-1"));
+  },
+};
+
+export const OffersTheSuccessorOfASupersededRecordInOneStep: Story = {
+  args: {
+    api: buildLinksApi({
+      graph: fn(async () => buildGraph([[DECISION, {
+        review: { ...REVIEW_MARK, successor_type: "decision", successor_id: "dec-9", successor_label: "DEC-009 Use Aurora" },
+      }]])),
+    }),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Actions for link:/ }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Replace with DEC-009 Use Aurora" }));
+    await waitFor(() => expect(args.api!.replace).toHaveBeenCalledWith(
+      LINKS_PROJECT_ID, "requirement", LINKS_ARTEFACT_ID, "link-dec-1", { other_type: "decision", other_id: "dec-9" },
+    ));
+  },
+};
+
+export const ReplacesAMarkedLinkWithAnotherRecord: Story = {
+  args: {
+    onChanged: fn(),
+    api: buildLinksApi({
+      graph: fn(async () => buildGraph([[DECISION, { review: REVIEW_MARK }]])),
+      options: fn(async () => [buildOption({
+        link_type_id: "lt-1", forward_name: "Implements", reverse_name: "Is implemented by", direction: "incoming",
+        phrase: "Is implemented by", other_types: [{ type: "decision", label: "Decision", can_create: false }],
+      })]),
+    }),
+  },
+  play: async ({ canvasElement, args }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: /Actions for link:/ }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Replace link…" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Replace a link" }));
+    await userEvent.selectOptions(await dialog.findByLabelText("Record"), "dec-2");
+    await expect(dialog.queryByLabelText("Relationship")).not.toBeInTheDocument();
+    await userEvent.click(dialog.getByRole("button", { name: "Replace link" }));
+    await waitFor(() => expect(args.api!.replace).toHaveBeenCalledWith(
+      LINKS_PROJECT_ID, "requirement", LINKS_ARTEFACT_ID, "link-dec-1", { other_type: "decision", other_id: "dec-2", other_project_id: undefined },
+    ));
+    await waitFor(() => expect(args.onChanged).toHaveBeenCalled());
+  },
+};
+
+export const CountsMarkedLinksTheViewerCannotOpen: Story = {
+  args: { api: buildLinksApi({ graph: fn(async () => buildGraph([[DECISION]], { hidden_count: 2, hidden_review_count: 2, review_count: 2 })) }) },
+  play: async ({ canvasElement }) => {
+    await expect(await within(canvasElement).findByText("2 of the links you cannot open point to a record that is no longer in force.")).toBeInTheDocument();
+  },
+};
+
 export const FlagsALinkItsTypeNoLongerPermitsAndKeepsDedicatedLinksUnremovable: Story = {
   args: {
     api: buildLinksApi({

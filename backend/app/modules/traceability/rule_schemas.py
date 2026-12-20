@@ -265,6 +265,8 @@ class LeafStatusOut(BaseModel):
         count: Distinct records found at the other end of the links.
         confirmed: Those reached by a link a person authored or confirmed.
         state: `met`, `inherited` (met only counting carried-over links) or `unmet`.
+        set_aside: Records at the other end not counted because the link is marked for review and the link review policy
+            says a marked link is not valid.
     """
 
     path: str
@@ -274,6 +276,7 @@ class LeafStatusOut(BaseModel):
     minimum: int
     maximum: int | None
     state: TraceabilityState
+    set_aside: int = 0
 
 
 class RuleExceptionOut(BaseModel):

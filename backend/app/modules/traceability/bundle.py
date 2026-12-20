@@ -70,6 +70,7 @@ from app.modules.traceability import (
     exception_bundle,
     grant_authority,
     health,
+    link_review_policy,
     matrices,
     profile_resolution,
     profiles,
@@ -99,6 +100,7 @@ CHOICES_KEY = "governance_profile_choices"
 OWN_PROFILES_KEY = "governance_own_profiles"
 APPROVAL_POLICIES_KEY = approval_policy.PROJECT_ROWS_KEY
 REVIEW_POLICIES_KEY = review_policy.PROJECT_ROWS_KEY
+LINK_REVIEW_POLICIES_KEY = link_review_policy.PROJECT_ROWS_KEY
 BASELINE_POLICY_KEY = baseline_policy.PROJECT_ROW_KEY
 MATRICES_KEY = matrices.PROJECT_ROWS_KEY
 HIDDEN_MATRICES_KEY = matrices.HIDDEN_KEY
@@ -307,6 +309,7 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
         OWN_PROFILES_KEY: _export_own_profiles(db, project),
         APPROVAL_POLICIES_KEY: approval_policy.export_project_rows(db, project),
         REVIEW_POLICIES_KEY: review_policy.export_project_rows(db, project),
+        LINK_REVIEW_POLICIES_KEY: link_review_policy.export_project_rows(db, project),
         BASELINE_POLICY_KEY: baseline_policy.export_project_row(db, project),
         RULES_KEY: rules.export_project_rows(db, project),
         HIDDEN_RULES_KEY: rules.export_hidden(db, project),
@@ -446,12 +449,14 @@ def import_project_data(
     name. A name the organisation lacks, an Enforced profile and a choice the profile's mode does not take are reported
     and skipped, so an import never relaxes what the organisation enforces. The project's own approval policy rows are
     written as exported; they only add approvers, so no organisation policy is relaxed. The review policy rows likewise only
-    tighten (the shortest interval and longest lead apply). The baseline policy only adds checks and required fields. A project's
-    own rules add expectations and a hidden rule is skipped for an Enforced profile, so neither relaxes what is enforced.
+    tighten (the shortest interval and longest lead apply); the link review rows likewise only add reviews. The baseline
+    policy only adds checks and required fields. A project's own rules add expectations and a hidden rule is skipped for an
+    Enforced profile, so neither relaxes what is enforced.
     Matrices only describe what to show and enforce nothing."""
     _import_own_profiles(db, project, data.get(OWN_PROFILES_KEY), current_user, warnings)
     approval_policy.import_project_rows(db, project, data.get(APPROVAL_POLICIES_KEY) or [], warnings.add)
     review_policy.import_project_rows(db, project, data.get(REVIEW_POLICIES_KEY) or [], warnings.add)
+    link_review_policy.import_project_rows(db, project, data.get(LINK_REVIEW_POLICIES_KEY) or [], warnings.add)
     baseline_policy.import_project_row(db, project, data.get(BASELINE_POLICY_KEY), warnings.add)
     rules.import_project_rows(db, project, data.get(RULES_KEY) or [], warnings.add)
     rules.import_hidden(db, project, data.get(HIDDEN_RULES_KEY) or [], warnings.add)

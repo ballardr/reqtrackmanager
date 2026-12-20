@@ -1343,3 +1343,79 @@ class DefinitionPreviewOut(BaseModel):
     changes: list[DefinitionEffectOut]
     switched_on: list[DefinitionSwitchedOnOut]
     access: list[ProjectAccessChangeOut]
+
+
+class LinkReviewRuleIO(BaseModel):
+    """One row of a link review policy.
+
+    Attributes:
+        artefact_type: The dependant's record type (the record that holds the link), `None` for every type.
+        link_type_id: The link type, `None` for every link type.
+        review_required: A marked link refuses the dependant's approval and baselines until a person handles it.
+        not_valid: A marked link is not counted by traceability rules.
+        notify: Whether the owner and project managers are told; `None` states nothing (they are told).
+    """
+
+    artefact_type: str | None = None
+    link_type_id: UUID | None = None
+    review_required: bool = False
+    not_valid: bool = False
+    notify: bool | None = None
+
+
+class LinkReviewRulesSet(BaseModel):
+    """The rows a profile or a project gives, replacing its present ones.
+
+    Attributes:
+        rules: The rows; a project sends `null` to follow its nearest ancestor project instead.
+    """
+
+    rules: list[LinkReviewRuleIO] | None = Field(default=None, max_length=100)
+
+
+class LinkReviewRecordTypeOut(BaseModel):
+    """A record type a link review row may name."""
+
+    artefact_type: str
+    label: str
+
+
+class LinkReviewLinkTypeOut(BaseModel):
+    """A link type a link review row may name."""
+
+    id: UUID
+    forward_name: str
+    reverse_name: str
+
+
+class LinkReviewSourcedRuleOut(BaseModel):
+    """A row in effect and where it came from (a profile name, `project` or `parent_project`)."""
+
+    rule: LinkReviewRuleIO
+    source: str
+
+
+class ProfileLinkReviewOut(BaseModel):
+    """A profile's link review policy with the record types and link types a row may name."""
+
+    rules: list[LinkReviewRuleIO]
+    record_types: list[LinkReviewRecordTypeOut]
+    link_types: list[LinkReviewLinkTypeOut]
+
+
+class ProjectLinkReviewOut(BaseModel):
+    """A project's link review policy.
+
+    Attributes:
+        can_manage: Whether the caller may change the project's own rows.
+        own: The project's own rows, `None` when it follows its nearest ancestor project.
+        inherited_from: The name of the ancestor project whose rows apply, `None` otherwise.
+        effective: Every row in effect, with its source.
+    """
+
+    can_manage: bool
+    own: list[LinkReviewRuleIO] | None
+    inherited_from: str | None
+    effective: list[LinkReviewSourcedRuleOut]
+    record_types: list[LinkReviewRecordTypeOut]
+    link_types: list[LinkReviewLinkTypeOut]

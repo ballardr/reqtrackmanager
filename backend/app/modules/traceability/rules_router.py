@@ -627,7 +627,7 @@ def get_record_traceability_status(
             leaves=[
                 LeafStatusOut(
                     path=leaf.path, label=leaf.label, count=leaf.count, confirmed=leaf.confirmed, minimum=leaf.minimum,
-                    maximum=leaf.maximum, state=leaf.state,
+                    maximum=leaf.maximum, state=leaf.state, set_aside=leaf.set_aside,
                 )
                 for leaf in rule.leaves
             ],

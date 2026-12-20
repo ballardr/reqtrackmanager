@@ -147,7 +147,8 @@ def test_a_project_hides_and_restores_an_organisation_reason(client, admin_token
     pid = project["id"]
     superseded = _reasons(client, token, pid)["superseded"]
     assert client.delete(f"/api/v1/projects/{pid}/withdrawal-reasons/{superseded['id']}", headers=auth_headers(token)).status_code == 204
-    assert "superseded" not in {r["kind"] for r in _reasons(client, token, pid).values() if r["is_enabled"]} or "superseded" not in _reasons(client, token, pid)
+    reasons = _reasons(client, token, pid)
+    assert "superseded" not in {r["kind"] for r in reasons.values() if r["is_enabled"]} or "superseded" not in reasons
     restored = client.post(f"/api/v1/projects/{pid}/withdrawal-reasons/restore", json={"org_type_ids": None}, headers=auth_headers(token))
     assert restored.status_code in (200, 204), restored.text
     assert "superseded" in _reasons(client, token, pid)
@@ -181,12 +182,13 @@ def test_the_overlay_travels_in_a_project_bundle(client, admin_token):
 
 
 def test_an_overlay_for_a_record_that_is_not_withdrawn_is_ignored_on_import(client, admin_token):
+    from sqlalchemy import select
+
     from app.database import SessionLocal
     from app.models.record_outcome import RecordOutcome
     from app.models.user import User
     from app.services import bundle_outcomes
     from app.services.bundle_record_links import Restored
-    from sqlalchemy import select
 
     org, project, token = _setup(client, admin_token, "Withdraw Ignored Co")
     pid, record = project["id"], _approved_requirement(client, token, project["id"])

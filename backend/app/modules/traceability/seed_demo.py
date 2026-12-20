@@ -21,6 +21,7 @@ from datetime import date, timedelta
 from app.seeding.context import SeedContext
 from app.seeding.demo_api import (
     BASE,
+    create_artefact_link,
     create_org_workflow,
     create_requirement,
     enable_module,
@@ -323,6 +324,19 @@ def seed_traceability_matrix(headers: dict, project_id: str) -> None:
     ).raise_for_status()
 
 
+def seed_link_to_rejected_pain_point(headers: dict, project_id: str, requirement_id: str, link_type_id: str) -> None:
+    """Links a requirement to the project's rejected Pain Point, so its Links panel shows a link marked for review (the
+    record at the other end left force) and the project's health counts it. The mark is made when the link is created,
+    as the Pain Point is already rejected."""
+    pain_points = web.get(f"{BASE}/projects/{project_id}/modules/context_strategy/pain-points", headers=headers, timeout=30)
+    pain_points.raise_for_status()
+    rejected = next(p for p in pain_points.json() if p["status"] == "rejected")
+    create_artefact_link(
+        headers, project_id, "requirement", requirement_id, link_type_id=link_type_id, other_type="pain_point",
+        other_id=rejected["id"],
+    )
+
+
 def seed_traceability_exceptions(requester: dict, approver: dict, project_id: str) -> None:
     """Requests two traceability exceptions on requirements that do not meet a rule and approves the first, so one record
     reads Excepted and one exception awaits a decision.
@@ -421,6 +435,7 @@ def seed_finish(ctx: SeedContext) -> None:
     Args:
         ctx: The run's shared records; the steps this one needs have set their names on it.
     """
+    default_link_types = ctx.default_link_types
     drone = ctx.drone
     drone_categories = ctx.drone_categories
     drone_components = ctx.drone_components
@@ -431,6 +446,7 @@ def seed_finish(ctx: SeedContext) -> None:
     # Avionics has no component track on Detailed Design, so that stage's preview names this record too.
     unready = seed_requirement_failing_checks(h_pm, drone["id"], drone_components["AV"]["id"], drone_categories["AV"]["FN"]["id"])
     drone_reqs[unready["name"]] = unready
+    seed_link_to_rejected_pain_point(h_pm, drone["id"], unready["id"], default_link_types["Depends on"]["id"])
 
 
 def seed_summary(ctx: SeedContext) -> None:

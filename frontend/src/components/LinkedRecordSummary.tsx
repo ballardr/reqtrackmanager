@@ -11,7 +11,8 @@
  * `list` (Links panel) groups rows under their relationship, so it shows no
  * pill: the title is the link (named in full for assistive technology), the code
  * a muted suffix, and status, archived flag, carried-over note and project plain
- * muted text.
+ * muted text. A link marked for review (the record at its other end left force) carries a "Review required" pill that
+ * names why in its tooltip.
  *
  * Presentation only. It renders a fragment; the caller owns the row container.
  */
@@ -56,6 +57,11 @@ export function LinkedRecordSummary({
   const elsewhere = node.project_id !== null && node.project_id !== currentProjectId;
   // A record the organisation owns is qualified by the organisation's code; one in another project by that project's.
   const ownerCode = node.organization_code ?? (elsewhere ? node.project_code : undefined);
+  const review = edge.review ? (
+    <Badge tone="warning" title={strings.artefactLinks.reviewTitle(strings.artefactLinks.reviewKind[edge.review.kind])}>
+      {strings.artefactLinks.reviewPill}
+    </Badge>
+  ) : null;
   if (layout === "list") {
     const { code, title } = splitArtefactCode(node.label);
     return (
@@ -66,6 +72,7 @@ export function LinkedRecordSummary({
         </span>
         {statusLabel && <span className="artefact-links__meta">{statusLabel}</span>}
         {node.is_archived && <span className="artefact-links__meta">{strings.artefactLinks.archivedBadge}</span>}
+        {review}
         {edge.note && <span className="artefact-links__meta">{edge.note}</span>}
         {edge.detail && <span className="artefact-links__meta artefact-links__detail">{edge.detail}</span>}
         {elsewhere && (
@@ -87,6 +94,7 @@ export function LinkedRecordSummary({
       <span className="artefact-links__target">{path ? <Link to={path}>{recordCode.label(node.label, ownerCode)}</Link> : recordCode.label(node.label, ownerCode)}</span>
       {statusLabel && <Badge tone="muted">{statusLabel}</Badge>}
       {node.is_archived && <Badge tone="muted">{strings.artefactLinks.archivedBadge}</Badge>}
+      {review}
       {elsewhere && (
         <Link className={badgeClassName("info")} to={`/projects/${node.project_id}`}>
           {strings.artefactLinks.otherProjectBadge(node.project_name ?? "")}

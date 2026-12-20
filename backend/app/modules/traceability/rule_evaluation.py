@@ -14,8 +14,10 @@ Design decisions:
   in-scope records are read in one query (and, within a memoised read, once for every rule), and the records at the other
   ends are read once per record type and project.
 - A leaf counts distinct records at the other end, so two links of different types to one record count once.
-- A record at the other end that the project cannot see, or that is archived, is not counted (`get_artefact_summaries_in_project`),
-  so a link to a removed record never satisfies a rule.
+- A record at the other end that the project cannot see is not counted (`get_artefact_summaries_in_project`), so a link to a
+  removed record never satisfies a rule. A record that left force (withdrawn, rejected, cancelled or archived) has its link
+  marked for review (`services.link_review`); the link counts like any other unless the project's link review policy says a
+  marked link is not valid, and the records it sets aside are reported on the leaf.
 - A target may require who owns the record at the other end (`owner_scope`: a record with no project is the organisation's)
   and whether it has passed its approval (`approval`, read from the state kinds of its type, `registry.approved_states`).
   A record of a type with no approval concept is neither approved nor not approved, so an `approval` condition never
@@ -49,7 +51,7 @@ from app.modules.traceability import rule_tree
 from app.modules.traceability.cross_project import CrossProjectView
 from app.modules.traceability.enums import TraceabilityState
 from app.modules.traceability.rule_tree import LinkLeaf, Node
-from app.services import record_summaries, relationships
+from app.services import link_review, record_summaries, relationships
 
 
 @dataclass(frozen=True)
@@ -64,6 +66,8 @@ class LeafResult:
         minimum: The leaf's minimum.
         maximum: The leaf's maximum, or `None`.
         state: `unmet` when `count` is outside the limits, `inherited` when only `count` is inside them, else `met`.
+        set_aside: Distinct records at the other end that are not counted because the link is marked for review (the
+            record left force) and the link review policy says a marked link is not valid.
     """
 
     path: str
@@ -73,6 +77,7 @@ class LeafResult:
     minimum: int
     maximum: int | None
     state: TraceabilityState
+    set_aside: int = 0
 
     @property
     def met(self) -> bool:
@@ -144,7 +149,7 @@ def leaf_label(leaf: LinkLeaf) -> str:
 
 @dataclass(frozen=True)
 class _Far:
-    """A record at the far end of a link that the project can see and that is not archived.
+    """A record at the far end of a link that the project can see.
 
     Attributes:
         subtype: Its sub-type, read only when a target names one.
@@ -183,7 +188,7 @@ class _OtherEnds:
         known = self._summaries.setdefault(key, {})
         if fresh:
             found = record_summaries.read_summaries(self._db, project_id, artefact_type, sorted(fresh))
-            known.update({i: _Far(None, s.status, s.project_id is None) for i, s in found.items() if not s.is_archived})
+            known.update({i: _Far(None, s.status, s.project_id is None) for i, s in found.items()})
         if want_subtype:
             untyped = sorted(i for i in ids if i in known and i not in self._typed[key])
             self._typed[key] |= set(untyped)
@@ -192,7 +197,7 @@ class _OtherEnds:
                 known.update({i: replace(known[i], subtype=subtypes.get(i)) for i in untyped})
 
     def far(self, artefact_type: str, project_id: uuid.UUID, record_id: uuid.UUID) -> _Far | None:
-        """The record if it is visible and not archived, else `None` (it is not counted)."""
+        """The record if it is visible, else `None` (it is not counted)."""
         return self._summaries.get((artefact_type, project_id), {}).get(record_id)
 
     def approved(self, artefact_type: str, record_id: uuid.UUID, record: _Far) -> bool | None:
@@ -227,9 +232,9 @@ def _target_matches(target: rule_tree.Target, record: _Far, approved: bool | Non
 def _leaf_counts(
     db: Session, project_id: uuid.UUID, source_type: str, source_ids: Sequence[uuid.UUID], leaf: LinkLeaf, ends: _OtherEnds,
     *, cross_project: CrossProjectView | None,
-) -> dict[uuid.UUID, tuple[int, int]]:
+) -> dict[uuid.UUID, tuple[int, int, int]]:
     """For each source record and one leaf: the distinct matching records at the other end of its links, and how many of
-    them a link without a `note` reaches."""
+    them a link without a `note` reaches, and how many a marked link the policy calls not valid sets aside."""
     crossing = cross_project is not None
     outgoing = leaf.direction == "outgoing"
     rows = [
@@ -239,7 +244,8 @@ def _leaf_counts(
         if from_source is outgoing and (crossing or link.source_project_id is None)
     ]
     wanted_types = {t.artefact_type for t in leaf.targets}
-    candidates: list[tuple[uuid.UUID, str, uuid.UUID, uuid.UUID, bool]] = []
+    candidates: list[tuple[uuid.UUID, str, uuid.UUID, uuid.UUID, bool, bool]] = []
+    policy = link_review.policy_for(db, project_id) if any(link.review_end is not None for link in rows) else None
     for link in rows:
         if leaf.link_types.mode == "untyped" and link.link_type_id is not None:
             continue
@@ -258,16 +264,21 @@ def _leaf_counts(
                 continue
         if leaf.projects and where not in leaf.projects:
             continue
-        candidates.append((own, other_type, other_id, other_project or project_id, link.note is None))
+        invalid = (
+            link.review_end is not None and policy is not None
+            and policy.effect(source_type, link.link_type_id).not_valid
+        )
+        candidates.append((own, other_type, other_id, other_project or project_id, link.note is None, invalid))
     grouped: dict[tuple[str, uuid.UUID], set[uuid.UUID]] = defaultdict(set)
-    for _own, other_type, other_id, other_project, _authored in candidates:
+    for _own, other_type, other_id, other_project, _authored, _invalid in candidates:
         grouped[(other_type, other_project)].add(other_id)
     needs_subtype = any(t.subtype for t in leaf.targets)
     for (other_type, other_project), ids in grouped.items():
         ends.load(other_type, other_project, ids, want_subtype=needs_subtype)
     matched: dict[uuid.UUID, set[tuple[str, uuid.UUID]]] = defaultdict(set)
     confirmed: dict[uuid.UUID, set[tuple[str, uuid.UUID]]] = defaultdict(set)
-    for own, other_type, other_id, other_project, authored in candidates:
+    set_aside: dict[uuid.UUID, set[tuple[str, uuid.UUID]]] = defaultdict(set)
+    for own, other_type, other_id, other_project, authored, invalid in candidates:
         record = ends.far(other_type, other_project, other_id)
         if record is None:
             continue
@@ -275,11 +286,17 @@ def _leaf_counts(
             if target.artefact_type != other_type:
                 continue
             if _target_matches(target, record, ends.approved(other_type, other_id, record)):
+                if invalid:
+                    set_aside[own].add((other_type, other_id))
+                    break
                 matched[own].add((other_type, other_id))
                 if authored:
                     confirmed[own].add((other_type, other_id))
                 break
-    return {own: (len(found), len(confirmed.get(own, ()))) for own, found in matched.items()}
+    return {
+        own: (len(matched.get(own, ())), len(confirmed.get(own, ())), len(set_aside.get(own, ())))
+        for own in matched.keys() | set_aside.keys()
+    }
 
 
 def _state(holds_with_all: bool, holds_confirmed: bool) -> TraceabilityState:
@@ -365,7 +382,7 @@ def evaluate_rule(
     }
     results = []
     for record_id in in_scope:
-        counts = {path: found.get(record_id, (0, 0)) for path, found in per_leaf.items()}
+        counts = {path: found.get(record_id, (0, 0, 0)) for path, found in per_leaf.items()}
         every = {path: c[0] for path, c in counts.items()}
         authored = {path: c[1] for path, c in counts.items()}
         results.append(RecordResult(
@@ -375,6 +392,7 @@ def evaluate_rule(
                 LeafResult(
                     path, leaf_label(leaf), every[path], authored[path], leaf.minimum, leaf.maximum,
                     _state(rule_tree.leaf_met(leaf, every[path]), rule_tree.leaf_met(leaf, authored[path])),
+                    counts[path][2],
                 )
                 for path, leaf in leaves
             ),

@@ -36,6 +36,7 @@ from app.models.relationship import ArtefactLink
 from app.models.requirement import Requirement
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
+from app.services import link_review
 from app.services.bundle_common import BundleImportWarnings, UserResolver
 from app.services.link_type_scope import resolve_link_type_scope
 from app.services.link_types import ensure_org_link_type
@@ -106,7 +107,7 @@ def export_artefact_links(
             "forward_name": link_type.forward_name if link_type else None,
             "reverse_name": link_type.reverse_name if link_type else None,
             "created_by_email": emails.get(link.created_by),
-            "note": link.note,
+            "note": link.note, "review": link_review.mark_to_bundle(link),
         })
     return out
 
@@ -164,6 +165,7 @@ def import_artefact_links(
                     enforce_rules=False,  # replaying existing data
                 )
                 imported.note = (entry.get("note") or None) and str(entry["note"])[:200]
+                link_review.restore_mark(db, imported, entry.get("review"))
         except IntegrityError:
             continue  # the same link was already recreated by another section
     db.flush()

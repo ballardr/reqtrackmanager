@@ -8,6 +8,12 @@
 
 /** Help text for the Governance fields, passed as `help` to the shared field components. */
 export const GOVERNANCE_HELP = {
+  linkReviewRules: "What happens to a link whose other record is withdrawn, rejected, cancelled or archived. Each link of a record is marked for review, and a row says what the mark causes for one record type and link type. A link that no row names is marked and its owner and project managers are told, and nothing is refused.",
+  linkReviewRecordType: "The record that holds the link, the one that stays in force. Leave it empty for every record type.",
+  linkReviewLinkType: "The relationship of the link, as the record that holds it reads it. Leave it empty for every link type.",
+  linkReviewRequired: "A record with a marked link cannot be approved, baselined or moved forward until a person confirms, replaces or removes the link.",
+  linkReviewNotValid: "A marked link is not counted by the traceability rules, so a rule that needs the link reports it as missing until it is handled.",
+  linkReviewNotify: "Tells the owner of the record and the project managers when one of its links is marked. Turn it off where the mark alone is enough.",
   policyFileProfiles: "The profiles written to the file: each one's mode, the projects it reaches, its exemptions and every kind of policy it holds. A project's file can also carry the project's own policy. The file can hold a person's email address (a review policy's default owner), so keep it where only the people who may read policy can.",
   policyFileOwnPolicy: "Adds the project's own approval, review, baseline, rule and matrix policy to the file, beside its profiles.",
   policyFileSource: "A policy file exported from an organisation or from a project. Nothing is written until the changes shown have been read and Import is chosen.",

@@ -33,8 +33,9 @@ a core edit per module; modules register values through `ModuleDefinition.artefa
 from __future__ import annotations
 
 import uuid
+from datetime import datetime
 
-from sqlalchemy import ForeignKey, Index, String, UniqueConstraint
+from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, String, UniqueConstraint
 from sqlalchemy import text as sa_text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
@@ -61,6 +62,12 @@ class ArtefactLink(UUIDPKMixin, TimestampMixin, Base):
             (`include_cross_project`), so no reader shows an ancestor's artefact to someone who cannot open it.
         created_by: The user who created the link.
         note: Optional short provenance text (a carried-over link says where it was copied from).
+        review_end: Which end left force (`source` or `target`), `None` for a link with no review mark.
+        review_kind: Why the link is marked: the end kind of the record that left force (`withdrawn`, `rejected`,
+            `cancelled`) or `archived` (the record was hidden).
+        review_state: The state that record entered (its own state key), for display.
+        review_marked_at: When the mark was made (UTC). The four review columns are set together or all `None`; a person
+            clears them by confirming, replacing or removing the link, and a record returning to force clears them.
     """
 
     __tablename__ = "artefact_links"
@@ -81,6 +88,16 @@ class ArtefactLink(UUIDPKMixin, TimestampMixin, Base):
         # Reverse lookup ("what links to X"); the constraints above serve forward lookups through
         # source_type/source_id.
         Index("ix_artefact_links_target", "target_type", "target_id"),
+        CheckConstraint(
+            "(review_end IS NULL) = (review_kind IS NULL) AND (review_end IS NULL) = (review_state IS NULL) "
+            "AND (review_end IS NULL) = (review_marked_at IS NULL)",
+            name="ck_artefact_links_review_mark_together",
+        ),
+        CheckConstraint("review_end IS NULL OR review_end IN ('source', 'target')", name="ck_artefact_links_review_end"),
+        Index(
+            "ix_artefact_links_review", "source_type", "source_id", "target_type", "target_id",
+            postgresql_where=sa_text("review_end IS NOT NULL"),
+        ),
         Index("ix_artefact_links_source_project", "source_project_id", postgresql_where=sa_text("source_project_id IS NOT NULL")),
         Index("ix_artefact_links_target_project", "target_project_id", postgresql_where=sa_text("target_project_id IS NOT NULL")),
     )
@@ -105,3 +122,7 @@ class ArtefactLink(UUIDPKMixin, TimestampMixin, Base):
     # Why the link exists when it was not authored directly ("Copied from REQ-001" on a link a requirement
     # carried over when made independent). Plain text, shown beside the link, never a Restricted value.
     note: Mapped[str | None] = mapped_column(String(200), nullable=True)
+    review_end: Mapped[str | None] = mapped_column(String(6), nullable=True)
+    review_kind: Mapped[str | None] = mapped_column(String(16), nullable=True)
+    review_state: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    review_marked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)

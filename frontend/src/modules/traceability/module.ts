@@ -51,6 +51,7 @@ const RecordExceptionsCard = lazyComponent(() => import("./RecordExceptionsCard"
 const RecordTraceabilityCard = lazyComponent(() => import("./RecordTraceabilityCard"), "RecordTraceabilityCard", { loading: () => null });
 const TraceabilityPage = lazyComponent(() => import("./TraceabilityPage"), "TraceabilityPage");
 const ProjectReviewPanel = lazyComponent(() => import("./ProjectReviewPanel"), "ProjectReviewPanel");
+const ProjectLinkReviewPanel = lazyComponent(() => import("./ProjectLinkReviewPanel"), "ProjectLinkReviewPanel");
 
 /** The module's settings share one expandable entry in the project and organisation admin menus. */
 const GOVERNANCE_ADMIN_GROUP = { key: "governance", label: "Governance" };
@@ -180,6 +181,13 @@ export const moduleDefinition: TierAModuleDefinition = {
       subComponent: "review_policies",
       group: GOVERNANCE_ADMIN_GROUP,
       render: ({ projectId }) => inCard("governance-review", "Review policy", createElement(ProjectReviewPanel, { projectId })),
+    },
+    {
+      key: "governance-link-review",
+      label: "Link review policy",
+      subComponent: "review_policies",
+      group: GOVERNANCE_ADMIN_GROUP,
+      render: ({ projectId }) => inCard("governance-link-review", "Link review policy", createElement(ProjectLinkReviewPanel, { projectId })),
     },
     {
       key: "governance-baseline",

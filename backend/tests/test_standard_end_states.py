@@ -50,7 +50,10 @@ def test_a_withdrawn_state_is_left_only_for_a_working_or_approved_state():
             continue
         for state, kind in definition.state_kinds.items():
             if kind == registry.STATE_KIND_WITHDRAWN:
-                targets = {target for target in definition.transitions.get(state, ()) if definition.state_kinds.get(target) in registry.END_STATE_KINDS}
+                targets = {
+                    target for target in definition.transitions.get(state, ())
+                    if definition.state_kinds.get(target) in registry.END_STATE_KINDS
+                }
                 assert not targets, f"{artefact_type}: end state {state!r} moves straight to the end state {sorted(targets)}"
 
 

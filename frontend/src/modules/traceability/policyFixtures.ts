@@ -10,8 +10,8 @@ import { spyOn } from "storybook/test";
 import { api } from "../../api/client";
 import type { OrgUser, Principal } from "../../api/types";
 import type {
-  BaselineCheckOption, BaselineFieldOption, BaselinePreview, BaselineSettings, BaselineType, ProfileBaseline, ProfileReview,
-  ProjectBaseline, ProjectReview,
+  BaselineCheckOption, BaselineFieldOption, BaselinePreview, BaselineSettings, BaselineType, LinkReviewRule, ProfileBaseline,
+  ProfileLinkReview, ProfileReview, ProjectBaseline, ProjectLinkReview, ProjectReview,
 } from "./types";
 
 export const ORG_ID = "org-1";
@@ -32,6 +32,34 @@ export const profileReviewUrl = `/api/v1/orgs/${ORG_ID}/modules/traceability/pro
 export const profileBaselineUrl = `/api/v1/orgs/${ORG_ID}/modules/traceability/profiles/${PROFILE_ID}/baseline`;
 export const projectReviewUrl = `/api/v1/projects/${PROJECT_ID}/modules/traceability/review-policies`;
 export const projectBaselineUrl = `/api/v1/projects/${PROJECT_ID}/modules/traceability/baseline-policy`;
+
+export const profileLinkReviewUrl = `/api/v1/orgs/${ORG_ID}/modules/traceability/profiles/${PROFILE_ID}/link-review`;
+export const projectLinkReviewUrl = `/api/v1/projects/${PROJECT_ID}/modules/traceability/link-review-policies`;
+
+export const LINK_REVIEW_RECORD_TYPES = [
+  { artefact_type: "requirement", label: "Requirement" },
+  { artefact_type: "decision", label: "Decision" },
+];
+export const LINK_REVIEW_LINK_TYPES = [
+  { id: "lt-derives", forward_name: "Derives from", reverse_name: "Is source of" },
+  { id: "lt-depends", forward_name: "Depends on", reverse_name: "Is needed by" },
+];
+export const LINK_REVIEW_RULES: LinkReviewRule[] = [
+  { artefact_type: "requirement", link_type_id: "lt-derives", review_required: true, not_valid: true, notify: true },
+  { artefact_type: null, link_type_id: null, review_required: false, not_valid: false, notify: false },
+];
+
+export function buildProfileLinkReview(rules: LinkReviewRule[] = LINK_REVIEW_RULES): ProfileLinkReview {
+  return { rules, record_types: LINK_REVIEW_RECORD_TYPES.map((t) => ({ ...t })), link_types: LINK_REVIEW_LINK_TYPES.map((t) => ({ ...t })) };
+}
+
+export function buildProjectLinkReview(canManage = true, own: LinkReviewRule[] | null = LINK_REVIEW_RULES): ProjectLinkReview {
+  return {
+    can_manage: canManage, own, inherited_from: own ? null : "Programme Atlas",
+    effective: (own ?? LINK_REVIEW_RULES).map((rule, index) => ({ rule: { ...rule }, source: own ? "project" : index === 0 ? "Assurance profile" : "parent_project" })),
+    record_types: LINK_REVIEW_RECORD_TYPES.map((t) => ({ ...t })), link_types: LINK_REVIEW_LINK_TYPES.map((t) => ({ ...t })),
+  };
+}
 
 export function buildProfileReview(): ProfileReview {
   return {

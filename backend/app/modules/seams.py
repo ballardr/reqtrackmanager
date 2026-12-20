@@ -85,6 +85,7 @@ class GovernanceSeam(str, Enum):
     BASELINE = "baseline"
     STAGE_WORKFLOW = "stage_workflow"
     PROJECT_DEFINITION = "project_definition"
+    LINK_REVIEW = "link_review"
 
 
 @dataclass(frozen=True)
@@ -405,6 +406,75 @@ class ReviewPolicy:
     interval_days: int | None = None
     lead_days: int | None = None
     default_owner: PrincipalRef | None = None
+
+
+@dataclass(frozen=True)
+class LinkReviewRule:
+    """One row of a link review policy: what happens to a link of one record type (the dependant, the record that holds
+    the link) when the record at its other end leaves force.
+
+    Attributes:
+        artefact_type: The dependant's registered type, or `None` for every type.
+        link_type_id: The link type the row covers, or `None` for every link type.
+        review_required: A marked link blocks the dependant's approval and baselines until a person handles it.
+        not_valid: A marked link is not counted by traceability rules and the record shows as incomplete.
+        notify: Whether the dependant's owner and the project managers are told; `None` states nothing.
+    """
+
+    artefact_type: str | None = None
+    link_type_id: uuid.UUID | None = None
+    review_required: bool = False
+    not_valid: bool = False
+    notify: bool | None = None
+
+
+@dataclass(frozen=True)
+class LinkReviewEffect:
+    """What applies to the marked links of one dependant type and link type.
+
+    Attributes:
+        review_required: Any matching row requires the review.
+        not_valid: Any matching row stops the link counting.
+        notify: The owner and managers are told: `True` unless a matching row says `False` and none says `True` (a project
+            with no policy notifies).
+    """
+
+    review_required: bool = False
+    not_valid: bool = False
+    notify: bool = True
+
+
+@dataclass(frozen=True)
+class LinkReviewPolicy:
+    """The answer of `GovernanceSeam.LINK_REVIEW` for a project: the merged rows of the profiles that apply and of the
+    project's own policy (`services.link_review` reads it).
+
+    Attributes:
+        rules: Every row that applies; a policy only tightens, so the rows of every source are kept and combined by `effect`.
+    """
+
+    rules: tuple[LinkReviewRule, ...] = ()
+
+    def effect(self, artefact_type: str, link_type_id: uuid.UUID | None) -> LinkReviewEffect:
+        """What applies to a link of `link_type_id` held by a record of `artefact_type`.
+
+        Args:
+            artefact_type: The dependant's registered type.
+            link_type_id: The link's type, `None` for an untyped link.
+
+        Returns:
+            The combined effect of every matching row.
+        """
+        review = invalid = False
+        says: list[bool] = []
+        for rule in self.rules:
+            if rule.artefact_type not in (None, artefact_type) or rule.link_type_id not in (None, link_type_id):
+                continue
+            review = review or rule.review_required
+            invalid = invalid or rule.not_valid
+            if rule.notify is not None:
+                says.append(rule.notify)
+        return LinkReviewEffect(review, invalid, True if not says else any(says))
 
 
 @dataclass(frozen=True)

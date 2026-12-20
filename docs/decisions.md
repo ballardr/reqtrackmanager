@@ -26175,3 +26175,65 @@ Two review items were added to `docs/plans/platform-review-2026-12-b-plan.md` as
 | D17 details | Abandoned is the Cancelled kind (D13) widened to every type and renamed, not a sixth kind; Abandoned means never approved, Withdrawn was approved. Closed reason kinds (Not needed, Replaced, Inactive, Other) and the `draft` and `under_review` kinds are proposals signed off in Phase 12. The unreleased Phase 3c Cancelled kind is renamed in place. Replaces the Phase 3b answer that every other type abandons a draft by Archive. | Agent (proposed) |
 | D18 | A bot reminds when a record that is not approved has had no activity for x days and may abandon it after y days. | User (direction) |
 | D18 details | A lifecycle-policy pair, off by default, shortest applying value wins; the reminder through the review engine and `notify`, an optional comment by a reserved system actor that never counts as activity; "Still needed" counts as activity; automatic abandon uses the reason kind Inactive, is audited with the system as actor and is reversed by Restart. Signed off at the start of Phase 14. | Agent (proposed) |
+
+## Platform review, December 2026 (second review): Phase 3d, links to withdrawn records (2026-12-20)
+
+Item 15: a link to a record that has left force is kept and marked, never silently dropped or silently trusted. Built across the core (the mark, the service, the routes, the graph), the Traceability module (policy, check, health) and the frontend.
+
+### Decisions
+
+| Decision | Outcome | Decided by |
+| --- | --- | --- |
+| Who is told | The owner of the record that holds the link and the project managers, through `notify`; the person who caused the mark is never told. | User |
+| Default with no policy row | The link is **marked and the owner and project managers are told**; nothing is refused and rules still count the link. (The first answer was "mark only"; it was changed to "mark and notify" in the same session.) | User |
+| A link made to an already ended record | Marked at creation (`mark_new_link`), with no notice, since the person making it sees the pill at once. | User |
+| What ends a link's standing | Withdrawn, Rejected, Cancelled and an archived record. Completed does not: a completed record is a finished fact, not a retired one. | Agent |
+| Which links are marked | Typed links only. A link whose type has a dedicated endpoint (Supersedes) and an untyped structural link (action membership) are never marked: their own action owns them, and the successor named by a withdrawal is exempt from that withdrawal's mark. | Agent |
+| The mark's shape | Four nullable columns on `artefact_links` (end, kind, state, time), all set or all empty, one mark per link. A link whose two ends are both out of force carries the mark of the one that left first, and the mark moves to the other end when that one returns. | Agent |
+| Where marking happens | One path: `services.lifecycles.check_move` (every state move of every type) and `services.withdrawal.archive_record`/`unarchive_record` (the archive flag). A type needs no code. | Agent |
+| Policy shape | A `GovernanceSeam.LINK_REVIEW` row per (record type or all, link type or all) with `review_required`, `not_valid`, `notify`; the most specific row wins. Held on profiles and projects as whole lists, a child project with no rows follows its nearest ancestor, and an organisation controls project-defined rows through the `link_review` definition kind. | Agent |
+| Archived far records | A traceability rule now counts a link to an archived record (the earlier code dropped it). An archived record is out of force, so a policy row with `not_valid` is how a project sets it aside; dropping it silently hid the very case the mark exists to report. | Agent |
+| Confirm, Replace, Remove | Confirm clears the mark and keeps the link; Replace creates a link of the same type and direction to the chosen record and removes the old one (a Superseded record's successor is offered in one step); Remove is the existing delete. Each is audited with the kind and state of the mark. Each needs the same right as changing any link. | Agent |
+| An unviewable far record | The mark counts in `review_count` and `hidden_review_count` and is never named; the successor is named only when the viewer may open it. | Agent |
+
+### What was built
+
+| Area | Outcome |
+| --- | --- |
+| Data | Migration `0244` (core, four columns, two constraints, a partial index) and `0245` (Traceability, `governance_link_review_policies`). Both were written as one migration each because the branch had not been released. A local database on an earlier build of this branch needs no reset: neither migration existed before. |
+| Service | `services/link_review.py`: `mark_links_of` (one statement per end, the notice deferred after the commit), `mark_new_link`, `clear_marks_of`, `after_move`, `after_archive_change`, `marked_links_of`, `summary_of` (a record of any type, core or module), the bundle mark and the notice job. |
+| Policy | `modules/traceability/link_review_policy.py`, the profile and project routes, profile and project bundle sections, a policy-file and setup-file section, the `link_review` definition kind, a profile contributor and a template configuration key. |
+| Consequences | The `traceability:links_reviewed` baseline and approval check (offered at moves, approvals and baselines whenever a row requires review), `LeafResult.set_aside` in rule status, the `Links to review` health measure, `LINK_REVIEW_REQUIRED` notification type. |
+| API | `POST .../links/{id}/replace`; `review` on each link graph edge, `review_count` and `hidden_review_count` on the graph, `links_to_review` on the end-state read; `LinkRow` carries `review_end`. |
+| MCP | Four Traceability tools (`get_/set_project_link_review_policy`, `get_/set_profile_link_review_policy`), guidance and the generated reference. No tool confirms or replaces a link: that stays a person's act. |
+| Frontend | The pill and row menu in the Links panel, `LinkReviewNote` in the record header, a replace mode in the add-link dialog, `ProfileLinkReviewTab` and `ProjectLinkReviewPanel` over one `LinkReviewSettingsFields`. |
+| Seeds | The demonstration data links a Falcon-3 requirement to the already rejected Pain Point, so its Links panel and the project's health show a mark. |
+
+### Found and fixed while building (Decided by: Agent)
+
+| Finding | Fix |
+| --- | --- |
+| `get_artefact_summary` returns nothing for the three core types, so the first version of the notice job and of "clear the mark when the other end returned" treated every requirement as gone and cleared or skipped it | `link_review.summary_of` reads a core record through its project's core summaries and any other type through its module. A test now withdraws a requirement and a pain point and expects the managers to be told. |
+| `relationships.LinkRow` (the columns judging a link reads) had no `review_end`, so a traceability rule could not see a mark | Added with a default, read by `_leaf_counts`. |
+| The notice test used the withdrawing administrator, who is never told | The test adds a project manager. |
+
+### Write ceilings (Decided by: Agent)
+
+The link review policy joins the baseline policy's one-statement `may_apply` probe (`modules/traceability/baseline_policy.py`), so a move that neither policy applies to runs no extra statement. An approval or other forward step that resolves the policy reads one more statement (the link review rows), and a move that withdraws, rejects, retires or cancels a record runs one to two more (finding and marking its links). The ceilings of the steps that run these statements are raised by exactly the measured amount (`approve`, `decide`, `accept`, `retire`, `withdraw` and the state transitions of the probed types); every other ceiling is unchanged.
+
+### Security review (identify, verify, remediate)
+
+| Area | Check | Result |
+| --- | --- | --- |
+| Authorization of Confirm, Replace, Remove | The routes reuse `require_project_view` and the link-authoring checks (`link` or `manage`, a change request for an approved requirement); Replace is refused unless the page record holds the marked link. | Tested. |
+| Cross-project and cross-organisation reach | Replace creates through `create_link_for_artefact`, so the other record is resolved in its own project with the same visibility, nesting and same-organisation rules as an ordinary new link. | Tested through the existing link authoring suites. |
+| Disclosure of an unviewable record | The graph names a far record or a successor only when `ArtefactResolver` lets the viewer open it; the end-state read and the notice carry counts and the dependant's own code, never the ended record. | Tested (`hidden_review_count`, notice title). |
+| Notification recipients | Each recipient must be able to open the dependant (`record_notices.readable`); the actor is excluded. | Tested. |
+| Bundle import | A `review` mark in a file is accepted only if the record at that end is out of force now; its kind and state are taken from the live record, never from the file. | Tested (project bundle round trip). |
+| Policy writes | Profile rows need the organisation's governance right and the sub-component; project rows need `manage_project_governance`, the organisation's definition control and the module sub-component; both replace a whole list and are audited. | Route-gate walker and policy tests. |
+| Audit | Mark, clear, confirm, replace and policy changes each write one event with counts and keys only. | Tested. |
+| Logging and secrets | No new secret, no Restricted-classified value, no record content in a log line. | Reviewed. |
+
+### Verification
+
+Backend: `tests/test_link_review.py` (marking by withdraw, archive and reject, clearing by restart and reinstate, creation-time mark, confirm, replace, remove and their refusals, the notice and its recipients, the flat statement count over many links, a hidden far record) and `modules/traceability/tests/test_link_review_policy.py` (rows, validation, nesting, profile rows, the rule set-aside, the archived far record, the approval check, the health measure, bundle round trips and the template key). Frontend: Storybook stories for each new piece (with `LongText` variants for the policy screens) and `tests/playwright/tests/link-review.spec.ts`.

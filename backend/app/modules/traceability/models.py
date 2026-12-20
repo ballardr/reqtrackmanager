@@ -372,6 +372,50 @@ class GovernanceReviewPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     default_owner_id: Mapped[uuid.UUID | None] = principal_id_column(nullable=True)
 
 
+class GovernanceLinkReviewPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """What happens to a record's links when the record at their other end leaves force, set by a profile or a project.
+
+    One row per `(owner, dependant record type, link type)`; a null type or link type means every one. A policy only
+    tightens (`modules.seams.LinkReviewPolicy.effect` combines the rows of every source).
+
+    Attributes:
+        profile_id: The owning profile, or `None` for a project's own policy.
+        project_id: The owning project, or `None` for a profile's policy.
+        artefact_type: The dependant's registered record type (the record that holds the link), `None` for every type.
+        link_type_id: The link type the row covers, `None` for every link type. Deleting the link type removes the row.
+        review_required: A marked link refuses the dependant's approval and baselines until a person handles it.
+        not_valid: A marked link is not counted by traceability rules.
+        notify: Whether the dependant's owner and the project managers are told; `None` states nothing (they are told).
+    """
+
+    __tablename__ = "governance_link_review_policies"
+    __table_args__ = (
+        CheckConstraint("(profile_id IS NULL) <> (project_id IS NULL)", name="ck_governance_link_review_policies_one_owner"),
+        Index(
+            "uq_governance_link_review_policies_profile", "profile_id", "artefact_type", "link_type_id", unique=True,
+            postgresql_where=text("profile_id IS NOT NULL"), postgresql_nulls_not_distinct=True,
+        ),
+        Index(
+            "uq_governance_link_review_policies_project", "project_id", "artefact_type", "link_type_id", unique=True,
+            postgresql_where=text("project_id IS NOT NULL"), postgresql_nulls_not_distinct=True,
+        ),
+    )
+
+    profile_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("governance_profiles.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    project_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), index=True, nullable=True
+    )
+    artefact_type: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    link_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("requirement_link_type_definitions.id", ondelete="CASCADE"), nullable=True
+    )
+    review_required: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    not_valid: Mapped[bool] = mapped_column(Boolean, default=False, server_default=text("false"))
+    notify: Mapped[bool | None] = mapped_column(Boolean, nullable=True)
+
+
 class GovernanceStageWorkflowPolicy(UUIDPKMixin, TimestampMixin, RequestCached, Base):
     """The organisation stage workflow a profile requires of the projects it applies to.
 

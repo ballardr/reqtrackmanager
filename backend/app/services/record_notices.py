@@ -197,7 +197,7 @@ def subscribe_first_time_commenter(db: Session, comment: RecordComment) -> None:
 
 
 @dataclass(frozen=True)
-class _Place:
+class Place:
     """Where a record lives and how its notices are worded.
 
     Attributes:
@@ -213,19 +213,19 @@ class _Place:
     creator_id: uuid.UUID | None
 
 
-def _place_of_row(db: Session, row: object, project_id: uuid.UUID | None) -> _Place | None:
-    """The `_Place` of a record row, or `None` when its project or organisation no longer exists."""
+def place_of_row(db: Session, row: object, project_id: uuid.UUID | None) -> Place | None:
+    """The `Place` of a record row, or `None` when its project or organisation no longer exists."""
     organization_id = getattr(row, "organization_id", None)
     creator_id = getattr(row, "creator_id", None)
     if project_id is not None:
         project = db.get(Project, project_id)
         if project is None:
             return None
-        return _Place(project, project.organization_id, project.code, creator_id)
+        return Place(project, project.organization_id, project.code, creator_id)
     if organization_id is None:
         return None
     organization = db.get(Organization, organization_id)
-    return None if organization is None else _Place(None, organization.id, organization.code, creator_id)
+    return None if organization is None else Place(None, organization.id, organization.code, creator_id)
 
 
 def owner_refs(db: Session, artefact_type: str, record_id: uuid.UUID) -> list[PrincipalRef]:
@@ -256,8 +256,8 @@ def owner_refs(db: Session, artefact_type: str, record_id: uuid.UUID) -> list[Pr
     return refs
 
 
-def _readable(
-    db: Session, place: _Place, user_id: uuid.UUID, artefact_type: str, record_id: uuid.UUID,
+def readable(
+    db: Session, place: Place, user_id: uuid.UUID, artefact_type: str, record_id: uuid.UUID,
 ) -> ArtefactSummary | None:
     """The record's summary when the person may open it, else `None`: the link graph's visibility rule for a project
     record, membership of the organisation (with the module enabled) for one the organisation owns, as the
@@ -271,7 +271,7 @@ def _readable(
     return get_organization_artefact_summary(db, place.organization_id, artefact_type, record_id)
 
 
-def _active_users(db: Session, user_ids: Iterable[uuid.UUID]) -> list[User]:
+def active_users(db: Session, user_ids: Iterable[uuid.UUID]) -> list[User]:
     """The active, unarchived, unbanned users among `user_ids`, by id."""
     ids = set(user_ids)
     if not ids:
@@ -283,7 +283,7 @@ def _active_users(db: Session, user_ids: Iterable[uuid.UUID]) -> list[User]:
     ))
 
 
-def _approver_pool(db: Session, place: _Place) -> set[uuid.UUID]:
+def _approver_pool(db: Session, place: Place) -> set[uuid.UUID]:
     """The people who might hold an approval right: a project's members and its organisation's administrators, or every
     member of the organisation for a record it owns."""
     if place.project is not None:
@@ -295,7 +295,7 @@ def _approver_pool(db: Session, place: _Place) -> set[uuid.UUID]:
 
 
 def _may_approve(
-    db: Session, definition: LifecycleDefinition, place: _Place, user: User, record_id: uuid.UUID, gated: str,
+    db: Session, definition: LifecycleDefinition, place: Place, user: User, record_id: uuid.UUID, gated: str,
 ) -> bool:
     """Whether the type's own guard lets `user` move the record into the gated state."""
     try:
@@ -313,7 +313,7 @@ def _may_approve(
 
 
 def _approvers(
-    db: Session, definition: LifecycleDefinition, place: _Place, artefact_type: str, record_id: uuid.UUID, gated: str,
+    db: Session, definition: LifecycleDefinition, place: Place, artefact_type: str, record_id: uuid.UUID, gated: str,
     actor_id: uuid.UUID | None,
 ) -> list[tuple[User, ArtefactSummary]]:
     """The people to ask for approval, each with the record's summary as they see it."""
@@ -325,12 +325,12 @@ def _approvers(
         )
     )
     with memoize_user_lookups():
-        for user in _active_users(db, _approver_pool(db, place)):
+        for user in active_users(db, _approver_pool(db, place)):
             if user.id == actor_id or (separated and user.id == place.creator_id):
                 continue
             if not _may_approve(db, definition, place, user, record_id, gated):
                 continue
-            summary = _readable(db, place, user.id, artefact_type, record_id)
+            summary = readable(db, place, user.id, artefact_type, record_id)
             if summary is not None:
                 found.append((user, summary))
     return found
@@ -360,7 +360,7 @@ def send_move_notice(
     definition = found[1]
     with SessionLocal() as db:
         row = db.get(definition.record_model, record_id)
-        place = None if row is None else _place_of_row(db, row, project_id)
+        place = None if row is None else place_of_row(db, row, project_id)
         if place is None:
             return
         labels = definition.labels
@@ -372,8 +372,8 @@ def send_move_notice(
         else:
             people = [principal_ref("user", place.creator_id), *owner_refs(db, artefact_type, record_id)]
             recipients = []
-            for user in _active_users(db, principal_recipients(db, people, exclude=[actor_id] if actor_id else [])):
-                summary = _readable(db, place, user.id, artefact_type, record_id)
+            for user in active_users(db, principal_recipients(db, people, exclude=[actor_id] if actor_id else [])):
+                summary = readable(db, place, user.id, artefact_type, record_id)
                 if summary is not None:
                     recipients.append((user, summary))
             notification_type = NotificationType.RECORD_DECIDED
@@ -412,8 +412,8 @@ def send_comment_notice(comment_id: uuid.UUID) -> None:
         )
         author = db.get(User, comment.author_id)
         excerpt = comment.body[:_EXCERPT]
-        for user in _active_users(db, owners):
-            summary = _readable(db, place, user.id, comment.artefact_type, comment.record_id)
+        for user in active_users(db, owners):
+            summary = readable(db, place, user.id, comment.artefact_type, comment.record_id)
             if summary is None:
                 continue
             notifications.notify(
@@ -427,13 +427,13 @@ def send_comment_notice(comment_id: uuid.UUID) -> None:
         db.commit()
 
 
-def _comment_place(db: Session, comment: RecordComment) -> _Place | None:
-    """The `_Place` of the record a comment is on, from the owner columns the comment itself carries."""
+def _comment_place(db: Session, comment: RecordComment) -> Place | None:
+    """The `Place` of the record a comment is on, from the owner columns the comment itself carries."""
     if comment.project_id is not None:
         project = db.get(Project, comment.project_id)
-        return None if project is None else _Place(project, project.organization_id, project.code, None)
+        return None if project is None else Place(project, project.organization_id, project.code, None)
     if comment.organization_id is not None:
         organization = db.get(Organization, comment.organization_id)
-        return None if organization is None else _Place(None, organization.id, organization.code, None)
+        return None if organization is None else Place(None, organization.id, organization.code, None)
     return None
 

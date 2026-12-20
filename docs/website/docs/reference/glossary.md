@@ -294,6 +294,10 @@ How a line runs between its two ends on a block diagram or a state machine diagr
 
 A typed relationship between two records of the same project (or a parent and child project), shown in the **Links** panel on both records. Its [link type](#link-type) names it from each end. See [Links and traceability](../core-features/links-and-traceability.md).
 
+#### Link review
+
+The mark a link carries when the record at its other end is no longer in force (Withdrawn, Rejected, Cancelled or archived). The mark stays until a person confirms the link, replaces it with a link to another record or removes it, and a record that returns to force clears it. A [link review policy](../modules/traceability-governance-module/link-review-policies.md) says whether a marked link refuses an approval, is counted by traceability rules and tells the owner and project managers. See [Links and traceability → Links to records that left force](../core-features/links-and-traceability.md#links-to-records-that-left-force).
+
 #### Link type
 
 The named, directional relationship a [link](#link) carries ("Derives from" / "Is source of"). An organisation defines them, a project may add its own, and each can limit which kinds of record it joins. See [Links and traceability → Link types](../core-features/links-and-traceability.md#link-types).

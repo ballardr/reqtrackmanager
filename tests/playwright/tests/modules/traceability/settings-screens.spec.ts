@@ -31,6 +31,7 @@ test.describe("Traceability & Governance: settings and organisation screens", ()
       await expectScreenOpens(page, `/projects/${project.id}/admin/governance/governance-own-profiles`, "Own profiles");
       await expectScreenOpens(page, `/projects/${project.id}/admin/governance/governance-approval`, "Approval policy");
       await expectScreenOpens(page, `/projects/${project.id}/admin/governance/governance-review`, "Review policy");
+      await expectScreenOpens(page, `/projects/${project.id}/admin/governance/governance-link-review`, "Link review policy");
       await expectScreenOpens(page, `/projects/${project.id}/admin/governance/governance-baseline`, "Baseline policy");
       await expectScreenOpens(page, `/projects/${project.id}/admin/governance/traceability-rules`, "Traceability rules");
       await expectScreenOpens(page, `/projects/${project.id}/admin/governance/governance-health`, "Health");

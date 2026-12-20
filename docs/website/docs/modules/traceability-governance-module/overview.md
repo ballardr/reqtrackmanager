@@ -123,6 +123,7 @@ Governance:
 - [Profiles](./profiles.md): Enforced, Default and Opt-in, targets and exemptions.
 - [Lifecycle and approval policies](./lifecycle-and-approval-policies.md): required states, skipping, stage workflows and approver roles.
 - [Review policies](./review-policies.md): interval, reminder lead and default owner.
+- [Link review policies](./link-review-policies.md): what a link to a record that left force causes.
 - [Baseline policies](./baseline-policies.md): the checks that run before a baseline.
 - [Governance health](./governance-health.md): progress per record type, reviews due and check results, in three modes.
 - [Setup files](./setup-files.md): the whole configuration as one file, imported with a preview as a merge or a replace.

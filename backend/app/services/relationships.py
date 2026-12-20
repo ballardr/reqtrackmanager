@@ -109,7 +109,8 @@ def _same_project_only(include_cross_project: bool) -> list:
 
 
 class LinkRow(NamedTuple):
-    """The columns of an `ArtefactLink` that judging and listing links need."""
+    """The columns of an `ArtefactLink` that judging and listing links need (`review_end` is set while the link is marked for
+    review, `services.link_review`)."""
 
     source_type: str
     source_id: uuid.UUID
@@ -119,6 +120,7 @@ class LinkRow(NamedTuple):
     note: str | None
     source_project_id: uuid.UUID | None
     target_project_id: uuid.UUID | None
+    review_end: str | None = None
 
 
 def link_rows_by_record(

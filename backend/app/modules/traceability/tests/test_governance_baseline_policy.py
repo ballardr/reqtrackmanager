@@ -196,6 +196,7 @@ def test_the_policy_offers_the_modules_checks_and_the_types_a_baseline_can_hold(
     assert out["settings"] == _settings()
     assert [(o["key"], o["name"], o["module_key"], o["artefact_types"]) for o in out["check_options"]] == [
         (FIELDS, "Required fields", "traceability", []), (APPROVALS, "Required approvals", "traceability", ["requirement"]),
+        ("traceability:links_reviewed", "Links to review", "traceability", []),
         ("traceability:traceability_rules", "Traceability rules", "traceability", []),
     ]
     offered = [(t["artefact_type"], t["label"]) for t in out["types"]]

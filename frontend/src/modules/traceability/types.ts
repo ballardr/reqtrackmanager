@@ -378,6 +378,52 @@ export interface ProjectReview {
   types: ProjectReviewType[];
 }
 
+// --- Link review ------------------------------------------------------------------------------------------------
+
+/** One row of a link review policy: what happens to a link of a record type, of a link type, whose other record left force. */
+export interface LinkReviewRule {
+  /** The record that holds the link; `null` for every record type. */
+  artefact_type: string | null;
+  /** The link type; `null` for every link type. */
+  link_type_id: string | null;
+  review_required: boolean;
+  not_valid: boolean;
+  /** `null` states nothing: the owner and the project managers are told. */
+  notify: boolean | null;
+}
+
+export interface LinkReviewRecordType {
+  artefact_type: string;
+  label: string;
+}
+
+export interface LinkReviewLinkType {
+  id: string;
+  forward_name: string;
+  reverse_name: string;
+}
+
+export interface ProfileLinkReview {
+  rules: LinkReviewRule[];
+  record_types: LinkReviewRecordType[];
+  link_types: LinkReviewLinkType[];
+}
+
+export interface LinkReviewSourcedRule {
+  rule: LinkReviewRule;
+  /** A profile's name, `project` or `parent_project`. */
+  source: string;
+}
+
+export interface ProjectLinkReview {
+  can_manage: boolean;
+  own: LinkReviewRule[] | null;
+  inherited_from: string | null;
+  effective: LinkReviewSourcedRule[];
+  record_types: LinkReviewRecordType[];
+  link_types: LinkReviewLinkType[];
+}
+
 // --- Baseline ---------------------------------------------------------------------------------------------------
 
 export interface RequiredField {

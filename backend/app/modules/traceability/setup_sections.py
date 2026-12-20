@@ -137,7 +137,8 @@ POLICY = SetupSection(
     ),
     levels=BOTH, export=_policy_export, apply=_policy_apply,
     bundle_keys=frozenset({
-        bundle.OWN_PROFILES_KEY, bundle.APPROVAL_POLICIES_KEY, bundle.REVIEW_POLICIES_KEY, bundle.BASELINE_POLICY_KEY,
+        bundle.OWN_PROFILES_KEY, bundle.APPROVAL_POLICIES_KEY, bundle.REVIEW_POLICIES_KEY, bundle.LINK_REVIEW_POLICIES_KEY,
+        bundle.BASELINE_POLICY_KEY,
         bundle.RULES_KEY, bundle.MATRICES_KEY,
     }),
     org_permission=MANAGE_ORG_GOVERNANCE, project_permission=MANAGE_PROJECT_GOVERNANCE,

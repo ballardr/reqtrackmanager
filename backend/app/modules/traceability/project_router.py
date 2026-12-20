@@ -49,6 +49,7 @@ from app.modules.traceability import (
     definition_router,
     exception_router,
     health_router,
+    link_review_policy,
     matrix_router,
     policy_file_router,
     profile_resolution,
@@ -79,6 +80,9 @@ from app.modules.traceability.router import (
     baseline_settings_out,
     baseline_types_out,
     group_option_outs,
+    link_review_options_out,
+    link_review_rule_in,
+    link_review_rule_out,
     policy_spec,
     profile_detail,
     profile_outs,
@@ -96,6 +100,8 @@ from app.modules.traceability.schemas import (
     EffectiveBaselineCheckOut,
     EffectiveBaselineFieldOut,
     EffectiveReviewOut,
+    LinkReviewRulesSet,
+    LinkReviewSourcedRuleOut,
     OwnProfilesOut,
     ProfileCreate,
     ProfileDetailOut,
@@ -104,6 +110,7 @@ from app.modules.traceability.schemas import (
     ProjectApprovalTypeOut,
     ProjectBaselineOut,
     ProjectBaselineSet,
+    ProjectLinkReviewOut,
     ProjectProfileOut,
     ProjectProfilesOut,
     ProjectReviewOut,
@@ -420,6 +427,42 @@ def set_project_review_policy(
     )
     db.commit()
     return _review_response(db, project, current_user)
+
+
+def _link_review_response(db: Session, project: Project, user: User) -> ProjectLinkReviewOut:
+    """The project's link review policy: its own rows, the ancestor it follows and every row in effect."""
+    held = get_effective_permissions(db, user.id, project_id=project.id)
+    policy = link_review_policy.project_policy(db, project)
+    record_types, link_types = link_review_options_out(db, project.organization_id)
+    return ProjectLinkReviewOut(
+        can_manage=permission_satisfied(held, MANAGE_PROJECT_GOVERNANCE),
+        own=None if policy.own is None else [link_review_rule_out(r) for r in policy.own],
+        inherited_from=policy.inherited_from,
+        effective=[LinkReviewSourcedRuleOut(rule=link_review_rule_out(i.rule), source=i.source) for i in policy.effective],
+        record_types=record_types, link_types=link_types,
+    )
+
+
+@router.get("/link-review-policies", response_model=ProjectLinkReviewOut, dependencies=[Depends(_review_view)])
+def get_project_link_review_policy(
+    project_id: UUID, current_user: User = Depends(_view), db: Session = Depends(get_db),
+) -> ProjectLinkReviewOut:
+    """What the project does with a link whose other record left force, with where each row comes from."""
+    return _link_review_response(db, project_or_404(db, project_id), current_user)
+
+
+@router.put("/link-review-policies", response_model=ProjectLinkReviewOut, dependencies=[Depends(_review_view)])
+def set_project_link_review_policy(
+    project_id: UUID, payload: LinkReviewRulesSet, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProjectLinkReviewOut:
+    """Replaces the project's own link review rows; `null` or none follows the nearest ancestor project."""
+    project = project_or_404(db, project_id)
+    link_review_policy.set_project_rules(
+        db, project=project, rules=None if not payload.rules else [link_review_rule_in(r) for r in payload.rules],
+        actor_id=current_user.id,
+    )
+    db.commit()
+    return _link_review_response(db, project, current_user)
 
 
 def _baseline_response(db: Session, project: Project, user: User) -> ProjectBaselineOut:

@@ -35,6 +35,8 @@ import type {
   ProfileDetail,
   ProfileLifecycle,
   ProfileRequiredGroups,
+  LinkReviewRule,
+  ProfileLinkReview,
   ProfileReview,
   ProfileStageWorkflow,
   ProfileTarget,
@@ -43,6 +45,7 @@ import type {
   ProjectApproval,
   ProjectBaseline,
   ProjectProfiles,
+  ProjectLinkReview,
   ProjectReview,
   RequiredGroupValues,
   ReviewSettingsValues,
@@ -110,6 +113,12 @@ export const profileApi = {
   setReview: (organizationId: string, profileId: string, artefactType: string, settings: ReviewSettingsValues) =>
     api.put<ProfileReview>(`${profileUrl(organizationId, profileId)}/review/${artefactType}`, settings),
 
+  linkReview: (organizationId: string, profileId: string) =>
+    api.get<ProfileLinkReview>(`${profileUrl(organizationId, profileId)}/link-review`),
+  /** Replaces the profile's link review rows. */
+  setLinkReview: (organizationId: string, profileId: string, rules: LinkReviewRule[]) =>
+    api.put<ProfileLinkReview>(`${profileUrl(organizationId, profileId)}/link-review`, { rules }),
+
   baseline: (organizationId: string, profileId: string) =>
     api.get<ProfileBaseline>(`${profileUrl(organizationId, profileId)}/baseline`),
   setBaseline: (organizationId: string, profileId: string, settings: BaselineSettings) =>
@@ -166,6 +175,11 @@ export const projectGovernanceApi = {
   /** Sets the project's own review settings for a type; `null` follows the nearest ancestor project. */
   setReview: (projectId: string, artefactType: string, settings: ReviewSettingsValues | null) =>
     api.put<ProjectReview>(`${projectBase(projectId)}/review-policies/${artefactType}`, { settings }),
+
+  linkReview: (projectId: string) => api.get<ProjectLinkReview>(`${projectBase(projectId)}/link-review-policies`),
+  /** Replaces the project's own link review rows; `null` follows the nearest ancestor project. */
+  setLinkReview: (projectId: string, rules: LinkReviewRule[] | null) =>
+    api.put<ProjectLinkReview>(`${projectBase(projectId)}/link-review-policies`, { rules }),
 
   baseline: (projectId: string) => api.get<ProjectBaseline>(`${projectBase(projectId)}/baseline-policy`),
   /** Sets the project's own baseline policy; `null` follows the nearest ancestor project. */

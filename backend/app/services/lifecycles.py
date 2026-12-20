@@ -560,6 +560,15 @@ def _check_forward_move(
         check_record_move(db, project, artefact_type, record_id)
 
 
+def _mark_links(db: Session, record_id: uuid.UUID | None, artefact_type: str, definition: LifecycleDefinition, current: str, target: str) -> None:
+    """Marks or clears the review marks on the record's links when the move enters or leaves an ended state
+    (`services.link_review`; imported here because it reads the lifecycle registry)."""
+    if record_id is not None:
+        from app.services import link_review
+
+        link_review.after_move(db, artefact_type, record_id, definition, current, target)
+
+
 def _queue_move_notice(db: Session, **move) -> None:
     """Queues the approval notice a move earns (`services.record_notices`; imported here because it reads this module)."""
     from app.services.record_notices import queue_move_notice
@@ -616,6 +625,7 @@ def check_move(
             db, project_id=project_id, artefact_type=artefact_type, record_id=record_id, definition=definition,
             disabled=disabled, current=current, target=target,
         )
+        _mark_links(db, record_id, artefact_type, definition, current, target)
         return moves[target]
     label = definition.label
 
@@ -648,6 +658,7 @@ def check_move(
                 db, project_id=project_id, artefact_type=artefact_type, record_id=record_id, definition=definition,
                 disabled=disabled, current=current, target=target,
             )
+            _mark_links(db, record_id, artefact_type, definition, current, target)
             return passed
 
     head = f"Cannot move {_article(label)} {label} from '{name(current)}' to '{name(target)}'."

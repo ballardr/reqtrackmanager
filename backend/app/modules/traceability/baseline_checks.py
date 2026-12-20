@@ -11,6 +11,9 @@ Responsibilities:
 - `required_approvals`: a stage baseline can approve every requirement it holds that is still a draft, and a manual
   baseline holds only requirements that are already approved.
 - `traceability_rules`: every record meets every Required traceability rule that applies to it.
+- `links_reviewed`: no record holds a link marked for review (the record at its other end left force) that the link review policy
+  requires to be handled. The check is switched on for a project by a link review row with `review_required`, whatever the
+  project's baseline policy enables (`baseline_policy.resolve_project_policy`).
 
 Design decisions:
 - A field is one of the type's list columns (`RecordColumn`), read through the type's own record table with the person who
@@ -59,15 +62,17 @@ from app.modules import registry
 from app.modules.registry import RecordFilters
 from app.modules.seams import BaselineCheckContext, BaselineCheckFailure
 from app.modules.traceability import baseline_policy
+from app.modules.traceability.baseline_check_keys import LINKS_REVIEWED_KEY
 from app.modules.traceability.enums import RuleLevel, TraceabilityState
 from app.modules.traceability.rule_evaluation import LeafResult
 from app.modules.traceability.status import RULES_CHECK_KEY, RuleStatus, points_of, record_statuses
-from app.services import approval_policy, approval_separation, record_summaries
+from app.services import approval_policy, approval_separation, link_review, record_summaries
 from app.services.rbac import get_effective_project_roles
 from app.services.requirement_types import requirement_subtypes
 
 REQUIRED_FIELDS_KEY = "required_fields"
 REQUIRED_APPROVALS_KEY = "required_approvals"
+
 #: Record types whose approval `required_approvals` judges.
 APPROVAL_CHECKED_TYPES = ("requirement",)
 
@@ -265,6 +270,49 @@ def check_traceability_rules(
             code = None if summary is None else leading_code(summary.label)
             failures.append(BaselineCheckFailure(
                 artefact_type=artefact_type, artefact_id=record_id, check_key=RULES_CHECK_KEY, message=_rule_message(rule),
+                code=code or "",
+            ))
+    return failures
+
+
+def check_links_reviewed(
+    db: Session, context: BaselineCheckContext, record_ids: dict[str, Sequence[uuid.UUID]],
+) -> list[BaselineCheckFailure]:
+    """`BaselineCheckProvider.check` for links marked for review.
+
+    Args:
+        db: Active session (read only).
+        context: The baseline being written or the approval or move being made.
+        record_ids: The records by type.
+
+    Returns:
+        One failure per record that holds at least one marked link the project's link review policy requires to be handled,
+        naming how many; empty when no record does. The failure never names the record that left force.
+    """
+    project = db.get(Project, context.project_id)
+    if project is None:
+        return []
+    policy = link_review.policy_for(db, project.id)
+    failures: list[BaselineCheckFailure] = []
+    for artefact_type, ids in sorted(record_ids.items()):
+        counts = {
+            record_id: required
+            for record_id, links in link_review.marked_links_of(db, artefact_type, list(ids)).items()
+            if (required := sum(1 for link in links if policy.effect(artefact_type, link.link_type_id).review_required))
+        }
+        if not counts:
+            continue
+        summaries = record_summaries.read_summaries(db, project.id, artefact_type, sorted(counts))
+        for record_id, required in sorted(counts.items()):
+            summary = summaries.get(record_id)
+            code = None if summary is None else leading_code(summary.label)
+            many = required != 1
+            failures.append(BaselineCheckFailure(
+                artefact_type=artefact_type, artefact_id=record_id, check_key=LINKS_REVIEWED_KEY,
+                message=(
+                    f"{required} {'links point' if many else 'link points'} to a record that left force; "
+                    f"confirm, replace or remove {'them' if many else 'it'}."
+                ),
                 code=code or "",
             ))
     return failures

@@ -40,7 +40,7 @@ from app.models.enums import OrgRole
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.seams import ApproverRole
+from app.modules.seams import ApproverRole, LinkReviewRule
 from app.modules.traceability import (
     approval_policy,
     baseline_policy,
@@ -49,6 +49,7 @@ from app.modules.traceability import (
     grant_authority,
     health_router,
     lifecycle_policy,
+    link_review_policy,
     matrix_router,
     policy_file_router,
     profile_resolution,
@@ -64,6 +65,7 @@ from app.modules.traceability._shared import (
     BASELINE_DEFINITION_KIND,
     BASELINE_POLICIES,
     LIFECYCLE_POLICIES,
+    LINK_REVIEW_DEFINITION_KIND,
     MANAGE_ORG_GOVERNANCE,
     MANAGE_PROJECT_GOVERNANCE,
     REQUIRED_GROUPS,
@@ -99,6 +101,10 @@ from app.modules.traceability.schemas import (
     LifecycleSkipSet,
     LifecycleStateOut,
     LifecycleTypePolicyOut,
+    LinkReviewLinkTypeOut,
+    LinkReviewRecordTypeOut,
+    LinkReviewRuleIO,
+    LinkReviewRulesSet,
     ProfileApprovalOut,
     ProfileApprovalTypeOut,
     ProfileBaselineOut,
@@ -107,6 +113,7 @@ from app.modules.traceability.schemas import (
     ProfileDetailOut,
     ProfileExemptionOut,
     ProfileLifecycleOut,
+    ProfileLinkReviewOut,
     ProfileOut,
     ProfileProjectOut,
     ProfileRequiredGroupsOut,
@@ -808,6 +815,61 @@ def set_profile_review(
     announce(db, profile, current_user, "has a changed review policy")
     db.commit()
     return _review_out(db, profile)
+
+
+def link_review_rule_out(rule: LinkReviewRule) -> LinkReviewRuleIO:
+    """A link review row as the API shape."""
+    return LinkReviewRuleIO(
+        artefact_type=rule.artefact_type, link_type_id=rule.link_type_id, review_required=rule.review_required,
+        not_valid=rule.not_valid, notify=rule.notify,
+    )
+
+
+def link_review_options_out(db: Session, organization_id: UUID) -> tuple[list[LinkReviewRecordTypeOut], list[LinkReviewLinkTypeOut]]:
+    """The record types and link types a link review row may name, as the API shape."""
+    types, link_types = link_review_policy.options(db, organization_id)
+    return (
+        [LinkReviewRecordTypeOut(artefact_type=t, label=label) for t, label in types],
+        [LinkReviewLinkTypeOut(id=lt.id, forward_name=lt.forward_name, reverse_name=lt.reverse_name) for lt in link_types],
+    )
+
+
+def link_review_rule_in(rule: LinkReviewRuleIO) -> LinkReviewRule:
+    """A link review row from the API shape."""
+    return LinkReviewRule(rule.artefact_type, rule.link_type_id, rule.review_required, rule.not_valid, rule.notify)
+
+
+def _link_review_out(db: Session, profile: GovernanceProfile) -> ProfileLinkReviewOut:
+    """The profile's link review policy as the API shape."""
+    record_types, link_types = link_review_options_out(db, profile.organization_id)
+    return ProfileLinkReviewOut(
+        rules=[link_review_rule_out(r) for r in link_review_policy.profile_rules(db, profile)],
+        record_types=record_types, link_types=link_types,
+    )
+
+
+@router.get("/profiles/{profile_id}/link-review", response_model=ProfileLinkReviewOut, dependencies=_review_guards)
+def get_profile_link_review(
+    organization_id: UUID, profile_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProfileLinkReviewOut:
+    """What the profile does with a link whose other record left force, per record type and link type."""
+    return _link_review_out(db, _profile_or_404(db, organization_id, profile_id))
+
+
+@router.put("/profiles/{profile_id}/link-review", response_model=ProfileLinkReviewOut, dependencies=_review_guards)
+def set_profile_link_review(
+    organization_id: UUID, profile_id: UUID, payload: LinkReviewRulesSet,
+    current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ProfileLinkReviewOut:
+    """Replaces the link review rows of a profile (none removes its policy)."""
+    profile = _profile_or_404(db, organization_id, profile_id)
+    require_may_write(db, profile, LINK_REVIEW_DEFINITION_KIND)
+    link_review_policy.set_profile_rules(
+        db, profile=profile, rules=[link_review_rule_in(r) for r in payload.rules or []], actor_id=current_user.id,
+    )
+    announce(db, profile, current_user, "has a changed link review policy")
+    db.commit()
+    return _link_review_out(db, profile)
 
 
 def baseline_settings_out(settings: baseline_policy.BaselineSettings) -> BaselineSettingsOut:

@@ -56,6 +56,15 @@ class ArtefactLinkCreate(BaseModel):
     other_project_id: UUID | None = None
 
 
+class ArtefactLinkReplace(BaseModel):
+    """Payload to replace a link marked for review: the record the new link points to (same link type and direction),
+    which may belong to an ancestor or descendant project."""
+
+    other_type: str
+    other_id: UUID
+    other_project_id: UUID | None = None
+
+
 #: Most links one bulk request may create (a create form's quick-link chips).
 MAX_BULK_LINKS = 25
 

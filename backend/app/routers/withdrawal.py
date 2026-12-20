@@ -54,6 +54,7 @@ from app.schemas.withdrawal import (
     ReinstateWindowOut,
     WithdrawIn,
 )
+from app.services import link_review
 from app.services import withdrawal as svc
 from app.services.audit import change_detail, log_event
 from app.services.lifecycles import validated_type
@@ -133,6 +134,7 @@ def _end_state(db: Session, user: User, artefact_type: str, record_id: UUID) -> 
         can_reinstate=may_reinstate and outcome is not None and _outcome_out(db, owner, outcome, may_reinstate=True).can_reinstate,
         can_restart=restart_ok and _allowed(svc._guard, db, user, definition, owner, record_id, definition.path[0]),
         reopen_to=svc.reopen_targets(definition, state),
+        links_to_review=len(link_review.marked_links_of(db, artefact_type, [record_id]).get(record_id, [])),
     )
 
 

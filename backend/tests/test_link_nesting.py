@@ -774,6 +774,11 @@ _REVIEWED_LINK_READERS = {
     "services/action_results.py": "same-project action-to-requirement links only (source_project_id is null); names no far-end data",
     "services/bundle_links.py": "same-project links only (source_project_id is null); a cross-level link is not exported",
     "services/link_graph.py": "authorises every end in its own project",
+    "services/link_review.py": (
+        "marks, clears and lists the review marks of a record's links whatever their level; it names no far-end data "
+        "(the notice names the dependant, which the recipient may open)"
+    ),
+    "modules/traceability/link_review_health.py": "counts marked links of the project's own records only; names no far-end data",
     "services/link_nesting.py": "counts links a type's scope would flag",
     "services/templates.py": "copies same-project requirement-to-requirement links only (source_project_id is null)",
     "services/requirement_aliases.py": (

@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3 and 3b are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c and 3d are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-17 / 37 phases complete. Next: Phase 3d (links to withdrawn records: marks, review and policy).
+18 / 37 phases complete. Next: Phase 4 (required modules and registered configuration checks).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -27,7 +27,7 @@
 | 3 | Traceability rules: conditions on the record at the other end of a link (owner scope, approval state) | 1, 5, 12 | [x] |
 | 3b | Standard end states (Completed, Withdrawn with a reason, Cancelled), for every record type: design and sign-off | 15, 16 | [x] |
 | 3c | Standard end states: build and migration, every record type | 15, 16 | [x] |
-| 3d | Links to withdrawn records: marks, review and policy | 15 | [ ] |
+| 3d | Links to withdrawn records: marks, review and policy | 15 | [x] |
 | 4 | Traceability: required modules and registered configuration checks | 1, 9 | [ ] |
 | 4b | Governance profiles force and set project configuration (apply and lock on the Phase 4 registry) | 17 | [ ] |
 | 5 | Traceability: refuse a link that breaks a rule when it is made (option per rule, strict by default) | 12 | [ ] |
@@ -332,6 +332,8 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Risk:** a mark that is ignored; a mechanism that floods owners with reviews; a refusal that blocks work without notice.
 - **Outcome:** a nullable review mark on the link itself (reason, the state entered, when), not the carried-over `note`, with its migration; detection in `services/withdrawal.py` (so every type is covered by the one path); an archived far record of any state is treated like a withdrawn one, and rule evaluation no longer skips it silently; a Traceability profile contributor `withdrawn_links`, per source type and link types, choosing any of **review required** (the owner or reviewers are told through the review engine and `notify`, and a baseline or approval check, `traceability:links_reviewed`, refuses while a link is marked), **not valid** (a marked link is not counted by rules and the status view shows the record as incomplete) and **notify only**; with no profile setting, the default is a visible mark and no refusal; a person clears a mark by confirming the link (the existing Confirm link route), replacing it (offering the successor of a Superseded record) or removing it, each audited; a reinstated far record clears its marks; a far record the viewer cannot open shows the mark without being named; the Links panel and record header show a marked link and its actions; the health measure; export, import and bundles; the Traceability MCP tools, guidance and generated reference.
 - **Tests:** withdrawing a record marks its dependants once, not on every read; each policy choice (review required refuses approval and baseline, not valid changes rule status, notify only changes nothing else); clearing by confirm, replace and remove; reinstate clears; an unviewable record is not named; bundle and template round trips; the statement-count test stays flat with many links to one withdrawn record; migration on populated data; Playwright and Storybook for the panel and the editor.
+- **Done 2026-12-20:** see `docs/decisions.md` ("Phase 3d, links to withdrawn records") and `docs/modules.md` section 4l37. Your answers (**Decided by: User**): the owner and the project managers are told; with no policy a marked link is marked and notified, nothing is refused; a link made to a record that has already ended is marked at creation. The policy contributor is named `link_review` (not `withdrawn_links`).
+
 
 ### Phase 4. Required modules and registered configuration checks (items 1, 9)
 

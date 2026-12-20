@@ -232,6 +232,6 @@ def test_choices_and_policy_rows_are_template_configuration():
     assert hooks is not None and hooks.template_configuration_keys == {
         bundle.CHOICES_KEY, bundle.OWN_PROFILES_KEY, bundle.APPROVAL_POLICIES_KEY, bundle.REVIEW_POLICIES_KEY, bundle.BASELINE_POLICY_KEY,
         bundle.HEALTH_SETTINGS_KEY, bundle.RULES_KEY, bundle.HIDDEN_RULES_KEY, bundle.MATRICES_KEY,
-        bundle.HIDDEN_MATRICES_KEY,
+        bundle.HIDDEN_MATRICES_KEY, bundle.LINK_REVIEW_POLICIES_KEY,
     }
     assert hooks.template_record_keys == {bundle.EXCEPTIONS_KEY} and set(hooks.template_excluded) == {bundle.HEALTH_RUNNER_KEY}

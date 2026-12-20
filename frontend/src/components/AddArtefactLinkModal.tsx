@@ -9,6 +9,9 @@
  * further. No per-type code lives here. The relationship is chosen after the record from the link types usable
  * between the two; the server filters everything offered and re-checks it on creation.
  *
+ * `replace` points a link marked for review at another record: the relationship is the link's own (type and direction), so
+ * only the record is chosen, and the old link is removed by the server in the same step.
+ *
  * Two modes hand the link on instead of creating it: `changeRequest` (link changes need a request) asks for a
  * reason and calls `changeRequest.onPropose`; `collect` (a change request being drafted) calls `collect.onCollect`.
  */
@@ -16,7 +19,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 import type {
   ArtefactLinkBrowseStep, ArtefactLinkCandidate, ArtefactLinkCandidates, ArtefactLinksApi, ArtefactLinkTypeOption,
-  CollectedLink, LinkCandidateProject, NewArtefactLink,
+  CollectedLink, LinkCandidateProject, LinkGraphEdge, NewArtefactLink,
 } from "../api/artefactLinks";
 import { useStrings } from "../context/TerminologyContext";
 import { toErrorMessage, useToast } from "../context/ToastContext";
@@ -32,6 +35,11 @@ export interface LinksChangeRequestMode {
   onPropose: (link: NewArtefactLink, reason: string) => Promise<void>;
   /** Submits a change request proposing to remove the link `linkId`; resolves once created. */
   onProposeRemove: (linkId: string, reason: string) => Promise<void>;
+}
+
+/** Replaces the link `edge` (marked for review) with a link of the same relationship to the chosen record. */
+export interface LinksReplaceMode {
+  edge: LinkGraphEdge;
 }
 
 /** Hands the chosen link back to a form that holds it until the request is submitted. */
@@ -62,6 +70,7 @@ export function AddArtefactLinkModal({
   api,
   changeRequest,
   collect,
+  replace,
   onAdded,
   onClose,
 }: {
@@ -73,6 +82,7 @@ export function AddArtefactLinkModal({
   api: ArtefactLinksApi;
   changeRequest?: LinksChangeRequestMode;
   collect?: LinksCollectMode;
+  replace?: LinksReplaceMode;
   /** Called after the link (or change request) is created, or the link is collected. */
   onAdded: () => void;
   onClose: () => void;
@@ -113,8 +123,11 @@ export function AddArtefactLinkModal({
     api.options(projectId, artefactType, artefactId, { otherProjectId: otherProjectId || undefined })
       .then((result) => {
         if (!active) return;
-        setOptions(result);
-        const types = new Set(result.flatMap((o) => o.other_types.map((t) => t.type)));
+        const usable = replace
+          ? result.filter((o) => o.link_type_id === replace.edge.link_type_id && o.direction === (replace.edge.outgoing ? "outgoing" : "incoming"))
+          : result;
+        setOptions(usable);
+        const types = new Set(usable.flatMap((o) => o.other_types.map((t) => t.type)));
         setOtherType(types.size === 1 ? [...types][0] : "");
         setLevels([]);
         setTargetId("");
@@ -132,7 +145,7 @@ export function AddArtefactLinkModal({
     };
     // showToast and strings are stable enough for this fetch; refetching on them would loop.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [api, projectId, artefactType, artefactId, otherProjectId]);
+  }, [api, projectId, artefactType, artefactId, otherProjectId, replace]);
 
   /** Loads the level after `base` (the levels already chosen) and appends it; a stale reply is dropped. */
   const loadNextLevel = useCallback(
@@ -249,6 +262,11 @@ export function AddArtefactLinkModal({
           ...link, phrase: chosen.phrase, otherLabel: target.label, otherTypeLabel: target.type_label,
           otherProjectLabel: relatedProjects.find((p) => p.id === otherProjectId)?.label,
         });
+      } else if (replace) {
+        await api.replace(projectId, artefactType, artefactId, replace.edge.id, {
+          other_type: link.other_type, other_id: link.other_id, other_project_id: link.other_project_id,
+        });
+        showToast(strings.artefactLinks.replaced);
       } else if (changeRequest) await changeRequest.onPropose(link, reason.trim());
       else {
         await api.create(projectId, artefactType, artefactId, link);
@@ -263,7 +281,7 @@ export function AddArtefactLinkModal({
   }
 
   return (
-    <Modal title={strings.artefactLinks.addLinkTitle} onClose={onClose}>
+    <Modal title={replace ? strings.artefactLinks.replaceTitle : strings.artefactLinks.addLinkTitle} onClose={onClose}>
       <div className="stack">
         {changeRequest && <p className="text-muted" style={{ margin: 0 }}>{strings.artefactLinks.changeRequestAddNotice}</p>}
         {relatedProjects.length > 0 && (
@@ -346,7 +364,7 @@ export function AddArtefactLinkModal({
             {candidates?.truncated && (
               <p className="text-muted" style={{ margin: 0 }}>{strings.artefactLinks.candidatesTruncated}</p>
             )}
-            {target && (
+            {target && !replace && (
               <LabeledSelect help={strings.help.linkRelationship}
                 label={strings.artefactLinks.linkTypeLabel}
                 value={effectiveKey}
@@ -365,6 +383,7 @@ export function AddArtefactLinkModal({
           onSave={submit}
           saveLabel={collect
               ? strings.artefactLinks.submitCollect
+              : replace ? strings.artefactLinks.submitReplace
               : changeRequest ? strings.artefactLinks.submitAddViaChangeRequest : strings.artefactLinks.submitAdd}
           saveDisabled={!chosen || !target || saving || reasonMissing}
         />

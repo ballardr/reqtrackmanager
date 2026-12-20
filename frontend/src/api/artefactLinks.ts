@@ -35,6 +35,23 @@ export interface LinkGraphNode {
   organization_code?: string | null;
 }
 
+/** Why a link is marked for review: the record at its other end left force (`services/link_review.py`). */
+export type LinkReviewKind = "withdrawn" | "rejected" | "cancelled" | "archived";
+
+/** The mark on a link whose other record left force; it stays until a person confirms, replaces or removes the link. */
+export interface LinkReviewMark {
+  kind: LinkReviewKind;
+  /** The state the record entered (its own key). */
+  state: string;
+  marked_at: string;
+  /** Which end of the edge left force: `from` (the page record) or `to`. */
+  ended_side: "from" | "to";
+  /** The record that replaced a Superseded one, named only when the viewer may open it. */
+  successor_type?: string | null;
+  successor_id?: string | null;
+  successor_label?: string | null;
+}
+
 export interface LinkGraphEdge {
   id: string;
   from_type: string;
@@ -52,6 +69,8 @@ export interface LinkGraphEdge {
   note?: string | null;
   /** What the module that keeps a dedicated link says about it (the lanes a record is the actor of). */
   detail?: string | null;
+  /** Set while the record at the other end has left force and nobody has handled the link. */
+  review?: LinkReviewMark | null;
 }
 
 export interface LinkGraph {
@@ -66,6 +85,10 @@ export interface LinkGraph {
   can_link: boolean;
   /** The caller may link the root at all, including by proposing a link on a change request once it is approved. */
   can_propose: boolean;
+  /** Links of the root marked for review, including those to records the viewer cannot open. */
+  review_count?: number;
+  /** Of `review_count`, how many point to a record the viewer cannot open (named by nothing). */
+  hidden_review_count?: number;
 }
 
 export interface ArtefactTypeRef {
@@ -183,6 +206,15 @@ export interface ArtefactLinksApi {
   remove(projectId: string, type: string, id: string, linkId: string): Promise<void>;
   /** Confirms a carried-over link: removes its note, so it counts as a link a person stands behind. */
   confirm(projectId: string, type: string, id: string, linkId: string): Promise<void>;
+  /** Replaces a link marked for review with a link of the same type and direction to another record. */
+  replace(projectId: string, type: string, id: string, linkId: string, other: ReplacementLink): Promise<void>;
+}
+
+/** The record a link marked for review is pointed at instead. */
+export interface ReplacementLink {
+  other_type: string;
+  other_id: string;
+  other_project_id?: string;
 }
 
 function base(projectId: string, type: string, id: string): string {
@@ -238,6 +270,10 @@ export const artefactLinksApi: ArtefactLinksApi = {
   },
   confirm: async (projectId, type, id, linkId) => {
     await api.post(`${base(projectId, type, id)}/links/${linkId}/confirm`);
+    notifyRecordRelationsChanged();
+  },
+  replace: async (projectId, type, id, linkId, other) => {
+    await api.post(`${base(projectId, type, id)}/links/${linkId}/replace`, other);
     notifyRecordRelationsChanged();
   },
 };

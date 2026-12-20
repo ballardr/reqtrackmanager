@@ -68,6 +68,7 @@ const en = {
       record_decided: "Your record was approved or refused",
       record_review_due: "A record is due for review",
       record_review_overdue: "A record review is overdue",
+      link_review_required: "A link needs review because a linked record left force",
     },
   },
   login: {
@@ -3479,6 +3480,18 @@ const en = {
     confirmLabel: (phrase: string, target: string) => `Confirm link: ${phrase} ${target}`,
     confirmed: "Link confirmed.",
     confirmFailed: "Could not confirm this link.",
+    reviewPill: "Review required",
+    reviewKind: { withdrawn: "Withdrawn", rejected: "Rejected", cancelled: "Cancelled", archived: "Archived" },
+    reviewTitle: (kind: string) =>
+      `The linked record is ${kind.toLowerCase()} and no longer in force. Confirm the link, replace it or remove it.`,
+    replaceAction: "Replace link…",
+    replaceWithSuccessor: (label: string) => `Replace with ${label}`,
+    replaceTitle: "Replace a link",
+    submitReplace: "Replace link",
+    replaced: "Link replaced.",
+    replaceFailed: "Could not replace this link.",
+    hiddenReviewNote: (count: number) =>
+      `${count} of the links you cannot open ${count === 1 ? "points" : "point"} to a record that is no longer in force.`,
     rowActionsLabel: (phrase: string, target: string) => `Actions for link: ${phrase} ${target}`,
     quick: {
       label: "Link to",
@@ -5374,6 +5387,9 @@ const en = {
   },
   // Filter-panel captions shared by several lists; a caption used on one list alone stays with its list.
   endState: {
+    linksToReview: (count: number) =>
+      `${count} ${count === 1 ? "link points" : "links point"} to a record that is no longer in force.`,
+    reviewLinks: "Review links",
     withdraw: "Withdraw",
     reinstate: "Reinstate",
     restart: "Restart",

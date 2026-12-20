@@ -61,6 +61,8 @@ export interface EndState {
   can_reinstate: boolean;
   can_restart: boolean;
   reopen_to: string[];
+  /** Links of this record that point to a record that left force and wait for a person (`services/link_review.py`). */
+  links_to_review: number;
 }
 
 /** One reason of a project's effective list. */

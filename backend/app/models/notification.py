@@ -92,6 +92,9 @@ class NotificationType(str, enum.Enum):
     # A record of any type with a review date is due for review, or the review is overdue (services/record_reviews.py).
     RECORD_REVIEW_DUE = "record_review_due"
     RECORD_REVIEW_OVERDUE = "record_review_overdue"
+    # A record a link points at left force (withdrawn, rejected, cancelled or archived), so the link needs review
+    # (services/link_review.py).
+    LINK_REVIEW_REQUIRED = "link_review_required"
 
 
 class DigestMode(str, enum.Enum):

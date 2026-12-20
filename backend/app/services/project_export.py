@@ -94,6 +94,7 @@ from app.services import (
     bundle_record_links,
     code_prefixes,
     lifecycles,
+    link_review,
     managed_grants,
     member_role_visibility,
     nav_labels,
@@ -485,6 +486,7 @@ def _collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any]
             "target_unique_code": req_code_by_id.get(link.target_id),
             "link_type_forward_name": (link_type_forward_name_by_id.get(link.link_type_id) if link.link_type_id else None),
             "created_by_email": email(link.created_by), "note": link.note,
+            "review": link_review.mark_to_bundle(link),
         }
         for link in links if link.source_id in req_code_by_id and link.target_id in req_code_by_id
     ]
@@ -1051,6 +1053,7 @@ def _apply_project_data(
                 enforce_rules=False,  # replaying existing data, not a new user-chosen link
             )
             imported_link.note = (link.get("note") or None) and str(link["note"])[:200]
+            link_review.restore_mark(db, imported_link, link.get("review"))
         elif source_id and target_id:
             warnings.add(
                 f"Requirement link {link.get('source_unique_code')} -> {link.get('target_unique_code')} "

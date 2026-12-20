@@ -159,6 +159,34 @@ flowchart LR
 
 Where [traceability rules](../modules/traceability-governance-module/status-and-enforcement.md) are in use, a rule met only by carried-over links is reported as *inherited* rather than met.
 
+## Links to records that left force
+
+When a record is **Withdrawn**, **Rejected** or **Cancelled**, or is archived, each link that points at it is marked for review: the link stays, shows a **Review required** pill, and the record that holds it shows a note with **Review links** under its title. A **Completed** record does not mark its links. A link made to a record that has already left force is marked as it is made. Links with their own action, such as Supersedes, are never marked.
+
+Each marked link is handled in one of these ways, in its row menu, each recorded in the record's activity:
+
+| Action | Effect |
+| --- | --- |
+| **Confirm link** | Keeps the link as it is and clears the mark. |
+| **Replace with the successor** | Offered when the record was Superseded: points the link at its successor in one step. |
+| **Replace link…** | Points the link at another record of your choice, with the same relationship, and removes the old link. |
+| **Remove** | Removes the link. |
+
+The mark also clears when the record at the other end returns to force (Reinstate, Restart or unarchive). Confirm, replace and remove need the same permission as changing any other link. A marked link to a record you cannot open is counted in a note and never named.
+
+What a mark causes is set by the [link review policy](../modules/traceability-governance-module/link-review-policies.md). With no policy the link is marked, the owner of the record that holds it and the project managers are told, and nothing is refused.
+
+```mermaid
+flowchart LR
+    L["Record leaves force"] --> M["Its links are marked"]
+    M --> T["Owner and project managers told"]
+    M --> C{"Person handles the link"}
+    C -->|"Confirm"| K["Link kept, mark cleared"]
+    C -->|"Replace"| R["New link, old link removed"]
+    C -->|"Remove"| X["Link removed"]
+    L -->|"Reinstate or Restart"| K
+```
+
 ## Linking while you create a record
 
 The form that creates a record has a **Link to** field, so you can relate it to others in the same trip instead of opening its Links panel afterwards. It is on the create forms for requirements, actions, pain points, stakeholder needs, personas, stakeholders, engagements, risks, decisions, open questions, strategies, future states and guiding principles (a project's own records; an organisation's records are linked from within a project).

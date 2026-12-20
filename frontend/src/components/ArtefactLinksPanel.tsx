@@ -4,7 +4,8 @@
  * The one Links panel every artefact detail page shows in `DetailLayout`'s aside: the record's direct links grouped
  * by the type at the other end, each phrased by its link type, with where it lives, its status and whether it is
  * archived; an "Add link" dialog and a remove action for those who may change links, and a "Confirm link" action on
- * a carried-over link (one with a note). Link kinds come from the
+ * a carried-over link (one with a note) or on a link marked for review (the record at its other end left force), which can
+ * also be replaced, by the Superseded record's successor in one step or by any record the finder offers. Link kinds come from the
  * server (`link-types`, restriction- and rule-filtered), so a new type needs no change here; dedicated actions
  * (Supersede) come from the page through `actions`.
  *
@@ -21,14 +22,14 @@
  *   panel is taller than the window, so a short list stays uncluttered, and stays for the visit.
  * - `api` is injectable so stories and tests need no network.
  */
-import { Check, ChevronDown, ChevronRight, FilePlus, GitBranch, Link2, Plus, SlidersHorizontal, Trash2 } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, FilePlus, GitBranch, Link2, Plus, Replace, SlidersHorizontal, Trash2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 import { artefactLinksApi, type ArtefactLinksApi, type LinkGraph, type LinkGraphEdge, type LinkGraphNode } from "../api/artefactLinks";
 import { useStrings } from "../context/TerminologyContext";
 import { useCreatableRecordTypes } from "../hooks/useCreatableRecordTypes";
 import { toErrorMessage, useToast } from "../context/ToastContext";
-import { ActionMenu } from "./ActionMenu";
+import { ActionMenu, type ActionMenuItem } from "./ActionMenu";
 import { AddPopoverButton } from "./AddPopoverButton";
 import { AddArtefactLinkModal, type LinksChangeRequestMode } from "./AddArtefactLinkModal";
 import { ConfirmDialog } from "./ConfirmDialog";
@@ -120,6 +121,7 @@ export function ArtefactLinksPanel({
   const [creating, setCreating] = useState(false);
   const [tracing, setTracing] = useState(false);
   const [removing, setRemoving] = useState<LinkRow | null>(null);
+  const [replacing, setReplacing] = useState<LinkRow | null>(null);
   const [removeReason, setRemoveReason] = useState("");
   // The viewer's explicit open/close per record type; a type not in here follows `collapsedTypes`.
   const [collapsed, setCollapsed] = useState<Record<string, boolean>>({});
@@ -223,6 +225,21 @@ export function ArtefactLinksPanel({
     }
   }
 
+  // The successor of a Superseded record takes the link's place in one step.
+  async function replaceWithSuccessor(row: LinkRow) {
+    const review = row.edge.review;
+    if (!projectId || !review?.successor_type || !review.successor_id) return;
+    try {
+      await api.replace(projectId, artefactType, artefactId, row.edge.id, {
+        other_type: review.successor_type, other_id: review.successor_id,
+      });
+      showToast(strings.artefactLinks.replaced);
+      changed();
+    } catch (err) {
+      showToast(toErrorMessage(err, strings.artefactLinks.replaceFailed), "error");
+    }
+  }
+
   async function removeLink(row: LinkRow) {
     if (!projectId) return;
     const reason = removeReason.trim();
@@ -276,7 +293,7 @@ export function ArtefactLinksPanel({
     </AddPopoverButton>
   );
   return (
-    <section ref={panelRef} className={compactView ? "stack artefact-links--compact" : inAside ? "stack" : "card stack"} aria-label={strings.artefactLinks.title}>
+    <section ref={panelRef} id={`record-links-${artefactId}`} tabIndex={-1} className={compactView ? "stack artefact-links--compact" : inAside ? "stack" : "card stack"} aria-label={strings.artefactLinks.title}>
       <div className={`row artefact-links__header${inAside ? " artefact-links__header--untitled" : ""}`}>
         {!inAside && <h2 className="artefact-links__title">{strings.artefactLinks.title}</h2>}
         {/* One structure and one order for both layouts (Add, Trace, then View options at the end), so the
@@ -390,7 +407,11 @@ export function ArtefactLinksPanel({
                             setRemoveReason("");
                             setRemoving(row);
                           }}
-                          onConfirm={graph.can_link && row.edge.note ? () => void confirmLink(row) : undefined}
+                          onConfirm={graph.can_link && (row.edge.note || row.edge.review) ? () => void confirmLink(row) : undefined}
+                          onReplace={graph.can_link && row.edge.review && !changeRequest ? () => setReplacing(row) : undefined}
+                          onReplaceWithSuccessor={
+                            graph.can_link && row.edge.review?.successor_id && !changeRequest ? () => void replaceWithSuccessor(row) : undefined
+                          }
                         />
                       ))}
                     </ul>
@@ -407,6 +428,9 @@ export function ArtefactLinksPanel({
       {graph && graph.unavailable_count > 0 && (
         <p className="text-muted artefact-links__note">{strings.artefactLinks.unavailableNote(graph.unavailable_count)}</p>
       )}
+      {graph && (graph.hidden_review_count ?? 0) > 0 && (
+        <p className="text-muted artefact-links__note">{strings.artefactLinks.hiddenReviewNote(graph.hidden_review_count ?? 0)}</p>
+      )}
       {graph?.truncated && <p className="text-muted artefact-links__note">{strings.artefactLinks.truncatedNote}</p>}
 
       {adding && (
@@ -421,6 +445,20 @@ export function ArtefactLinksPanel({
             changed();
           }}
           onClose={() => setAdding(false)}
+        />
+      )}
+      {replacing && replacing.edge.review && (
+        <AddArtefactLinkModal
+          projectId={projectId}
+          artefactType={artefactType}
+          artefactId={artefactId}
+          api={api}
+          replace={{ edge: replacing.edge }}
+          onAdded={() => {
+            setReplacing(null);
+            changed();
+          }}
+          onClose={() => setReplacing(null)}
         />
       )}
       {creating && creatable.length > 0 && (
@@ -477,13 +515,19 @@ function LinkRowView({
   canRemove,
   onRemove,
   onConfirm,
+  onReplace,
+  onReplaceWithSuccessor,
 }: {
   row: LinkRow;
   currentProjectId: string;
   canRemove: boolean;
   onRemove: () => void;
-  /** Given only for a carried-over link the viewer may confirm. */
+  /** Given only for a carried-over link or a link marked for review that the viewer may confirm. */
   onConfirm?: () => void;
+  /** Given only for a link marked for review that the viewer may point at another record. */
+  onReplace?: () => void;
+  /** Given only for a marked link whose record was Superseded and whose successor the viewer may open. */
+  onReplaceWithSuccessor?: () => void;
 }) {
   const strings = useStrings();
   const { edge, node } = row;
@@ -491,15 +535,14 @@ function LinkRowView({
   const confirmLabel = strings.artefactLinks.confirmLabel(phrase, node.label);
   let actions: ReactNode = null;
   if (canRemove && onConfirm) {
-    actions = (
-      <ActionMenu
-        triggerLabel={strings.artefactLinks.rowActionsLabel(phrase, node.label)} size="sm"
-        items={[
-          { label: strings.artefactLinks.confirmAction, icon: <Check aria-hidden="true" />, onSelect: onConfirm },
-          { label: strings.artefactLinks.removeAction, icon: <Trash2 aria-hidden="true" />, danger: true, onSelect: onRemove },
-        ]}
-      />
-    );
+    const successor = edge.review?.successor_label;
+    const items: ActionMenuItem[] = [{ label: strings.artefactLinks.confirmAction, icon: <Check aria-hidden="true" />, onSelect: onConfirm }];
+    if (onReplaceWithSuccessor && successor) {
+      items.push({ label: strings.artefactLinks.replaceWithSuccessor(successor), icon: <Replace aria-hidden="true" />, onSelect: onReplaceWithSuccessor });
+    }
+    if (onReplace) items.push({ label: strings.artefactLinks.replaceAction, icon: <Replace aria-hidden="true" />, onSelect: onReplace });
+    items.push({ label: strings.artefactLinks.removeAction, icon: <Trash2 aria-hidden="true" />, danger: true, onSelect: onRemove });
+    actions = <ActionMenu triggerLabel={strings.artefactLinks.rowActionsLabel(phrase, node.label)} size="sm" items={items} />;
   } else if (canRemove) {
     actions = (
       <button

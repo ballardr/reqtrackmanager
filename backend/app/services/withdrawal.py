@@ -60,6 +60,7 @@ from app.modules.registry import (
     StateAccess,
     get_lifecycles,
 )
+from app.services import link_review
 from app.services.artefact_changes import notify_artefact_changed
 from app.services.audit import log_event
 from app.services.lifecycles import validated_type
@@ -373,6 +374,8 @@ def record_withdrawal(
     row.note, row.successor_type, row.successor_id = note, successor_type, successor_id
     row.previous_state, row.previous_version_id, row.acted_by = previous_state, previous_version_id, user.id
     db.flush()
+    if successor_type is not None and successor_id is not None:
+        link_review.clear_mark_between(db, artefact_type, record_id, successor_type, successor_id)
     log_event(
         db, entity_type=artefact_type, entity_id=record_id, action=AUDIT_WITHDRAWN, actor_id=user.id,
         organization_id=owner.organization_id, project_id=owner.project_id,
@@ -640,6 +643,7 @@ def archive_record(db: Session, user: User, artefact_type: str, record_id: uuid.
     if access.set_archived is None:
         raise HTTPException(status.HTTP_409_CONFLICT, f"A {definition.label} cannot be archived.")
     access.set_archived(db, user, record_id, True)
+    link_review.after_archive_change(db, artefact_type, record_id, archived=True, state=current, actor_id=user.id)
 
 
 def unarchive_record(db: Session, user: User, artefact_type: str, record_id: uuid.UUID) -> None:
@@ -669,6 +673,7 @@ def unarchive_record(db: Session, user: User, artefact_type: str, record_id: uui
             return
     if access.set_archived is not None:
         access.set_archived(db, user, record_id, False)
+        link_review.after_archive_change(db, artefact_type, record_id, archived=False, state=current, actor_id=user.id)
 
 
 def record_rejection_successor(
@@ -710,4 +715,5 @@ def record_rejection_successor(
     row.successor_type, row.successor_id = successor_type, successor_id
     row.previous_state, row.previous_version_id, row.acted_by = previous_state, None, user.id
     db.flush()
+    link_review.clear_mark_between(db, artefact_type, record_id, successor_type, successor_id)
     return row

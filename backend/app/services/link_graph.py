@@ -36,6 +36,7 @@ from sqlalchemy.orm import Session
 from app.models.enums import CORE_ARTEFACT_TYPES, ArtefactType, LinkFlow, ProjectRole
 from app.models.organization import Organization
 from app.models.project import Project
+from app.models.record_outcome import RecordOutcome
 from app.models.relationship import ArtefactLink
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_action import RequirementAction
@@ -55,7 +56,9 @@ from app.schemas.link_graph import (
     LinkGraphFlow,
     LinkGraphNode,
     LinkGraphOut,
+    LinkReviewMark,
 )
+from app.services import link_review
 from app.services.change_request_summary import change_request_summaries
 from app.services.link_nesting import RelatedProject, is_link_live, nesting_violation, related_projects
 from app.services.permissions import encode_permission
@@ -87,6 +90,7 @@ class _Walk:
     edges: dict[uuid.UUID, LinkGraphEdge] = field(default_factory=dict)
     hidden: set[_Key] = field(default_factory=set)
     unavailable: set[_Key] = field(default_factory=set)
+    hidden_review: int = 0
     truncated: bool = False
 
 
@@ -379,6 +383,53 @@ def _can_link_record(db: Session, resolver: ArtefactResolver, artefact_type: str
     return resolver.has_default_link_role(artefact_type) and not is_locked_requirement(db, artefact_type, artefact_id)
 
 
+def _review_mark(link: ArtefactLink, from_key: _Key) -> LinkReviewMark | None:
+    """The link's review mark as the edge shows it, `None` for a link with none."""
+    if link.review_end is None or link.review_kind is None or link.review_marked_at is None:
+        return None
+    return LinkReviewMark(
+        kind=link.review_kind, state=link.review_state, marked_at=link.review_marked_at,
+        ended_side="from" if link_review.ended_of(link) == from_key else "to",
+    )
+
+
+def _add_review_successors(db: Session, resolver: ArtefactResolver, walk: _Walk) -> None:
+    """Names the successor of each record that left force beside its marked edge, when the viewer may open it."""
+    ended: dict[str, set[uuid.UUID]] = defaultdict(set)
+    for edge in walk.edges.values():
+        if edge.review is not None:
+            ended[edge.from_type if edge.review.ended_side == "from" else edge.to_type].add(
+                edge.from_id if edge.review.ended_side == "from" else edge.to_id
+            )
+    if not ended:
+        return
+    successors: dict[_Key, _Key] = {}
+    for artefact_type, ids in sorted(ended.items()):
+        for outcome in db.scalars(
+            select(RecordOutcome).where(
+                RecordOutcome.artefact_type == artefact_type, RecordOutcome.artefact_id.in_(ids),
+                RecordOutcome.successor_id.is_not(None),
+            ).order_by(RecordOutcome.id)
+        ):
+            if outcome.successor_type is not None and outcome.successor_id is not None:
+                successors[(artefact_type, outcome.artefact_id)] = (outcome.successor_type, outcome.successor_id)
+    if not successors:
+        return
+    wanted: dict[str, set[uuid.UUID]] = defaultdict(set)
+    for kind, record in successors.values():
+        wanted[kind].add(record)
+    resolver.resolve(wanted)
+    for edge in walk.edges.values():
+        mark = edge.review
+        if mark is None:
+            continue
+        ended_key = (edge.from_type, edge.from_id) if mark.ended_side == "from" else (edge.to_type, edge.to_id)
+        found = successors.get(ended_key)
+        summary = None if found is None else resolver.visible(found)
+        if found is not None and summary is not None:
+            mark.successor_type, mark.successor_id, mark.successor_label = found[0], found[1], summary.label
+
+
 def _add_link_details(db: Session, walk: _Walk) -> None:
     """Sets `detail` on every dedicated edge whose source type has a `link_detail_providers` entry."""
     providers = get_link_detail_providers()
@@ -440,6 +491,7 @@ def build_link_graph(
     # (hidden, locked out, reparented), and no unrelated project's type is loaded.
     link_types: dict[uuid.UUID, RequirementLinkTypeDefinition] = {}
     root = _node(resolver, root_summary, root_type, 0)
+    root_key: _Key = (root_type, root_id)
     walk = _Walk(nodes={(root_type, root_id): root})
     frontier: set[_Key] = {(root_type, root_id)}
     follow_out = direction in (LinkGraphDirection.OUTGOING, LinkGraphDirection.BOTH)
@@ -487,6 +539,8 @@ def build_link_graph(
             summary = resolver.visible(to_key)
             if summary is None:
                 (walk.unavailable if resolver.is_unavailable(to_key) else walk.hidden).add(to_key)
+                if from_key == root_key and link.review_end is not None and link_review.dependant_of(link) == from_key:
+                    walk.hidden_review += 1
                 continue
             if to_key not in walk.nodes:
                 if len(walk.nodes) >= MAX_NODES:
@@ -504,14 +558,21 @@ def build_link_graph(
                 cross_project=cross,
                 nesting_permitted=not cross or link_type is None or _nesting_permitted(link, link_type, chain_cache),
                 dedicated=link_type is None or link_type.dedicated_endpoint, note=link.note,
+                review=_review_mark(link, from_key),
             )
         frontier = next_frontier
 
     _add_link_details(db, walk)
+    _add_review_successors(db, resolver, walk)
+    root_review = sum(
+        1 for edge in walk.edges.values()
+        if edge.review is not None and (edge.from_type, edge.from_id) == root_key and edge.review.ended_side == "to"
+    )
     return LinkGraphOut(
         root=root, nodes=list(walk.nodes.values()), edges=list(walk.edges.values()),
         truncated=walk.truncated or resolver.related_truncated,
         hidden_count=len(walk.hidden), unavailable_count=len(walk.unavailable),
         can_link=_can_link_record(db, resolver, root_type, root_id),
         can_propose=resolver.can_propose_link(root_type),
+        review_count=root_review + walk.hidden_review, hidden_review_count=walk.hidden_review,
     )

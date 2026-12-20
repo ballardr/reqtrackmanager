@@ -10,6 +10,8 @@ against the organisation's link-type `flow` settings so no client re-derives it.
 from __future__ import annotations
 
 import enum
+from datetime import datetime
+from typing import Literal
 from uuid import UUID
 
 from pydantic import BaseModel
@@ -54,6 +56,22 @@ class LinkGraphNode(BaseModel):
     organization_code: str | None = None
 
 
+class LinkReviewMark(BaseModel):
+    """A link marked for review because the record at one end left force (`services.link_review`).
+
+    `ended_side` names which node of the edge left force (`from` or `to`); the other node is the record to review.
+    `kind` is `withdrawn`, `rejected`, `cancelled` or `archived`; `state` is the state the record entered. A Superseded
+    record's successor is offered for a replacement (`successor_*`, named only when the viewer may open it)."""
+
+    kind: str
+    state: str | None
+    marked_at: datetime
+    ended_side: Literal["from", "to"]
+    successor_type: str | None = None
+    successor_id: UUID | None = None
+    successor_label: str | None = None
+
+
 class LinkGraphEdge(BaseModel):
     """One link between two included nodes, oriented in the direction the
     traversal reached it (`from` is the node nearer the root).
@@ -81,6 +99,7 @@ class LinkGraphEdge(BaseModel):
     dedicated: bool = False
     note: str | None = None  # why the link exists when it was not authored directly (a carried-over link)
     detail: str | None = None  # what the module that keeps a dedicated link says about it
+    review: LinkReviewMark | None = None  # set while the link waits for a person to confirm, replace or remove it
 
 
 class LinkGraphOut(BaseModel):
@@ -105,3 +124,5 @@ class LinkGraphOut(BaseModel):
     unavailable_count: int
     can_link: bool = False
     can_propose: bool = False
+    review_count: int = 0  # links of the root marked for review, including those whose other record the viewer cannot open
+    hidden_review_count: int = 0  # of those, how many point to a record the viewer cannot open (named by nothing here)

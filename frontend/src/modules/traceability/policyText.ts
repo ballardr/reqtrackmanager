@@ -13,7 +13,7 @@
  * Design decisions: kept apart from the components so each component file exports only components. The limits match
  * the backend schema (`ReviewSettingsIn`: interval 1 to 3650 days, lead 0 to 365 days).
  */
-import type { BaselineSettings, ReviewSettings, ReviewSettingsValues } from "./types";
+import type { BaselineSettings, LinkReviewRule, ReviewSettings, ReviewSettingsValues } from "./types";
 
 /** The longest review interval the API accepts, in days. */
 export const REVIEW_INTERVAL_MAX_DAYS = 3650;
@@ -142,4 +142,23 @@ export function runsBeforeLabel(
   ].filter((part): part is string => Boolean(part));
   const text = parts.join(", ");
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : "Nothing";
+}
+
+/**
+ * @param rule One link review row.
+ * @returns A key that is the same for two rows of the same record type and link type, which a policy holds at most once.
+ */
+export function linkReviewKey(rule: LinkReviewRule): string {
+  return `${rule.artefact_type ?? ""}/${rule.link_type_id ?? ""}`;
+}
+
+/**
+ * @param left One list of link review rows.
+ * @param right Another.
+ * @returns Whether both hold the same rows, ignoring order.
+ */
+export function sameLinkReview(left: LinkReviewRule[], right: LinkReviewRule[]): boolean {
+  const text = (rules: LinkReviewRule[]) =>
+    rules.map((r) => `${linkReviewKey(r)}/${r.review_required}/${r.not_valid}/${r.notify}`).sort().join("|");
+  return text(left) === text(right);
 }

@@ -17,7 +17,7 @@ const REASONS: WithdrawalReasonRow[] = [
 function stateOf(overrides: Partial<EndState>): EndState {
   return {
     state: "approved", kind: "approved", outcome: null, can_withdraw: false, can_reinstate: false, can_restart: false,
-    reopen_to: [], ...overrides,
+    reopen_to: [], links_to_review: 0, ...overrides,
   };
 }
 
