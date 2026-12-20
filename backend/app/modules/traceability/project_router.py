@@ -42,7 +42,9 @@ from app.deps import used_personal_access_token
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
+from app.modules import registry
 from app.modules.registry import is_module_subcomponent_enabled
+from app.modules.seams import ConfigurationRequirement
 from app.modules.traceability import (
     approval_policy,
     baseline_policy,
@@ -101,6 +103,8 @@ from app.modules.traceability.schemas import (
     BaselinePreviewOut,
     BaselineSettingsIn,
     ChoiceSet,
+    ConfigurationApplyOut,
+    ConfigurationApplyResultOut,
     ConfigurationFindingOut,
     ConfigurationRequirementsSet,
     ConfigurationResultOut,
@@ -131,7 +135,8 @@ from app.modules.traceability.schemas import (
 from app.routers import setup_files as setup_files_routes
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.services import baseline as core_baseline
-from app.services import configuration_requirements, managed_grants, project_definitions
+from app.services import configuration_enforcement, configuration_requirements, managed_grants, project_definitions
+from app.services import configuration_setting_values as setting_values
 from app.services.lookups import project_or_404
 from app.services.principals import principal_out
 from app.services.project_hierarchy import get_project_chain_ids
@@ -537,23 +542,33 @@ def set_project_baseline_policy(
     return _baseline_response(db, project, current_user)
 
 
+def _setting_words(db: Session, project: Project, row: ConfigurationRequirement) -> tuple[str, str]:
+    """The value a setting requirement asks for and the project's value, in words; empty for a module or a check."""
+    entry = registry.get_configuration_settings().get(row.key) if row.kind == "setting" else None
+    if entry is None:
+        return "", ""
+    _, labels = configuration_enforcement.setting_context(db, project.organization_id, entry[1])
+    return (
+        setting_values.describe(entry[1], row.value, labels),
+        setting_values.describe(entry[1], entry[1].read(db, project), labels),
+    )
+
+
 def _configuration_response(db: Session, project: Project, user: User) -> ProjectConfigurationOut:
     """The project's configuration requirements: its own rows, the ancestor it follows, every row in effect and how each
     stands now (for a person who may manage the project's governance, since a failure names records)."""
     held = get_effective_permissions(db, user.id, project_id=project.id)
     can_manage = permission_satisfied(held, MANAGE_PROJECT_GOVERNANCE)
     policy = configuration_policy.project_policy(db, project)
-    modules, checks = configuration_options_out(db, project.organization_id)
+    modules, checks, settings = configuration_options_out(db, project.organization_id)
     results: list[ConfigurationResultOut] = []
     if can_manage:
-        combined = {
-            (r.kind, r.key, r.sub_component): r.sources for r in configuration_policy.combined_requirements(policy.effective)
-        }
         for result in configuration_requirements.evaluate(db, project.id):
             row = result.requirement
+            required, current = _setting_words(db, project, row)
             results.append(ConfigurationResultOut(
-                kind=row.kind, key=row.key, sub_component=row.sub_component, level=row.level, name=result.name,
-                sources=list(combined.get((row.kind, row.key, row.sub_component), ())), state=result.state,
+                kind=row.kind, key=row.key, sub_component=row.sub_component, level=row.level, enforcement=row.enforcement,
+                name=result.name, required=required, current=current, sources=list(row.sources), state=result.state,
                 failures=[
                     ConfigurationFindingOut(
                         message=f.message, artefact_type=f.artefact_type, artefact_id=f.artefact_id, code=f.code,
@@ -569,7 +584,7 @@ def _configuration_response(db: Session, project: Project, user: User) -> Projec
             ConfigurationSourcedRowOut(requirement=configuration_requirement_out(i.requirement), source=i.source)
             for i in policy.effective
         ],
-        results=results, modules=modules, checks=checks,
+        results=results, modules=modules, checks=checks, settings=settings,
     )
 
 
@@ -592,8 +607,23 @@ def set_project_configuration_requirements(
         db, project=project, rows=None if not payload.rows else [configuration_requirement_in(r) for r in payload.rows],
         actor_id=current_user.id,
     )
+    configuration_enforcement.sync_project(db, project, actor=current_user)
     db.commit()
     return _configuration_response(db, project, current_user)
+
+
+@router.post("/configuration-requirements/apply", response_model=ConfigurationApplyOut, dependencies=[Depends(_baseline_view)])
+def apply_project_configuration_requirements(
+    project_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ConfigurationApplyOut:
+    """Applies the requirements that write a value again to this project, including a value the project has changed since
+    it was applied. Needs the right to manage the project's settings."""
+    project = project_or_404(db, project_id)
+    results = configuration_enforcement.reconcile_project(db, project, actor=current_user, reapply="all")
+    db.commit()
+    return ConfigurationApplyOut(results=[
+        ConfigurationApplyResultOut(project_id=r.project_id, key=r.key, outcome=r.outcome, message=r.message) for r in results
+    ])
 
 
 @router.get("/baseline-checks", response_model=BaselinePreviewOut, dependencies=[Depends(_baseline_view)])

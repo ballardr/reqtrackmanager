@@ -93,6 +93,7 @@ from app.services import (
     bundle_outcomes,
     bundle_record_links,
     code_prefixes,
+    configuration_enforcement,
     lifecycles,
     link_review,
     managed_grants,
@@ -1443,6 +1444,7 @@ def import_project_bundle(
     finally:
         db.info.pop(IMPORT_BY_TOKEN_INFO_KEY, None)
     managed_grants.reconcile_project(db, project, actor=current_user)
+    configuration_enforcement.sync_project(db, project, actor=current_user)
 
     db.commit()
     db.refresh(project)

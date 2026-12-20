@@ -16,6 +16,7 @@ from app.models.change_request import (
     ChangeRequestVote,
 )
 from app.models.code_prefix import OrganizationCodePrefix, ProjectCodePrefix
+from app.models.configuration_application import ConfigurationApplication
 from app.models.credential_reset import CredentialResetToken
 from app.models.custom_field import CustomFieldDefinition
 from app.models.custom_role import (
@@ -144,6 +145,7 @@ __all__ = [
     "RecordCommentReaction",
     "RecordCommentPin",
     "RecordReview",
+    "ConfigurationApplication",
     "RecordOutcome",
     "OrganizationReinstateWindow",
     "ProjectReinstateWindow",

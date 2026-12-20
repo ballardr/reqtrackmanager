@@ -56,6 +56,26 @@ export const InheritedFromOrgAndParent: Story = {
   },
 };
 
+/** A governance profile that locks the scheme's default model makes the select unavailable and names the profile. */
+export const DefaultModelLockedByAProfile: Story = {
+  beforeEach: () => {
+    const scheme = inherited();
+    spyOn(api, "get").mockImplementation(async (path: string) => (path.endsWith("/configuration-locks")
+      ? [{
+        key: "core:scoring_default_model", name: "Default scoring model", sources: ["House rules"],
+        required: "Pain Points: SxFxC", value: { pain_point: "sxfxc" },
+      }]
+      : scheme));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const select = await canvas.findByRole("combobox", { name: "Default model" });
+    await waitFor(() => expect(select).toBeDisabled());
+    await expect(canvas.getByRole("note")).toHaveTextContent("Default scoring model is locked by “House rules”, which requires Pain Points: SxFxC.");
+    await expect(canvas.queryByRole("button", { name: "Use inherited value" })).not.toBeInTheDocument();
+  },
+};
+
 export const OverrideAndClearDefaultModel: Story = {
   beforeEach: () => mockProjectApis(inherited()),
   play: async ({ canvasElement }) => {

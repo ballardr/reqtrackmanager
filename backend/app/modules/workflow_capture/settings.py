@@ -184,7 +184,7 @@ def set_organization(
     db.flush()
 
 
-def set_project(db: Session, project: Project, key: str, value: str | None, *, actor_id: uuid.UUID) -> None:
+def set_project(db: Session, project: Project, key: str, value: str | None, *, actor_id: uuid.UUID | None) -> None:
     """Sets the project's own choice, or removes it (`None`) so the project inherits. The caller commits.
 
     Raises:

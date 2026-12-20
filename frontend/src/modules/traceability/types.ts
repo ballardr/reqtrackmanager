@@ -1108,14 +1108,33 @@ export const CONFIGURATION_LEVEL_LABEL: Record<ConfigurationLevel, string> = {
   required: "Required",
 };
 
-/** One configuration requirement: a module (or a part of one) is on, or a registered configuration check passes. */
+/** What a requirement does beyond reporting a mismatch. */
+export type ConfigurationEnforcement = "check" | "apply" | "lock";
+
+/** The enforcements, weakest first. */
+export const CONFIGURATION_ENFORCEMENTS: readonly ConfigurationEnforcement[] = ["check", "apply", "lock"];
+
+export const CONFIGURATION_ENFORCEMENT_LABEL: Record<ConfigurationEnforcement, string> = {
+  check: "Report only",
+  apply: "Apply once",
+  lock: "Apply and lock",
+};
+
+/** The value a setting requirement asks for: text for a choice, a list for a set, a mapping of text for a mapping. */
+export type ConfigurationValue = string | string[] | Record<string, string>;
+
+/** One configuration requirement: a module (or a part of one) is on, a registered configuration check passes, or a registered setting holds a value. */
 export interface ConfigurationRequirement {
-  kind: "module" | "check";
-  /** The module's key, or the namespaced check key. */
+  kind: "module" | "check" | "setting";
+  /** The module's key, or the namespaced check or setting key. */
   key: string;
-  /** For a module row, the part that must be on; `null` for the whole module and for a check. */
+  /** For a module row, the part that must be on; `null` for the whole module, a check and a setting. */
   sub_component: string | null;
   level: ConfigurationLevel;
+  /** `check` reports a mismatch, `apply` writes the value once, `lock` keeps it and refuses the project's own change. */
+  enforcement: ConfigurationEnforcement;
+  /** For a setting, the value required; absent for a module and a check. */
+  value?: ConfigurationValue | null;
 }
 
 export interface ConfigurationPart {
@@ -1136,10 +1155,50 @@ export interface ConfigurationCheck {
   module_name: string;
 }
 
+export interface ConfigurationChoice {
+  value: string;
+  label: string;
+}
+
+export interface ConfigurationEntry {
+  key: string;
+  label: string;
+  /** What the entry accepts; none means free text. */
+  choices: ConfigurationChoice[];
+}
+
+/** A project setting a requirement may name. */
+export interface ConfigurationSetting {
+  key: string;
+  name: string;
+  description: string;
+  module_name: string;
+  value_type: "choice" | "set" | "mapping";
+  /** Whether the stricter choice wins; the choices then run from the weakest. */
+  ordered: boolean;
+  choices: ConfigurationChoice[];
+  entries: ConfigurationEntry[];
+  /** Why the setting can only be reported, `null` when it can also be applied and locked. */
+  check_only_reason: string | null;
+}
+
 export interface ProfileConfiguration {
   rows: ConfigurationRequirement[];
   modules: ConfigurationModule[];
   checks: ConfigurationCheck[];
+  settings: ConfigurationSetting[];
+}
+
+/** What re-applying a profile's or a project's requirements did to one requirement of one project. */
+export interface ConfigurationApplyResult {
+  project_id: string;
+  key: string;
+  outcome: "applied" | "unchanged" | "skipped" | "failed";
+  message: string;
+}
+
+export interface ConfigurationApply {
+  results: ConfigurationApplyResult[];
 }
 
 export interface ConfigurationSourcedRow {
@@ -1165,11 +1224,16 @@ export interface ConfigurationFinding {
 }
 
 export interface ConfigurationResult {
-  kind: "module" | "check";
+  kind: "module" | "check" | "setting";
   key: string;
   sub_component: string | null;
   level: ConfigurationLevel;
+  enforcement: ConfigurationEnforcement;
   name: string;
+  /** For a setting, the value required in words; empty otherwise. */
+  required: string;
+  /** For a setting, the project's value in words; empty otherwise. */
+  current: string;
   sources: string[];
   state: ConfigurationState;
   failures: ConfigurationFinding[];
@@ -1184,4 +1248,5 @@ export interface ProjectConfiguration {
   results: ConfigurationResult[];
   modules: ConfigurationModule[];
   checks: ConfigurationCheck[];
+  settings: ConfigurationSetting[];
 }

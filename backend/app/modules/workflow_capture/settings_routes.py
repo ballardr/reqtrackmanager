@@ -46,6 +46,7 @@ from app.modules.workflow_capture.schemas import (
     ProjectTypeSettingsOut,
     ProjectTypeSettingsUpdate,
 )
+from app.services import configuration_enforcement
 from app.services.rbac import (
     require_org_module_enabled,
     require_org_role,
@@ -149,6 +150,7 @@ def add_project_settings_routes(router: APIRouter) -> None:
         default is locked."""
         value = None if payload.content_rule is None else payload.content_rule.value
         settings.set_project(db, project, settings.CONTENT_RULE, value, actor_id=current_user.id)
+        configuration_enforcement.require_locked_values_held(db, project, "workflow_capture:content_rule")
         db.commit()
         return _project_content(db, project_owner(db, project_id))
 
@@ -168,6 +170,7 @@ def add_project_settings_routes(router: APIRouter) -> None:
         default is locked."""
         value = None if payload.type_rule is None else payload.type_rule.value
         settings.set_project(db, project, settings.TYPE_RULE, value, actor_id=current_user.id)
+        configuration_enforcement.require_locked_values_held(db, project, "workflow_capture:type_rule")
         db.commit()
         return _project_type(db, project_owner(db, project_id))
 
@@ -189,6 +192,7 @@ def add_project_settings_routes(router: APIRouter) -> None:
             settings.COMMON_STEP_TYPES, [kind.value for kind in payload.common_step_types],
         )
         settings.set_project(db, project, settings.COMMON_STEP_TYPES, value, actor_id=current_user.id)
+        configuration_enforcement.require_locked_values_held(db, project, "workflow_capture:common_step_types")
         db.commit()
         return _project_step_types(db, project_owner(db, project_id))
 
@@ -208,6 +212,7 @@ def add_project_settings_routes(router: APIRouter) -> None:
         their own follow it. 409 while the organisation's default is locked."""
         value = None if payload.review_guard is None else str(payload.review_guard).lower()
         settings.set_project(db, project, settings.REVIEW_GUARD, value, actor_id=current_user.id)
+        configuration_enforcement.require_locked_values_held(db, project, "workflow_capture:review_guard")
         db.commit()
         return _project_review(db, project_owner(db, project_id))
 

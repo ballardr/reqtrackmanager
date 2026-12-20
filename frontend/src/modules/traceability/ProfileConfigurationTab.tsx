@@ -1,23 +1,25 @@
 /**
  * Module: modules/traceability/ProfileConfigurationTab
  *
- * The Configuration tab of a governance profile: the modules and configuration checks the profile requires of the projects it
- * applies to, each with a level.
+ * The Configuration tab of a governance profile: the modules, configuration checks and project settings the profile requires
+ * of the projects it applies to, each with a level and, for a module or a setting, what is done beyond reporting.
  *
- * Responsibilities: read the profile's rows and edit them as one settings group with one Save (`SettingsForm`).
+ * Responsibilities: read the profile's rows and edit them as one settings group with one Save (`SettingsForm`); offer Apply
+ * now (after the rows are saved) to write the Apply once and Apply and lock values to the projects again.
  *
  * Dependencies: `profileApi`, `ConfigurationSettingsFields`.
  */
 import { useCallback, useState } from "react";
 
+import { ConfirmDialog } from "../../components/ConfirmDialog";
 import { LoadFailed } from "../../components/LoadFailed";
 import { SettingsForm } from "../../components/SettingsForm";
 import { Spinner } from "../../components/Spinner";
-import { toErrorMessage } from "../../context/ToastContext";
+import { toErrorMessage, useToast } from "../../context/ToastContext";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { profileApi } from "./api";
 import { ConfigurationSettingsFields } from "./ConfigurationSettingsFields";
-import { sameConfiguration } from "./policyText";
+import { applySummary, sameConfiguration } from "./policyText";
 import type { ConfigurationRequirement, ProfileConfiguration } from "./types";
 
 /**
@@ -28,6 +30,8 @@ export function ProfileConfigurationTab({ orgId, profileId }: { orgId: string; p
   const [data, setData] = useState<ProfileConfiguration | null>(null);
   const [draft, setDraft] = useState<ConfigurationRequirement[]>([]);
   const [failure, setFailure] = useState<string | null>(null);
+  const [confirmApply, setConfirmApply] = useState(false);
+  const { showToast } = useToast();
 
   const load = useCallback(async () => {
     try {
@@ -47,11 +51,33 @@ export function ProfileConfigurationTab({ orgId, profileId }: { orgId: string; p
     setDraft(next.rows);
   }
 
+  async function applyNow() {
+    setConfirmApply(false);
+    try {
+      showToast(applySummary(await profileApi.applyConfiguration(orgId, profileId)));
+    } catch (err) {
+      showToast(toErrorMessage(err, "The configuration requirements could not be applied."), "error");
+    }
+  }
+
   if (failure && !data) return <LoadFailed message={failure} onRetry={() => void load()} />;
   if (!data) return <Spinner />;
+  const dirty = !sameConfiguration(draft, data.rows);
+  const writes = data.rows.some((row) => row.enforcement !== "check");
   return (
-    <SettingsForm dirty={!sameConfiguration(draft, data.rows)} onSave={save} successMessage="Configuration requirements saved.">
-      <ConfigurationSettingsFields rows={draft} onChange={setDraft} modules={data.modules} checks={data.checks} />
-    </SettingsForm>
+    <>
+      <SettingsForm dirty={dirty} onSave={save} successMessage="Configuration requirements saved.">
+        <ConfigurationSettingsFields
+          rows={draft} onChange={setDraft} modules={data.modules} checks={data.checks} settings={data.settings} ownedByProfile
+          extraActions={!dirty && writes ? [{ label: "Apply now", onSelect: () => setConfirmApply(true) }] : []}
+        />
+      </SettingsForm>
+      {confirmApply && (
+        <ConfirmDialog
+          title="Apply configuration requirements" confirmLabel="Apply now" onConfirm={() => void applyNow()} onCancel={() => setConfirmApply(false)}
+          message="Every Apply once and Apply and lock requirement of this profile is written again to the projects it reaches, replacing a value a project has changed since it was applied."
+        />
+      )}
+    </>
   );
 }

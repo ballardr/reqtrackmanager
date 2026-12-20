@@ -4791,6 +4791,31 @@ flowchart LR
 
 A module adds a check by registering `configuration_checks`; it needs no edit to Traceability. Because a registered check can be asked for in a project where its module is off, its message is the module's name and "is not enabled in this project".
 
+### 4l39. Profiles force and set project configuration
+
+A requirement row can also **apply** a value to the project or **lock** it. A third kind, `setting`, names a project setting a module registers through a generic extension point: `ModuleDefinition.configuration_settings` (`ProjectConfigurationSetting`: key, name, value type, `read`, `write`, choices, an `ordered` flag, an optional sub-component and an optional `check_only_reason`). The settings of core (terminology, default scoring model, AI approvals) are listed in `services/configuration_settings_core.py`, and the registry merges both lists, so no core file names a module.
+
+| Row field | Meaning |
+| --- | --- |
+| `enforcement` | `check` reports a mismatch; `apply` writes the value once; `lock` writes it and keeps it (the project's own edit that falls short is refused). A check row is always `check`. |
+| `value` | For a setting: text (a choice), a sorted list (a set) or a mapping of text. |
+
+```mermaid
+flowchart LR
+    ROWS["Rows: profile (settings, modules, checks)"] --> MG["Merge per setting"]
+    MG --> RC["configuration_enforcement.reconcile_project"]
+    TR["Profile save, project create, move, attach, import, scheduled reconcile, Apply now"] --> RC
+    RC --> WR["setting.write (audited)"]
+    WR --> MK["configuration_applications marker"]
+    PR["Project's edit route"] --> LK["require_locked_values_held"]
+    LK -->|"below the lock"| ER["409 naming the profile"]
+```
+
+- **Merge.** No source relaxes another: an ordered choice takes the stricter value, a set the union, an unordered choice and each mapping entry the first source (Enforced profiles first, then by name). A project that holds a stricter value than the lock keeps it.
+- **Apply once.** The marker holds the last value written; a later change by the project is kept and the status reports the difference. A changed required value, or Apply now, writes again.
+- **Lock.** Each editing route of a registered setting calls `require_locked_values_held(db, project, "<module>:<key>")` after the write and before the commit; the screen reads `GET /projects/{id}/configuration-locks` and shows the field unavailable with the profile as the reason (`SettingLockNote`).
+- **Rights.** Only a profile owns setting rows. An actor without the right to change the setting applies nothing; a module is switched on only with a person as the actor. A setting that decides who may approve is check only.
+
 ---
 
 ## Where to go next

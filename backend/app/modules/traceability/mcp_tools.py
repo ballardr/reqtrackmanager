@@ -64,10 +64,16 @@ _LINK_REVIEW_RULES = [
 _CONFIGURATION_ROWS = [
     _body(
         "rows", "array",
-        "Rows `{kind, key, sub_component, level}`. `kind` is `module` (`key` is the module key and `sub_component` an optional "
-        "part of it) or `check` (`key` is the namespaced check key the policy read lists, such as `compliance:standard_assigned`; "
-        "`sub_component` null). `level` is `informational`, `warning` or `required`; `required` refuses a stage or manual "
-        "baseline while the requirement is not met.",
+        "Rows `{kind, key, sub_component, level, enforcement, value}`. `kind` is `module` (`key` is the module key and "
+        "`sub_component` an optional part of it), `check` (`key` is the namespaced check key the policy read lists, such as "
+        "`compliance:standard_assigned`) or `setting` (`key` is a namespaced setting key from the `settings` the read lists, "
+        "such as `workflow_capture:content_rule`; a profile's rows only). `sub_component` is null for a check and a setting. "
+        "`level` is `informational`, `warning` or `required`; `required` refuses a stage or manual baseline while the "
+        "requirement is not met. `enforcement` is `check` (report only, the default), `apply` (write the value once; the "
+        "project may change it later and the check then reports the drift) or `lock` (write it and refuse the project's own "
+        "change; on a module row it keeps the module on). A check takes `check` only and so does a setting the read marks "
+        "check only. `value` is for a setting: text for a choice, a list of text for a set, an object of text for a mapping, "
+        "as the setting's `value_type` says.",
         nullable=True,
     ),
 ]
@@ -634,10 +640,30 @@ def _governance_tools() -> tuple[McpToolDefinition, ...]:
             method="GET", path_template=f"{_ORG}/profiles/{{profile_id}}/configuration", params=[_ORG_ID, _PROFILE_ID],
         ),
         McpToolDefinition(
+            name="apply_project_configuration_requirements",
+            description=(
+                "Applies the project's `apply` and `lock` configuration requirements again, including a value the project has "
+                "changed since it was applied. Needs the right to manage the project's settings. Returns what was applied, left "
+                "unchanged, skipped or refused for each requirement."
+            ),
+            method="POST", path_template=f"{_PROJECT}/configuration-requirements/apply", params=[_PROJECT_ID],
+        ),
+        McpToolDefinition(
+            name="apply_profile_configuration_requirements",
+            description=(
+                "Applies the profile's `apply` and `lock` configuration requirements again to every project it reaches, "
+                "including a value a project has changed since it was applied. A project whose settings the caller may not "
+                "manage is skipped. Returns what was applied, left unchanged, skipped or refused for each requirement."
+            ),
+            method="POST", path_template=f"{_ORG}/profiles/{{profile_id}}/configuration/apply", params=[_ORG_ID, _PROFILE_ID],
+        ),
+        McpToolDefinition(
             name="set_profile_configuration_requirements",
             description=(
                 "Replaces the configuration requirements a profile gives (none removes them). A module row of an Enforced "
-                "profile keeps that module on in the projects it binds."
+                "profile, or set to `lock`, keeps that module on in the projects it binds; a `setting` row can require, apply or "
+                "lock a value, and applies to the projects at once. Where several profiles require one setting the stricter "
+                "value wins, a set takes the union and a mapping takes each entry from the first source."
             ),
             method="PUT", replaces=True, path_template=f"{_ORG}/profiles/{{profile_id}}/configuration",
             params=[_ORG_ID, _PROFILE_ID, *_CONFIGURATION_ROWS],

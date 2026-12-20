@@ -39,6 +39,7 @@ export function ProjectWorkflowReviewPanel({
       load={async () => read(await client.project(projectId))}
       save={async (value) => read(await client.setProject(projectId, value === null ? null : value === "guarded"))}
       lockedNote="The organisation does not let projects change the review guard."
+      lockKey="workflow_capture:review_guard"
     />
   );
 }

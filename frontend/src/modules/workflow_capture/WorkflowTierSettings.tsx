@@ -16,14 +16,15 @@
  * Design decisions:
  * - The select has one fixed width for every setting, never the width of the page (docs/ux-style-guide.md, "Pattern:
  *   field width"), and holds no "Inherit" option: the pill and its reset button are the way back, as in Baseline policy.
- * - A project the organisation has locked sees the value as text with the reason, not a select it cannot use.
+ * - A project the organisation has locked sees the value as text with the reason, not a select it cannot use. A setting a
+ *   governance profile locks (`lockKey`, `useConfigurationLocks`) is drawn the same way, with the profile as the reason.
  * - The module's settings differ only in their value and its control, so the frame (heading, pill, load, store) is one
  *   component: `ProjectTierSetting` draws a select, `ProjectTierControlSetting` the control its caller gives.
  *
  * - The pill naming where the value comes from, and its way back, are the first line of the card's body, not on the
  *   heading's bar: a closed card shows only its title.
  *
- * External dependencies: `WorkflowSettingsCard`, `OverridePill`, `LabeledSelect`, `CheckboxField`.
+ * External dependencies: `WorkflowSettingsCard`, `OverridePill`, `LabeledSelect`, `CheckboxField`, `SettingLockNote`.
  */
 import { useState, type ReactNode } from "react";
 
@@ -32,8 +33,10 @@ import { LabeledSelect } from "../../components/LabeledSelect";
 import { LoadFailed } from "../../components/LoadFailed";
 import { OverridePill } from "../../components/OverridePill";
 import { RecordFieldGroup } from "../../components/RecordDetailParts";
+import { SettingLockNote } from "../../components/SettingLockNote";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage, useToast } from "../../context/ToastContext";
+import { useConfigurationLocks } from "../../hooks/useConfigurationLocks";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { APPROVAL_SOURCE_PILL, type ApprovalSource } from "./types";
 import { WorkflowSettingsCard } from "./WorkflowSettingsCard";
@@ -78,32 +81,36 @@ interface GroupText {
  * @param children Draws the value from the state, with the call that stores a changed one.
  */
 function ProjectTierFrame<V>({
-  text, load, save, scopeId, children,
+  text, load, save, scopeId, lockKey, children,
 }: {
   text: GroupText;
   load: () => Promise<ProjectTierState<V>>;
   save: (value: V | null) => Promise<ProjectTierState<V>>;
   scopeId: string;
-  children: (state: ProjectTierState<V>, change: (value: V | null) => void) => ReactNode;
+  lockKey?: string;
+  children: (state: ProjectTierState<V>, change: (value: V | null) => void, orgLocked: boolean) => ReactNode;
 }) {
   return (
     <WorkflowSettingsCard scope="project" title={text.title}>
-      <ProjectTierBody<V> text={text} load={load} save={save} scopeId={scopeId}>{children}</ProjectTierBody>
+      <ProjectTierBody<V> text={text} load={load} save={save} scopeId={scopeId} lockKey={lockKey}>{children}</ProjectTierBody>
     </WorkflowSettingsCard>
   );
 }
 
 /** The body of a project setting's card: it loads when the card is opened, so a closed card makes no request. */
 function ProjectTierBody<V>({
-  text, load, save, scopeId, children,
+  text, load, save, scopeId, lockKey, children,
 }: {
   text: GroupText;
   load: () => Promise<ProjectTierState<V>>;
   save: (value: V | null) => Promise<ProjectTierState<V>>;
   scopeId: string;
-  children: (state: ProjectTierState<V>, change: (value: V | null) => void) => ReactNode;
+  lockKey?: string;
+  children: (state: ProjectTierState<V>, change: (value: V | null) => void, orgLocked: boolean) => ReactNode;
 }) {
   const { showToast } = useToast();
+  const locks = useConfigurationLocks(lockKey ? scopeId : null);
+  const profileLock = lockKey ? locks.lockOf(lockKey) : undefined;
   const [state, setState] = useState<ProjectTierState<V> | null>(null);
   const [failure, setFailure] = useState<string | null>(null);
 
@@ -138,7 +145,8 @@ function ProjectTierBody<V>({
               defaultLabel={APPROVAL_SOURCE_PILL[state.source]}
             />
           </div>
-          {children(state, (value) => void change(value))}
+          {children({ ...state, locked: state.locked || profileLock !== undefined }, (value) => void change(value), state.locked)}
+          <SettingLockNote lock={profileLock} />
         </>
       )}
     </>
@@ -154,9 +162,10 @@ function ProjectTierBody<V>({
  * @param save Stores the project's own choice (`null` returns to the inherited value) and resolves the new state.
  * @param lockedNote What the unavailable select says when the organisation's lock applies.
  * @param scopeId The project the setting is read for; a new id loads again.
+ * @param lockKey The registry key of the setting, when a governance profile may lock it (`<module>:<setting>`).
  */
 export function ProjectTierSetting<T extends string>({
-  text, options, load, save, lockedNote, scopeId,
+  text, options, load, save, lockedNote, scopeId, lockKey,
 }: {
   text: GroupText;
   options: { value: T; label: string }[];
@@ -164,15 +173,16 @@ export function ProjectTierSetting<T extends string>({
   save: (value: T | null) => Promise<ProjectTierState<T>>;
   lockedNote: string;
   scopeId: string;
+  lockKey?: string;
 }) {
   return (
-    <ProjectTierFrame<T> text={text} load={load} save={save} scopeId={scopeId}>
-      {(state, change) => (state.locked ? (
+    <ProjectTierFrame<T> text={text} load={load} save={save} scopeId={scopeId} lockKey={lockKey}>
+      {(state, change, orgLocked) => (state.locked ? (
         <>
           <RecordFieldGroup label={text.label} help={text.help}>
             <p>{options.find((option) => option.value === state.value)?.label ?? state.value}</p>
           </RecordFieldGroup>
-          <p className="text-muted">{lockedNote}</p>
+          {orgLocked && <p className="text-muted">{lockedNote}</p>}
         </>
       ) : (
         <LabeledSelect
@@ -193,9 +203,10 @@ export function ProjectTierSetting<T extends string>({
  * @param scopeId The project the setting is read for; a new id loads again.
  * @param control Draws the value, and stores a changed one through its second argument; `locked` is the organisation's lock.
  * @param lockedNote What the setting says when the organisation's lock applies.
+ * @param lockKey The registry key of the setting, when a governance profile may lock it (`<module>:<setting>`).
  */
 export function ProjectTierControlSetting<V>({
-  text, load, save, scopeId, control, lockedNote,
+  text, load, save, scopeId, control, lockedNote, lockKey,
 }: {
   text: Pick<GroupText, "title" | "saved" | "loadFailed" | "saveFailed">;
   load: () => Promise<ProjectTierState<V>>;
@@ -203,13 +214,14 @@ export function ProjectTierControlSetting<V>({
   scopeId: string;
   control: (value: V, change: (next: V) => void, locked: boolean) => ReactNode;
   lockedNote: string;
+  lockKey?: string;
 }) {
   return (
-    <ProjectTierFrame<V> text={{ ...text, label: "", help: "" }} load={load} save={save} scopeId={scopeId}>
-      {(state, change) => (
+    <ProjectTierFrame<V> text={{ ...text, label: "", help: "" }} load={load} save={save} scopeId={scopeId} lockKey={lockKey}>
+      {(state, change, orgLocked) => (
         <>
           {control(state.value, change, state.locked)}
-          {state.locked && <p className="text-muted">{lockedNote}</p>}
+          {orgLocked && <p className="text-muted">{lockedNote}</p>}
         </>
       )}
     </ProjectTierFrame>

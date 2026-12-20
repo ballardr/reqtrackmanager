@@ -101,6 +101,7 @@ export function ProjectWorkflowStepTypePanel({
         <StepTypeTable value={value} onChange={change} disabled={locked} help={WORKFLOW_HELP.commonStepTypesProject} />
       )}
       lockedNote="The organisation does not let projects change the common step types."
+      lockKey="workflow_capture:common_step_types"
     />
   );
 }

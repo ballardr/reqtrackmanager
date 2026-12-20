@@ -14,7 +14,7 @@
  * the backend schema (`ReviewSettingsIn`: interval 1 to 3650 days, lead 0 to 365 days).
  */
 import type {
-  BaselineSettings, ConfigurationCheck, ConfigurationModule, ConfigurationRequirement, LinkReviewRule, ReviewSettings, ReviewSettingsValues,
+  BaselineSettings, ConfigurationApply, ConfigurationCheck, ConfigurationModule, ConfigurationRequirement, ConfigurationSetting, LinkReviewRule, ReviewSettings, ReviewSettingsValues,
 } from "./types";
 
 /** The longest review interval the API accepts, in days. */
@@ -179,7 +179,8 @@ export function configurationKey(row: Pick<ConfigurationRequirement, "kind" | "k
  * @returns Whether both hold the same rows, ignoring order.
  */
 export function sameConfiguration(left: ConfigurationRequirement[], right: ConfigurationRequirement[]): boolean {
-  const text = (rows: ConfigurationRequirement[]) => rows.map((r) => `${configurationKey(r)}/${r.level}`).sort().join("|");
+  const text = (rows: ConfigurationRequirement[]) =>
+    rows.map((r) => `${configurationKey(r)}/${r.level}/${r.enforcement}/${JSON.stringify(r.value ?? null)}`).sort().join("|");
   return text(left) === text(right);
 }
 
@@ -187,12 +188,45 @@ export function sameConfiguration(left: ConfigurationRequirement[], right: Confi
  * @param row One requirement.
  * @param modules The modules a row may name.
  * @param checks The checks a row may name.
+ * @param settings The settings a row may name.
  * @returns What the requirement asks, as a person reads it ("Workflow Capture: Workflows", "Every workflow has a diagram").
  */
-export function requirementName(row: ConfigurationRequirement, modules: ConfigurationModule[], checks: ConfigurationCheck[]): string {
+export function requirementName(
+  row: ConfigurationRequirement, modules: ConfigurationModule[], checks: ConfigurationCheck[], settings: ConfigurationSetting[] = [],
+): string {
   if (row.kind === "check") return checks.find((c) => c.key === row.key)?.name ?? "A check that is no longer available";
+  if (row.kind === "setting") return settings.find((s) => s.key === row.key)?.name ?? "A setting that is no longer available";
   const module = modules.find((m) => m.key === row.key);
   if (!module) return "A module that is not available";
   const part = row.sub_component ? module.parts.find((p) => p.key === row.sub_component)?.name ?? row.sub_component : null;
   return part ? `${module.name}: ${part}` : module.name;
+}
+
+/**
+ * @param row One requirement.
+ * @param settings The settings a row may name.
+ * @returns The value a setting row asks for in words (the labels the setting gives its values), empty for a module and a check.
+ */
+export function requirementValueText(row: ConfigurationRequirement, settings: ConfigurationSetting[]): string {
+  const setting = settings.find((s) => s.key === row.key);
+  if (row.kind !== "setting" || !setting || row.value === undefined || row.value === null) return "";
+  const labels = new Map<string, string>([
+    ...setting.choices.map((c) => [c.value, c.label] as const),
+    ...setting.entries.flatMap((e) => [[e.key, e.label] as const, ...e.choices.map((c) => [c.value, c.label] as const)]),
+  ]);
+  const named = (value: string) => labels.get(value) ?? value;
+  if (typeof row.value === "string") return named(row.value);
+  if (Array.isArray(row.value)) return row.value.map(named).join(", ");
+  return Object.entries(row.value).map(([key, text]) => `${named(key)}: ${named(text)}`).join(", ");
+}
+
+/**
+ * @param apply What re-applying requirements did.
+ * @returns One sentence counting what was applied, left as it was, skipped and refused.
+ */
+export function applySummary(apply: ConfigurationApply): string {
+  const count = (outcome: string) => apply.results.filter((r) => r.outcome === outcome).length;
+  const projects = new Set(apply.results.map((r) => r.project_id)).size;
+  if (apply.results.length === 0) return "No requirement writes a value.";
+  return `Applied ${count("applied")}, unchanged ${count("unchanged")}, skipped ${count("skipped")}, refused ${count("failed")} across ${projects} ${projects === 1 ? "project" : "projects"}.`;
 }

@@ -8,6 +8,7 @@
  */
 import { api } from "../../api/client";
 import type {
+  ConfigurationApply,
   ConfigurationRequirement,
   ProfileConfiguration,
   ProjectConfiguration,
@@ -127,6 +128,9 @@ export const profileApi = {
   /** Replaces the profile's configuration requirements. */
   setConfiguration: (organizationId: string, profileId: string, rows: ConfigurationRequirement[]) =>
     api.put<ProfileConfiguration>(`${profileUrl(organizationId, profileId)}/configuration`, { rows }),
+  /** Applies the profile's Apply once and Apply and lock requirements again to every project it reaches. */
+  applyConfiguration: (organizationId: string, profileId: string) =>
+    api.post<ConfigurationApply>(`${profileUrl(organizationId, profileId)}/configuration/apply`),
 
   baseline: (organizationId: string, profileId: string) =>
     api.get<ProfileBaseline>(`${profileUrl(organizationId, profileId)}/baseline`),
@@ -194,6 +198,9 @@ export const projectGovernanceApi = {
   /** Replaces the project's own configuration requirements; `null` follows the nearest ancestor project. */
   setConfiguration: (projectId: string, rows: ConfigurationRequirement[] | null) =>
     api.put<ProjectConfiguration>(`${projectBase(projectId)}/configuration-requirements`, { rows }),
+  /** Applies the project's Apply once and Apply and lock requirements again, including a value the project has changed. */
+  applyConfiguration: (projectId: string) =>
+    api.post<ConfigurationApply>(`${projectBase(projectId)}/configuration-requirements/apply`),
 
   baseline: (projectId: string) => api.get<ProjectBaseline>(`${projectBase(projectId)}/baseline-policy`),
   /** Sets the project's own baseline policy; `null` follows the nearest ancestor project. */

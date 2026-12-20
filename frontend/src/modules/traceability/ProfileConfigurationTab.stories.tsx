@@ -6,7 +6,7 @@ import { withRouter, withToast } from "../../testing/storybook-helpers";
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import {
-  buildProfileConfiguration, CONFIGURATION_ROWS, mockGets, ORG_ID, PROFILE_ID, profileConfigurationUrl,
+  buildProfileConfiguration, CONFIGURATION_ROWS, CONFIGURATION_SETTING_ROWS, mockGets, ORG_ID, PROFILE_ID, profileConfigurationUrl,
 } from "./policyFixtures";
 import { ProfileConfigurationTab } from "./ProfileConfigurationTab";
 
@@ -33,7 +33,7 @@ export const ShowsEachRequirementWithItsLevel: Story = {
 
 export const AddingACheckSavesTheWholeList: Story = {
   play: async ({ canvasElement }) => {
-    const added = { kind: "check", key: "workflow_capture:diagram_present", sub_component: null, level: "informational" };
+    const added = { kind: "check", key: "workflow_capture:diagram_present", sub_component: null, level: "informational", enforcement: "check" };
     spyOn(api, "put").mockResolvedValue(buildProfileConfiguration([...CONFIGURATION_ROWS, added as never]));
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Add requirement" }));
@@ -50,7 +50,7 @@ export const AddingACheckSavesTheWholeList: Story = {
 
 export const AddingAPartOfAModule: Story = {
   play: async ({ canvasElement }) => {
-    const added = { kind: "module", key: "compliance", sub_component: "assessments", level: "warning" };
+    const added = { kind: "module", key: "compliance", sub_component: "assessments", level: "warning", enforcement: "check" };
     spyOn(api, "put").mockResolvedValue(buildProfileConfiguration([...CONFIGURATION_ROWS, added as never]));
     const canvas = within(canvasElement);
     await userEvent.click(await canvas.findByRole("button", { name: "Add requirement" }));
@@ -61,6 +61,69 @@ export const AddingAPartOfAModule: Story = {
     await userEvent.click(dialog.getByRole("button", { name: "Add" }));
     await userEvent.click(canvas.getByRole("button", { name: "Save" }));
     await waitFor(() => expect(api.put).toHaveBeenCalledWith(profileConfigurationUrl, { rows: [...CONFIGURATION_ROWS, added] }));
+  },
+};
+
+export const AddingALockedSettingSavesItsValue: Story = {
+  play: async ({ canvasElement }) => {
+    const added = {
+      kind: "setting", key: "workflow_capture:content_rule", sub_component: null, level: "required", enforcement: "lock", value: "steps_required",
+    };
+    spyOn(api, "put").mockResolvedValue(buildProfileConfiguration([...CONFIGURATION_ROWS, added as never]));
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Add requirement" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Add requirement" }));
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: /Requires/ }), "setting");
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: /^Setting/ }), "workflow_capture:content_rule");
+    await expect(dialog.getByRole("button", { name: "Add" })).toBeDisabled();
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: /Required value/ }), "steps_required");
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: "Action" }), "lock");
+    await userEvent.click(dialog.getByRole("button", { name: "Add" }));
+    await userEvent.click(canvas.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(api.put).toHaveBeenCalledWith(profileConfigurationUrl, { rows: [...CONFIGURATION_ROWS, added] }));
+  },
+};
+
+export const ASettingThatCanOnlyBeCheckedOffersNoAction: Story = {
+  play: async ({ canvasElement }) => {
+    await userEvent.click(await within(canvasElement).findByRole("button", { name: "Add requirement" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Add requirement" }));
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: /Requires/ }), "setting");
+    await userEvent.selectOptions(dialog.getByRole("combobox", { name: /^Setting/ }), "core:allow_ai_approvals");
+    await expect(dialog.getByRole("combobox", { name: "Action" })).toBeDisabled();
+    await expect(dialog.getByRole("combobox", { name: "Action" })).toHaveValue("check");
+  },
+};
+
+export const SettingRowsShowTheirActionAndValue: Story = {
+  beforeEach: () => mockGets({ [profileConfigurationUrl]: buildProfileConfiguration(CONFIGURATION_SETTING_ROWS) }),
+  play: async ({ canvasElement }) => {
+    const list = within(await within(canvasElement).findByRole("list", { name: "Configuration requirements" }));
+    await expect(list.getByText("Setting · Workflow flow check")).toBeInTheDocument();
+    await expect(list.getByText("Required · Apply and lock · Steps required")).toBeInTheDocument();
+    await expect(list.getByText("Warning · Apply once · Stage: Horizon")).toBeInTheDocument();
+  },
+};
+
+export const ApplyNowAsksThenWritesToTheProjects: Story = {
+  beforeEach: () => mockGets({ [profileConfigurationUrl]: buildProfileConfiguration(CONFIGURATION_SETTING_ROWS) }),
+  play: async ({ canvasElement }) => {
+    spyOn(api, "post").mockResolvedValue({ results: [{ project_id: "p1", key: "core:terminology", outcome: "applied", message: "" }] });
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "More configuration actions" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Apply now" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Apply configuration requirements" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Apply now" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${profileConfigurationUrl}/apply`));
+    await expect(await within(document.body).findByText("Applied 1, unchanged 0, skipped 0, refused 0 across 1 project.")).toBeInTheDocument();
+  },
+};
+
+export const ApplyNowIsAbsentWhenNothingWritesAValue: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("list", { name: "Configuration requirements" });
+    await expect(canvas.queryByRole("button", { name: "More configuration actions" })).not.toBeInTheDocument();
   },
 };
 
@@ -106,6 +169,7 @@ export const LongText: Story = {
         if (calls++ % 2 === 1) {
           data.modules[0].name = STRESS_TEXT.name;
           data.checks[0].name = STRESS_TEXT.word;
+          data.settings[0].name = STRESS_TEXT.name;
         }
         return data;
       },

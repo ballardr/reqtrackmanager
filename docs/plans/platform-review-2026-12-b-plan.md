@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d and 4 are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4 and 4b are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-19 / 37 phases complete. Next: Phase 4b (governance profiles force and set project configuration).
+20 / 37 phases complete. Next: Phase 5 (refuse a rule-breaking link when it is made).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -29,7 +29,7 @@
 | 3c | Standard end states: build and migration, every record type | 15, 16 | [x] |
 | 3d | Links to withdrawn records: marks, review and policy | 15 | [x] |
 | 4 | Traceability: required modules and registered configuration checks | 1, 9 | [x] |
-| 4b | Governance profiles force and set project configuration (apply and lock on the Phase 4 registry) | 17 | [ ] |
+| 4b | Governance profiles force and set project configuration (apply and lock on the Phase 4 registry) | 17 | [x] |
 | 5 | Traceability: refuse a link that breaks a rule when it is made (option per rule, strict by default) | 12 | [ ] |
 | 6 | Project creation: optional modules step | 2 | [ ] |
 | 7 | Page groups: Decisions with Open Questions; Strategy with Future States and Guiding Principles | 10, 11 | [ ] |
@@ -349,6 +349,7 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Risk:** a profile that overwrites a project's choice without a trace; two sources that disagree; a setting that bypasses an approval gate or holds a secret; a locked screen with no stated reason.
 - **Outcome:** the Phase 4 registry gains, per entry, an optional **apply** (the profile's value is written to the project, audited, with its source shown) and **lock** (the editing screen shows the value as set by the profile, with the reason, as module holds do), beside the check. Each entry declares a merge rule (required set, stricter value, first source wins) so no source relaxes another; an Enforced profile adds and never removes (as for policy files); applying needs the right to change the setting on the project, and a setting that must not be set from a profile (a secret, an approval gate) is marked check only with its reason. The phase opens with a design recorded in `docs/decisions.md` and signed off by the user, covering the first settings registered (candidates: module state through `module_demands`, default scoring model, workflow types, terminology) and the nested-project rule for a child project. Bundles, policy files and the Traceability MCP tools carry the new rows.
 - **Tests:** apply writes the value once, audited, and a second apply changes nothing; lock refuses the project's edit through the API and shows the reason; merge rules per entry; an Enforced profile cannot remove a requirement; a check-only entry refuses apply; authorisation (a caller without the setting's right cannot apply by attaching a profile); bundle and policy-file round trip; Storybook and Playwright for the locked state.
+- **Done 2026-12-20:** see `docs/decisions.md` ("Phase 4b, profiles force and set project configuration") and `docs/modules.md` section 4l39. Your answers (**Decided by: User**): the first settings are the Workflow rules, the default scoring model, terminology and module state; a value is written automatically (profile save, project create, move, attach, import, the scheduled reconcile) plus an explicit Apply now; a row is Report only, Apply once or Apply and lock on any profile; **the stricter rule wins** where profiles disagree. **Interpretation (Agent):** "stricter wins" is one merge rule per setting (stricter for an ordered choice, union for a set, first source for an unordered choice or a mapping entry), so no source relaxes another. **Deviation:** a project's own rows carry no settings and no lock (a value a project could set and lift itself would lock nothing). **Reset:** migration `0246` was edited in place and `0247` added, so a local database that ran `0246` must be reset. The fresh-AI check of the two new MCP tools belongs to Phase 17.
 
 ### Phase 5. Refuse a rule-breaking link when it is made (item 12)
 

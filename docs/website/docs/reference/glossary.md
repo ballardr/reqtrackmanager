@@ -120,7 +120,7 @@ The place a record sits in the project's component and category tree. A record o
 
 #### Configuration requirement
 
-What a project must have set up: a module (or a part of one) that is on, or a configuration check that passes, such as a compliance standard being assigned. Each has a level (Informational, Warning or Required); a Required requirement that is not met refuses a stage or manual baseline. A requirement whose module is off reports "Module not enabled" and is never skipped, and only an Enforced governance profile keeps its module on. See [Configuration requirements](../modules/traceability-governance-module/configuration-requirements.md).
+What a project must have set up: a module (or a part of one) that is on, a configuration check that passes, such as a compliance standard being assigned, or a project setting that holds a value. A profile's module or setting row can also apply the value once or apply and lock it. Each has a level (Informational, Warning or Required); a Required requirement that is not met refuses a stage or manual baseline. A requirement whose module is off reports "Module not enabled" and is never skipped, and only an Enforced governance profile keeps its module on. See [Configuration requirements](../modules/traceability-governance-module/configuration-requirements.md).
 
 #### Connection
 

@@ -4,7 +4,7 @@ sidebar_position: 53.7
 
 # Configuration requirements
 
-A **configuration requirement** says what a project must have set up: a module (or a part of one) that is on, or a **configuration check** that passes, such as a compliance standard being assigned. Each requirement has a level, and a requirement at the **Required** level refuses a stage or manual baseline while it is not met.
+A **configuration requirement** says what a project must have set up: a module (or a part of one) that is on, a **configuration check** that passes, such as a compliance standard being assigned, or a project **setting** that holds a value. Each requirement has a level, and a requirement at the **Required** level refuses a stage or manual baseline while it is not met. A governance profile can also write a module or setting to its projects and keep it there ([Applying and locking](#applying-and-locking)).
 
 ## Rows
 
@@ -12,6 +12,7 @@ A **configuration requirement** says what a project must have set up: a module (
 | --- | --- | --- |
 | **Module** | A module, or one part of it, is on in the project. | Compliance |
 | **Check** | A check provided by a module passes for the project. | A compliance standard is assigned; every workflow has a diagram |
+| **Setting** | A project setting holds a value. Only a governance profile requires a setting. | Workflow flow check: Steps required; Terminology: Stage is "Horizon" |
 
 | Level | What it causes |
 | --- | --- |
@@ -20,6 +21,30 @@ A **configuration requirement** says what a project must have set up: a module (
 | **Required** | Also refuses a stage baseline or a manual baseline while the requirement is not met. Approvals and record moves are not refused. |
 
 Where several sources name the same requirement, the strictest level applies and each source is named.
+
+## Applying and locking
+
+Each module row and setting row has an **Action**. A check is always **Report only**.
+
+| Action | What it does |
+| --- | --- |
+| **Report only** | A project that does not hold the value is reported, nothing is changed. |
+| **Apply once** | The value is written to each project the profile reaches. The project may change it later; the status then shows the difference. |
+| **Apply and lock** | The value is written and kept. The project cannot change it to anything weaker: the setting's own screen shows the field as unavailable and names the profile, and a change made through the API is refused. A project may set a stricter value. |
+
+The value is written when the profile is saved, when a project is created, moved, attached or imported, on the scheduled reconcile and on **Apply now** (a row of the actions menu on the profile's **Configuration** tab and on a project's status table). **Apply now** writes the value again, replacing a value the project has changed since.
+
+Where several profiles require the same setting, none relaxes another: for an ordered choice the stricter value applies, a list of values takes the union, and for any other choice (and each entry of a mapping such as Terminology) the first source applies, an Enforced profile first and then by profile name.
+
+| Setting | Value |
+| --- | --- |
+| Workflow flow check, Workflow type rule, Workflow review guard | A choice, applied by the Workflow Capture settings. |
+| Workflow common step types | A set of step types. |
+| Terminology | A term for each noun a project renames (an entry left empty is not required). |
+| Default scoring model | A model for each scoring scheme. |
+| AI approvals | Report only: it decides who may approve a record, so a profile never changes it. |
+
+A person without the right to change a setting in a project applies nothing there; a module is switched on only by a person, never by a scheduled run.
 
 ## The checks
 

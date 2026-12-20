@@ -26304,3 +26304,70 @@ The new table is a project-scoped definition table, so the nested-project questi
 ### Verification
 
 Backend: `modules/traceability/tests/test_configuration_requirements.py` (rows and validation, options, nesting, the merge of levels, the Enforced hold, report-only for other sources, a module that is off never skipped, an unavailable check, both checks, baseline refusal and preview, the health figure, a member without the right, bundle round trip, profile delete and the registry) and a policy-file round trip in `test_governance_policy_files.py`. Frontend: Storybook stories for the profile tab, the project panel and the required-by notes (with `LongText` variants), and `tests/playwright/tests/modules/traceability/configuration-requirements.spec.ts`.
+
+## Platform review, December 2026 (second review): Phase 4b, profiles force and set project configuration (2026-12-20)
+
+Review item 17: a governance profile can write a value to the projects it reaches and keep it there, not only report a mismatch. Built on the Phase 4 rows and registry, so nesting, bundles, policy files, MCP tools and the screens come with them. The settings are registered through a generic extension point (`ModuleDefinition.configuration_settings`, `ProjectConfigurationSetting`), with the settings of core in `services/configuration_settings_core.py`; no core file names a module.
+
+```mermaid
+flowchart LR
+    R["Rows: kind, key, level, enforcement, value"] --> M["Merge per setting: stricter wins, union, first source"]
+    M --> A["reconcile_project"]
+    T["Triggers: profile save, project create, move, attach, import, scheduled reconcile, Apply now"] --> A
+    A -->|"apply or lock, value not met"| W["Setting's own writer (audited)"]
+    W --> K["configuration_applications marker"]
+    A -->|"check"| S["Status now"]
+    L["Project's own edit route"] --> G["require_locked_values_held"]
+    G -->|"below the lock"| X["409 naming the profile"]
+```
+
+### Decisions
+
+| Decision | Outcome | Decided by |
+| --- | --- | --- |
+| First settings | Workflow rules (content rule, type rule, review guard, common step types), Default scoring model, Terminology and module state. AI approvals is registered as check only. | User |
+| When a value is written | Automatically on profile save and on project create, move, attach, import and the scheduled reconcile, plus an explicit **Apply now**. | User |
+| Row modes | Report only, Apply once, Apply and lock, on any profile. | User |
+| Conflicts | **The stricter rule wins** (the user changed this from "Enforced always wins"). Read as one merge rule per setting: an ordered choice takes the stricter value, a set takes the union, an unordered choice or a mapping entry takes the first source (Enforced profiles first, then by profile name). No source relaxes another. This is an interpretation of the one sentence. | User, interpretation by Agent |
+| Apply once | A marker (`configuration_applications`) holds the value last written. A later change by the project is kept and the check reports the difference; a changed required value, or Apply now, writes again. | Agent |
+| Lock | Each editing route calls `require_locked_values_held` after the write and before the commit, so every route form (a choice, a cleared choice that falls back to a weaker default, a removed mapping entry) is judged by the value in effect. A violation is a 409 naming the profile. A project may set a value stricter than the lock. | Agent |
+| Who owns setting rows | Only a profile. A project's own rows are modules and checks with Report only or Apply once; its own Apply and lock on a module is refused (422), since a project could lift it itself. | Agent |
+| Rights | An actor without the right to change the setting applies nothing (the result is skipped); a module is switched on only with a person as the actor. Each write is in a savepoint, so one refusal does not stop the others. | Agent |
+| Check only | A setting that decides who may approve (`core:allow_ai_approvals`) can only be checked; the registry entry gives the reason and apply or lock is refused. | Agent |
+| A module row set to Apply and lock | Counts as a binding demand like an Enforced profile's, so the module stays on. | Agent |
+| Bundles | The rows (with `enforcement` and `value`) travel in the profile, policy-file and setup-file exports and in the project export. The apply markers (`configuration_applications`) are **not** exported: they are derived state (the value last written in this installation), and an import reconciles the project afresh, which writes the value again where it is not held. | Agent |
+
+### What was built
+
+| Area | Outcome |
+| --- | --- |
+| Seams | `ProjectConfigurationSetting`, `SettingChoice`, `SettingKey`, `SettingValueType` and `Enforcement` in `modules/seams.py`; `ConfigurationRequirement` gained kind `setting`, `value` and `enforcement`; registry `configuration_settings` and `get_configuration_settings()`. |
+| Services | `configuration_setting_values.py` (normalise, combine, satisfies, describe), `configuration_enforcement.py` (reconcile, locks), `configuration_settings_core.py` (terminology, default scoring model, AI approvals), `terminology.set_terminology` (the shared writer). |
+| Data | Migration `0246` edited in place (`value`, `enforcement`; the branch is unreleased) and `0247` (`configuration_applications`). **A local database that ran `0246` must be reset.** |
+| Triggers | `managed_grants.sync_project`, `sync_organization` and `reconcile_all` call the new service; project create, project import and organisation import call it directly. |
+| Routes | `POST /profiles/{id}/configuration/apply`, `POST /configuration-requirements/apply`, `GET /projects/{id}/configuration-locks` (any project member). |
+| Editing routes that enforce a lock | Terminology, default scoring model and the four Workflow Capture settings. |
+| MCP | `apply_project_configuration_requirements` and `apply_profile_configuration_requirements`; the rows doc, guidance and generated reference are updated. |
+| Frontend | A Setting kind, Action and a value editor in `ConfigurationSettingsFields`; Apply now on the profile tab and the project status table; `SettingLockNote` and `useConfigurationLocks` on the terminology, scoring and Workflow settings screens. |
+| Seeds | The demonstration profile "Engineering baseline" requires AI approvals to be not allowed (report only, a setting row that every demonstration project meets). An apply or lock row is not seeded: it would rewrite the terminology or workflow rules every demonstration project shows. |
+
+### Nested projects
+
+No new project-scoped definition table. A project's setting rows come only from profiles, which already reach child projects through the profile's target; the project's own module and check rows nest as in Phase 4. (**Decided by: Agent**.)
+
+### Security review (identify, verify, remediate)
+
+| Area | Check | Result |
+| --- | --- | --- |
+| Authorization of apply | The apply routes need the same rights as the rows' write; the engine skips a project whose actor lacks the right to change the setting and never raises a person's rights. | Tested (member without the right). |
+| Approval gates | A setting that decides who approves is check only; apply and lock are refused at write and at apply. | Tested. |
+| Lock bypass | The lock is judged after every route form of the write, including a cleared choice and a removed mapping entry. | Tested. |
+| Relaxing a requirement | The merge never lowers a requirement; an Enforced profile adds and never removes. | Tested. |
+| Tenant isolation | A row names only a setting of a module the organisation has; a bundle row naming one it lacks is skipped with a warning. | Tested (round trip). |
+| Disclosure | The locks route returns names, profile names and the value required, and is readable by project members, who see the same value in the setting they edit. | Reviewed. |
+| Audit | A write by a profile is audited by the setting's own writer; apply results carry counts and keys only. | Tested. |
+| Logging and secrets | No new secret and no Restricted-classified value. | Reviewed. |
+
+### Verification
+
+Backend: `modules/traceability/tests/test_configuration_settings.py` (value rules, row validation, source combination, apply once, drift, Apply now, re-apply on a changed value, a stricter project, lock refusal, mapping and scoring locks, check only, module off, module apply and lock, a member without the right, bundle round trip, project view and the locks read) with the Traceability suite and the guard tests. Frontend: stories for the profile tab, the project panel, the lock note, the scoring settings and the Workflow content panel (with `LongText` variants), and `tests/playwright/tests/modules/traceability/configuration-settings.spec.ts`. The fresh-AI check of the new MCP tools belongs to the plan's MCP verification phase.

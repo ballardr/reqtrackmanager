@@ -752,7 +752,7 @@ def set_axis_thresholds(
 
 def set_default_model(
     db: Session, organization_id: UUID, scheme: ScoringSchemeDefinition, model_key: str | None, *,
-    project_id: UUID | None, actor_id: UUID,
+    project_id: UUID | None, actor_id: UUID | None,
 ) -> None:
     """Sets (or, with `model_key=None`, clears so it inherits) the org's or
     a project's default model, and audit-logs it.

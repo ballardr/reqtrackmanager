@@ -54,7 +54,7 @@ from app.models.project import OrgGroupProjectRole, Project, ProjectGroup, Proje
 from app.models.user import User
 from app.modules import registry
 from app.modules.seams import EVERY_PROJECT, ApproverRole, ManagedGroupProvider, RequiredGroup, RequirementReach
-from app.services import engagement, group_audit, rbac
+from app.services import configuration_enforcement, engagement, group_audit, rbac
 from app.services.audit import log_event
 from app.services.group_audit import GroupRef, GroupSource
 from app.services.membership_notifications import (
@@ -487,9 +487,11 @@ def reconcile_organization(
 
 
 def reconcile_all(db: Session) -> None:
-    """Reconciles every organisation and commits each one: the scheduled safety net for a change no route reconciled."""
+    """Reconciles every organisation (required groups, and the configuration requirements that write a value) and commits each
+    one: the scheduled safety net for a change no route reconciled."""
     for organization_id in db.scalars(select(Organization.id).order_by(Organization.id)).all():
         reconcile_organization(db, organization_id, actor=None)
+        configuration_enforcement.reconcile_organization(db, organization_id, actor=None)
         db.commit()
 
 
@@ -505,12 +507,14 @@ def sync_project(db: Session, project: Project, *, actor: User | None, by_token:
     """
     change = reconcile_project(db, project, actor=actor, notify_managers=not by_token)
     refuse_access_change_by_token([change], by_token=by_token)
+    configuration_enforcement.sync_project(db, project, actor=actor)
 
 
 def sync_organization(db: Session, organization_id: uuid.UUID, *, actor: User | None, by_token: bool = False) -> None:
     """`sync_project` for every project of the organisation."""
     changes = reconcile_organization(db, organization_id, actor=actor, notify_managers=not by_token)
     refuse_access_change_by_token(changes, by_token=by_token)
+    configuration_enforcement.sync_organization(db, organization_id, actor=actor)
 
 
 def sync_every_organization(db: Session, *, actor: User | None, by_token: bool = False) -> None:

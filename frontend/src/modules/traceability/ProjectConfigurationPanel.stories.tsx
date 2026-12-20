@@ -2,11 +2,11 @@ import type { Meta, StoryObj } from "@storybook/react-vite";
 import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
-import { buildProject, withRouter, withToast } from "../../testing/storybook-helpers";
+import { buildProject, buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { expectStressStable, STRESS_TEXT } from "../../testing/stressFixtures";
 import { TextStress } from "../../testing/TextStress";
 import {
-  buildProjectConfiguration, CONFIGURATION_ROWS, mockGets, ORG_ID, PROJECT_ID, projectConfigurationUrl,
+  buildProjectConfiguration, CONFIGURATION_ROWS, CONFIGURATION_SETTING_RESULTS, CONFIGURATION_SETTING_ROWS, mockGets, ORG_ID, PROJECT_ID, projectConfigurationUrl,
 } from "./policyFixtures";
 import { ProjectConfigurationPanel } from "./ProjectConfigurationPanel";
 
@@ -19,7 +19,7 @@ const meta: Meta<typeof ProjectConfigurationPanel> = {
   title: "Modules/Governance/ProjectConfigurationPanel",
   component: ProjectConfigurationPanel,
   args: { projectId: PROJECT_ID },
-  decorators: [withRouter("/"), withToast()],
+  decorators: [withStatefulAuth(buildUser({ ui_preferences: {} })), withRouter("/"), withToast()],
   beforeEach: () => mockGets(reads()),
 };
 export default meta;
@@ -78,6 +78,41 @@ export const AReaderWhoCannotManageSeesOnlyWhatApplies: Story = {
   },
 };
 
+const withSettings = () => {
+  const data = buildProjectConfiguration(true);
+  data.results = [...data.results, ...CONFIGURATION_SETTING_RESULTS.map((r) => ({ ...r }))];
+  data.effective = [
+    ...data.effective, ...CONFIGURATION_SETTING_ROWS.map((requirement) => ({ requirement: { ...requirement }, source: "Assurance profile" })),
+  ];
+  return data;
+};
+
+export const SettingsShowTheirRequiredAndCurrentValue: Story = {
+  beforeEach: () => mockGets(reads(withSettings())),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const status = within(await canvas.findByRole("table", { name: "Configuration requirement status" }));
+    const row = status.getByRole("cell", { name: "Workflow flow check" }).closest("tr")!;
+    await expect(within(row).getByText("Apply and lock")).toBeInTheDocument();
+    await expect(within(row).getByText("Steps required")).toBeInTheDocument();
+    await expect(within(row).getByText("Workflow flow check is Steps optional; Steps required is required.")).toBeInTheDocument();
+  },
+};
+
+export const ApplyNowWritesTheRequirementsAgain: Story = {
+  beforeEach: () => mockGets(reads(withSettings())),
+  play: async ({ canvasElement }) => {
+    spyOn(api, "post").mockResolvedValue({ results: [{ project_id: PROJECT_ID, key: "x", outcome: "applied", message: "" }] });
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByRole("button", { name: "Status actions" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Apply now" }));
+    const dialog = within(await within(document.body).findByRole("dialog", { name: "Apply configuration requirements" }));
+    await userEvent.click(dialog.getByRole("button", { name: "Apply now" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${projectConfigurationUrl}/apply`));
+    await expect(await within(document.body).findByText("Applied 1, unchanged 0, skipped 0, refused 0 across 1 project.")).toBeInTheDocument();
+  },
+};
+
 export const NoRequirementInForce: Story = {
   beforeEach: () => mockGets(reads({ ...buildProjectConfiguration(false), effective: [] })),
   play: async ({ canvasElement }) => {
@@ -97,6 +132,7 @@ export const LongText: Story = {
           data.results[0].name = STRESS_TEXT.name;
           data.results[1].failures[0].message = STRESS_TEXT.name;
           data.effective[0].source = STRESS_TEXT.name;
+          data.results.push({ ...CONFIGURATION_SETTING_RESULTS[0], name: STRESS_TEXT.name, required: STRESS_TEXT.name, current: STRESS_TEXT.name });
         }
         return data;
       },

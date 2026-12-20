@@ -49,6 +49,7 @@ from app.modules.seams import (
     PolicyResolver,
     ProfileContributor,
     ProjectConfigurationCheck,
+    ProjectConfigurationSetting,
     ProjectDefinitionKind,
     RecordColumnContributor,
     RecordListFilter,
@@ -3096,6 +3097,8 @@ class ModuleDefinition:
             reported (`project_module_demands`).
         configuration_checks: `ProjectConfigurationCheck`s: facts about a project's configuration a policy can require
             (`get_configuration_checks`; evaluated by `services.configuration_requirements`).
+        configuration_settings: `ProjectConfigurationSetting`s: project settings a governance profile can require, apply or
+            lock (`get_configuration_settings`; enforced by `services.configuration_enforcement`).
         definition_kinds: `ProjectDefinitionKind`s: the kinds of policy a project defines for itself that this module owns,
             so what limits project definitions covers them (`services.project_definitions`).
     """
@@ -3215,6 +3218,7 @@ class ModuleDefinition:
     hold_provider: ModuleHoldProvider | None = None
     module_demands: tuple[ModuleDemandProvider, ...] = field(default=())
     configuration_checks: tuple[ProjectConfigurationCheck, ...] = field(default=())
+    configuration_settings: tuple[ProjectConfigurationSetting, ...] = field(default=())
     definition_kinds: tuple[ProjectDefinitionKind, ...] = field(default=())
     setup_file: SetupFileDefinition | None = None
     configuration_sections: tuple[ConfigurationSection, ...] = field(default=())
@@ -3248,6 +3252,7 @@ class ModuleDefinition:
         named += [(h.sub_component, f"health provider {h.key!r}") for h in self.health_providers]
         named += [(f.sub_component, f"rule condition field {f.key!r}") for f in self.rule_condition_fields]
         named += [(c.sub_component, f"configuration check {c.key!r}") for c in self.configuration_checks]
+        named += [(c.sub_component, f"configuration setting {c.key!r}") for c in self.configuration_settings]
         for sub_key, what in named:
             if sub_key is not None and sub_key not in declared:
                 raise ValueError(f"Module {self.key!r}: {what} names undeclared sub-component {sub_key!r}.")
@@ -3257,6 +3262,9 @@ class ModuleDefinition:
         configuration_check_keys = [c.key for c in self.configuration_checks]
         if len(set(configuration_check_keys)) != len(configuration_check_keys):
             raise ValueError(f"Module {self.key!r}: duplicate configuration check key.")
+        configuration_setting_keys = [c.key for c in self.configuration_settings]
+        if len(set(configuration_setting_keys)) != len(configuration_setting_keys):
+            raise ValueError(f"Module {self.key!r}: duplicate configuration setting key.")
         health_keys = [h.key for h in self.health_providers]
         if len(set(health_keys)) != len(health_keys):
             raise ValueError(f"Module {self.key!r}: duplicate health provider key.")
@@ -5849,6 +5857,21 @@ def get_configuration_checks() -> dict[str, tuple[str, ProjectConfigurationCheck
         f"{key}:{check.key}": (key, check)
         for key, definition in get_module_registry().items() for check in definition.configuration_checks
     }
+
+
+def get_configuration_settings() -> dict[str, tuple[str, ProjectConfigurationSetting]]:
+    """Every project setting a profile can require as `{"<module key>:<key>": (module key, setting)}`: the core settings
+    (`services.configuration_settings_core`, module key `core`) first, then each module's `configuration_settings` in
+    registry order."""
+    from app.services.configuration_settings_core import CORE_MODULE_KEY, CORE_SETTINGS
+
+    found: dict[str, tuple[str, ProjectConfigurationSetting]] = {
+        f"{CORE_MODULE_KEY}:{setting.key}": (CORE_MODULE_KEY, setting) for setting in CORE_SETTINGS
+    }
+    for key, definition in get_module_registry().items():
+        for setting in definition.configuration_settings:
+            found[f"{key}:{setting.key}"] = (key, setting)
+    return found
 
 
 def get_health_providers() -> list[tuple[str, HealthProvider]]:

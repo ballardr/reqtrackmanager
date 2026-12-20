@@ -70,8 +70,9 @@ from app.schemas.project import (
     TerminologyUpdate,
     UnjoinedProjectListItemOut,
 )
-from app.services import group_membership, managed_grants, module_use
+from app.services import configuration_enforcement, group_membership, managed_grants, module_use
 from app.services import tags as tag_service
+from app.services import terminology as terminology_service
 from app.services.activity_kinds import entity_groups
 from app.services.audit import log_event
 from app.services.bundle_common import bundle_size, iter_bundle_file
@@ -340,6 +341,7 @@ def create_project(
         )
     # What governance and other modules require the new project to hold (`services.managed_grants`).
     managed_grants.reconcile_project(db, project, actor=current_user)
+    configuration_enforcement.sync_project(db, project, actor=current_user)
     db.commit()
     db.refresh(project)
     return _project_out_with_redacted_parent(db, current_user, project)
@@ -1086,9 +1088,8 @@ def update_terminology(
     db: Session = Depends(get_db),
 ):
     """Sets per-project terminology overrides (C-C-03), e.g. {"stage": "Horizon"}."""
-    project.terminology = payload.terminology
-    log_event(db, entity_type="project", entity_id=project_id, action="terminology_updated",
-              actor_id=current_user.id, project_id=project_id, organization_id=project.organization_id)
+    terminology_service.set_terminology(db, project, payload.terminology, actor_id=current_user.id)
+    configuration_enforcement.require_locked_values_held(db, project, "core:terminology")
     db.commit()
     db.refresh(project)
     return _project_out_with_redacted_parent(db, current_user, project)

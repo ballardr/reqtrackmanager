@@ -1,8 +1,9 @@
 """
 Module: modules.traceability.configuration_policy
 
-The configuration requirements of governance: the modules (or parts of modules) a project must have on and the project
-configuration checks it must pass, set by a governance profile or by a project. Registered as the
+The configuration requirements of governance: the modules (or parts of modules) a project must have on, the project
+configuration checks it must pass and the values of project settings it must hold, set by a governance profile (settings)
+or by a profile or a project (modules and checks). Registered as the
 `GovernanceSeam.CONFIGURATION_REQUIREMENTS` resolver, a profile contributor, a project bundle entry and the module's
 demand on other modules (`ModuleDefinition.module_demands`).
 
@@ -13,12 +14,17 @@ Responsibilities:
   level of its sources.
 - Describe a profile's rows and a project's effective policy with where each row came from (`profile_rows`,
   `project_policy`) and what a row may name (`options`), for the screens.
+- Combine the sources of one requirement so none relaxes another: the strictest level and enforcement, and for a
+  setting the value its type's rule gives (`services.configuration_setting_values`).
 - Say which modules the sources ask to be on (`project_demands`, `organization_demands`): kept on for an Enforced profile,
   reported for every other source.
 - Count, export and import a profile's rows (`count_rows`, `export_rows`, `import_rows`) and a project's own rows.
 
 Design decisions:
-- Only an Enforced profile keeps a module on. A Default or opted-in profile, a project's own rows and the module of a
+- A setting row belongs to a profile only: a project sets its own settings directly, and a row a project could set and
+  lift itself would lock nothing. A setting named as check only (`ProjectConfigurationSetting.check_only_reason`) takes no
+  `apply` or `lock`, whatever the profile.
+- Only an Enforced profile, or a module row set to `lock`, keeps a module on. A Default or opted-in profile, a project's own rows and the module of a
   required check report that the module is not enabled when it is off, and a requirement at the `required` level then
   refuses a stage or manual baseline, so a project cannot lock a module on for itself.
 - A policy only tightens: the rows of every applicable profile and of the project's policy are all kept and the strictest
@@ -27,8 +33,8 @@ Design decisions:
 - A row names a module or check by its registry key, so a module needs no edit here for a check of its own.
 - Import writes a project's rows without per-row audit events: the import itself is the recorded act.
 
-Dependencies: `profile_resolution`, `services.project_definitions`, `services.project_hierarchy`, `modules.registry`,
-`models`.
+Dependencies: `profile_resolution`, `services.project_definitions`, `services.project_hierarchy`,
+`services.configuration_setting_values`, `services.configuration_enforcement`, `modules.registry`, `models`.
 """
 
 from __future__ import annotations
@@ -47,11 +53,15 @@ from app.models.project import Project
 from app.modules import registry
 from app.modules.seams import (
     CONFIGURATION_LEVELS,
+    ENFORCEMENTS,
     ConfigurationRequirement,
     ConfigurationRequirementPolicy,
     ModuleDemand,
     ModuleDemandProvider,
+    ProjectConfigurationSetting,
+    SettingValueType,
     configuration_level,
+    enforcement_of,
 )
 from app.modules.traceability._shared import CONFIGURATION_DEFINITION_KIND, removal_actor_id
 from app.modules.traceability.enums import ProfileOutcome
@@ -65,9 +75,12 @@ from app.modules.traceability.profile_resolution import (
     project_names,
     rows_for_all_profiles,
 )
+from app.services import configuration_setting_values as setting_values
 from app.services import project_definitions
 from app.services.audit import change_detail, log_event
+from app.services.configuration_enforcement import setting_context
 from app.services.configuration_requirements import level_rank
+from app.services.configuration_settings_core import CORE_MODULE_KEY
 from app.services.project_hierarchy import get_project_chain_ids
 
 PROFILE_AUDIT_ENTITY_TYPE = "governance_profile"
@@ -116,9 +129,14 @@ class ProjectConfigurationPolicy:
 
 def _requirement(row: GovernanceConfigurationRequirement) -> ConfigurationRequirement:
     return ConfigurationRequirement(
-        kind="check" if row.kind == "check" else "module", key=row.key, level=configuration_level(row.level) or "required",
-        sub_component=row.sub_component,
+        kind=_kind_of(row.kind), key=row.key, level=configuration_level(row.level) or "required",
+        sub_component=row.sub_component, value=row.value, enforcement=enforcement_of(row.enforcement) or "check",
     )
+
+
+def _kind_of(kind: str) -> Literal["module", "check", "setting"]:
+    """A stored kind as one of the three; an unknown one reads as a module."""
+    return "check" if kind == "check" else "setting" if kind == "setting" else "module"
 
 
 def _order_key(row: ConfigurationRequirement) -> tuple[str, str, str]:
@@ -130,7 +148,10 @@ def _values(rows: Sequence[ConfigurationRequirement] | None) -> list[dict[str, A
     if rows is None:
         return None
     return [
-        {"kind": r.kind, "key": r.key, "sub_component": r.sub_component, "level": r.level}
+        {
+            "kind": r.kind, "key": r.key, "sub_component": r.sub_component, "level": r.level, "enforcement": r.enforcement,
+            **({"value": r.value} if r.kind == "setting" else {}),
+        }
         for r in sorted(rows, key=_order_key)
     ]
 
@@ -146,20 +167,28 @@ def _offered(db: Session, organization_id: uuid.UUID, module_key: str, sub_compo
     return sub_component is None or registry.is_org_module_subcomponent_enabled(db, organization_id, module_key, sub_component)
 
 
-def _validated(db: Session, rows: Sequence[ConfigurationRequirement], *, organization_id: uuid.UUID) -> list[ConfigurationRequirement]:
-    """`rows` after checking the kinds, keys, parts and levels and that no row repeats.
+def _validated(
+    db: Session, rows: Sequence[ConfigurationRequirement], *, organization_id: uuid.UUID, owned_by_profile: bool,
+) -> list[ConfigurationRequirement]:
+    """`rows` after checking the kinds, keys, parts, levels, enforcements and values and that no row repeats; a setting's
+    value is returned in its canonical form.
 
     Raises:
-        HTTPException: 404 for a module, part or check the organisation does not have; 422 for an unknown level, a part on
-            a check row, a repeated row or too many rows.
+        HTTPException: 404 for a module, part, check or setting the organisation does not have; 422 for an unknown level or
+            enforcement, a part on a check or setting row, a setting row on a project, a value the setting does not accept,
+            `apply` or `lock` on a check or a check-only setting, a repeated row or too many rows.
     """
     if len(rows) > MAX_ROWS:
         raise _unprocessable(f"A policy has at most {MAX_ROWS} rows.")
     checks = registry.get_configuration_checks()
+    available = registry.get_configuration_settings()
     seen: set[tuple[str, str, str]] = set()
+    valid: list[ConfigurationRequirement] = []
     for row in rows:
         if row.level not in CONFIGURATION_LEVELS:
             raise _unprocessable("A requirement's level is informational, warning or required.")
+        if row.enforcement not in ENFORCEMENTS:
+            raise _unprocessable("A requirement is checked, applied or locked.")
         if row.kind == "module":
             definition = registry.get_module(row.key)
             if definition is None or not _offered(db, organization_id, row.key, None):
@@ -168,17 +197,52 @@ def _validated(db: Session, rows: Sequence[ConfigurationRequirement], *, organiz
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "That part of the module does not exist.")
             if row.sub_component is not None and not _offered(db, organization_id, row.key, row.sub_component):
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "That part of the module is not available to this organisation.")
-        else:
+            if row.enforcement == "lock" and not owned_by_profile:
+                raise _unprocessable("A project cannot lock a module on for itself.")
+        elif row.kind == "check":
             entry = checks.get(row.key)
             if entry is None or not _offered(db, organization_id, entry[0], entry[1].sub_component):
                 raise HTTPException(status.HTTP_404_NOT_FOUND, "That check is not available to this organisation.")
             if row.sub_component is not None:
                 raise _unprocessable("A check names no part of a module.")
+            if row.enforcement != "check":
+                raise _unprocessable("A check is only reported; it is not applied or locked.")
+        else:
+            row = _validated_setting(db, row, organization_id=organization_id, owned_by_profile=owned_by_profile, available=available)
         key = _order_key(row)
         if key in seen:
-            raise _unprocessable("A module, part or check appears once.")
+            raise _unprocessable("A module, part, check or setting appears once.")
         seen.add(key)
-    return list(rows)
+        valid.append(row)
+    return valid
+
+
+def _validated_setting(
+    db: Session, row: ConfigurationRequirement, *, organization_id: uuid.UUID, owned_by_profile: bool,
+    available: Mapping[str, tuple[str, ProjectConfigurationSetting]],
+) -> ConfigurationRequirement:
+    """A setting row with its value in canonical form.
+
+    Raises:
+        HTTPException: as `_validated`, for a setting row.
+    """
+    entry = available.get(row.key)
+    if entry is None or (entry[0] != CORE_MODULE_KEY and not _offered(db, organization_id, entry[0], entry[1].sub_component)):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "That setting is not available to this organisation.")
+    setting = entry[1]
+    if not owned_by_profile:
+        raise _unprocessable("A project sets its own settings directly; only a profile requires a value.")
+    if row.sub_component is not None:
+        raise _unprocessable("A setting names no part of a module.")
+    if row.enforcement != "check" and setting.check_only_reason is not None:
+        raise _unprocessable(f"{setting.name} can only be checked: {setting.check_only_reason}")
+    order, _ = setting_context(db, organization_id, setting)
+    keys = setting.keys(db, organization_id) if setting.keys is not None else ()
+    try:
+        value = setting_values.normalise(setting, row.value, order, keys)
+    except setting_values.InvalidSettingValue as error:
+        raise _unprocessable(str(error)) from error
+    return ConfigurationRequirement(row.kind, row.key, row.level, None, row.sources, value, row.enforcement)
 
 
 def _replace(
@@ -191,7 +255,7 @@ def _replace(
     for row in sorted(rows or (), key=_order_key):
         db.add(GovernanceConfigurationRequirement(
             profile_id=profile_id, project_id=project_id, kind=row.kind, key=row.key, sub_component=row.sub_component,
-            level=row.level,
+            level=row.level, value=row.value if row.kind == "setting" else None, enforcement=row.enforcement,
         ))
     db.flush()
 
@@ -223,7 +287,7 @@ def set_profile_rows(
     Raises:
         HTTPException: as `_validated`.
     """
-    valid = _validated(db, rows, organization_id=profile.organization_id)
+    valid = _validated(db, rows, organization_id=profile.organization_id, owned_by_profile=True)
     before = _stored(db, profile_id=profile.id, project_id=None)
     _replace(db, profile_id=profile.id, project_id=None, rows=valid)
     log_event(
@@ -249,7 +313,7 @@ def set_project_rows(
     """
     if rows:
         project_definitions.require_may_define(db, project, CONFIGURATION_DEFINITION_KIND)
-    valid = _validated(db, rows or (), organization_id=project.organization_id)
+    valid = _validated(db, rows or (), organization_id=project.organization_id, owned_by_profile=False)
     before = _stored(db, profile_id=None, project_id=project.id)
     _replace(db, profile_id=None, project_id=project.id, rows=valid)
     log_event(
@@ -311,24 +375,44 @@ def _merge(
     return sourced, own, ancestor
 
 
-def combined_requirements(sourced: Sequence[SourcedRequirement]) -> tuple[ConfigurationRequirement, ...]:
-    """One requirement per kind, key and part: the strictest level of its sources, listing them in the order met, with the
-    project's own rows named `PROJECT_SOURCE` or `PARENT_PROJECT_SOURCE`."""
+def _combined_value(db: Session, project_id: uuid.UUID, key: str, found: Sequence[Any]) -> Any:
+    """The value the sources of a setting give together (`setting_values.combine`); the first source's when the setting is
+    no longer registered or a stored value no longer fits it."""
+    from app.services.rbac import _project_organization_id
+
+    entry = registry.get_configuration_settings().get(key)
+    organization_id = _project_organization_id(db, project_id)
+    if entry is None or organization_id is None:
+        return found[0]
+    order, _ = setting_context(db, organization_id, entry[1])
+    try:
+        return setting_values.combine(entry[1], found, order)
+    except (TypeError, AttributeError):
+        return found[0]
+
+
+def combined_requirements(
+    db: Session, project_id: uuid.UUID, sourced: Sequence[SourcedRequirement],
+) -> tuple[ConfigurationRequirement, ...]:
+    """One requirement per kind, key and part, so no source relaxes another: the strictest level, the strongest enforcement
+    and, for a setting, the value its type's rule gives over the sources (strongest source first). Sources are listed in the
+    order met, with the project's own rows named `PROJECT_SOURCE` or `PARENT_PROJECT_SOURCE`."""
     names = {"project": PROJECT_SOURCE, "parent_project": PARENT_PROJECT_SOURCE}
-    merged: dict[tuple[str, str, str], ConfigurationRequirement] = {}
+    grouped: dict[tuple[str, str, str], list[tuple[ConfigurationRequirement, str]]] = defaultdict(list)
     for item in sourced:
-        row = item.requirement
-        key = _order_key(row)
-        source = names.get(item.source, item.source)
-        existing = merged.get(key)
-        if existing is None:
-            merged[key] = ConfigurationRequirement(row.kind, row.key, row.level, row.sub_component, (source,))
-        else:
-            level = row.level if level_rank(row.level) > level_rank(existing.level) else existing.level
-            merged[key] = ConfigurationRequirement(
-                row.kind, row.key, level, row.sub_component, tuple(dict.fromkeys((*existing.sources, source))),
-            )
-    return tuple(merged[key] for key in sorted(merged))
+        grouped[_order_key(item.requirement)].append((item.requirement, names.get(item.source, item.source)))
+    combined: list[ConfigurationRequirement] = []
+    for key in sorted(grouped):
+        rows = [row for row, _ in grouped[key]]
+        first = rows[0]
+        level = max((row.level for row in rows), key=level_rank)
+        enforcement = max((row.enforcement for row in rows), key=ENFORCEMENTS.index)
+        value = _combined_value(db, project_id, first.key, [row.value for row in rows]) if first.kind == "setting" else None
+        combined.append(ConfigurationRequirement(
+            first.kind, first.key, level, first.sub_component, tuple(dict.fromkeys(name for _, name in grouped[key])),
+            value, enforcement,
+        ))
+    return tuple(combined)
 
 
 def resolve_project_policy(db: Session, project_id: uuid.UUID) -> ConfigurationRequirementPolicy | None:
@@ -345,7 +429,7 @@ def resolve_project_policy(db: Session, project_id: uuid.UUID) -> ConfigurationR
     sourced, _, _ = _merge(db, project_id, get_project_chain_ids(db, project_id))
     if not sourced:
         return None
-    return ConfigurationRequirementPolicy(requirements=combined_requirements(sourced))
+    return ConfigurationRequirementPolicy(requirements=combined_requirements(db, project_id, sourced))
 
 
 def project_policy(db: Session, project: Project) -> ProjectConfigurationPolicy:
@@ -388,9 +472,37 @@ class ModuleOption:
     parts: tuple[tuple[str, str], ...]
 
 
-def options(db: Session, organization_id: uuid.UUID) -> tuple[list[ModuleOption], list[CheckOption]]:
-    """What a row may name: the modules the organisation has (ordered by name, each with its parts) and the checks of those
-    modules (ordered by name). A module the organisation has no entitlement for or has off is not offered."""
+@dataclass(frozen=True)
+class SettingOption:
+    """A project setting a row may name.
+
+    Attributes:
+        key: The namespaced setting key.
+        name: The setting's display name.
+        description: What it changes.
+        module_name: The module that provides it, or `Core`.
+        value_type: `choice`, `set` or `mapping`.
+        ordered: Whether the stricter choice wins.
+        choices: `(value, label)` of each accepted value of a choice or set, weakest first when ordered.
+        entries: `(key, label, choices)` of each entry of a mapping; no choices means free text.
+        check_only_reason: Why the setting can only be checked, or `None` when it can be applied and locked.
+    """
+
+    key: str
+    name: str
+    description: str
+    module_name: str
+    value_type: SettingValueType
+    ordered: bool
+    choices: tuple[tuple[str, str], ...]
+    entries: tuple[tuple[str, str, tuple[tuple[str, str], ...]], ...]
+    check_only_reason: str | None
+
+
+def options(db: Session, organization_id: uuid.UUID) -> tuple[list[ModuleOption], list[CheckOption], list[SettingOption]]:
+    """What a row may name: the modules the organisation has (ordered by name, each with its parts), the checks of those
+    modules and the settings of those modules and of the core (each ordered by name). A module the organisation has no
+    entitlement for or has off is not offered."""
     modules: list[ModuleOption] = []
     offered: set[str] = set()
     for key, definition in registry.get_module_registry().items():
@@ -409,26 +521,44 @@ def options(db: Session, organization_id: uuid.UUID) -> tuple[list[ModuleOption]
         if module_key in offered and (check.sub_component is None or _offered(db, organization_id, module_key, check.sub_component))
     ]
     checks.sort(key=lambda c: c.name.casefold())
-    return modules, checks
+    settings: list[SettingOption] = []
+    for key, (module_key, setting) in registry.get_configuration_settings().items():
+        if module_key != CORE_MODULE_KEY and (
+            module_key not in offered or (setting.sub_component is not None and not _offered(db, organization_id, module_key, setting.sub_component))
+        ):
+            continue
+        order, labels = setting_context(db, organization_id, setting)
+        entries = tuple(
+            (entry.key, entry.label, tuple((choice.value, choice.label) for choice in entry.choices))
+            for entry in (setting.keys(db, organization_id) if setting.keys is not None else ())
+        )
+        module = registry.get_module(module_key)
+        settings.append(SettingOption(
+            key, setting.name, setting.description, module.name if module is not None else "Core", setting.value_type,
+            setting.ordered, tuple((value, labels[value]) for value in order), entries, setting.check_only_reason,
+        ))
+    settings.sort(key=lambda o: (o.module_name.casefold(), o.name.casefold()))
+    return modules, checks, settings
 
 
 # --- demands on other modules ---------------------------------------------------------------------
 
 
 def _demands_from(sourced: Sequence[SourcedRequirement], source_names: Mapping[str, str]) -> dict[str, ModuleDemand]:
-    """The modules a project's sources ask for: a module row asks for the module (and part), a check row asks for the
-    module that provides it. Only an Enforced profile's module row is binding; a module with a binding source names only
-    the binding sources, since they decide."""
+    """The modules a project's sources ask for: a module row asks for the module (and part), a check or setting row asks for
+    the module that provides it. Only an Enforced profile's module row, or a module row set to `lock`, is binding; a module
+    with a binding source names only the binding sources, since they decide."""
     checks = registry.get_configuration_checks()
+    settings = registry.get_configuration_settings()
     asked: dict[str, list[tuple[str, frozenset[str], bool]]] = defaultdict(list)
     for item in sourced:
         row = item.requirement
         name = source_names.get(item.source, item.source)
         if row.kind == "module":
-            asked[row.key].append((name, frozenset({row.sub_component} if row.sub_component else ()), item.enforced))
+            asked[row.key].append((name, frozenset({row.sub_component} if row.sub_component else ()), item.enforced or row.enforcement == "lock"))
         else:
-            entry = checks.get(row.key)
-            if entry is not None:
+            entry = checks.get(row.key) if row.kind == "check" else settings.get(row.key)
+            if entry is not None and entry[0] != CORE_MODULE_KEY:
                 asked[entry[0]].append((name, frozenset({entry[1].sub_component} if entry[1].sub_component else ()), False))
     found: dict[str, ModuleDemand] = {}
     for module_key, items in asked.items():
@@ -529,7 +659,10 @@ def count_rows(db: Session, profile_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID,
 def _export(rows: Sequence[ConfigurationRequirement]) -> list[dict[str, Any]]:
     """The rows as bundle entries ordered by kind, key and part."""
     return [
-        {"kind": KIND_CONFIGURATION, "requirement": row.kind, "key": row.key, "sub_component": row.sub_component, "level": row.level}
+        {
+            "kind": KIND_CONFIGURATION, "requirement": row.kind, "key": row.key, "sub_component": row.sub_component,
+            "level": row.level, "enforcement": row.enforcement, **({"value": row.value} if row.kind == "setting" else {}),
+        }
         for row in sorted(rows, key=_order_key)
     ]
 
@@ -541,15 +674,17 @@ def export_rows(db: Session, profile_id: uuid.UUID) -> list[dict[str, Any]]:
 
 
 def _import_rows(
-    db: Session, entries: Sequence[Mapping[str, Any]], organization_id: uuid.UUID, warn: Callable[[str], None],
+    db: Session, entries: Sequence[Mapping[str, Any]], organization_id: uuid.UUID, warn: Callable[[str], None], *,
+    owned_by_profile: bool,
 ) -> list[ConfigurationRequirement]:
-    """Bundle entries as rows. A module, part or check the organisation does not have, an unknown level and a repeated
-    row are reported through `warn` and left out."""
+    """Bundle entries as rows. A module, part, check or setting the organisation does not have, an unknown level or
+    enforcement, a value a setting does not accept, a setting row of a project and a repeated row are reported through
+    `warn` and left out."""
     checks = registry.get_configuration_checks()
     rows: list[ConfigurationRequirement] = []
     seen: set[tuple[str, str, str]] = set()
     for entry in entries:
-        kind: Literal["module", "check"] = "check" if entry.get("requirement") == "check" else "module"
+        kind = _kind_of(str(entry.get("requirement") or "module"))
         key = str(entry.get("key") or "")
         part = entry.get("sub_component")
         part = str(part) if part else None
@@ -558,20 +693,37 @@ def _import_rows(
         if level is None:
             warn(f"A configuration requirement for {key} was not imported: {stated} is not a level.")
             continue
+        mode = enforcement_of(str(entry.get("enforcement") or "check"))
+        if mode is None:
+            warn(f"A configuration requirement for {key} was not imported: {entry.get('enforcement')} is not an enforcement.")
+            continue
         if kind == "module":
             definition = registry.get_module(key)
             available = (
                 definition is not None and _offered(db, organization_id, key, None)
                 and (part is None or (any(s.key == part for s in definition.sub_components) and _offered(db, organization_id, key, part)))
             )
-        else:
+        elif kind == "check":
             check = checks.get(key)
             part = None
+            mode = "check"
             available = check is not None and _offered(db, organization_id, check[0], check[1].sub_component)
+        else:
+            part = None
+            available = key in registry.get_configuration_settings()
         if not available:
             warn(f"A configuration requirement for {key} was not imported: the organisation does not have it.")
             continue
-        row = ConfigurationRequirement(kind, key, level, part)
+        row = ConfigurationRequirement(kind, key, level, part, (), entry.get("value") if kind == "setting" else None, mode)
+        if kind == "setting":
+            try:
+                row = _validated_setting(
+                    db, row, organization_id=organization_id, owned_by_profile=owned_by_profile,
+                    available=registry.get_configuration_settings(),
+                )
+            except HTTPException as error:
+                warn(f"A configuration requirement for {key} was not imported: {error.detail}")
+                continue
         if _order_key(row) in seen:
             warn("A repeated configuration requirement was not imported.")
             continue
@@ -589,7 +741,7 @@ def import_rows(db: Session, profile_id: uuid.UUID, rows: Sequence[dict[str, Any
     entries = [e for e in rows if e.get("kind") == KIND_CONFIGURATION]
     if len(entries) != len(rows):
         warn("A configuration requirement entry of an unknown kind was not imported.")
-    incoming = _import_rows(db, entries, profile.organization_id, warn)
+    incoming = _import_rows(db, entries, profile.organization_id, warn, owned_by_profile=True)
     given = {_order_key(r) for r in incoming}
     kept = [r for r in profile_rows(db, profile) if _order_key(r) not in given]
     _replace(db, profile_id=profile_id, project_id=None, rows=[*kept, *incoming])
@@ -603,7 +755,10 @@ def export_project_rows(db: Session, project: Project) -> list[dict[str, Any]]:
 def import_project_rows(db: Session, project: Project, rows: Sequence[dict[str, Any]], warn: Callable[[str], None]) -> None:
     """Writes the bundle's entries as the project's own rows."""
     if rows:
-        _replace(db, profile_id=None, project_id=project.id, rows=_import_rows(db, rows, project.organization_id, warn))
+        _replace(
+            db, profile_id=None, project_id=project.id,
+            rows=_import_rows(db, rows, project.organization_id, warn, owned_by_profile=False),
+        )
 
 
 def row_key(row: Mapping[str, Any]) -> str:

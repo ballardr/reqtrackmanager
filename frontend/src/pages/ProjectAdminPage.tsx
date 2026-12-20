@@ -1,3 +1,5 @@
+import { lockedEntryKeys } from "../api/configurationLocks";
+import { useConfigurationLocks } from "../hooks/useConfigurationLocks";
 import { useGroupMembers } from "../hooks/useGroupMembers";
 import { useMutation } from "../hooks/useMutation";
 import { useProjectSettingsAccess } from "../hooks/useProjectSettingsAccess";
@@ -87,6 +89,7 @@ import { GroupManagersSection } from "../components/GroupManagersSection";
 import { GroupMembersEditor } from "../components/GroupMembersEditor";
 import { ManagedGroupNotice } from "../components/ManagedGroupNotice";
 import { cycleSort, type SortState } from "../components/sortState";
+import { SettingLockNote } from "../components/SettingLockNote";
 import { Spinner } from "../components/Spinner";
 import { useOrgLabel } from "../context/BrandingContext";
 import { useStrings } from "../context/TerminologyContext";
@@ -302,6 +305,9 @@ function ProjectAdminSettings() {
   // `saveTerminology()` are independent saves.
   const settingsDirtyRef = useRef(false);
   const terminologyDirtyRef = useRef(false);
+  const configurationLocks = useConfigurationLocks(projectId ?? null);
+  const terminologyLock = configurationLocks.lockOf("core:terminology");
+  const lockedTerms = lockedEntryKeys(terminologyLock);
 
   // --- Action types (project-scoped, docs/decisions.md) ------------
   const [actionTypes, setActionTypes] = useState<ActionTypeDefinition[]>([]);
@@ -1351,6 +1357,7 @@ function ProjectAdminSettings() {
         <FormDivider />
         <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.admin.terminology}</h2>
         <p className="text-muted" style={{ margin: 0 }}>{strings.admin.terminologyHint}</p>
+        <SettingLockNote lock={terminologyLock} />
         <FormGrid minColumn="14rem">
           {TERMINOLOGY_KEYS.map((key) => (
             <TextField helpNotNeeded
@@ -1358,6 +1365,7 @@ function ProjectAdminSettings() {
               label={strings.admin.terminologyKeyLabel[key]}
               placeholder={key}
               value={terminology[key] ?? ""}
+              disabled={lockedTerms.has(key)}
               onChange={(next) => {
                 terminologyDirtyRef.current = true;
                 setTerminology((t2) => ({ ...t2, [key]: next }));

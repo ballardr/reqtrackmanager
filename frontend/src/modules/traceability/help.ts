@@ -9,11 +9,13 @@
 /** Help text for the Governance fields, passed as `help` to the shared field components. */
 export const GOVERNANCE_HELP = {
   configurationRequirements: "What a project must have set up: a module (or a part of one) switched on, or a configuration check passing, such as a compliance standard being assigned. Each requirement has a level. A requirement at the Required level refuses a stage or manual baseline until it is met.",
-  configurationKind: "Module requires a module, or a part of one, to be on. Check requires a configuration check that a module provides to pass.",
+  configurationKind: "Module requires a module, or a part of one, to be on. Check requires a configuration check that a module provides to pass. Setting requires a project setting to hold a value, and a profile can apply or lock it.",
   configurationModule: "The module that must be on in the project. Only a module the organisation has on is offered. An Enforced profile keeps the module on; any other source reports it as not enabled when it is off.",
   configurationPart: "A part of the module that must also be on. Leave it empty to require the module as a whole.",
   configurationCheck: "The configuration check that must pass. A check of a module that is off reports that the module is not enabled.",
   configurationLevel: "Informational: counted in the project's health. Warning: counted and highlighted. Required: also refuses a stage or manual baseline while the requirement is not met.",
+  configurationSetting: "The project setting whose value the profile requires. A setting marked check only is reported and never changed for a project. Where several profiles require one setting, the stricter value wins, a set takes the union and a mapping takes each entry from the first source.",
+  configurationEnforcement: "Report only: a project that does not hold the value is reported. Apply once: the value is written to each project once and the project may change it later; the report then shows the difference. Apply and lock: the value is written and the project cannot change it to anything weaker, and the project's editing screen names this profile as the reason. On a module, Apply and lock also keeps the module on.",
   linkReviewRules: "What happens to a link whose other record is withdrawn, rejected, cancelled or archived. Each link of a record is marked for review, and a row says what the mark causes for one record type and link type. A link that no row names is marked and its owner and project managers are told, and nothing is refused.",
   linkReviewRecordType: "The record that holds the link, the one that stays in force. Leave it empty for every record type.",
   linkReviewLinkType: "The relationship of the link, as the record that holds it reads it. Leave it empty for every link type.",

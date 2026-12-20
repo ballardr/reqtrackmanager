@@ -36,6 +36,7 @@ export function ProjectWorkflowTypeRulePanel({
       load={async () => read(await client.project(projectId))}
       save={async (value) => read(await client.setProject(projectId, value))}
       lockedNote="The organisation does not let projects change the type rule."
+      lockKey="workflow_capture:type_rule"
     />
   );
 }

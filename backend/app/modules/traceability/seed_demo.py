@@ -168,6 +168,14 @@ def seed_governance_profiles(
         },
         headers=headers, timeout=30,
     ).raise_for_status()
+    web.put(
+        f"{base}/{engineering.json()['id']}/configuration",
+        json={"rows": [{
+            "kind": "setting", "key": "core:allow_ai_approvals", "sub_component": None, "level": "warning",
+            "enforcement": "check", "value": "not_allowed",
+        }]},
+        headers=headers, timeout=30,
+    ).raise_for_status()
     assurance = web.post(
         f"{BASE}/orgs/{org_id}/groups", json={"name": "Safety Assurance"}, headers=headers, timeout=30,
     )

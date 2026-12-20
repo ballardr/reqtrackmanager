@@ -1425,16 +1425,23 @@ class ConfigurationRequirementIO(BaseModel):
     """One configuration requirement of a policy.
 
     Attributes:
-        kind: `module` (a module, or a part of one, is on) or `check` (a registered configuration check passes).
-        key: The module's registry key, or the namespaced check key.
-        sub_component: For a `module` requirement, the part that must be on; `None` for the whole module and for a check.
+        kind: `module` (a module, or a part of one, is on), `check` (a registered configuration check passes) or `setting`
+            (a registered project setting holds a value; a profile's rows only).
+        key: The module's registry key, or the namespaced check or setting key.
+        sub_component: For a `module` requirement, the part that must be on; `None` for the whole module, a check and a
+            setting.
         level: `informational`, `warning` or `required` (`required` refuses stage and manual baselines).
+        enforcement: `check` reports a mismatch, `apply` writes the value once, `lock` keeps it and refuses the project's own
+            change; a check takes `check` only.
+        value: For a `setting`, the value required: text, a list of text or a mapping of text, as the setting's type says.
     """
 
-    kind: Literal["module", "check"]
+    kind: Literal["module", "check", "setting"]
     key: str = Field(max_length=128)
     sub_component: str | None = Field(default=None, max_length=64)
     level: Literal["informational", "warning", "required"] = "required"
+    enforcement: Literal["check", "apply", "lock"] = "check"
+    value: str | list[str] | dict[str, str] | None = None
 
 
 class ConfigurationRequirementsSet(BaseModel):
@@ -1471,6 +1478,47 @@ class ConfigurationCheckOut(BaseModel):
     module_name: str
 
 
+class ConfigurationChoiceOut(BaseModel):
+    """A value a setting accepts."""
+
+    value: str
+    label: str
+
+
+class ConfigurationEntryOut(BaseModel):
+    """An entry of a mapping setting; no choices means free text."""
+
+    key: str
+    label: str
+    choices: list[ConfigurationChoiceOut]
+
+
+class ConfigurationSettingOut(BaseModel):
+    """A project setting a requirement may name.
+
+    Attributes:
+        key: The namespaced setting key.
+        name: Display name.
+        description: What the setting changes.
+        module_name: The module that provides it, or `Core`.
+        value_type: `choice`, `set` or `mapping`.
+        ordered: Whether the stricter choice wins (and the choices run from the weakest).
+        choices: The accepted values of a choice or set.
+        entries: The entries of a mapping.
+        check_only_reason: Why the setting can only be checked, `None` when it can be applied and locked.
+    """
+
+    key: str
+    name: str
+    description: str
+    module_name: str
+    value_type: Literal["choice", "set", "mapping"]
+    ordered: bool
+    choices: list[ConfigurationChoiceOut]
+    entries: list[ConfigurationEntryOut]
+    check_only_reason: str | None = None
+
+
 class ConfigurationSourcedRowOut(BaseModel):
     """A requirement in effect and where it came from (a profile name, `project` or `parent_project`)."""
 
@@ -1498,30 +1546,36 @@ class ConfigurationResultOut(BaseModel):
     """How one requirement stands in a project.
 
     Attributes:
-        kind / key / sub_component / level: The requirement.
+        kind / key / sub_component / level / enforcement: The requirement.
         name: What is required, as a person reads it.
+        required: For a setting, the value required in words, else empty.
+        current: For a setting, the value in the project in words, else empty.
         sources: What asks for it (profile names, the project's own rows), the strictest level applying.
         state: `met`, `not_met`, `module_off` (the module it needs is not enabled) or `unavailable` (no module provides
             the check).
         failures: What is missing.
     """
 
-    kind: Literal["module", "check"]
+    kind: Literal["module", "check", "setting"]
     key: str
     sub_component: str | None = None
     level: str
+    enforcement: Literal["check", "apply", "lock"] = "check"
     name: str
+    required: str = ""
+    current: str = ""
     sources: list[str]
     state: Literal["met", "not_met", "module_off", "unavailable"]
     failures: list[ConfigurationFindingOut]
 
 
 class ProfileConfigurationOut(BaseModel):
-    """A profile's configuration requirements with the modules and checks a row may name."""
+    """A profile's configuration requirements with the modules, checks and settings a row may name."""
 
     rows: list[ConfigurationRequirementIO]
     modules: list[ConfigurationModuleOut]
     checks: list[ConfigurationCheckOut]
+    settings: list[ConfigurationSettingOut]
 
 
 class ProjectConfigurationOut(BaseModel):
@@ -1543,3 +1597,26 @@ class ProjectConfigurationOut(BaseModel):
     results: list[ConfigurationResultOut]
     modules: list[ConfigurationModuleOut]
     checks: list[ConfigurationCheckOut]
+    settings: list[ConfigurationSettingOut]
+
+
+class ConfigurationApplyResultOut(BaseModel):
+    """What re-applying requirements did to one project.
+
+    Attributes:
+        project_id: The project.
+        key: The setting key, or the module key of a module requirement.
+        outcome: `applied`, `unchanged`, `skipped` or `failed`.
+        message: Why a requirement was skipped or failed, empty otherwise.
+    """
+
+    project_id: UUID
+    key: str
+    outcome: Literal["applied", "unchanged", "skipped", "failed"]
+    message: str = ""
+
+
+class ConfigurationApplyOut(BaseModel):
+    """The outcome of "Apply now": one entry per requirement acted on."""
+
+    results: list[ConfigurationApplyResultOut]

@@ -4,8 +4,9 @@ Revision ID: 0246
 Revises: 0245
 Create Date: 2026-12-20
 
-Creates `governance_configuration_requirements`, one row per owner (a profile or a project), kind (`module` or `check`),
-key and part. Guarded so a database built from the current models passes.
+Creates `governance_configuration_requirements`, one row per owner (a profile or a project), kind (`module`, `check` or
+`setting`), key and part. A `setting` row carries the required value and an enforcement (`check`, `apply` or `lock`).
+Guarded so a database built from the current models passes.
 """
 
 from collections.abc import Sequence
@@ -31,6 +32,8 @@ def upgrade() -> None:
             key VARCHAR(128) NOT NULL,
             sub_component VARCHAR(64),
             level VARCHAR(16) NOT NULL DEFAULT 'required',
+            value JSONB,
+            enforcement VARCHAR(8) NOT NULL DEFAULT 'check',
             CONSTRAINT ck_governance_configuration_requirements_one_owner CHECK ((profile_id IS NULL) <> (project_id IS NULL))
         )
         """

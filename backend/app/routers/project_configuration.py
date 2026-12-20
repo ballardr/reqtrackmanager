@@ -1,7 +1,8 @@
 """
 Module: routers.project_configuration
 
-`GET /api/v1/projects/{project_id}/configuration`: how a project is configured, as one read with selectable sections.
+`GET /api/v1/projects/{project_id}/configuration`: how a project is configured, as one read with selectable sections, and
+`GET /api/v1/projects/{project_id}/configuration-locks`: the settings a governance profile locks in the project.
 
 Responsibilities:
 - Resolve the `sections` option (a comma-separated list of section addresses; omitted means every readable section) and
@@ -12,6 +13,8 @@ Responsibilities:
 Design decisions:
 - One route with sections, not a route per setting: a client names what it needs and a module adds sections without a core edit.
 - Read only; changing settings stays with the screens and their routes.
+- The locks read names a profile and the value it requires, never another record, so any member of the project may read it:
+  a screen needs it to explain why a field is unavailable.
 
 Dependencies: `services.project_configuration`.
 """
@@ -26,7 +29,8 @@ from sqlalchemy.orm import Session
 
 from app.database import get_db
 from app.models.user import User
-from app.services import project_configuration
+from app.schemas.configuration_lock import LockedSettingOut
+from app.services import configuration_enforcement, project_configuration
 from app.services.lookups import project_or_404
 from app.services.rbac import require_project_view_or_manage
 
@@ -59,3 +63,19 @@ def get_project_configuration(
         return project_configuration.build_configuration(db, current_user, project, requested)
     except ValueError as exc:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, str(exc)) from exc
+
+
+@router.get("/configuration-locks", response_model=list[LockedSettingOut])
+def get_project_configuration_locks(
+    project_id: UUID, current_user: User = Depends(require_project_view_or_manage), db: Session = Depends(get_db),
+) -> list[LockedSettingOut]:
+    """The settings a governance profile locks in the project, with the profiles that lock each and the value required.
+
+    Raises:
+        HTTPException: 404 for an unknown project.
+    """
+    project_or_404(db, project_id)
+    return [
+        LockedSettingOut(key=lock.key, name=lock.name, sources=list(lock.sources), required=lock.required, value=lock.value)
+        for lock in sorted(configuration_enforcement.locked_settings(db, project_id).values(), key=lambda lock: lock.name.casefold())
+    ]

@@ -95,11 +95,16 @@ from app.modules.traceability.schemas import (
     BaselineSettingsIn,
     BaselineSettingsOut,
     BaselineTypeOut,
+    ConfigurationApplyOut,
+    ConfigurationApplyResultOut,
     ConfigurationCheckOut,
+    ConfigurationChoiceOut,
+    ConfigurationEntryOut,
     ConfigurationModuleOut,
     ConfigurationPartOut,
     ConfigurationRequirementIO,
     ConfigurationRequirementsSet,
+    ConfigurationSettingOut,
     ExemptionSet,
     GrantAuthorityGroupOut,
     GrantAuthorityOut,
@@ -144,7 +149,7 @@ from app.modules.traceability.schemas import (
 )
 from app.routers import setup_files as setup_files_routes
 from app.services import approval_policy as core_approval
-from app.services import managed_grants
+from app.services import configuration_enforcement, managed_grants
 from app.services.principals import principal_out
 from app.services.project_definitions import LIFECYCLE_KIND, STAGE_WORKFLOW_KIND
 from app.services.rbac import (
@@ -922,32 +927,50 @@ def _baseline_out(db: Session, profile: GovernanceProfile) -> ProfileBaselineOut
 
 def configuration_requirement_out(row: ConfigurationRequirement) -> ConfigurationRequirementIO:
     """A configuration requirement as the API shape."""
-    return ConfigurationRequirementIO(kind=row.kind, key=row.key, sub_component=row.sub_component, level=row.level)
+    return ConfigurationRequirementIO(
+        kind=row.kind, key=row.key, sub_component=row.sub_component, level=row.level, enforcement=row.enforcement, value=row.value,
+    )
 
 
 def configuration_requirement_in(row: ConfigurationRequirementIO) -> ConfigurationRequirement:
     """A configuration requirement from the API shape."""
-    return ConfigurationRequirement(row.kind, row.key, row.level, row.sub_component)
+    return ConfigurationRequirement(
+        row.kind, row.key, row.level, row.sub_component, (), row.value if row.kind == "setting" else None, row.enforcement,
+    )
 
 
-def configuration_options_out(db: Session, organization_id: UUID) -> tuple[list[ConfigurationModuleOut], list[ConfigurationCheckOut]]:
-    """The modules and checks a configuration requirement may name, as the API shape."""
-    modules, checks = configuration_policy.options(db, organization_id)
+def configuration_options_out(
+    db: Session, organization_id: UUID,
+) -> tuple[list[ConfigurationModuleOut], list[ConfigurationCheckOut], list[ConfigurationSettingOut]]:
+    """The modules, checks and settings a configuration requirement may name, as the API shape."""
+    modules, checks, settings = configuration_policy.options(db, organization_id)
     return (
         [
             ConfigurationModuleOut(key=m.key, name=m.name, parts=[ConfigurationPartOut(key=k, name=n) for k, n in m.parts])
             for m in modules
         ],
         [ConfigurationCheckOut(key=c.key, name=c.name, description=c.description, module_name=c.module_name) for c in checks],
+        [
+            ConfigurationSettingOut(
+                key=o.key, name=o.name, description=o.description, module_name=o.module_name, value_type=o.value_type,
+                ordered=o.ordered, choices=[ConfigurationChoiceOut(value=v, label=label) for v, label in o.choices],
+                entries=[
+                    ConfigurationEntryOut(key=k, label=label, choices=[ConfigurationChoiceOut(value=v, label=n) for v, n in choices])
+                    for k, label, choices in o.entries
+                ],
+                check_only_reason=o.check_only_reason,
+            )
+            for o in settings
+        ],
     )
 
 
 def _configuration_out(db: Session, profile: GovernanceProfile) -> ProfileConfigurationOut:
     """The profile's configuration requirements as the API shape."""
-    modules, checks = configuration_options_out(db, profile.organization_id)
+    modules, checks, settings = configuration_options_out(db, profile.organization_id)
     return ProfileConfigurationOut(
         rows=[configuration_requirement_out(r) for r in configuration_policy.profile_rows(db, profile)],
-        modules=modules, checks=checks,
+        modules=modules, checks=checks, settings=settings,
     )
 
 
@@ -971,8 +994,25 @@ def set_profile_configuration(
         db, profile=profile, rows=[configuration_requirement_in(r) for r in payload.rows or []], actor_id=current_user.id,
     )
     announce(db, profile, current_user, "has changed configuration requirements")
+    configuration_enforcement.sync_organization(db, organization_id, actor=current_user)
     db.commit()
     return _configuration_out(db, profile)
+
+
+@router.post("/profiles/{profile_id}/configuration/apply", response_model=ConfigurationApplyOut, dependencies=_baseline_guards)
+def apply_profile_configuration(
+    organization_id: UUID, profile_id: UUID, current_user: User = Depends(_manage), db: Session = Depends(get_db),
+) -> ConfigurationApplyOut:
+    """Applies the profile's `apply` and `lock` requirements again to every project it reaches, writing a value the
+    projects have changed since it was applied. A project the caller may not manage the settings of is skipped."""
+    profile = _profile_or_404(db, organization_id, profile_id)
+    results = configuration_enforcement.reconcile_organization(
+        db, organization_id, actor=current_user, reapply=frozenset({profile.name}),
+    )
+    db.commit()
+    return ConfigurationApplyOut(results=[
+        ConfigurationApplyResultOut(project_id=r.project_id, key=r.key, outcome=r.outcome, message=r.message) for r in results
+    ])
 
 
 @router.get("/profiles/{profile_id}/baseline", response_model=ProfileBaselineOut, dependencies=_baseline_guards)

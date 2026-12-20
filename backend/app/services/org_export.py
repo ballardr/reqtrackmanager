@@ -60,6 +60,7 @@ from app.services import (
     bundle_outcomes,
     bundle_record_links,
     code_prefixes,
+    configuration_enforcement,
     group_membership,
     handles,
     lifecycles,
@@ -941,6 +942,7 @@ def import_org_bundle(
         organization_id=org.id, detail={"warning_count": len(warnings.messages), "project_count": len(project_id_by_ref)},
     )
     managed_grants.reconcile_organization(db, org.id, actor=current_user)
+    configuration_enforcement.reconcile_organization(db, org.id, actor=current_user)
     db.commit()
     db.refresh(org)
     return org, warnings.messages
@@ -1146,6 +1148,7 @@ def merge_org_bundle(
         },
     )
     managed_grants.reconcile_organization(db, target_org.id, actor=current_user)
+    configuration_enforcement.reconcile_organization(db, target_org.id, actor=current_user)
     db.commit()
     db.refresh(target_org)
     return warnings.messages, summary

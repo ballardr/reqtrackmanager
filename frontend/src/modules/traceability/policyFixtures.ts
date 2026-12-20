@@ -11,7 +11,7 @@ import { api } from "../../api/client";
 import type { OrgUser, Principal } from "../../api/types";
 import type {
   BaselineCheckOption, BaselineFieldOption, BaselinePreview, BaselineSettings, BaselineType, ConfigurationCheck, ConfigurationModule,
-  ConfigurationRequirement, ConfigurationResult, LinkReviewRule, ProfileBaseline, ProfileConfiguration, ProfileLinkReview, ProfileReview,
+  ConfigurationRequirement, ConfigurationResult, ConfigurationSetting, LinkReviewRule, ProfileBaseline, ProfileConfiguration, ProfileLinkReview, ProfileReview,
   ProjectBaseline, ProjectConfiguration, ProjectLinkReview, ProjectReview,
 } from "./types";
 
@@ -48,24 +48,65 @@ export const CONFIGURATION_CHECKS: ConfigurationCheck[] = [
   { key: "compliance:standard_assigned", name: "A compliance standard is assigned", description: "At least one active compliance standard is assigned to the project.", module_name: "Compliance" },
   { key: "workflow_capture:diagram_present", name: "Every workflow has a diagram", description: "Each workflow has a step and shows a BPMN diagram or a service blueprint.", module_name: "Workflow Capture" },
 ];
+export const CONFIGURATION_SETTINGS: ConfigurationSetting[] = [
+  {
+    key: "workflow_capture:content_rule", name: "Workflow flow check", description: "What steps a workflow needs before it may be submitted or approved.",
+    module_name: "Workflow Capture", value_type: "choice", ordered: true, entries: [], check_only_reason: null,
+    choices: [{ value: "optional", label: "Steps optional" }, { value: "steps_required", label: "Steps required" }],
+  },
+  {
+    key: "workflow_capture:common_step_types", name: "Workflow common step types", description: "The step types the type chooser lists first.",
+    module_name: "Workflow Capture", value_type: "set", ordered: false, entries: [], check_only_reason: null,
+    choices: [{ value: "task", label: "Task" }, { value: "event", label: "Event" }, { value: "user_task", label: "User task" }],
+  },
+  {
+    key: "core:terminology", name: "Terminology", description: "The project's own words for its nouns.", module_name: "Core",
+    value_type: "mapping", ordered: false, choices: [], check_only_reason: null,
+    entries: [{ key: "stage", label: "Stage", choices: [] }, { key: "project", label: "Project", choices: [] }],
+  },
+  {
+    key: "core:allow_ai_approvals", name: "AI approvals", description: "Whether an AI client may approve records in the project.", module_name: "Core",
+    value_type: "choice", ordered: true, entries: [], check_only_reason: "It decides who may approve a record, so a profile reports it and never changes it for a project.",
+    choices: [{ value: "allowed", label: "Allowed" }, { value: "not_allowed", label: "Not allowed" }],
+  },
+];
 export const CONFIGURATION_ROWS: ConfigurationRequirement[] = [
-  { kind: "module", key: "compliance", sub_component: null, level: "required" },
-  { kind: "check", key: "compliance:standard_assigned", sub_component: null, level: "warning" },
+  { kind: "module", key: "compliance", sub_component: null, level: "required", enforcement: "check" },
+  { kind: "check", key: "compliance:standard_assigned", sub_component: null, level: "warning", enforcement: "check" },
+];
+export const CONFIGURATION_SETTING_ROWS: ConfigurationRequirement[] = [
+  { kind: "setting", key: "workflow_capture:content_rule", sub_component: null, level: "required", enforcement: "lock", value: "steps_required" },
+  { kind: "setting", key: "core:terminology", sub_component: null, level: "warning", enforcement: "apply", value: { stage: "Horizon" } },
 ];
 export const CONFIGURATION_RESULTS: ConfigurationResult[] = [
-  { kind: "module", key: "compliance", sub_component: null, level: "required", name: "Compliance", sources: ["Assurance profile"], state: "met", failures: [] },
   {
-    kind: "check", key: "compliance:standard_assigned", sub_component: null, level: "warning", name: "A compliance standard is assigned",
+    kind: "module", key: "compliance", sub_component: null, level: "required", enforcement: "check", name: "Compliance", required: "", current: "",
+    sources: ["Assurance profile"], state: "met", failures: [],
+  },
+  {
+    kind: "check", key: "compliance:standard_assigned", sub_component: null, level: "warning", enforcement: "check",
+    name: "A compliance standard is assigned", required: "", current: "",
     sources: ["project"], state: "not_met", failures: [{ message: "No compliance standard is assigned to the project.", artefact_type: "project", artefact_id: PROJECT_ID, code: "" }],
   },
   {
-    kind: "check", key: "workflow_capture:diagram_present", sub_component: null, level: "required", name: "Every workflow has a diagram",
+    kind: "check", key: "workflow_capture:diagram_present", sub_component: null, level: "required", enforcement: "check",
+    name: "Every workflow has a diagram", required: "", current: "",
     sources: ["Assurance profile"], state: "module_off", failures: [{ message: "Workflow Capture is not enabled in this project.", artefact_type: null, artefact_id: null, code: "" }],
+  },
+];
+export const CONFIGURATION_SETTING_RESULTS: ConfigurationResult[] = [
+  {
+    kind: "setting", key: "workflow_capture:content_rule", sub_component: null, level: "required", enforcement: "lock", name: "Workflow flow check",
+    required: "Steps required", current: "Steps optional", sources: ["Assurance profile"], state: "not_met",
+    failures: [{ message: "Workflow flow check is Steps optional; Steps required is required.", artefact_type: null, artefact_id: null, code: "" }],
   },
 ];
 
 export function buildProfileConfiguration(rows: ConfigurationRequirement[] = CONFIGURATION_ROWS): ProfileConfiguration {
-  return { rows, modules: CONFIGURATION_MODULES.map((m) => ({ ...m })), checks: CONFIGURATION_CHECKS.map((c) => ({ ...c })) };
+  return {
+    rows, modules: CONFIGURATION_MODULES.map((m) => ({ ...m })), checks: CONFIGURATION_CHECKS.map((c) => ({ ...c })),
+    settings: CONFIGURATION_SETTINGS.map((setting) => ({ ...setting })),
+  };
 }
 
 export function buildProjectConfiguration(
@@ -78,6 +119,7 @@ export function buildProjectConfiguration(
     })),
     results: canManage ? CONFIGURATION_RESULTS.map((r) => ({ ...r })) : [],
     modules: CONFIGURATION_MODULES.map((m) => ({ ...m })), checks: CONFIGURATION_CHECKS.map((c) => ({ ...c })),
+    settings: CONFIGURATION_SETTINGS.map((setting) => ({ ...setting })),
   };
 }
 

@@ -982,24 +982,114 @@ class ProjectConfigurationCheck:
     audit_entity_types: tuple[str, ...] = ()
 
 
+#: What a requirement does beyond reporting: `check` reports a mismatch, `apply` writes the required value once (the
+#: project may change it later and the check then reports the drift), `lock` keeps the value in place and refuses the
+#: project's own change. Ordered from the weakest.
+Enforcement = Literal["check", "apply", "lock"]
+ENFORCEMENTS: tuple[Enforcement, ...] = ("check", "apply", "lock")
+
+
+def enforcement_of(value: str) -> Enforcement | None:
+    """`value` as an enforcement, or `None` when it is not one."""
+    return next((mode for mode in ENFORCEMENTS if mode == value), None)
+
+
 @dataclass(frozen=True)
-class ConfigurationRequirement:
-    """One thing a project is required to have: a module (or a part of one) on, or a configuration check passing.
+class SettingChoice:
+    """One value a setting accepts.
 
     Attributes:
-        kind: `module` or `check`.
-        key: The module's registry key, or the namespaced check key.
+        value: The stored value.
+        label: Formal display name.
+    """
+
+    value: str
+    label: str
+
+
+@dataclass(frozen=True)
+class SettingKey:
+    """One entry of a mapping setting (a terminology word, a scoring scheme's default model).
+
+    Attributes:
+        key: The entry's key.
+        label: Formal display name.
+        choices: The values the entry accepts; empty when it takes free text.
+    """
+
+    key: str
+    label: str
+    choices: tuple[SettingChoice, ...] = ()
+
+
+SettingValueType = Literal["choice", "set", "mapping"]
+
+
+@dataclass(frozen=True)
+class ProjectConfigurationSetting:
+    """A project setting a governance profile can require, apply or lock (`ModuleDefinition.configuration_settings`).
+
+    A value is a string (`choice`), a sorted list of strings (`set`) or a mapping of strings (`mapping`). How sources
+    combine follows the type and `ordered`: ordered choices take the stricter value, sets take the union, and an
+    unordered choice or the entry of a mapping takes the first source (an Enforced profile before others, then by name).
+
+    Attributes:
+        key: Stable identifier, unique within its module; the registry namespaces it as `<module key>:<key>`.
+        name: Formal display name.
+        description: One or two sentences saying what the setting changes, for the screen that chooses it.
+        value_type: `choice`, `set` or `mapping`.
+        read: `read(db, project)` returns the value in effect in the project (`None`, an empty list or an empty mapping
+            when nothing is chosen). Reads only.
+        write: `write(db, project, value, actor_id)` stores the project's own value (a full value of `value_type`) through
+            the setting's own audited writer, flushed and not committed. It does not apply the project lock: the lock is
+            the caller's concern (`services.configuration_enforcement`).
+        choices: `choices(db, organization_id)` lists the accepted values of a `choice` or `set` setting, from the weakest
+            to the strictest when `ordered`.
+        keys: `keys(db, organization_id)` lists the entries of a `mapping` setting.
+        ordered: Whether `choices` run from the weakest to the strictest, so the stricter value wins and a project that is
+            stricter already meets the requirement.
+        sub_component: A sub-component of the registering module that must be in effect for the setting to exist in a
+            project.
+        check_only_reason: When set, the setting can only be checked, never applied or locked, for this stated safety
+            reason (an approval gate, a secret).
+    """
+
+    key: str
+    name: str
+    description: str
+    value_type: SettingValueType
+    read: Callable[[Session, Project], Any]
+    write: Callable[[Session, Project, Any, uuid.UUID | None], None]
+    choices: Callable[[Session, uuid.UUID], Sequence[SettingChoice]] | None = None
+    keys: Callable[[Session, uuid.UUID], Sequence[SettingKey]] | None = None
+    ordered: bool = False
+    sub_component: str | None = None
+    check_only_reason: str | None = None
+
+
+@dataclass(frozen=True)
+class ConfigurationRequirement:
+    """One thing a project is required to have: a module (or a part of one) on, a configuration check passing or a
+    setting holding a value.
+
+    Attributes:
+        kind: `module`, `check` or `setting`.
+        key: The module's registry key, or the namespaced check or setting key.
         level: One of `CONFIGURATION_LEVELS`.
         sub_component: For a `module` requirement, the part that must be on; `None` for the module as a whole.
         sources: The names of what asks for it (profiles, `project`), in display order; the strictest level of them
             applies.
+        value: For a `setting`, the value required (a string, a sorted list or a mapping), `None` otherwise.
+        enforcement: What is done beyond reporting a mismatch (`ENFORCEMENTS`); the strongest of the sources applies.
     """
 
-    kind: Literal["module", "check"]
+    kind: Literal["module", "check", "setting"]
     key: str
     level: ConfigurationLevel
     sub_component: str | None = None
     sources: tuple[str, ...] = ()
+    value: Any = None
+    enforcement: Enforcement = "check"
 
 
 @dataclass(frozen=True)
