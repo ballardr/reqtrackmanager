@@ -14,6 +14,8 @@ Responsibilities:
   involved requirement is approved; the link type belongs to the organisation, is not dedicated, and its
   restriction and both ends' type rules allow it; and no approved requirement is linked where a change request
   is required.
+- Ask the governance policy whether the link may be made (`services.link_gate`, `GovernanceSeam.LINK`) with the new link
+  in a savepoint, so a refusal (409) leaves nothing behind even when the caller carries on.
 - Share `require_page_artefact`, `related_project_or_404` and `linkable_types_for_project` with the finder in
   `services.link_browse`, so the picker never offers what creation would refuse.
 - Link across nesting: with `other_project_id` the other end may be in an ancestor or descendant project the
@@ -49,7 +51,8 @@ from app.modules.registry import (
     get_module_registry,
     get_not_linkable_types,
 )
-from app.services import link_review, reading_terms
+from app.modules.seams import ProposedLink
+from app.services import link_gate, link_review, reading_terms
 from app.services.audit import log_event
 from app.services.link_graph import ArtefactResolver, is_locked_requirement
 from app.services.link_nesting import is_link_live, related_projects
@@ -254,8 +257,8 @@ def create_link_for_artefact(
             neither `link` nor `manage` held; 400 the link type is not usable (not available to the
             project, hidden, dedicated, a rule forbids the pair, or its nesting scope
             forbids this pair of projects) or it is a self-link or the other project is
-            archived; 409 a duplicate, or a change request is required for an
-            approved requirement.
+            archived; 409 a duplicate, a change request is required for an
+            approved requirement, or the governance policy refuses the link (`services.link_gate`).
     """
     resolver = ArtefactResolver(db, project, user_id)
     page = require_page_artefact(db, resolver, project, artefact_type, artefact_id)
@@ -300,13 +303,20 @@ def create_link_for_artefact(
     ):
         raise HTTPException(status.HTTP_409_CONFLICT, "These records are already linked this way.")
     page_project_id, far_project_id = project.id, other_project.id
+    source_project_id = page_project_id if outgoing else far_project_id
+    target_project_id = far_project_id if outgoing else page_project_id
+    gate = link_gate.begin(db, ProposedLink(
+        source_type=source_type, source_id=source_id, source_project_id=source_project_id,
+        target_type=target_type, target_id=target_id, target_project_id=target_project_id, link_type_id=link_type.id,
+    ))
     try:
-        link = create_link(
-            db, source_type=source_type, source_id=source_id, target_type=target_type, target_id=target_id,
-            link_type_id=link_type.id, created_by=user_id, project_id=project.id, enforce_offered=True,
-            source_project_id=page_project_id if outgoing else far_project_id,
-            target_project_id=far_project_id if outgoing else page_project_id,
-        )
+        with db.begin_nested():
+            link = create_link(
+                db, source_type=source_type, source_id=source_id, target_type=target_type, target_id=target_id,
+                link_type_id=link_type.id, created_by=user_id, project_id=project.id, enforce_offered=True,
+                source_project_id=source_project_id, target_project_id=target_project_id,
+            )
+            gate.assert_allowed(db)
     except LinkRuleError as exc:
         raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     link_review.mark_new_link(db, link, (

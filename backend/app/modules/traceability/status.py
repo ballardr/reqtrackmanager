@@ -31,7 +31,7 @@ Dependencies: `rules`, `rule_evaluation`, `exception_cover`, `cross_project`, `s
 from __future__ import annotations
 
 import uuid
-from collections.abc import Collection, Mapping
+from collections.abc import Callable, Collection, Mapping
 from dataclasses import dataclass
 
 from sqlalchemy.orm import Session
@@ -162,6 +162,7 @@ def record_statuses(
     db: Session, project: Project, artefact_type: str, record_ids: Collection[uuid.UUID] | None = None, *,
     viewer_id: uuid.UUID | None, levels: Collection[RuleLevel] | None = None,
     at: Collection[EnforcementPoint] | None = None, assume_approved: Mapping[str, Collection[uuid.UUID]] | None = None,
+    only: Callable[[rules.EffectiveRule], bool] | None = None,
 ) -> TypeStatus:
     """The traceability status of a project's records of one type.
 
@@ -177,6 +178,7 @@ def record_statuses(
         at: Evaluate only the rules enforced at one of these points (`rule_runs_at`); `None` for every rule.
         assume_approved: Records, by type, that count as approved wherever a rule asks about the approval of the record at
             the other end of a link: the set an approval or a baseline is approving.
+        only: Evaluate only the rules this accepts; `None` for every rule.
 
     Returns:
         A status per record, and the names of the type's rules that could not be evaluated.
@@ -197,6 +199,7 @@ def record_statuses(
             if entry.active and entry.rule.source_type == artefact_type
             and (levels is None or RuleLevel(entry.rule.level) in levels)
             and (at is None or rule_runs_at(entry.rule, at))
+            and (only is None or only(entry))
         }
         covers = exception_cover.covers_for(db, project.id, artefact_type, ids, applying)
         view = cross_project.view_for(db, project, viewer_id) if applying else None

@@ -207,6 +207,8 @@ export interface Rule {
   requires: RuleNode;
   /** The points a Required rule is enforced at; `null` for every point the baseline policy enables. */
   enforce_at: EnforcementPoint[] | null;
+  /** A link that would take a requirement past its maximum is refused when it is made (a Required rule only). */
+  refuse_link: boolean;
   problems: string[];
   created_at: string;
   updated_at: string;
@@ -240,6 +242,8 @@ export interface RuleValues {
   applies_when: RuleNode | null;
   requires: RuleNode;
   enforce_at?: EnforcementPoint[] | null;
+  /** Defaults to `true` for a new rule. */
+  refuse_link?: boolean;
 }
 
 export interface FieldOption {

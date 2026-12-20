@@ -65,6 +65,7 @@ export function RuleFormModal({
   const [appliesWhen, setAppliesWhen] = useState<RuleNode>(() => openRoot(start?.applies_when));
   const [requires, setRequires] = useState<RuleNode>(() => (start ? openRoot(start.requires) : newGroup("all")));
   const [enforceAt, setEnforceAt] = useState<EnforcementPoint[]>(start?.enforce_at ?? []);
+  const [refuseLink, setRefuseLink] = useState(start?.refuse_link ?? true);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -82,7 +83,7 @@ export function RuleFormModal({
       await onSave({
         name: name.trim(), description: description.trim(), level, enabled, source_type: sourceType,
         source_subtype: sourceSubtype || null, applies_when: scope, requires: wanted,
-        enforce_at: enforceAt.length > 0 ? enforceAt : null,
+        enforce_at: enforceAt.length > 0 ? enforceAt : null, refuse_link: refuseLink,
       });
       onClose();
     } catch (err) {
@@ -124,6 +125,10 @@ export function RuleFormModal({
               />
             </div>
             <CheckboxField heading="State" label="Switched on" help={RULE_HELP.enabled} checked={enabled} onChange={setEnabled} />
+            <CheckboxField
+              heading="When a link is made" label="Refuse a link that exceeds a maximum" help={RULE_HELP.refuseLink}
+              checked={refuseLink} onChange={setRefuseLink}
+            />
           </FormGrid>
         </HeadedSection>
         <HeadedSection title="Applies to">

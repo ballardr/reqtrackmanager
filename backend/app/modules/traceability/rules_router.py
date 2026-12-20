@@ -143,6 +143,7 @@ def _rule_out(rule: GovernanceTraceabilityRule, problems: list[str]) -> dict[str
         "level": RuleLevel(rule.level), "enabled": rule.enabled, "sort_order": rule.sort_order,
         "applies_when": rule.applies_when, "requires": rule.requires, "problems": problems,
         "enforce_at": None if rule.enforce_at is None else [EnforcementPoint(p) for p in rule.enforce_at],
+        "refuse_link": rule.refuse_link,
         "created_at": rule.created_at, "updated_at": rule.updated_at,
     }
 
@@ -283,7 +284,7 @@ def create_profile_rule(
         db, profile=profile, actor_id=current_user.id, name=payload.name, description=payload.description,
         source_type=payload.source_type, source_subtype=payload.source_subtype, level=payload.level.value, enabled=payload.enabled,
         applies_when=None if payload.applies_when is None else payload.applies_when.document(), requires=payload.requires.document(),
-        enforce_at=payload.enforce_at,
+        enforce_at=payload.enforce_at, refuse_link=payload.refuse_link,
     )
     announce(db, profile, current_user, "has a new traceability rule")
     db.commit()
@@ -396,7 +397,7 @@ def create_project_rule(
         db, project=project, actor_id=current_user.id, name=payload.name, description=payload.description,
         source_type=payload.source_type, source_subtype=payload.source_subtype, level=payload.level.value, enabled=payload.enabled,
         applies_when=None if payload.applies_when is None else payload.applies_when.document(), requires=payload.requires.document(),
-        enforce_at=payload.enforce_at,
+        enforce_at=payload.enforce_at, refuse_link=payload.refuse_link,
     )
     db.commit()
     return _one(db, project, current_user, rule.id)

@@ -78,7 +78,8 @@ class GovernanceSeam(str, Enum):
     """The core engine seams a module's policy can take part in. The set is closed because each seam is core code
     (`services.lifecycles.check_move`, the approval check, the review engine, the baseline check, the stage workflow choice,
     `services.project_definitions`: whether a project's own policy of a kind takes effect, and
-    `services.configuration_requirements`: the modules and configuration checks a project is required to have)."""
+    `services.configuration_requirements`: the modules and configuration checks a project is required to have, and
+    `services.link_gate`: whether a link that is being made may be made)."""
 
     LIFECYCLE = "lifecycle"
     APPROVAL = "approval"
@@ -88,6 +89,7 @@ class GovernanceSeam(str, Enum):
     PROJECT_DEFINITION = "project_definition"
     LINK_REVIEW = "link_review"
     CONFIGURATION_REQUIREMENTS = "configuration_requirements"
+    LINK = "link"
 
 
 @dataclass(frozen=True)
@@ -477,6 +479,61 @@ class LinkReviewPolicy:
             if rule.notify is not None:
                 says.append(rule.notify)
         return LinkReviewEffect(review, invalid, True if not says else any(says))
+
+
+@dataclass(frozen=True)
+class ProposedLink:
+    """A link that is about to be made, as the `GovernanceSeam.LINK` guard reads it.
+
+    Attributes:
+        source_type: The registered type of the link's source record.
+        source_id: The source record.
+        source_project_id: The project that holds the source record.
+        target_type: The registered type of the link's target record.
+        target_id: The target record.
+        target_project_id: The project that holds the target record (the source's project for a link within one project).
+        link_type_id: The link type, `None` for an untyped link.
+    """
+
+    source_type: str
+    source_id: uuid.UUID
+    source_project_id: uuid.UUID
+    target_type: str
+    target_id: uuid.UUID
+    target_project_id: uuid.UUID
+    link_type_id: uuid.UUID | None
+
+
+@dataclass(frozen=True)
+class LinkRefusal:
+    """Why a `LinkGuard` refuses a link.
+
+    Attributes:
+        message: The sentence returned to the person; it names the policy and never another record.
+        log: Keys and counts the application log records for the refusal (an id of the policy, the count and its limit),
+            never record content.
+    """
+
+    message: str
+    log: Mapping[str, str | int] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class LinkGuard:
+    """The answer of `GovernanceSeam.LINK` for a project: whether a link being made may be made (`services.link_gate`
+    reads it). The check runs in two steps because a rule that limits a count can be judged only by comparing the count
+    before the link with the count after it.
+
+    Attributes:
+        before: `before(db, project_id, link)` reads what the link could break for the records of `link` that `project_id`
+            holds, before the link exists. It returns an opaque snapshot, or `None` when nothing the module governs applies
+            to those records, in which case `refusal` is not called. It only reads.
+        refusal: `refusal(db, project_id, link, snapshot)` is called once the link exists (flushed, not
+            committed) and returns the refusal, or `None` to allow it. It only reads.
+    """
+
+    before: Callable[[Session, uuid.UUID, ProposedLink], Any | None]
+    refusal: Callable[[Session, uuid.UUID, ProposedLink, Any], LinkRefusal | None]
 
 
 @dataclass(frozen=True)

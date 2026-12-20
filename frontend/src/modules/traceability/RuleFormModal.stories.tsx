@@ -28,7 +28,7 @@ export const StartsFromATemplate: Story = {
     await expect(requiredCaptions(document.body)).toEqual(expect.arrayContaining(["Name", "Level", "Record type", "Requires"]));
     await expect(dialog.getByRole("textbox", { name: "Name" })).toHaveValue("Requirement has a verifying action");
     await userEvent.click(dialog.getByRole("button", { name: "Create" }));
-    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(args.draft));
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith({ ...args.draft, refuse_link: true }));
   },
 };
 
@@ -85,5 +85,27 @@ export const ShowsTheStoredPoints: Story = {
   play: async () => {
     const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
     await expect(dialog.getByRole("button", { name: "Enforced at" })).toHaveTextContent("Manual approvals, Automated approvals");
+  },
+};
+
+/** A new rule refuses a link that exceeds a maximum unless the choice is cleared, and the choice is saved. */
+export const ChoosesWhetherALinkIsRefused: Story = {
+  args: { draft: { ...buildRule(), refuse_link: undefined } },
+  play: async ({ args }) => {
+    const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
+    const box = dialog.getByRole("checkbox", { name: "Refuse a link that exceeds a maximum" });
+    await expect(box).toBeChecked();
+    await userEvent.click(box);
+    await userEvent.click(dialog.getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(expect.objectContaining({ refuse_link: false })));
+  },
+};
+
+/** A rule stored before the option existed opens with it off. */
+export const ShowsTheStoredRefusal: Story = {
+  args: { initial: buildRule({ refuse_link: false }) },
+  play: async () => {
+    const dialog = within(document.body.querySelector<HTMLElement>("[role=dialog]")!);
+    await expect(dialog.getByRole("checkbox", { name: "Refuse a link that exceeds a maximum" })).not.toBeChecked();
   },
 };

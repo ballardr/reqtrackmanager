@@ -57,7 +57,7 @@ A link carried over, for example when a requirement's alias is made independent,
 | **Warning** | They are highlighted. |
 | **Required** | A baseline or an approval can be refused, where the baseline policy runs the traceability check. |
 
-No level stops a record being created, edited or linked.
+No level stops a record being created or edited. A Required rule with a maximum can also refuse a link: see [Refusing a link when it is made](#refusing-a-link-when-it-is-made).
 
 ## From status to refusal
 
@@ -83,3 +83,24 @@ flowchart TD
 ```
 
 Informational and Warning rules never refuse. An **Inherited** record fails the check; an **Excepted** one passes it.
+
+## Refusing a link when it is made
+
+A Required rule whose requirement has a **maximum** (for example "at most one Stakeholder Requirement") can refuse a link at the moment a person, the API or an AI client makes it. The option **Refuse a link that exceeds a maximum** is on for a new rule and off for a rule that existed before the option was added, so no link that was valid before is refused after an upgrade.
+
+```mermaid
+flowchart TD
+    L["A link is made"] --> R{"Does an enabled Required rule with the option on<br/>apply to a record at either end?"}
+    R -->|no| OK["The link is made"]
+    R -->|yes| X{"Does the link take a requirement of the rule<br/>past its maximum, so the rule is unmet?"}
+    X -->|no| OK
+    X -->|yes| E{"Does an approved exception<br/>cover the record?"}
+    E -->|yes| OK
+    E -->|no| NO["The link is refused, naming the rule and the requirement<br/>Nothing is created"]
+```
+
+- Both ends are judged, each by the rules of its own project. A link that adds no record to a count (the record at the other end is already counted through another link) is not refused, and neither is a link when another part of the rule still holds.
+- The message names the rule and the requirement and never another record.
+- A link made by a baseline, a change request approval, a project import or a template is not refused: those restore or replay links that were already accepted. The rule still reports the record as unmet at a baseline or an approval.
+- A deployment can switch off the log line each refusal writes with `LINK_REFUSAL_LOG_ENABLED=false`; see the [configuration reference](../../installation-deployment/configuration-reference.md).
+

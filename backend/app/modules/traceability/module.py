@@ -32,7 +32,8 @@ Registered contributions:
   (`approval_policy`: the roles and groups that may approve a record type), the review policy (`review_policy`: the interval,
   reminder lead and default owner of a record type) and the baseline policy (`baseline_policy`: the checks that run before
   a baseline and the fields a record must have filled) of governance profiles and projects, each in force while its
-  sub-component is effective.
+  sub-component is effective; and the link guard (`link_guard`: refuses a link that breaks a Required rule when it is made),
+  in force with the rules part.
 - `hold_provider` (`hold`): an Enforced profile keeps the module and every part switched on in the projects it applies
   to, and the control of project policy keeps on the parts of the kinds a project is not allowed to define.
 - Control of project policy (`definition_control`, `definition_router`): which kinds of policy (lifecycle settings,
@@ -104,6 +105,7 @@ from app.modules.traceability import (
     health,
     hold,
     lifecycle_policy,
+    link_guard,
     link_review_health,
     link_review_policy,
     matrices,
@@ -280,6 +282,10 @@ MODULE_DEFINITION = ModuleDefinition(
         PolicyResolver(
             seam=GovernanceSeam.LINK_REVIEW, resolve_project=link_review_policy.resolve_project_policy,
             sub_component=REVIEW_POLICIES,
+        ),
+        PolicyResolver(
+            seam=GovernanceSeam.LINK, resolve_project=link_guard.resolve_project_policy, sub_component=TRACEABILITY_RULES,
+            may_apply=link_guard.may_apply,
         ),
         PolicyResolver(
             seam=GovernanceSeam.CONFIGURATION_REQUIREMENTS, resolve_project=configuration_policy.resolve_project_policy,

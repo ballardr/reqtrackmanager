@@ -718,6 +718,11 @@ _RULE_BODY = [
         "Where a Required rule refuses: any of `stage_baseline`, `manual_baseline`, `manual_approval`, `automated_approval`. "
         "Leave it out to enforce the rule at every point the baseline policy enables.",
     ),
+    _body(
+        "refuse_link", "boolean",
+        "Whether a Required rule also refuses a link that would take a requirement past its maximum when the link is made "
+        "(default true; the refusal is a 409 that names the rule). An approved exception for the record lifts it.",
+    ),
 ]
 _MATRIX_DEFINITION = _body(
     "definition", "object",
@@ -762,7 +767,8 @@ def _traceability_tools() -> tuple[McpToolDefinition, ...]:
             description=(
                 "Creates a rule the project owns. A project with a rule of its own stops following its ancestor's rules. "
                 "A Required rule can refuse baselines and approvals only while the project's baseline policy runs the traceability "
-                "check; the answer's `enforced` and `not_enforced_reason` say whether it does."
+                "check; the answer's `enforced` and `not_enforced_reason` say whether it does. With `refuse_link` (default true) a Required "
+                "rule also refuses a link that would exceed a requirement's maximum when the link is made."
             ),
             method="POST", path_template=f"{_PROJECT}/rules", params=[_PROJECT_ID, *_RULE_BODY],
         ),

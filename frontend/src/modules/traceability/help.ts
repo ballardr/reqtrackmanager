@@ -263,6 +263,11 @@ export const RULE_HELP = {
     "Automated approvals: a stage approved at its review deadline.",
     "Choosing only approvals lets a draft link to drafts, and judges the links when the record is approved.",
   ].join("\n"),
+  refuseLink: [
+    "Whether a link that would take a requirement past its maximum is refused when it is made. It has no effect on a rule below the Required level.",
+    "On: the link is not created and the message names the rule. A link that adds no record to the count, a rule met through another part, and a record an approved exception covers are not refused.",
+    "Off: the link is created and the rule reports the record as unmet at baselines and approvals.",
+  ].join("\n"),
   conditionField: "The property of the record the condition tests.",
   conditionValues: "The accepted values, separated by commas.",
   negate: "The condition holds when the comparison does not.",

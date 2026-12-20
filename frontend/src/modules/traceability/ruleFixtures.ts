@@ -72,7 +72,7 @@ export function buildRule(overrides: Partial<EffectiveRule> = {}): EffectiveRule
     source_type_label: "Requirement", source_subtype: "Project Requirement", level: "required", enabled: true, sort_order: 0,
     applies_when: null,
     requires: { op: "link", link_types: { mode: "any" }, direction: "outgoing", targets: [{ artefact_type: "requirement", subtype: "Stakeholder Requirement" }], min: 1 },
-    enforce_at: null,
+    enforce_at: null, refuse_link: true,
     problems: [], created_at: "2026-11-01T00:00:00Z", updated_at: "2026-11-01T00:00:00Z", source: "project", source_name: null,
     enforced: false, hidden: false, can_edit: true, can_hide: false, enforced_at: ["stage_baseline"], not_enforced_reason: null,
     ...overrides,

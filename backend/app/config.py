@@ -75,6 +75,8 @@ class Settings(BaseSettings):
             server admins are alerted, so one dropped write is not an outage.
         websocket_enabled: Whether the optional live-update WebSocket interface (I-A-04) is mounted;
             disable it where persistent socket connections are unavailable (for example behind certain proxies).
+        link_refusal_log_enabled: Whether a link refused by a traceability rule writes one application log line (project,
+            link type, record types, rule id and counts, never record content). The refusal itself is always returned.
         modules_default_available: Whether a fresh install is seeded with every
             registered module available to every organisation and on for new
             projects (`services.module_defaults.seed_fresh_install_defaults`).
@@ -291,6 +293,8 @@ class Settings(BaseSettings):
     storage_health_failures_before_alert: int = Field(default=2, ge=1)
 
     websocket_enabled: bool = True
+
+    link_refusal_log_enabled: bool = True
 
     modules_default_available: bool = True
 

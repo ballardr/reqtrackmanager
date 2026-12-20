@@ -235,7 +235,7 @@ def _values(rule: GovernanceTraceabilityRule) -> dict[str, Any]:
         "name": rule.name, "description": rule.description, "source_type": rule.source_type,
         "source_subtype": rule.source_subtype, "level": rule.level, "enabled": rule.enabled,
         "sort_order": rule.sort_order, "applies_when": rule.applies_when, "requires": rule.requires,
-        "enforce_at": rule.enforce_at,
+        "enforce_at": rule.enforce_at, "refuse_link": rule.refuse_link,
     }
 
 
@@ -265,7 +265,7 @@ def _audit_visibility(
 def create_rule(
     db: Session, *, profile: GovernanceProfile | None = None, project: Project | None = None, actor_id: uuid.UUID | None, name: str,
     description: str, source_type: str, source_subtype: str | None, level: str, enabled: bool, applies_when: Any, requires: Any,
-    enforce_at: Any = None, audited: bool = True,
+    enforce_at: Any = None, refuse_link: bool = True, audited: bool = True,
 ) -> GovernanceTraceabilityRule:
     """Creates a rule owned by a profile or by a project (exactly one).
 
@@ -283,6 +283,8 @@ def create_rule(
         applies_when: The scope tree document, or `None`.
         requires: The requirement tree document.
         enforce_at: The `EnforcementPoint` values the rule is enforced at, or `None` for every point the baseline policy enables.
+        refuse_link: Whether a link that would exceed a maximum of the rule is refused when it is made (a Required rule only).
+            A new rule refuses by default; an imported rule of an earlier export, which has no such field, is passed `False`.
         audited: Whether to record an audit event; a bundle import passes `False` because the import is the recorded act.
 
     Returns:
@@ -314,6 +316,7 @@ def create_rule(
         sort_order=0 if last is None else last + 1,
         applies_when=None if scope is None else rule_tree.to_json(scope), requires=rule_tree.to_json(requirement),
         schema_version=rule_tree.SCHEMA_VERSION, enforce_at=clean_enforce_at(enforce_at),
+        refuse_link=bool(refuse_link),
     )
     db.add(rule)
     db.flush()
@@ -339,7 +342,7 @@ def update_rule(
     db: Session, *, rule: GovernanceTraceabilityRule, actor_id: uuid.UUID | None, changes: Mapping[str, Any], audited: bool = True,
 ) -> GovernanceTraceabilityRule:
     """Changes the fields named in `changes` (`name`, `description`, `source_type`, `source_subtype`, `level`, `enabled`,
-    `sort_order`, `applies_when`, `requires`, `enforce_at`); a field left out is kept, `applies_when` set to `None` removes the
+    `sort_order`, `applies_when`, `requires`, `enforce_at`, `refuse_link`); a field left out is kept, `applies_when` set to `None` removes the
     scope and `enforce_at` set to `None` enforces the rule at every point.
     `audited` is `False` for a file or bundle import, whose own event is the recorded act.
 
@@ -367,6 +370,8 @@ def update_rule(
         rule.source_subtype = _clean_subtype(changes["source_subtype"])
     if "enforce_at" in changes:
         rule.enforce_at = clean_enforce_at(changes["enforce_at"])
+    if "refuse_link" in changes:
+        rule.refuse_link = bool(changes["refuse_link"])
     trees_changed = {"source_type", "applies_when", "requires"} & set(changes)
     if trees_changed:
         scope, requirement = parse_trees(
@@ -736,6 +741,7 @@ def _export_rule(rule: GovernanceTraceabilityRule, names: Mapping[uuid.UUID, str
         "name": rule.name, "description": rule.description, "source_type": rule.source_type,
         "source_subtype": rule.source_subtype, "level": rule.level, "enabled": rule.enabled, "sort_order": rule.sort_order,
         "applies_when": rule.applies_when, "requires": _walk_link_types(rule.requires, to_names), "enforce_at": rule.enforce_at,
+        "refuse_link": rule.refuse_link,
     }
 
 
@@ -798,6 +804,7 @@ def _import_rule(
                     "source_subtype": entry.get("source_subtype"), "level": str(entry.get("level", "")),
                     "enabled": bool(entry.get("enabled", True)), "applies_when": entry.get("applies_when"), "requires": requires,
                     "enforce_at": entry.get("enforce_at"),
+                    **({"refuse_link": bool(entry["refuse_link"])} if "refuse_link" in entry else {}),
                 },
             )
             return
@@ -806,7 +813,7 @@ def _import_rule(
             description=str(entry.get("description") or ""),
             source_type=str(entry.get("source_type", "")), source_subtype=entry.get("source_subtype"),
             level=str(entry.get("level", "")), enabled=bool(entry.get("enabled", True)), applies_when=entry.get("applies_when"),
-            requires=requires, enforce_at=entry.get("enforce_at"),
+            requires=requires, enforce_at=entry.get("enforce_at"), refuse_link=bool(entry.get("refuse_link", False)),
         )
     except HTTPException as error:
         warn(f"The traceability rule {name!r} was not imported: {error.detail}")

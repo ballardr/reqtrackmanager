@@ -4816,6 +4816,24 @@ flowchart LR
 - **Lock.** Each editing route of a registered setting calls `require_locked_values_held(db, project, "<module>:<key>")` after the write and before the commit; the screen reads `GET /projects/{id}/configuration-locks` and shows the field unavailable with the profile as the reason (`SettingLockNote`).
 - **Rights.** Only a profile owns setting rows. An actor without the right to change the setting applies nothing; a module is switched on only with a person as the actor. A setting that decides who may approve is check only.
 
+### 4l40. Refusing a link when it is made
+
+A generic link is refused when it would break a Required traceability rule. The core seam is `GovernanceSeam.LINK`: a module registers a `PolicyResolver(seam=LINK, resolve_project=...)` that returns a `LinkGuard(before, refusal)` (`modules/seams.py`), with an optional `may_apply` that answers from one statement whether any rule of the organisation could refuse a link. `services/link_gate.begin` asks each project that holds an end of the link (`ProposedLink`), `create_link_for_artefact` makes the link inside a savepoint, and `LinkGate.assert_allowed` raises 409 with the guard's `LinkRefusal` (a message and the keys and counts for the log). Core names no module.
+
+```mermaid
+flowchart LR
+    CL["create_link_for_artefact"] --> B["link_gate.begin: guard.before (counts without the link)"]
+    B --> S["Savepoint: create_link (flushed)"]
+    S --> A["assert_allowed: guard.refusal (counts with the link)"]
+    A -->|"refusal"| R["409, savepoint rolled back, one log line"]
+    A -->|"none"| K["Link kept, review mark, audit event"]
+```
+
+- **The Traceability guard** (`link_guard.py`) judges the records at the two ends through `status.record_statuses(only=...)`, so a rule's scope, exceptions, link review policy and cross-project counting are the status views' own. It refuses when a rule is enabled, not hidden, Required and has `refuse_link` on; the rule is unmet with the link; a requirement with a maximum counts more records with the link than without it; and no approved exception covers the record.
+- **Per-rule option.** `governance_traceability_rules.refuse_link` (migration `0248`) is `false` for every row that existed, `true` for a rule created through the API or the MCP tools without the field, and `false` for a rule imported from a file that has no such field (a file written before the option existed). Policy files, setup files, bundles and the Traceability MCP tools carry it.
+- **Which writers.** Every writer that calls `create_link_for_artefact` (the Links panel, the API, bulk add, MCP, Make independent, the Architecture allocation and Workflow related-records writers). A writer that calls `relationships.create_link` directly (dedicated links, change request approval, bundle, project and template import) replays or restores links already accepted and is not refused.
+- **Record.** A refusal changes nothing, so it has no audit event; one application log line (project, link type, record types, rule id, count and maximum) is written unless `LINK_REFUSAL_LOG_ENABLED=false`.
+
 ---
 
 ## Where to go next

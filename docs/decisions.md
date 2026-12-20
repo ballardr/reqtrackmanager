@@ -26371,3 +26371,61 @@ No new project-scoped definition table. A project's setting rows come only from 
 ### Verification
 
 Backend: `modules/traceability/tests/test_configuration_settings.py` (value rules, row validation, source combination, apply once, drift, Apply now, re-apply on a changed value, a stricter project, lock refusal, mapping and scoring locks, check only, module off, module apply and lock, a member without the right, bundle round trip, project view and the locks read) with the Traceability suite and the guard tests. Frontend: stories for the profile tab, the project panel, the lock note, the scoring settings and the Workflow content panel (with `LongText` variants), and `tests/playwright/tests/modules/traceability/configuration-settings.spec.ts`. The fresh-AI check of the new MCP tools belongs to the plan's MCP verification phase.
+
+
+## Platform review, December 2026 (second review): Phase 5, refuse a rule-breaking link when it is made (2026-12-20)
+
+Review item 12: "a requirement can use only organisation strategy" reads as a refusal when the link is made, but rules were judged only at baselines and approvals. A Required rule with a maximum now refuses a link that would break it at the moment the link is made, through one generic extension point (`GovernanceSeam.LINK`), so the one write path of a generic link follows it and no core file names a module.
+
+```mermaid
+flowchart LR
+    W["create_link_for_artefact<br/>(Links panel, API, MCP, bulk, Make independent, Architecture, Workflow)"] --> G["link_gate.begin<br/>guard.before per project"]
+    G --> SP["Savepoint: link flushed"]
+    SP --> AA["assert_allowed<br/>guard.refusal"]
+    AA -->|"refused"| X["409 naming the rule; savepoint rolled back; one log line"]
+    AA -->|"allowed"| OK["Link kept"]
+```
+
+### Decisions
+
+| Decision | Outcome | Decided by |
+| --- | --- | --- |
+| Per-rule option | `refuse_link` on the rule: on for a new rule, off for every rule that existed (migration `0248` defaults existing rows to false; a rule imported from a file with no field is false). | User (option, default strict), Agent (existing rules, from D3) |
+| When a link is refused | An enabled, not hidden, Required rule with the option on applies to a record at either end; the rule is unmet with the link; a requirement with a maximum counts more records with the link than without it; no approved exception covers the record. A link that adds no record to a count, and a rule still met through another branch, are allowed. | Agent |
+| Reuse of the status engine | The guard calls `status.record_statuses(only=...)` for both ends, so scope, exceptions, link review and cross-project counting are the status views' own and the answer at link time cannot differ from the answer at approval. `record_statuses` gained an `only` filter. | Agent |
+| Two-step guard | `LinkGuard.before` reads the counts without the link and `refusal` reads them with it (a maximum can be judged only by comparing); the link is made in a savepoint so a refusal leaves nothing behind even where the caller carries on (bulk add, Make independent). | Agent |
+| Cost | `PolicyResolver.may_apply` answers from one statement over request-cached tables whether any refusing rule exists in the organisation; a project with none pays that one statement. | Agent |
+| Which writers | Only the generic path (`create_link_for_artefact`). Dedicated links, change request approval, and bundle, project and template import or copy call `relationships.create_link` and are not refused: they replay or restore links already accepted, and refusing would break a restore. | User |
+| Record of a refusal | No audit event: a refusal changes nothing and refused baselines and approvals store none either. One application log line (project, link type, record types, rule id, count, maximum; never record content), switched off by `LINK_REFUSAL_LOG_ENABLED=false`. | User |
+| Status code and message | 409, naming the rule and the requirement, never another record. | Agent |
+| Exceptions | An approved exception lifts the refusal because it makes the rule's state Excepted. | User (spec), Agent (mechanism) |
+
+### What was built
+
+| Area | Outcome |
+| --- | --- |
+| Core | `GovernanceSeam.LINK`, `ProposedLink`, `LinkGuard`, `LinkRefusal` in `modules/seams.py`; `services/link_gate.py`; `create_link_for_artefact` asks the gate with the link in a savepoint; `link_refusal_log_enabled` setting. |
+| Traceability | `link_guard.py` (guard, `may_apply`), registered as `PolicyResolver(seam=LINK, sub_component=traceability_rules)`; `refuse_link` on `GovernanceTraceabilityRule` with schemas, routes, export and import, MCP tool field and guidance (reference regenerated). |
+| Data | Migration `0248` (a new column on a table that shipped; no earlier migration edited). |
+| Frontend | The rule dialog's **Refuse a link that exceeds a maximum** option with help, shown for every level (it has no effect below Required, as **Enforced at** has none); stories; the Links panel already shows the server's message. |
+| Docs | `docs/modules.md` §4l40, solution architecture, the Traceability rules and Status and enforcement pages, the configuration reference and README (`LINK_REFUSAL_LOG_ENABLED`). |
+
+### Nested projects and bundles
+
+No new project-scoped table: the option is a column on the rule, which already nests (own rules, else the nearest ancestor's) and travels in the profile, policy-file, setup-file and project exports. The guard judges each end by the rules of the project that holds it, and a link into a related project counts only where cross-project traceability is on, as the status views do. (**Decided by: Agent**.)
+
+### Security review (identify, verify, remediate)
+
+| Area | Check | Result |
+| --- | --- | --- |
+| Authorization | The guard runs after every existing authority, visibility and change request check and only adds refusals; it grants nothing. | Reviewed. |
+| Disclosure | The message carries the rule's name and the requirement's generated label (record type names), never a record, code or title. A rule of a related project is named only to a person who can already open that project. | Tested (message holds no record name). |
+| Tenant isolation | `may_apply` is scoped to the project's organisation; each project's guard reads its own rules. | Reviewed. |
+| Bypass | Writers that call `relationships.create_link` directly are not refused, by decision; the rule is still reported unmet at a baseline or an approval. | Recorded above. |
+| Race | Two concurrent links can each pass the count read and together exceed the maximum: no row lock guards the end records. The baseline or approval check still refuses the record. **Known gap**, not closed here (a generic lock needs a per-type row resolver the registry does not offer). | Recorded. |
+| Cost and denial of service | One statement when no refusing rule exists; otherwise two evaluations bounded by the rule's requirements, for the two records. | Reviewed. |
+| Logging | Keys and counts only; a deployment switch turns the line off. | Tested. |
+
+### Verification
+
+Backend: `modules/traceability/tests/test_traceability_link_refusal.py` (refusal and rollback, the option and the level, a link that adds no record, the far end's own rules, an alternative branch, an approved exception, bulk all-or-nothing, defaults and import of an earlier export, the gate's one-statement test, the log line and its switch) with the Traceability suite. Frontend: `RuleFormModal` stories (the option defaults on, is saved, and shows a stored off) and `tests/playwright/tests/modules/traceability/traceability-link-refusal.spec.ts`.

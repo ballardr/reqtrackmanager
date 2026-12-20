@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4 and 4b are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b and 5 are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-20 / 37 phases complete. Next: Phase 5 (refuse a rule-breaking link when it is made).
+21 / 37 phases complete. Next: Phase 6 (project creation: optional modules step).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -30,7 +30,7 @@
 | 3d | Links to withdrawn records: marks, review and policy | 15 | [x] |
 | 4 | Traceability: required modules and registered configuration checks | 1, 9 | [x] |
 | 4b | Governance profiles force and set project configuration (apply and lock on the Phase 4 registry) | 17 | [x] |
-| 5 | Traceability: refuse a link that breaks a rule when it is made (option per rule, strict by default) | 12 | [ ] |
+| 5 | Traceability: refuse a link that breaks a rule when it is made (option per rule, strict by default) | 12 | [x] |
 | 6 | Project creation: optional modules step | 2 | [ ] |
 | 7 | Page groups: Decisions with Open Questions; Strategy with Future States and Guiding Principles | 10, 11 | [ ] |
 | 8 | Future State into Strategy: design and sign-off | 13 | [ ] |
@@ -357,6 +357,7 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Risk:** a write path that blocks work without a stated reason, and a second source of truth for the rule.
 - **Outcome:** a `GovernanceSeam.LINK` answer consulted by `services/link_authoring.create_link_for_artefact` (the one write path, so the Links panel, import, MCP and Make independent all follow). It refuses a link only when a Required rule with a maximum applies to the source record, would be exceeded by the new link and has the per-rule option on (on for a new rule, off for each rule that exists before the change, so no link that is valid today is refused after an upgrade; the editor shows the option beside the level); the message names the rule, never another record. An exception covering the rule lifts the refusal. Audit event as for any refused change.
 - **Tests:** refusal through the panel, API, import and MCP; exception lifts it; option off allows it; an existing rule keeps the option off after the migration; the cost of a link write stays within its write ceiling (`test_write_ceilings.py`).
+- **Done 2026-12-20:** see `docs/decisions.md` ("Phase 5, refuse a rule-breaking link when it is made") and `docs/modules.md` section 4l40. Your answers (**Decided by: User**): a refusal has no audit event (nothing changes and refused baselines store none either) and is written to the application log instead, with a deployment switch (`LINK_REFUSAL_LOG_ENABLED`); only the generic write path (`create_link_for_artefact`) refuses, so dedicated links, change request approval and bundle, project and template import do not. **Reading (Agent):** "import" in the test list is the record-table and project import, which restore links already accepted and are not refused. **Known gap:** two concurrent links can together pass the count check; the baseline or approval check still refuses the record.
 
 ### Phase 6. Project creation: optional modules step (item 2)
 

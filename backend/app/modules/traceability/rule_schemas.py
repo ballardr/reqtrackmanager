@@ -82,6 +82,7 @@ class RuleCreate(BaseModel):
     applies_when: RuleNodeModel | None = None
     requires: RuleNodeModel
     enforce_at: list[EnforcementPoint] | None = None
+    refuse_link: bool = True
 
 
 class RuleUpdate(BaseModel):
@@ -97,6 +98,7 @@ class RuleUpdate(BaseModel):
     applies_when: RuleNodeModel | None = None
     requires: RuleNodeModel | None = None
     enforce_at: list[EnforcementPoint] | None = None
+    refuse_link: bool | None = None
 
 
 class RuleOut(BaseModel):
@@ -115,6 +117,7 @@ class RuleOut(BaseModel):
     applies_when: dict[str, Any] | None
     requires: dict[str, Any]
     enforce_at: list[EnforcementPoint] | None
+    refuse_link: bool
     problems: list[str]
     created_at: datetime
     updated_at: datetime
