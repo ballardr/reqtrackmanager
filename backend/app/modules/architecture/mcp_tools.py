@@ -33,7 +33,10 @@ from typing import Literal
 
 from app.modules.registry import McpToolDefinition
 
-_STATUSES = "One of draft, proposed, active, retired, rejected; the server refuses a move it does not allow."
+_STATUSES = (
+    "One of draft, proposed, active, withdrawn, rejected; the server refuses a move it does not allow. A move to withdrawn "
+    "records the reason Retired; use withdraw_record to choose another."
+)
 
 
 def _param(name: str, kind: str, description: str, *, where: str, required: bool = False, nullable: bool = False) -> dict:
@@ -74,7 +77,7 @@ _MACHINE_VERSION = _body(
     required=True,
 )
 _INCLUDE_ARCHIVED = _query("include_archived", "boolean", "Also list archived records.")
-_OPEN_ONLY = _query("open_only", "boolean", "Leave out retired records.")
+_OPEN_ONLY = _query("open_only", "boolean", "Leave out withdrawn and rejected records.")
 _SEARCH = _query("search", "string", "Text matched against the code, name and description.")
 _STATUS_FILTER = _query("status", "string", "Only records with this status.")
 
@@ -288,14 +291,14 @@ def _element_writes() -> list[McpToolDefinition]:
         ),
         _tool(
             "change_element_status",
-            "Moves an element to another status. Retiring needs every child retired or archived. " + _STATUSES,
+            "Moves an element to another status. Withdrawing needs every child withdrawn or archived. " + _STATUSES,
             "POST",
             "/elements/{element_id}/status",
             [_ELEMENT, _VERSION, _body("status", "string", _STATUSES, required=True)],
         ),
         _tool(
             "archive_element",
-            "Archives an element (every child must be retired or archived); it can be restored.",
+            "Archives an element (every child must be withdrawn or archived); it can be restored.",
             "POST",
             "/elements/{element_id}/archive",
             [_ELEMENT],

@@ -98,7 +98,7 @@ OPEN_PAIN_POINT_STATUSES = frozenset({PainPointStatus.SUBMITTED, PainPointStatus
 OPEN_QUESTION_OPEN_STATUSES = frozenset(
     {OpenQuestionStatus.OPEN, OpenQuestionStatus.INVESTIGATING, OpenQuestionStatus.READY_FOR_DECISION}
 )
-# A Future State that is still expected to arrive; Superseded/Retired ones
+# A Future State that is still expected to arrive; Withdrawn ones
 # are not part of a forward-looking roadmap.
 ROADMAP_FUTURE_STATE_STATUSES = frozenset(
     {FutureStateStatus.DRAFT, FutureStateStatus.PROPOSED, FutureStateStatus.UNDER_REVIEW,
@@ -1110,7 +1110,7 @@ def collect_future_state_roadmap(db: Session, req: ReportContext) -> ReportResul
     columns = ["Target date", "Code", "Future State", "Project", "Status", "Days to target", "Target passed", "Measures", "Tags"]
     result.sections = [
         ReportSection("roadmap", "Roadmap", columns, [row(i) for i in items],
-                      note="Negative days mean the target date has passed. Superseded and Retired Future States are omitted."),
+                      note="Negative days mean the target date has passed. Withdrawn Future States are omitted."),
         ReportSection("overdue", "Target date passed, not yet Active", columns, [row(i) for i in items if i["is_overdue"]], gap=True),
         ReportSection("no_measures", "No success measures", columns,
                       [row(i) for i in items if not i["has_success_measures"]], gap=True,

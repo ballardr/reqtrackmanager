@@ -4,7 +4,7 @@ sidebar_position: 5
 
 # Approval, revisions and versions
 
-A workflow is **Draft**, **Under review**, **Approved** or **Archived**. Other workflows, reports and readers rely on an Approved workflow, so it is read-only: it changes only through a revision, and the approved version stays in use until the revision is approved. The rules that apply to every record type with an approval step are on [Lifecycles](../../core-features/lifecycles.md#workflows-approved-is-read-only); this page describes how a workflow moves.
+A workflow is **Draft**, **Under review**, **Approved** or **Withdrawn**. Other workflows, reports and readers rely on an Approved workflow, so it is read-only: it changes only through a revision, and the approved version stays in use until the revision is approved. The rules that apply to every record type with an approval step are on [Lifecycles](../../core-features/lifecycles.md#workflows-approved-is-read-only); this page describes how a workflow moves.
 
 ```mermaid
 flowchart LR
@@ -15,14 +15,14 @@ flowchart LR
     A -- "Start revision" --> V["Draft revision<br/>approved version in use"]
     V -- "Submit and approve" --> A
     V -- "Discard revision" --> A
-    D -- "Archive" --> X["Archived"]
-    A -- "Archive" --> X
-    X -- "Reinstate" --> D
+    A -- "Withdraw, with a reason" --> X["Withdrawn"]
+    X -- "Reinstate" --> A
+    X -- "Restart" --> D
 ```
 
 ## Moving a workflow
 
-The lifecycle track in the header shows the steps and offers one move, **Promote**. Every other move (Return to draft, Archive, Reinstate) is a row of the actions menu.
+The lifecycle track in the header shows the steps and offers one move, **Promote**. Every other move (Return to draft, Withdraw, Reinstate, Restart) is a row of the actions menu.
 
 - **Approval is always required.** A workflow becomes Approved only through a Workflow Approver (a project manager or an organisation administrator satisfies the role) or a person an approval policy names. Whether the person who made the workflow may approve it follows the platform's *approval separation* setting; where they may, the page shows a **Self-approved** badge.
 - **Under review is optional.** A project can turn the step off in its lifecycle settings, where the organisation permits it, and a Draft then moves straight to Approved; the approval is kept.
@@ -38,7 +38,7 @@ An Approved workflow shows a notice with one action, **Start revision**. The ser
 
 **Start revision** returns the workflow to Draft while the approved version stays in use. Readers, reports and every workflow that calls it keep seeing the approved version until the revision is approved. The list shows the workflow as **Approved** with a **Draft revision** or **Revision under review** marker; the Status filter, sort and export read the same status, so a filter for Approved finds a workflow that is being revised. **Discard revision** puts the live content back to the approved version; steps made only in the revision are removed, and a step with links or comments is asked about first.
 
-A workflow whose content a later rule refuses, such as a called workflow archived since, stays Approved and is marked **No longer valid**; the mark opens the problems. Start a revision to correct them.
+A workflow whose content a later rule refuses, such as a called workflow withdrawn since, stays Approved and is marked **No longer valid**; the mark opens the problems. Start a revision to correct them.
 
 ## Changes during review
 
@@ -55,7 +55,7 @@ In the list, a workflow with kept versions has a chevron. Opening it draws the v
 | Event | Recorded when |
 | --- | --- |
 | Saved | A person chooses **Save version** |
-| Submitted for review, Withdrawn, Returned to draft, Approved, Archived, Reinstated | The move is made; the approval names the approver |
+| Submitted for review, Returned to draft, Approved, Withdrawn, Reinstated, Restarted | The move is made; the approval names the approver |
 | Before a restore | Immediately before a version is restored |
 | Imported from a BPMN file | A BPMN file creates the workflow |
 | Copied from a workflow | **Copy workflow** creates it |

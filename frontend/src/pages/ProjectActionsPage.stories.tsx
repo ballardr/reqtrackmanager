@@ -24,10 +24,10 @@ const orgGroups = [
   { id: "group-2", name: "Test Group", member_user_ids: ["user-1"], member_org_group_ids: [], idp_synced_group_name: null, granted_org_role: null },
 ];
 const actions: RequirementAction[] = [
-  buildRequirementAction({ id: "act1", unique_code: "ACT-001", title: "Review password reset flow", action_type_id: "at1", outcome_status: "pending",
+  buildRequirementAction({ id: "act1", unique_code: "ACT-001", title: "Review password reset flow", action_type_id: "at1",
     assignee: { type: "org_group", id: "group-1", label: "QA Team", member_count: 3, exists: true },
   }),
-  buildRequirementAction({ id: "act2", unique_code: "ACT-002", title: "Test 2FA enrolment", action_type_id: "at2", outcome_status: "completed", assignee: null }),
+  buildRequirementAction({ id: "act2", unique_code: "ACT-002", title: "Test 2FA enrolment", action_type_id: "at2", result_summary: { uses: 1, recorded: 1, passed: 1, failed: 0 }, assignee: null }),
 ];
 
 function mockProjectActionsApis() {
@@ -58,11 +58,10 @@ export const ListWithFilters: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Review password reset flow")).toBeInTheDocument());
     await expect(canvas.getByText("Test 2FA enrolment")).toBeInTheDocument();
-    // "Pending"/"Completed" also appear as <option>s in the Outcome filter
-    // select, so these assertions are scoped to the results table.
+    // The summary text is scoped to the results table.
     const table = within(canvas.getByRole("table"));
-    await expect(table.getByText("Pending")).toBeInTheDocument();
-    await expect(table.getByText("Completed")).toBeInTheDocument();
+    await expect(table.getByText("0 of 1 recorded")).toBeInTheDocument();
+    await expect(table.getByText("1 of 1 recorded")).toBeInTheDocument();
     // A group assignee shows its name, kind and member count rather than a person's name.
     await expect(table.getByText("QA Team")).toBeInTheDocument();
     await expect(table.getByText("Organisation group, 3 members")).toBeInTheDocument();
@@ -85,15 +84,15 @@ export const ExportAndImportAreOnTheTitleRow: Story = {
   },
 };
 
-/** The outcome badge is a `FilterBadge` (style guide: a badge naming a filterable value); clicking it sets the Outcome filter. */
+/** The results badge is a `FilterBadge` (style guide: a badge naming a filterable value); clicking it sets the Results filter. */
 export const FilterByOutcomeBadge: Story = {
   beforeEach: () => mockProjectActionsApis(),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Review password reset flow")).toBeInTheDocument());
     const table = within(canvas.getByRole("table"));
-    await userEvent.click(table.getByText("Pending"));
-    const outcomeSelect = canvas.getByLabelText("Outcome");
+    await userEvent.click(table.getByText("0 of 1 recorded"));
+    const outcomeSelect = canvas.getByLabelText("Results");
     await expect(outcomeSelect).toHaveValue("pending");
   },
 };

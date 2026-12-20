@@ -8,7 +8,7 @@ Design decisions:
 - Every route needs the `traceability_exceptions` part to be in effect. Who may do what is decided by the service
   (`exceptions`), not by the route.
 - An exception whose record type the caller may not read is absent from the list and a 404 elsewhere.
-- Approve, reject and revoke are marked as human decisions (`APPROVAL_ACTION_ROUTE_EXTRA`), so no module MCP tool can
+- Approve and reject are marked as human decisions (`APPROVAL_ACTION_ROUTE_EXTRA`), so no module MCP tool can
   resolve to them, and a call arriving through the MCP server also needs AI approvals to be enabled.
 - Evidence may be added to an exception in any state; it cannot be removed from an approved one.
 
@@ -45,6 +45,7 @@ from app.modules.traceability.exception_schemas import (
 from app.modules.traceability.models import TraceabilityException
 from app.schemas.file import FileAssetOut
 from app.services import module_attachments as att
+from app.services import withdrawal
 from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.lookups import project_or_404
 from app.services.project_scope import ProjectScope
@@ -149,7 +150,7 @@ def _move(
 ) -> ExceptionDetailOut:
     project, exception = _load(db, project_id, exception_id, user)
     via_mcp = channel == "mcp"
-    if via_mcp and target in (ExceptionStatus.APPROVED, ExceptionStatus.REJECTED, ExceptionStatus.REVOKED):
+    if via_mcp and target in (ExceptionStatus.APPROVED, ExceptionStatus.REJECTED):
         require_ai_approvals_enabled(db, project)
     exceptions.transition(
         db, project=project, exception=exception, target=target, actor=user, comment=comment, via_mcp=via_mcp,
@@ -176,22 +177,34 @@ def reject_exception(
     return _move(db, project_id, exception_id, current_user, ExceptionStatus.REJECTED, payload.comment, channel)
 
 
-@project_routes.post(f"{_ONE}/revoke", response_model=ExceptionDetailOut, openapi_extra=APPROVAL_ACTION_ROUTE_EXTRA)
+@project_routes.post(
+    f"{_ONE}/revoke", response_model=ExceptionDetailOut, openapi_extra=APPROVAL_ACTION_ROUTE_EXTRA, include_in_schema=False,
+)
 def revoke_exception(
     project_id: UUID, exception_id: UUID, payload: ExceptionDecision, current_user: User = Depends(_view),
     db: Session = Depends(get_db), channel: str = Depends(get_request_channel),
 ) -> ExceptionDetailOut:
-    """Ends the cover of an approved exception; a comment is required."""
-    return _move(db, project_id, exception_id, current_user, ExceptionStatus.REVOKED, payload.comment, channel)
+    """Ends the cover of an approved exception: the withdrawal with the reason Revoked, whose note is the comment, which is
+    required. The standard withdraw route (`routers.withdrawal`) takes any reason."""
+    project, exception = _load(db, project_id, exception_id, current_user)
+    if channel == "mcp":
+        require_ai_approvals_enabled(db, project)
+    withdrawal.withdraw(
+        db, current_user, EXCEPTION_ARTEFACT_TYPE, exception.id,
+        withdrawal.WithdrawalRequest(reason_kind="revoked", note=payload.comment),
+    )
+    db.commit()
+    return _detail(db, project, exception, current_user)
 
 
-@project_routes.post(f"{_ONE}/withdraw", response_model=ExceptionDetailOut)
-def withdraw_exception(
+@project_routes.post(f"{_ONE}/withdraw", response_model=ExceptionDetailOut, include_in_schema=False)
+@project_routes.post(f"{_ONE}/cancel", response_model=ExceptionDetailOut)
+def cancel_exception(
     project_id: UUID, exception_id: UUID, payload: ExceptionDecision, current_user: User = Depends(_view),
     db: Session = Depends(get_db), channel: str = Depends(get_request_channel),
 ) -> ExceptionDetailOut:
-    """Withdraws a request."""
-    return _move(db, project_id, exception_id, current_user, ExceptionStatus.WITHDRAWN, payload.comment, channel)
+    """Cancels a request before a decision. The earlier `/withdraw` path is the same move."""
+    return _move(db, project_id, exception_id, current_user, ExceptionStatus.CANCELLED, payload.comment, channel)
 
 
 @project_routes.post(f"{_ONE}/resubmit", response_model=ExceptionDetailOut)
@@ -199,7 +212,7 @@ def resubmit_exception(
     project_id: UUID, exception_id: UUID, payload: ExceptionDecision, current_user: User = Depends(_view),
     db: Session = Depends(get_db), channel: str = Depends(get_request_channel),
 ) -> ExceptionDetailOut:
-    """Requests a rejected, withdrawn or revoked exception again."""
+    """Requests a rejected, cancelled or withdrawn exception again."""
     return _move(db, project_id, exception_id, current_user, ExceptionStatus.REQUESTED, payload.comment, channel)
 
 

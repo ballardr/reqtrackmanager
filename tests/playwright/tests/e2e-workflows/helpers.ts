@@ -857,6 +857,31 @@ export async function chooseRecordAction(page: Page, recordLabel: string, item: 
 }
 
 /**
+ * Withdraws the record on screen through its actions menu and the Withdraw dialog.
+ *
+ * Args:
+ *   page: A record detail page showing a record in an approved state.
+ *   recordLabel: The record's singular label as the page names it ("Persona", "Requirement").
+ *   reason: The name of the withdrawal reason to choose ("Retired", "Superseded", "Archived", "Revoked").
+ *   options: `note` is typed into the Note field; `submit` (default true) clicks Withdraw, so a test can inspect a refusal.
+ *
+ * Returns:
+ *   The Withdraw dialog.
+ */
+export async function withdrawRecord(
+  page: Page, recordLabel: string, reason: string, options: { note?: string; submit?: boolean } = {},
+): Promise<Locator> {
+  await chooseRecordAction(page, recordLabel, "Withdraw");
+  const dialog = page.getByRole("dialog", { name: `Withdraw this ${recordLabel.toLowerCase()}` });
+  await dialog.getByLabel("Reason", { exact: false }).selectOption({ label: reason });
+  if (options.note) await dialog.getByLabel("Note").fill(options.note);
+  if (options.submit ?? true) {
+    await dialog.getByRole("button", { name: "Withdraw", exact: true }).click();
+  }
+  return dialog;
+}
+
+/**
  * The name of a record's (+) menu: "Add " and the nouns of the rows it holds ("Add tag or external reference", "Add
  * tag, component or external reference"), or the one row's own name.
  */

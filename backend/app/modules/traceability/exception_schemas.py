@@ -63,7 +63,7 @@ class ExceptionUpdate(BaseModel):
 
 
 class ExceptionDecision(BaseModel):
-    """The comment that goes with an action; required to reject or revoke."""
+    """The comment that goes with an action; required to reject."""
 
     comment: str = Field(default="", max_length=NOTE_LIMIT)
 
@@ -140,7 +140,7 @@ class ExceptionDetailOut(ExceptionOut):
     """One exception with what the caller may do to it.
 
     Attributes:
-        actions: Of `edit`, `approve`, `reject`, `revoke`, `withdraw`, `resubmit`, `review`, `archive`, `unarchive`.
+        actions: Of `edit`, `approve`, `reject`, `withdraw`, `cancel`, `reinstate`, `resubmit`, `review`, `archive`, `unarchive`.
     """
 
     actions: list[str]

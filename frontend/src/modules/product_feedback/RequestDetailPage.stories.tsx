@@ -105,7 +105,7 @@ export const LifecycleFollowsTheAllowedMoves: Story = {
 export const PromoteSendsTheMove: Story = {
   beforeEach: () => {
     mockApis();
-    spyOn(api, "post").mockResolvedValue(buildRequest({ status: "under_review", allowed_next_statuses: ["new", "accepted", "declined"] }));
+    spyOn(api, "post").mockResolvedValue(buildRequest({ status: "under_review", allowed_next_statuses: ["new", "accepted", "rejected"] }));
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -123,7 +123,7 @@ export const PromoteSendsTheMove: Story = {
 export const DecliningNeedsAReason: Story = {
   beforeEach: () => {
     mockApis();
-    spyOn(api, "post").mockResolvedValue(buildRequest({ status: "declined", decline_reason: "Out of scope" }));
+    spyOn(api, "post").mockResolvedValue(buildRequest({ status: "rejected", decline_reason: "Out of scope" }));
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -134,7 +134,7 @@ export const DecliningNeedsAReason: Story = {
     await userEvent.type(dialog.getByLabelText(/Rejection reason/), "Out of scope");
     await userEvent.click(dialog.getByRole("button", { name: "Reject" }));
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(
-      expect.stringContaining(`/requests/${REQUEST_ID}/transition`), { status: "declined", comment: "Out of scope" },
+      expect.stringContaining(`/requests/${REQUEST_ID}/transition`), { status: "rejected", comment: "Out of scope" },
     ));
   },
 };
@@ -156,7 +156,7 @@ export const ANonTriagerSeesNoEditOrTransitionControls: Story = {
 export const ReadyToDeliverPromptsWithoutMovingTheStatus: Story = {
   beforeEach: () => {
     mockApis({
-      request: buildRequest({ status: "accepted", allowed_next_statuses: ["under_review", "delivered", "declined"], pain_point_count: 1 }),
+      request: buildRequest({ status: "accepted", allowed_next_statuses: ["under_review", "completed", "rejected"], pain_point_count: 1 }),
       loop: buildLoop({ status: "accepted", can_record: false, suggest_delivered: true, all_requirements_complete: true }),
     });
     spyOn(api, "post");
@@ -172,7 +172,7 @@ export const ReadyToDeliverPromptsWithoutMovingTheStatus: Story = {
 /** A delivered request shows the closing-the-loop panel; an accepted one does not. */
 export const DeliveredShowsTheClosingTheLoopPanel: Story = {
   beforeEach: () => mockApis({
-    request: buildRequest({ status: "delivered", allowed_next_statuses: ["accepted"], pain_point_count: 1, loop_open_count: 1 }),
+    request: buildRequest({ status: "completed", allowed_next_statuses: ["accepted"], pain_point_count: 1, loop_open_count: 1 }),
   }),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -185,7 +185,7 @@ export const DeliveredShowsTheClosingTheLoopPanel: Story = {
 export const ADuplicateOffersUndoMerge: Story = {
   beforeEach: () => mockApis({
     request: buildRequest({
-      status: "duplicate", allowed_next_statuses: [], pain_point_count: 1,
+      status: "rejected", allowed_next_statuses: [], pain_point_count: 1,
       merged_into: { id: "request-7", unique_code: "ENH-007", title: "Canonical" },
     }),
   }),
@@ -194,7 +194,7 @@ export const ADuplicateOffersUndoMerge: Story = {
     await expect(await canvas.findByRole("link", { name: "ENH-007 Canonical" })).toHaveAttribute(
       "href", `/projects/${PROJECT_ID}/modules/product_feedback/requests/request-7`,
     );
-    await expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Duplicate");
+    await expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Rejected");
     await expect(canvas.queryByRole("button", { name: /Next step/ })).not.toBeInTheDocument();
     await expect(await recordActionNames(canvas, "Request")).toContain("Undo merge");
   },

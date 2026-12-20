@@ -21,7 +21,7 @@ This gives a simple mental model with a real payoff: you can ask "what did this 
 
 ## The lifecycle
 
-A requirement moves through a fixed sequence of statuses: **Draft** → **Reviewed** → **Approved** → **Completed**, with an **Archived** exit available from Draft or Reviewed. A requirement reaches Approved by an authorised person approving it, by an approved change request, or by a project stage being approved, which approves its requirements together (see [Change requests and baselines](./change-requests-and-baselines.md)). Every route applies the same permission, separation and [baseline policy](../modules/traceability-governance-module/baseline-policies.md#checking-approvals) rules.
+A requirement moves through a fixed sequence of statuses: **Draft** → **Reviewed** → **Approved** → **Completed**, with a **Withdrawn** exit available from Approved (a Draft or Reviewed requirement is archived instead, which only hides it). A requirement reaches Approved by an authorised person approving it, by an approved change request, or by a project stage being approved, which approves its requirements together (see [Change requests and baselines](./change-requests-and-baselines.md)). Every route applies the same permission, separation and [baseline policy](../modules/traceability-governance-module/baseline-policies.md#checking-approvals) rules.
 
 ## Locking
 

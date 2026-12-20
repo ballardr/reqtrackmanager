@@ -42,6 +42,7 @@ import { TagFilterField } from "../../components/TagFilterField";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 
 export function ProjectGuidingPrinciplesPage() {
   const strings = useStrings();
@@ -56,7 +57,7 @@ export function ProjectGuidingPrinciplesPage() {
 
   // Filters live in the URL so the list comes back as it was left after a visit to a record.
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(GUIDING_PRINCIPLE_STATUS_LABEL) as GuidingPrincipleStatus[]);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(GUIDING_PRINCIPLE_STATUS_LABEL) as GuidingPrincipleStatus[], LEGACY_STATUS_PARAMS);
   const [priorityFilter, setPriorityFilter] = useUrlChoice("priority", Object.keys(GUIDING_PRINCIPLE_PRIORITY_LABEL) as GuidingPrinciplePriority[]);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const listSort = useListSort("guiding_principles", GUIDING_PRINCIPLE_SORT_KEYS, "code");

@@ -93,7 +93,7 @@ from app.services.perf_dataset.records import (
 #: Deepest generated tree level (a root is 1); the application allows more.
 _GENERATED_DEPTH = 4
 _STATUS_MIX = (
-    (RecordStatus.ACTIVE, 0.5), (RecordStatus.DRAFT, 0.15), (RecordStatus.PROPOSED, 0.15), (RecordStatus.RETIRED, 0.1),
+    (RecordStatus.ACTIVE, 0.5), (RecordStatus.DRAFT, 0.15), (RecordStatus.PROPOSED, 0.15), (RecordStatus.WITHDRAWN, 0.1),
     (RecordStatus.REJECTED, 0.1),
 )
 _PORT_NAMES = ("Main", "Control", "Data", "Power", "Debug", "Status")

@@ -76,7 +76,9 @@ WRITE_TOOLS = {
 # AI approval via MCP (docs/decisions.md): approval-type tools, always
 # present when write mode is on (each additionally gated at call time on a
 # live org+project allow_ai_approvals setting — see the tests below).
-APPROVAL_TOOLS = {"approve_requirement", "decide_change_request", "complete_requirement"}
+APPROVAL_TOOLS = {
+    "approve_requirement", "decide_change_request", "complete_requirement", "withdraw_record", "archive_record", "reinstate_record",
+}
 
 requires_write_mode = pytest.mark.skipif(
     not MCP_WRITES_ENABLED, reason="MCP_WRITES_ENABLED is not set on the server under test"

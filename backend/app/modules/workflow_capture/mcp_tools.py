@@ -168,13 +168,13 @@ def _reads() -> list[McpToolDefinition]:
     return [
         _tool(
             "list_workflows",
-            "Lists the project's workflows (code, title, status, owner, counts). Archived ones only on request.",
+            "Lists the project's workflows (code, title, status, owner, counts). Archived and withdrawn ones only on request.",
             "GET", "/workflows",
             [
                 _INCLUDE_ARCHIVED, _SEARCH,
                 _query(
                     "status", "string",
-                    "Only workflows in this state: draft, in_review, approved or archived. An approved workflow with a "
+                    "Only workflows in this state: draft, under_review, approved or withdrawn. An approved workflow with a "
                     "pending revision counts as approved.",
                 ),
                 _query("type", "string", "Only workflows of the workflow type with this name (as `workflow_capture_list_workflow_types` names it)."),
@@ -271,7 +271,7 @@ def _writes() -> list[McpToolDefinition]:
         ),
         _tool(
             "delete_workflow",
-            "Deletes a draft workflow with its steps. Archive an approved one with `workflow_capture_transition_workflow`.",
+            "Deletes a draft workflow with its steps. Withdraw an approved one with `workflow_capture_transition_workflow`.",
             "DELETE", "/workflows/{workflow_id}", [_WORKFLOW, _DELETE_LINKS],
         ),
         _tool(
@@ -440,10 +440,11 @@ def _process() -> list[McpToolDefinition]:
     return [
         _tool(
             "transition_workflow",
-            "Moves a workflow to `draft`, `in_review`, `approved` or `archived`; `get_workflow` lists the moves you may make. "
+            "Moves a workflow to `draft`, `under_review` or `approved`; `get_workflow` lists the moves you may make. To archive a "
+            "workflow use `workflow_capture_archive_workflow`. "
             "Submitting and approving run the flow check and refuse errors. Only an approver may approve; a project may skip "
             "the review step, so a draft can be approved directly. Through MCP, approving also needs the project's and "
-            "organisation's AI approval switches (otherwise ask a person to approve on screen). Approving also archives the "
+            "organisation's AI approval switches (otherwise ask a person to approve on screen). Approving also withdraws the "
             "workflows it replaces; `archive_outcomes` in the response says what happened to each. To change an approved "
             "workflow use `workflow_capture_start_revision`.",
             "POST", "/workflows/{workflow_id}/transition",
@@ -455,6 +456,17 @@ def _process() -> list[McpToolDefinition]:
             "Starts a draft revision of an approved workflow, which is read-only until then. The approved version keeps "
             "being served until the revision is approved. Refused (409) for a workflow that is not approved.",
             "POST", "/workflows/{workflow_id}/start-revision", [_WORKFLOW, _ROW_VERSION],
+        ),
+        _tool(
+            "archive_workflow",
+            "Archives a workflow so the default lists, pickers and reports leave it out. An approved workflow is withdrawn "
+            "with the reason Archived; any other only gets the archive flag. Refused (409) while another workflow calls it.",
+            "POST", "/workflows/{workflow_id}/archive", [_WORKFLOW, _ROW_VERSION],
+        ),
+        _tool(
+            "unarchive_workflow",
+            "Restores an archived workflow. One withdrawn by archiving is reinstated, inside the reinstate window.",
+            "POST", "/workflows/{workflow_id}/unarchive", [_WORKFLOW, _ROW_VERSION],
         ),
         _tool(
             "save_version", "Keeps a version of the workflow as it stands.", "POST", "/workflows/{workflow_id}/versions",
@@ -473,8 +485,9 @@ def _process() -> list[McpToolDefinition]:
         ),
         _tool(
             "supersede_workflow",
-            "Records that this workflow replaces another workflow of the project. Approving this workflow then archives the "
-            "replaced one; when this one is already approved the replaced one is archived at once. The response's "
+            "Records that this workflow replaces another workflow of the project. Approving this workflow then takes the "
+            "replaced one out of use (an approved one is withdrawn with the reason Superseded, any other archived); when this one is "
+            "already approved this happens at once. The response's "
             "`archive_outcomes` says whether it was archived and, if not, why (for example another workflow calls it).",
             "POST", "/workflows/{workflow_id}/supersede",
             [

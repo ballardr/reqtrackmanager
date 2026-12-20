@@ -90,7 +90,7 @@ def test_lifecycle_and_archive(client, admin_token):
     url = f"{_needs(project['id'])}/{need['id']}"
     assert client.post(url + "/activate", headers=h).json()["status"] == "active"
     assert client.post(url + "/activate", headers=h).status_code == 409
-    assert client.post(url + "/retire", json={"comment": "obsolete"}, headers=h).json()["status"] == "retired"
+    assert client.post(url + "/retire", json={"comment": "obsolete"}, headers=h).json()["status"] == "withdrawn"
     assert client.post(url + "/activate", headers=h).json()["status"] == "active"
 
     assert client.post(url + "/archive", headers=h).json()["is_archived"] is True
@@ -338,7 +338,7 @@ def test_every_mutating_action_is_audit_logged(client, admin_token):
     with SessionLocal() as db:
         actions = {e.action for e in db.scalars(select(AuditEvent).where(AuditEvent.entity_id == need["id"]))}
     assert actions >= {
-        "created", "updated", "activated", "retired", "archived", "unarchived", "holder_added", "holder_removed",
+        "created", "updated", "activated", "withdrawn", "archived", "unarchived", "holder_added", "holder_removed",
         "requirement_linked", "requirement_unlinked", "comment_added", "comment_edited",
     }
 

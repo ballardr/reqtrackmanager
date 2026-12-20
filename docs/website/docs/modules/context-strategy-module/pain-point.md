@@ -16,7 +16,7 @@ A **Pain Point** records a problem, deficiency, or improvement opportunity motiv
 | Falcon-3's "field inspectors re-key paper reports" Pain Point — description, source, impact, evidence, and the Scoring section (relationships, including the Duplicate-of link from another Pain Point, sit below it) |
 | ![Detail view of an Addressed Pain Point for the Falcon-3 project, showing its description, source, impact, evidence, and a Scoring section with a model selector and a persona score](../../../static/img/screenshots/pain-point-detail.png) |
 
-The list opens on **open** Pain Points only (Submitted, Triaged and Accepted): **Open only** is ticked, and clearing it adds the Rejected, Duplicate, Addressed and Closed ones. A link that names a status, such as the Accepted figure in a report, opens the list with that status and **Open only** off.
+The list opens on **open** Pain Points only (Submitted, Triaged and Accepted): **Open only** is ticked, and clearing it adds the Rejected, Addressed, Completed and Withdrawn ones. A link that names a status, such as the Accepted figure in a report, opens the list with that status and **Open only** off.
 
 ## Fields
 
@@ -42,17 +42,22 @@ stateDiagram-v2
     [*] --> Submitted
     Submitted --> Triaged: triage
     Triaged --> Rejected: reject (comment required)
-    Triaged --> Duplicate: mark duplicate (comment required)
+    Triaged --> Rejected: mark duplicate (comment required; the original is the successor)
     Triaged --> Accepted: accept
     Accepted --> Addressed: address
-    Addressed --> Closed: close
+    Addressed --> Completed: complete
+    Accepted --> Withdrawn: withdraw (a reason)
+    Addressed --> Withdrawn: withdraw (a reason)
+    Withdrawn --> Accepted: reinstate
+    Completed --> Addressed: reopen
+    Rejected --> Submitted: restart
 ```
 
 A project may turn **Triaged** off: a Pain Point then goes from Submitted straight to Accepted, and Reject and Mark duplicate are available at Submitted. See [Lifecycles](../../core-features/lifecycles.md).
 
 A genuinely **branching** lifecycle, unlike Strategy/Future State/Guiding Principle's linear-chain-plus-terminal-branch shape — `Triaged` has three legal next states, not one.
 
-**Content lock:** only the three true terminal states lock — **Rejected**, **Duplicate**, and **Closed**. `Accepted` and `Addressed` stay unlocked, deliberately, since a Pain Point Manager may still need to reassign its owner or adjust its priority while work is genuinely in progress.
+**Content lock:** only the three terminal states lock — **Rejected**, **Withdrawn** and **Completed**. `Accepted` and `Addressed` stay unlocked, deliberately, since a Pain Point Manager may still need to reassign its owner or adjust its priority while work is genuinely in progress.
 
 **Version history:** none — a Pain Point is mutated in place, with every change and transition recorded via the audit log rather than a version table.
 

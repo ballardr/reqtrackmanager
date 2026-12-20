@@ -23,7 +23,7 @@ flowchart LR
     R["Request"] -- Addresses --> PP["Pain Point"]
     R -- "Realised by" --> RQ["Requirement"]
     RQ -- "all complete" --> P["Ready to deliver? prompt"]
-    P -. "a person decides" .-> DL["Delivered"]
+    P -. "a person decides" .-> DL["Completed (delivered)"]
     R -- "Requested by" --> RE["Requesters"]
     DL --> CL["Close the loop"]
     DEC["Rejected"] --> CL
@@ -32,11 +32,11 @@ flowchart LR
 
 ## Ready to deliver?
 
-When an accepted request's linked Requirements are all complete, the request shows a **Ready to deliver?** banner beside the **Mark delivered** action. It only suggests; moving to Delivered stays a person's choice, because a Requirement being complete does not always mean the ask is met.
+When an accepted request's linked Requirements are all complete, the request shows a **Ready to deliver?** banner beside the **Mark delivered** action. It only suggests; moving to Completed stays a person's choice, because a Requirement being complete does not always mean the ask is met.
 
 ## Closing the loop
 
-People who asked should hear the outcome. Once a request is **Delivered** or **Rejected**, its **Close the loop** section lists every requester, including those from merged duplicates, with a checkbox, a date and a note for each. A triager tells each person by the usual means (an email, a conversation) and ticks them off. **Mark all told** ticks everyone at once, and unticking withdraws it.
+People who asked should hear the outcome. Once a request is **Completed** (delivered) or **Rejected**, its **Close the loop** section lists every requester, including those from merged duplicates, with a checkbox, a date and a note for each. A triager tells each person by the usual means (an email, a conversation) and ticks them off. **Mark all told** ticks everyone at once, and unticking withdraws it.
 
 - **Nothing is sent.** The module does not email requesters, and external people never receive anything from it; this records that someone told them.
 - A requester added after the request was closed shows as still to tell.

@@ -12,7 +12,9 @@ import type {
   RequirementAction,
   RequirementActionOutcome,
 } from "../api/types";
-import { ENTITY_ACCENT_COLOR, REQUIREMENT_ACTION_OUTCOME_LABEL, REQUIREMENT_ACTION_OUTCOME_TONE } from "../api/types";
+import {
+  actionOutcomeOf, actionResultsText, ENTITY_ACCENT_COLOR, REQUIREMENT_ACTION_OUTCOME_LABEL, REQUIREMENT_ACTION_OUTCOME_TONE,
+} from "../api/types";
 import { FilterBadge } from "../components/FilterBadge";
 import { FilterCheckbox, FilterPanel } from "../components/FilterPanel";
 import { FilterSelect } from "../components/FilterSelect";
@@ -162,7 +164,7 @@ export function ProjectActionsPage() {
     unique_code: (a) => a.unique_code,
     title: (a) => a.title,
     action_type: (a) => actionTypeName(a.action_type_id),
-    outcome_status: (a) => REQUIREMENT_ACTION_OUTCOME_LABEL[a.outcome_status],
+    outcome_status: (a) => REQUIREMENT_ACTION_OUTCOME_LABEL[actionOutcomeOf(a.result_summary)],
     assignee: (a) => a.assignee?.label ?? null,
     due_date: (a) => a.due_date,
   };
@@ -189,15 +191,14 @@ export function ProjectActionsPage() {
     },
     {
       key: "outcome_status", label: strings.actions.outcome, sortable: true,
-      render: (a) => (
-        <FilterBadge
-          active={outcomeFilter === a.outcome_status}
-          tone={REQUIREMENT_ACTION_OUTCOME_TONE[a.outcome_status]}
-          onClick={() => toggleOutcomeFilter(a.outcome_status)}
-        >
-          {REQUIREMENT_ACTION_OUTCOME_LABEL[a.outcome_status]}
-        </FilterBadge>
-      ),
+      render: (a) => {
+        const outcome = actionOutcomeOf(a.result_summary);
+        return (
+          <FilterBadge active={outcomeFilter === outcome} tone={REQUIREMENT_ACTION_OUTCOME_TONE[outcome]} onClick={() => toggleOutcomeFilter(outcome)}>
+            {actionResultsText(a.result_summary)}
+          </FilterBadge>
+        );
+      },
     },
     {
       key: "assignee", label: strings.actions.assignee, sortable: true, optional: true,

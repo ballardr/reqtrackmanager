@@ -11,7 +11,7 @@ import { lazyComponent } from "../../utils/lazyComponent";
  * The System Architecture module's frontend registration, the mirror of `backend/app/modules/architecture/module.py`'s
  * `MODULE_DEFINITION`. `frontend/src/modules/registry.ts` auto-discovers this file.
  * - `artefactPaths` / `artefactListPaths`: where each record type and its list live, so links, notifications and search hits
- *   resolve without core naming this module. `artefactStatusLabels` / `artefactInactiveStatuses`: a retired record is
+ *   resolve without core naming this module. `artefactStatusLabels` / `artefactInactiveStatuses`: a withdrawn record is
  *   shown as inactive in shared lists.
  * - `routes`: the System Architecture page (tabs), the redirects from the list paths to its tabs, the detail pages (a state
  *   redirects to its state machine diagram) and the Sharing page (collections). `overviewWidgets`: the allocation coverage tiles.

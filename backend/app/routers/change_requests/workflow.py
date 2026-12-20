@@ -169,22 +169,26 @@ def submit_change_request(
     return _to_out(db, cr, _latest_version(db, cr), current_user.id)
 
 
-@router.post("/{cr_id}/withdraw", response_model=ChangeRequestOut)
-def withdraw_change_request(
+@router.post("/{cr_id}/cancel", response_model=ChangeRequestOut)
+@router.post("/{cr_id}/withdraw", response_model=ChangeRequestOut, deprecated=True)
+def cancel_change_request(
     project_id: UUID, cr_id: UUID,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
+    """Cancels a change request its creator no longer wants decided. The earlier path `withdraw` stays accepted for
+    clients written before Withdrawn named an approved record taken out of force (a request is still never withdrawn by
+    the creator here)."""
     cr = db.get(ChangeRequest, cr_id)
     if cr is None or cr.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Change request not found.")
     if cr.creator_id != current_user.id:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the creator may withdraw this change request.")
-    if cr.status in (ChangeRequestStatus.APPROVED, ChangeRequestStatus.REJECTED):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the creator may cancel this change request.")
+    if cr.status not in (ChangeRequestStatus.DRAFT, ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.UNDER_REVIEW):
         raise HTTPException(status.HTTP_409_CONFLICT, "This change request has already been decided.")
-    _check_move(db, cr, ChangeRequestStatus.WITHDRAWN)
-    cr.status = ChangeRequestStatus.WITHDRAWN
+    _check_move(db, cr, ChangeRequestStatus.CANCELLED)
+    cr.status = ChangeRequestStatus.CANCELLED
     decline_all(_latest_version(db, cr))
-    log_event(db, entity_type="change_request", entity_id=cr.id, action="withdrawn",
+    log_event(db, entity_type="change_request", entity_id=cr.id, action="cancelled",
               actor_id=current_user.id, project_id=project_id)
     db.commit()
     db.refresh(cr)
@@ -262,7 +266,7 @@ def decide_change_request(
     cr = db.scalar(select(ChangeRequest).where(ChangeRequest.id == cr_id).with_for_update())
     if cr is None or cr.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Change request not found.")
-    if cr.status not in (ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.IN_REVIEW):
+    if cr.status not in (ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.UNDER_REVIEW):
         raise HTTPException(status.HTTP_409_CONFLICT, "Only submitted change requests can be decided.")
     _check_move(db, cr, ChangeRequestStatus.APPROVED if payload.approve else ChangeRequestStatus.REJECTED)
     if payload.approve:

@@ -180,13 +180,13 @@ def filter_workflows(
     rows: list[Workflow], *, status_: str | None = None, include_archived: bool = False, search: str | None = None,
 ) -> list[Workflow]:
     """The workflows the list's filters keep. A status filter reads the status readers see (`Workflow.served_status`), so
-    an approved workflow with a pending revision is found under Approved, not Draft. Archived ones are left out unless
-    asked for, by `include_archived` or by filtering on that status."""
-    archived = WorkflowStatus.ARCHIVED.value
+    an approved workflow with a pending revision is found under Approved, not Draft. Archived and withdrawn ones are left
+    out unless asked for, by `include_archived` or by filtering on the Withdrawn status."""
+    withdrawn = WorkflowStatus.WITHDRAWN.value
     return [
         w for w in rows
         if (status_ is None or w.served_status == status_)
-        and (include_archived or status_ == archived or w.served_status != archived)
+        and (include_archived or status_ == withdrawn or w.in_use)
         and _matches(search, w.unique_code, w.title, w.purpose, w.description)
     ]
 
@@ -382,11 +382,11 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
         """Moves a workflow to another state. Who may make each move is decided by the move. An approval made through the
         MCP server also needs the project and its organisation to allow AI approval. Approving also archives the workflows
         the approved one replaces; `archive_outcomes` says what happened to each."""
-        if payload.to == WorkflowStatus.APPROVED:
+        if payload.to == WorkflowStatus.APPROVED.value:
             approval.require_ai_approval(db, ctx.owner, channel)
         outcomes: list[supersession.Outcome] = []
         as_http(lambda: transitions.transition(
-            db, ctx.owner, ctx.user, workflow_id, payload.to.value, row_version=payload.row_version,
+            db, ctx.owner, ctx.user, workflow_id, payload.to, row_version=payload.row_version,
             comment=payload.comment, via="mcp" if channel == "mcp" else None, outcomes=outcomes,
         ))
         db.commit()
@@ -412,6 +412,28 @@ def add_record_routes(router: APIRouter, context: Callable[..., Context]) -> Non
             db, ctx.owner, ctx.user, workflow_id, row_version=payload.row_version,
             via="mcp" if channel == "mcp" else None,
         ))
+        db.commit()
+        return detail(db, ctx, workflow_id)
+
+    @router.post("/workflows/{workflow_id}/archive", response_model=WorkflowDetailOut)
+    def archive_workflow(
+        workflow_id: uuid.UUID, payload: StartRevisionRequest, ctx: Context = Depends(context),
+        db: Session = Depends(get_db), channel: str = Depends(get_request_channel),
+    ):
+        """Archives a workflow: an Approved one is withdrawn with the reason Archived, any other only gets the flag. 409
+        when something calls it or `row_version` is stale."""
+        as_http(lambda: transitions.archive(
+            db, ctx.owner, ctx.user, workflow_id, row_version=payload.row_version, via="mcp" if channel == "mcp" else None,
+        ))
+        db.commit()
+        return detail(db, ctx, workflow_id)
+
+    @router.post("/workflows/{workflow_id}/unarchive", response_model=WorkflowDetailOut)
+    def unarchive_workflow(
+        workflow_id: uuid.UUID, payload: StartRevisionRequest, ctx: Context = Depends(context), db: Session = Depends(get_db),
+    ):
+        """Restores an archived workflow (reinstating it inside the window when it was withdrawn by archiving)."""
+        as_http(lambda: transitions.unarchive(db, ctx.owner, ctx.user, workflow_id, row_version=payload.row_version))
         db.commit()
         return detail(db, ctx, workflow_id)
 

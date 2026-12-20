@@ -54,6 +54,7 @@ from app.services import (
     engagement,
     pubsub,
     record_extensions,
+    withdrawal,
 )
 from app.services import requirement_aliases as alias_service
 from app.services.audit import log_event
@@ -456,6 +457,15 @@ def update_requirement(
     if requirement is None or requirement.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
     project = project_or_404(db, project_id)
+    if payload.status == RequirementStatus.WITHDRAWN:
+        # The status `archived` (accepted as `withdrawn`) means Archive; a withdrawal with a reason uses its own route.
+        _archive(db, requirement, current_user)
+        log_event(db, entity_type="requirement", entity_id=requirement.id, action="archived",
+                  actor_id=current_user.id, project_id=project_id)
+        requirements_archived_total.inc()
+        db.commit()
+        db.refresh(requirement)
+        return _to_out(db, requirement, get_current_version(db, requirement.id), current_user.id)
     if payload.status == RequirementStatus.APPROVED:
         approval_separation.enforce_approval(
             db, user=current_user, artefact_type="requirement", record_id=requirement.id,
@@ -494,6 +504,32 @@ def update_requirement(
     return _to_out(db, requirement, new_version, current_user.id)
 
 
+def _archive(db: Session, requirement: Requirement, user: User) -> None:
+    """Archives a requirement: an approved one is withdrawn with the reason Archived (it leaves force and is hidden), any
+    other only gets the archive flag.
+
+    Raises:
+        HTTPException: 403 or 409 from the withdrawal when the person may not withdraw it or the project's lifecycle refuses.
+    """
+    if get_current_version(db, requirement.id).status == RequirementStatus.APPROVED:
+        withdrawal.withdraw(db, user, "requirement", requirement.id, withdrawal.WithdrawalRequest(), archive=True)
+    else:
+        archive_requirement(db, requirement, user)
+
+
+def _unarchive(db: Session, requirement: Requirement, user: User) -> None:
+    """Restores an archived requirement: a withdrawn one is reinstated inside the reinstate window, any other only loses
+    the archive flag.
+
+    Raises:
+        HTTPException: 403 or 409 from the reinstatement when the person may not or the window has closed.
+    """
+    if get_current_version(db, requirement.id).status == RequirementStatus.WITHDRAWN:
+        withdrawal.reinstate(db, user, "requirement", requirement.id, "Restored from the archive.")
+    else:
+        unarchive_requirement(db, requirement, user)
+
+
 @router.delete("/{requirement_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_requirement(
     project_id: UUID, requirement_id: UUID,
@@ -507,7 +543,7 @@ def delete_requirement(
     requirement = db.get(Requirement, requirement_id)
     if requirement is None or requirement.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
-    archive_requirement(db, requirement, current_user)
+    _archive(db, requirement, current_user)
     log_event(db, entity_type="requirement", entity_id=requirement.id, action="archived",
               actor_id=current_user.id, project_id=project_id)
     requirements_archived_total.inc()
@@ -534,7 +570,7 @@ def restore_requirement(
     requirement = db.get(Requirement, requirement_id)
     if requirement is None or requirement.project_id != project_id:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Requirement not found.")
-    unarchive_requirement(db, requirement, current_user)
+    _unarchive(db, requirement, current_user)
     log_event(db, entity_type="requirement", entity_id=requirement.id, action="unarchived",
               actor_id=current_user.id, project_id=project_id)
     db.commit()

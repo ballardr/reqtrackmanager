@@ -82,7 +82,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     workflow: { label: "Workflow", render: (props) => createElement(CreateWorkflowDialog, props) },
   },
   artefactStatusLabels: { workflow: WORKFLOW_STATUS_LABEL, workflow_step: WORKFLOW_STATUS_LABEL },
-  artefactInactiveStatuses: { workflow: ["archived"], workflow_step: ["archived"] },
+  artefactInactiveStatuses: { workflow: ["withdrawn"], workflow_step: ["withdrawn"] },
   routes: [
     { path: "/projects/:projectId/modules/workflow_capture", element: createElement(ProjectWorkflowsPage) },
     { path: "/projects/:projectId/modules/workflow_capture/compare", element: createElement(WorkflowComparePage) },

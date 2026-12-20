@@ -54,11 +54,7 @@ const MOVES = {
     intro: "The record is then excepted from the rule. Approving your own request needs a comment and is marked as self-approved.",
   },
   reject: { title: "Reject this exception?", confirm: "Reject", required: true, done: "Exception rejected.", intro: "A comment saying why is required." },
-  revoke: {
-    title: "Revoke this exception?", confirm: "Revoke", required: true, done: "Exception revoked.",
-    intro: "The record is no longer excepted from the rule. A comment saying why is required.",
-  },
-  withdraw: { title: "Withdraw this request?", confirm: "Withdraw", required: false, done: "Request withdrawn.", intro: "It can be requested again." },
+  cancel: { title: "Cancel this request?", confirm: "Cancel request", required: false, done: "Request cancelled.", intro: "It can be requested again." },
   resubmit: { title: "Request this exception again?", confirm: "Request again", required: false, done: "Exception requested again.", intro: "It returns to Requested for a new decision." },
 } as const;
 
@@ -110,7 +106,7 @@ export function ExceptionDetailPage() {
     key: exception.status,
     label: EXCEPTION_STATUS_LABEL[exception.status],
     description: EXCEPTION_STATUS_DESCRIPTION[exception.status],
-    after: exception.status === "revoked" ? "approved" : "requested",
+    after: exception.status === "withdrawn" ? "approved" : "requested",
   };
 
   return (
@@ -141,10 +137,13 @@ export function ExceptionDetailPage() {
           promote,
         }}
         onEdit={may.has("edit") ? () => setDialog("edit") : undefined}
+        endState={{
+          artefactType: "traceability_exception", recordId: exception.id, projectId, onChanged: () => void exceptionApi.get(projectId, exceptionId).then(setException),
+          stateLabels: EXCEPTION_STATUS_LABEL, refreshKey: exception.status,
+        }}
         actions={[
           may.has("reject") && { label: "Reject", danger: true, onSelect: () => setMove("reject") },
-          may.has("withdraw") && { label: "Withdraw", onSelect: () => setMove("withdraw") },
-          may.has("revoke") && { label: "Revoke", danger: true, onSelect: () => setMove("revoke") },
+          may.has("cancel") && { label: "Cancel request", onSelect: () => setMove("cancel") },
           may.has("resubmit") && { label: "Request again", onSelect: () => setMove("resubmit") },
           may.has("review") && { label: "Record a review", onSelect: () => setDialog("review") },
           may.has("archive") && { label: "Archive", onSelect: () => void act("archive", "Exception archived.") },

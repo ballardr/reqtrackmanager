@@ -643,7 +643,7 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             "address_pain_point", "Marks an accepted Pain Point as addressed.", "pain_point", "address",
             "The Pain Point to mark addressed.",
         ),
-        _lifecycle_tool("close_pain_point", "Closes an addressed Pain Point.", "pain_point", "close", "The Pain Point to close."),
+        _lifecycle_tool("close_pain_point", "Completes an addressed Pain Point.", "pain_point", "close", "The Pain Point to close."),
         _lifecycle_tool(
             "investigate_open_question", "Moves an Open Question from Open to Investigating.", "open_question",
             "investigate", "The Open Question to investigate.",
@@ -653,9 +653,9 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             "open_question", "mark-ready-for-decision", "The Open Question to mark ready.",
         ),
         _lifecycle_tool(
-            "withdraw_open_question", "Withdraws an Open Question.", "open_question", "withdraw",
-            "The Open Question to withdraw.", comment_required=True,
-            comment_description="Required: why this Open Question is being withdrawn.",
+            "cancel_open_question", "Cancels an Open Question.", "open_question", "cancel",
+            "The Open Question to cancel.", comment_required=True,
+            comment_description="Required: why this Open Question is being cancelled.",
         ),
         # --- Writes: approve/decide-tier tools, gated by require_ai_approvals_enabled when reached via MCP ---
         _lifecycle_tool(
@@ -671,11 +671,11 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             "activate", "The Guiding Principle to activate.",
         ),
         _lifecycle_tool(
-            "retire_guiding_principle", "Retires a Guiding Principle.", "guiding_principle", "retire",
+            "retire_guiding_principle", "Withdraws a Guiding Principle with the reason Retired.", "guiding_principle", "retire",
             "The Guiding Principle to retire.",
         ),
         _lifecycle_tool(
-            "resolve_open_question", "Marks an Open Question Resolved (Ready for decision -> Resolved).",
+            "resolve_open_question", "Marks an Open Question Completed (Ready for decision -> Completed).",
             "open_question", "resolve", "The Open Question to resolve.",
         ),
     ]
@@ -710,9 +710,9 @@ def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUI
 # Hand-written agent usage guidance, embedded in the MCP skill (see ModuleDefinition.mcp_guidance).
 _MCP_GUIDANCE = (Path(__file__).parent / "mcp_guidance.md").read_text(encoding="utf-8")
 
-#: The approved-record types that carry a review date; a superseded or retired one is no longer reviewed.
+#: The approved-record types that carry a review date; a withdrawn one is no longer reviewed.
 REVIEW_DATES = {
-    artefact_type: ReviewDateSchedule(closed_statuses=frozenset({"superseded", "retired"}))
+    artefact_type: ReviewDateSchedule()
     for artefact_type in (STRATEGY_ARTEFACT_TYPE, FUTURE_STATE_ARTEFACT_TYPE, GUIDING_PRINCIPLE_ARTEFACT_TYPE)
 }
 
@@ -815,6 +815,10 @@ MODULE_DEFINITION = ModuleDefinition(
     record_ratings={PAIN_POINT_ARTEFACT_TYPE: pain_point_ratings},
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
+    approved_change={
+        "strategy": "new_version", "future_state": "new_version", "guiding_principle": "new_version",
+        "pain_point": "in_place", "open_question": "in_place",
+    },
     seed_hooks=(
         SeedHook("demo", "records", "app.modules.context_strategy.seed_demo:seed_records", 40),
         SeedHook("demo", "links", "app.modules.context_strategy.seed_demo:seed_links", 40),

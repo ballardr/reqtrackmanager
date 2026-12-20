@@ -54,7 +54,7 @@ def test_a_project_round_trips_its_requests_policy_and_evidence_numbered_afresh(
     base = project_base(project["id"])
     kept = create_request(client, token, project["id"], title="Keep", external_ref_url="https://jira.example/P-1", external_ref_key="P-1")
     rejected = create_request(client, token, project["id"], title="Reject")
-    transition(client, token, base, rejected["id"], "declined", "Not now.")
+    transition(client, token, base, rejected["id"], "rejected", "Not now.")
     client.put(f"{base}/requests/{kept['id']}", json={"description": "Second version."}, headers=h)
     client.post(f"{base}/requests/{kept['id']}/comments", json={"body": "Not carried"}, headers=h)
     client.post(f"{base}/requests/{kept['id']}/files", files={"file": ("e.txt", b"evidence", "text/plain")}, headers=h)
@@ -68,7 +68,7 @@ def test_a_project_round_trips_its_requests_policy_and_evidence_numbered_afresh(
     assert got["Keep"]["description"] == "Second version." and got["Keep"]["status"] == "new"
     assert [(r["system_name"], r["key"]) for r in got["Keep"]["external_refs"]] == [("Other", "P-1")]
     assert got["Keep"]["version_number"] == 1
-    assert got["Reject"]["status"] == "declined" and got["Reject"]["decline_reason"] == "Not now."
+    assert got["Reject"]["status"] == "rejected" and got["Reject"]["decline_reason"] == "Not now."
     assert got["Archived"]["is_archived"] is True
     assert sorted(r["unique_code"] for r in got.values()) == ["ENH-001", "ENH-002", "ENH-003"]
     assert client.get(project_base(imported["id"]) + "/settings", headers=h).json() == {
@@ -94,7 +94,7 @@ def test_an_organisation_round_trips_its_inbox_numbered_afresh_and_a_reimport_do
     org, _, token = setup(client, admin_token, "Feedback Org Bundle Co")
     first = create_inbox_request(client, token, org["id"], title="Inbox one", description="Wanted.")
     create_inbox_request(client, token, org["id"], title="Inbox two")
-    transition(client, token, org_base(org["id"]), first["id"], "declined", "Out of scope.")
+    transition(client, token, org_base(org["id"]), first["id"], "rejected", "Out of scope.")
     export = _export(client, token, f"/api/v1/orgs/{org['id']}/export")
     org_json = json.loads(zipfile.ZipFile(io.BytesIO(export)).read("org.json"))
     assert sorted(r["title"] for r in org_json["enhancement_requests"]) == ["Inbox one", "Inbox two"]
@@ -114,7 +114,7 @@ def test_an_organisation_round_trips_its_inbox_numbered_afresh_and_a_reimport_do
     by_title = {v.title: (r, v) for r, v in rows}
     assert set(by_title) == {"Inbox one", "Inbox two"}
     request, version = by_title["Inbox one"]
-    assert version.status.value == "declined" and version.decline_reason == "Out of scope."
+    assert version.status.value == "rejected" and version.decline_reason == "Out of scope."
     assert request.scope.value == "organization" and request.project_id is None
     assert sorted(r.unique_code for r, _ in rows) == ["ENH-001", "ENH-002"]
 
@@ -146,7 +146,7 @@ def test_requesters_and_an_active_merge_round_trip_and_an_ended_merge_does_not(c
 
     imported = _import_project(client, token, org["id"], _export(client, token, f"/api/v1/projects/{pid}/export"), "Restored Demand")
     got = _requests(client, token, imported["id"])
-    assert got["Duplicate"]["status"] == "duplicate" and got["Duplicate"]["merged_into"]["id"] == got["Canonical"]["id"]
+    assert got["Duplicate"]["status"] == "rejected" and got["Duplicate"]["merged_into"]["id"] == got["Canonical"]["id"]
     assert got["Ended"]["status"] == "new" and got["Ended"]["merged_into"] is None
     carried = client.get(f"{project_base(imported['id'])}/requests/{got['Canonical']['id']}/merges", headers=h).json()
     assert [m["note"] for m in carried] == ["Same as Duplicate"]  # the note travels with an active merge

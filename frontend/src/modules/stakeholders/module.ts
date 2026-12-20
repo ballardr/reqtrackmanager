@@ -94,7 +94,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     stakeholder: STAKEHOLDER_STATUS_LABEL,
     stakeholder_need: NEED_STATUS_LABEL,
   },
-  artefactInactiveStatuses: { persona: ["retired"], stakeholder: ["retired"], stakeholder_need: ["retired"] },
+  artefactInactiveStatuses: { persona: ["withdrawn"], stakeholder: ["withdrawn"], stakeholder_need: ["withdrawn"] },
   routes: [
     { path: "/projects/:projectId/modules/stakeholders/people", element: createElement(PeoplePage) },
     // The per-type lists were merged into People; these keep old bookmarks working.

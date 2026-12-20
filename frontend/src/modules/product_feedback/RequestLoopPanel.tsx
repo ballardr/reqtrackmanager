@@ -34,7 +34,7 @@ export function RequestLoopPanel({
   const open = loop.requesters.filter((r) => !r.informed);
   return (
     <DetailCard heading="Closing the loop">
-      {loop.status === "declined" && loop.decline_reason && (
+      {loop.status === "rejected" && loop.decline_reason && (
         <div><span className="text-muted">Reason given: </span><MarkdownView text={loop.decline_reason} /></div>
       )}
       {loop.requesters.length === 0 ? (

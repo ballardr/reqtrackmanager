@@ -82,10 +82,10 @@ export default meta;
 
 type Story = StoryObj<typeof ChangeRequestDetailPage>;
 
-/** submit/withdraw aren't role-gated at all (project settings, not rbac,
- * control who may create one in the first place) — a draft CR offers the next step Submitted and a Withdraw row
+/** submit/cancel aren't role-gated at all (project settings, not rbac,
+ * control who may create one in the first place) — a draft CR offers the next step Submitted and a Cancel request row
  * regardless of role. */
-export const DraftShowsSubmitAndWithdraw: Story = {
+export const DraftShowsSubmitAndCancel: Story = {
   beforeEach: () => {
     mockChangeRequestDetailApis(["member"], { status: "draft", proposed_name: "Add password reset flow" });
   },
@@ -93,7 +93,7 @@ export const DraftShowsSubmitAndWithdraw: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Add password reset flow" })).toBeInTheDocument());
     await expect(canvas.getByRole("button", { name: "Next step: Submitted" })).toBeInTheDocument();
-    await expect(await recordActionNames(canvas, "Change request")).toContain("Withdraw");
+    await expect(await recordActionNames(canvas, "Change request")).toContain("Cancel request");
     await expect(canvas.getByRole("link", { name: "← Change requests" })).toHaveAttribute("href", `/projects/${PROJECT_ID}/change-requests`);
   },
 };
@@ -432,7 +432,7 @@ export const SubmittedMemberCannotDecideOrVote: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Change request actions" })).toBeInTheDocument());
-    await expect(await recordActionNames(canvas, "Change request")).toContain("Withdraw");
+    await expect(await recordActionNames(canvas, "Change request")).toContain("Cancel request");
     await expect(canvas.queryByRole("button", { name: "Next step: Approved" })).not.toBeInTheDocument();
     await expect(canvas.getByRole("img", { name: "You do not have permission to promote this record to Approved." })).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Vote to approve" })).not.toBeInTheDocument();
@@ -445,7 +445,7 @@ export const GroupAssignedTasksFollowTheServersSaidCanMarkDone: Story = {
   beforeEach: () => {
     const group = { type: "org_group" as const, id: "group-1", label: "Review Board", member_count: 4, exists: true };
     const task = { id: "t1", change_request_id: CR_ID, due_date: null, is_done: false, completed_at: null, created_by: "user-1", created_at: "2026-01-10T09:00:00Z" };
-    mockChangeRequestDetailApis(["stakeholder"], { status: "in_review" }, {
+    mockChangeRequestDetailApis(["stakeholder"], { status: "under_review" }, {
       tasks: [
         { ...task, id: "t1", description: "Mine via the group", assignee: group, can_mark_done: true },
         { ...task, id: "t2", description: "Someone else's", assignee: { ...group, id: "group-2", label: "Other Board" }, can_mark_done: false },
@@ -466,7 +466,7 @@ export const GroupAssignedTasksFollowTheServersSaidCanMarkDone: Story = {
 /** `canManageTasks` includes project_administrator, not just manager. */
 export const ProjectAdministratorCanAddTask: Story = {
   beforeEach: () => {
-    mockChangeRequestDetailApis(["project_administrator"], { status: "in_review", proposed_name: "Add password reset flow" });
+    mockChangeRequestDetailApis(["project_administrator"], { status: "under_review", proposed_name: "Add password reset flow" });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -484,7 +484,7 @@ export const ModifyRequirementShowsOnlyChangedFields: Story = {
   beforeEach: () => {
     mockChangeRequestDetailApis(["project_manager"], {
       kind: "modify_requirement",
-      status: "in_review",
+      status: "under_review",
       requirement_id: "requirement-1",
       changed_fields: ["reasoning"],
       proposed_reasoning: "Locked users need a 24-hour recovery window instead of 1 hour.",

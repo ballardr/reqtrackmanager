@@ -112,7 +112,7 @@ export const OpensOnOpenDecisionsByDefault: Story = {
 /** Draft, proposed and under review are open; approved, rejected and superseded are not. */
 export const OpenStatusesAreTheOnesNotYetDecided: Story = {
   beforeEach: () => mockPageApis(
-    (["draft", "proposed", "under_review", "approved", "rejected", "superseded"] as const)
+    (["draft", "proposed", "under_review", "approved", "rejected", "withdrawn"] as const)
       .map((status, i) => decision({ id: `d-${i}`, unique_code: `DEC-00${i + 1}`, title: `Decision ${status}`, status })),
   ),
   play: async ({ canvasElement }) => {
@@ -120,7 +120,7 @@ export const OpenStatusesAreTheOnesNotYetDecided: Story = {
     await waitFor(() => expect(canvas.getByText("Decision draft")).toBeInTheDocument());
     await expect(canvas.getByText("Decision proposed")).toBeInTheDocument();
     await expect(canvas.getByText("Decision under_review")).toBeInTheDocument();
-    for (const done of ["approved", "rejected", "superseded"]) {
+    for (const done of ["approved", "rejected", "withdrawn"]) {
       await expect(canvas.queryByText(`Decision ${done}`)).not.toBeInTheDocument();
     }
   },

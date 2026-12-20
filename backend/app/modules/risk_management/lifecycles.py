@@ -22,11 +22,21 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.models.user import User
-from app.modules.registry import STATE_KIND_APPROVED, LifecycleDefinition
+from app.modules.registry import (
+    STATE_KIND_APPROVED,
+    STATE_KIND_COMPLETED,
+    STATE_KIND_REJECTED,
+    STATE_KIND_WITHDRAWN,
+    LifecycleDefinition,
+    StateAccess,
+)
 from app.modules.risk_management import service as s
+from app.modules.risk_management.enums import RiskStatus
 from app.modules.risk_management.labels import RISK_STATUS_LABEL
 from app.modules.risk_management.models import Risk
+from app.modules.risk_management.ratings import load_rating_context
 from app.services.lifecycles import table_from_enum
+from app.services.rbac import lock_row_for_update
 
 
 def _entry_guard(db: Session, user: User, project: Project, record_id: uuid.UUID, state: str) -> None:
@@ -41,12 +51,55 @@ def _entry_guard(db: Session, user: User, project: Project, record_id: uuid.UUID
     _shared.require_risk_manage(db, user, project)
 
 
+def _access() -> StateAccess:
+    """The `StateAccess` of a Risk: its status is on the current version and moves through `service.transition_risk`, which
+    builds the new version and runs the guards of every state a move passes over."""
+
+    def current(db: Session, record_id: uuid.UUID) -> str | None:
+        return None if db.get(Risk, record_id) is None else s.get_current_risk_version(db, record_id).status.value
+
+    def move(db: Session, user: User, record_id: uuid.UUID, target: str, note: str | None) -> None:
+        risk = db.get(Risk, record_id)
+        project = None if risk is None else db.get(Project, risk.project_id)
+        if risk is None or project is None:
+            raise ValueError("The risk does not exist.")
+        lock_row_for_update(db, Risk, record_id)
+        s.transition_risk(
+            db, risk, s.get_current_risk_version(db, record_id), RiskStatus(target), user, load_rating_context(db, project),
+            comment=note or "",
+        )
+
+    def version_id(db: Session, record_id: uuid.UUID) -> uuid.UUID:
+        return s.get_current_risk_version(db, record_id).id
+
+    def is_archived(db: Session, record_id: uuid.UUID) -> bool:
+        risk = db.get(Risk, record_id)
+        return risk is not None and risk.is_archived
+
+    def set_archived(db: Session, user: User, record_id: uuid.UUID, archived: bool) -> None:
+        risk = db.get(Risk, record_id)
+        if risk is None:
+            return
+        if archived:
+            s.archive_risk(risk, user)
+        else:
+            s.unarchive_risk(risk)
+
+    return StateAccess(
+        current=current, move=move, version_id=version_id, is_archived=is_archived, set_archived=set_archived,
+    )
+
+
 LIFECYCLES: dict[str, LifecycleDefinition] = {
     s.RISK_ARTEFACT_TYPE: LifecycleDefinition(
         label="Risk",
-        path=("identified", "assessed", "treatment_planned", "treatment_in_progress", "mitigated", "closed"),
+        path=("identified", "assessed", "treatment_planned", "treatment_in_progress", "mitigated", "completed"),
         transitions=table_from_enum(s.RISK_ALLOWED_TRANSITIONS), labels=RISK_STATUS_LABEL,
         optional=("treatment_planned", "treatment_in_progress"), gated=("accepted",), entry_guard=_entry_guard,
-        record_model=Risk, state_kinds={"accepted": STATE_KIND_APPROVED},
+        record_model=Risk, access=_access(),
+        state_kinds={
+            "accepted": STATE_KIND_APPROVED, "completed": STATE_KIND_COMPLETED, "rejected": STATE_KIND_REJECTED,
+            "withdrawn": STATE_KIND_WITHDRAWN,
+        },
     ),
 }

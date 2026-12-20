@@ -140,7 +140,7 @@ def test_a_strategy_that_has_left_force_is_not_approved(client, admin_token):
     source = scenario.requirement("Project Requirement", "Source")
     strategies = {
         status: _strategy(scenario, scope="project", status=status)
-        for status in (StrategyStatus.DRAFT, StrategyStatus.APPROVED, StrategyStatus.ACTIVE, StrategyStatus.RETIRED)
+        for status in (StrategyStatus.DRAFT, StrategyStatus.APPROVED, StrategyStatus.ACTIVE, StrategyStatus.WITHDRAWN)
     }
     for strategy_id in strategies.values():
         scenario.world.link((REQ, source), (STRATEGY, strategy_id), scenario.derives)

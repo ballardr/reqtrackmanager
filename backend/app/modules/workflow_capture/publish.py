@@ -176,7 +176,7 @@ def _replacement(db: Session, user: User, owner: RecordOwner, target_id: uuid.UU
     if calls.refs(db, user, owner, [target_id])[target_id].locked:
         return None
     published = copy_for_republish(db, owner.organization_id, target_id)
-    return None if published is None or published.status == WorkflowStatus.ARCHIVED.value else published
+    return None if published is None or not published.in_use else published
 
 
 def _calls_to_choose(
@@ -448,8 +448,8 @@ def publish(
         target = records.get_workflow(db, organization, existing.id, lock=True)
         if target.row_version != request.target_row_version:
             raise VersionConflict()
-        if target.status == WorkflowStatus.ARCHIVED.value:
-            raise RuleError("The organisation copy is archived. Reinstate it, or publish a separate copy.", 409)
+        if not target.in_use:
+            raise RuleError("The organisation copy is archived or withdrawn. Reinstate it, or publish a separate copy.", 409)
         translated = _translate(db, owner, actor, content, target, request.calls, to_choose)
         used = restore.linked_and_absent(db, target, translated.content)
         if used and request.removed_steps is None:

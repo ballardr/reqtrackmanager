@@ -47,7 +47,7 @@ A Decision can also carry a discussion thread (comments, with their own file att
 
 ## Content lock after approval
 
-Once a Decision reaches **Approved** or **Superseded**, every content field above becomes read-only — no further edits are possible through the normal edit form. This mirrors how an Approved or Completed Requirement locks in ReqTrackManager: once a decision is formally on the record, changing its stated reasoning after the fact would undermine the point of recording it. A Decision can still move forward from Approved (to Superseded, via a later Decision) or be archived/unarchived, but its content itself cannot silently drift once it's been approved.
+Once a Decision reaches **Approved** or **Withdrawn**, every content field above becomes read-only — no further edits are possible through the normal edit form. This mirrors how an Approved or Completed Requirement locks in ReqTrackManager: once a decision is formally on the record, changing its stated reasoning after the fact would undermine the point of recording it. A Decision can still move forward from Approved (to Withdrawn, for example Superseded via a later Decision) or be archived/unarchived, but its content itself cannot silently drift once it's been approved.
 
 | An Approved Decision's detail view |
 | --- |
@@ -56,10 +56,10 @@ Once a Decision reaches **Approved** or **Superseded**, every content field abov
 
 ## Supersession
 
-Superseding a Decision is a first-class relationship, not a status you set directly on the old Decision:
+Superseding a Decision is a first-class relationship, not a status you set directly on the old Decision (a Decision can also be withdrawn directly with the reason Superseded, Retired, Archived or Revoked):
 
 1. A new Decision is created to replace the old one, and a **Supersedes** link is drawn from the new Decision to the old one (this also creates the reverse **Is superseded by** link on the old Decision, the same forward/reverse pairing every ReqTrackManager link type uses).
-2. The old Decision's status only flips to **Superseded** once *two* things are both true: the Supersedes link exists, **and** the new Decision itself reaches **Approved**.
+2. The old Decision's status is only withdrawn with the reason **Superseded** once *two* things are both true: the Supersedes link exists, **and** the new Decision itself reaches **Approved**.
 
 ```mermaid
 sequenceDiagram
@@ -71,10 +71,10 @@ sequenceDiagram
     New->>New: Proposed -> Under Review
     Approver->>New: Approve
     New->>Old: New Decision is now Approved
-    Old->>Old: Status flips to Superseded
+    Old->>Old: Withdrawn (Superseded)
 ```
 
-This means creating the Supersedes link alone does **not** retire the old Decision — a predecessor keeps working from its current status (including one already Rejected, or not yet Approved) until the new Decision that supersedes it has itself cleared approval. A Decision can only be superseded once it's Approved in the first place; an already-Rejected Decision has no valid transition to Superseded at all (see the lifecycle diagram in [Overview](./overview.md#the-lifecycle) — Rejected has no outgoing transitions).
+This means creating the Supersedes link alone does **not** retire the old Decision — a predecessor keeps working from its current status (including one already Rejected, or not yet Approved) until the new Decision that supersedes it has itself cleared approval. A Decision can only be superseded once it's Approved in the first place; an already-Rejected Decision has no valid transition to Withdrawn at all (see the lifecycle diagram in [Overview](./overview.md#the-lifecycle) — Rejected has no outgoing transitions).
 
 ## Where this fits
 

@@ -48,7 +48,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     decision: (projectId) => `/projects/${projectId}/modules/decisions`,
   },
   artefactStatusLabels: { decision: DECISION_STATUS_LABEL },
-  artefactInactiveStatuses: { decision: ["rejected", "superseded"] },
+  artefactInactiveStatuses: { decision: ["rejected", "withdrawn"] },
   routes: [
     { path: "/projects/:projectId/modules/decisions", element: createElement(ProjectDecisionsPage) },
     { path: "/projects/:projectId/modules/decisions/:decisionId", element: createElement(DecisionDetailPage) },

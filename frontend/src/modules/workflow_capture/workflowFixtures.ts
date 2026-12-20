@@ -26,7 +26,7 @@ export function buildWorkflow(overrides: Partial<Workflow> = {}): Workflow {
     purpose: "Record the condition of the blades.", description: "The **pilot** flies a fixed pattern.",
     default_failure_description: "", default_failure_step_id: null,
     lane_label: "name", line_names: "header", connection_routing: "merge", boundary_symbol: "cross", boundary_position: "on_edge", status: "draft",
-    has_pending_revision: false,
+    has_pending_revision: false, is_archived: false,
     workflow_type_id: "type-data-flow", workflow_type_name: "Data flow",
     workflow_type_definition: "How data moves between systems, stores and processes, from input to output.",
     owner: { type: "org_group", id: "group-1", label: "Field team", member_count: 3, exists: true },
@@ -255,7 +255,7 @@ export const BLUEPRINT_MARKERS: Marker[] = [
 
 export function buildDetail(overrides: Partial<WorkflowDetail> = {}): WorkflowDetail {
   return {
-    ...buildWorkflow(), content: buildContent(), allowed_next_statuses: ["in_review", "archived"], review_step: true,
+    ...buildWorkflow(), content: buildContent(), allowed_next_statuses: ["under_review"], review_step: true,
     common_step_types: ["task", "user_task", "service_task", "event", "exclusive_gateway", "parallel_gateway"],
     return_needs_comment: false, revision: null, shown_version: null, review_guarded: false, changed_since_submission: false,
     published_from: null, published_copies: [], replaces: [], replaced_by: [], archive_outcomes: [], ...overrides,

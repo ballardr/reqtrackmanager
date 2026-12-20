@@ -55,7 +55,7 @@ def test_a_move_to_the_status_a_requirement_already_has_is_not_a_move(client, ad
     assert _edit_status(client, token, pid, requirement, "reviewed").status_code == 200
     _turn_off_reviewed(client, token, pid)
     assert _edit_status(client, token, pid, requirement, "reviewed").status_code == 200  # a re-save in the parked state
-    assert _edit_status(client, token, pid, requirement, "archived").status_code == 200
+    assert _edit_status(client, token, pid, requirement, "draft").status_code == 200
     refused = _edit_status(client, token, pid, requirement, "reviewed")
     assert refused.status_code == 409 and "turned off" in refused.json()["detail"]
     assert _edit_status(client, token, pid, requirement, "draft").status_code == 200

@@ -212,8 +212,8 @@ def test_supersession_link_created_but_new_decision_not_yet_approved_does_not_fl
         db.close()
 
     # Now that the new decision is approved, the old one flips.
-    assert _status(old_id) == DecisionStatus.SUPERSEDED
-    assert "superseded" in _audit_actions(old_id)
+    assert _status(old_id) == DecisionStatus.WITHDRAWN
+    assert "withdrawn" in _audit_actions(old_id)
 
 
 def test_supersession_created_after_new_decision_already_approved_flips_immediately(client, admin_token):
@@ -238,7 +238,7 @@ def test_supersession_created_after_new_decision_already_approved_flips_immediat
     finally:
         db.close()
 
-    assert _status(old_id) == DecisionStatus.SUPERSEDED
+    assert _status(old_id) == DecisionStatus.WITHDRAWN
 
 
 def test_supersedes_link_type_is_created_once_per_org_and_reused(client, admin_token):
@@ -330,7 +330,7 @@ def test_cannot_supersede_an_already_superseded_decision(client, admin_token):
     finally:
         db.close()
 
-    assert _status(a_id) == DecisionStatus.SUPERSEDED
+    assert _status(a_id) == DecisionStatus.WITHDRAWN
 
     db = SessionLocal()
     try:
@@ -383,7 +383,7 @@ def test_create_supersession_rejects_a_new_decision_that_can_never_be_approved(c
         db.close()
 
     assert _status(rejected_id) == DecisionStatus.REJECTED
-    assert _status(superseded_new_id) == DecisionStatus.SUPERSEDED
+    assert _status(superseded_new_id) == DecisionStatus.WITHDRAWN
 
     db = SessionLocal()
     try:

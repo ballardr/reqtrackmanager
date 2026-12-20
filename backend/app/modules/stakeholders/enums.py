@@ -24,14 +24,19 @@ class PersonaScope(str, enum.Enum):
 
 class PersonaStatus(str, enum.Enum):
     """Persona lifecycle: `Draft -> Active ->
-    Retired`, with no approval gate because the requirement names no
-    approver. `RETIRED -> ACTIVE` is allowed so a persona can be brought
+    Withdrawn`, with no approval gate because the requirement names no
+    approver. Active is the in-force state; `WITHDRAWN -> ACTIVE` (Reinstate) is allowed so a persona can be brought
     back without losing its history or scoring weight; see
     `service.PERSONA_ALLOWED_TRANSITIONS`."""
 
     DRAFT = "draft"
     ACTIVE = "active"
-    RETIRED = "retired"
+    WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object):
+        """Accepts the pre-standard value `retired` on input as `withdrawn`."""
+        return cls.WITHDRAWN if value == "retired" else None
 
 
 class StakeholderScope(str, enum.Enum):
@@ -44,12 +49,17 @@ class StakeholderScope(str, enum.Enum):
 
 class StakeholderStatus(str, enum.Enum):
     """Stakeholder lifecycle: `Draft -> Active ->
-    Retired`, no approval gate; `RETIRED -> ACTIVE` is allowed (see
+    Withdrawn`, no approval gate; `WITHDRAWN -> ACTIVE` (Reinstate) is allowed (see
     `service.STAKEHOLDER_ALLOWED_TRANSITIONS`)."""
 
     DRAFT = "draft"
     ACTIVE = "active"
-    RETIRED = "retired"
+    WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object):
+        """Accepts the pre-standard value `retired` on input as `withdrawn`."""
+        return cls.WITHDRAWN if value == "retired" else None
 
 
 class TargetCadence(str, enum.Enum):
@@ -66,14 +76,19 @@ class TargetCadence(str, enum.Enum):
 
 
 class NeedStatus(str, enum.Enum):
-    """Stakeholder Need lifecycle: `Draft -> Active -> Retired`, no
-    approval gate; `RETIRED -> ACTIVE` is allowed (see
+    """Stakeholder Need lifecycle: `Draft -> Active -> Withdrawn`, no
+    approval gate; `WITHDRAWN -> ACTIVE` (Reinstate) is allowed (see
     `service.NEED_ALLOWED_TRANSITIONS`). A Need has no scope enum: it is always
     project-scoped (see `models.StakeholderNeed`)."""
 
     DRAFT = "draft"
     ACTIVE = "active"
-    RETIRED = "retired"
+    WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object):
+        """Accepts the pre-standard value `retired` on input as `withdrawn`."""
+        return cls.WITHDRAWN if value == "retired" else None
 
 
 class EngagementChannel(str, enum.Enum):

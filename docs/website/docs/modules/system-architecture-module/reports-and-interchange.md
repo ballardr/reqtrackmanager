@@ -56,5 +56,5 @@ The file holds the project's element and connection types, folders, elements (po
 
 - An element with no parent is a software system, its children are containers and anything deeper is a component. Codes, status and ports are properties.
 - A connection is one relationship, with the protocol as its technology. A connection between an element and one inside it is not written, because Structurizr does not allow it.
-- Each diagram that is not archived or retired is one view, drawn with the toggle states saved on the diagram. Where its boxes are all systems, all containers of one system, or all components of one container, the view has that type; a mixed diagram is a landscape of the systems that contain its elements. Positions are not carried.
-- Only elements the project owns that are not archived, retired or rejected are written.
+- Each diagram that is not archived or withdrawn is one view, drawn with the toggle states saved on the diagram. Where its boxes are all systems, all containers of one system, or all components of one container, the view has that type; a mixed diagram is a landscape of the systems that contain its elements. Positions are not carried.
+- Only elements the project owns that are not archived, withdrawn or rejected are written.

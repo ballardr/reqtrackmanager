@@ -90,11 +90,11 @@ export const RegisterShowsRatingsStatusOwnerAndOverdue: Story = {
   },
 };
 
-const CLOSED_RISK = buildRisk({ id: "risk-3", unique_code: "RSK-003", title: "Retired supplier risk", status: "closed", allowed_next_statuses: [] });
+const COMPLETED_RISK = buildRisk({ id: "risk-3", unique_code: "RSK-003", title: "Retired supplier risk", status: "completed", allowed_next_statuses: [] });
 
-/** The register opens on open risks only; unticking the filter shows the closed ones. */
+/** The register opens on open risks only; unticking the filter shows the completed ones. */
 export const OpensOnOpenRisksByDefault: Story = {
-  beforeEach: () => mockApis([...RISKS, CLOSED_RISK]),
+  beforeEach: () => mockApis([...RISKS, COMPLETED_RISK]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await canvas.findByRole("table", { name: "Risks" });
@@ -111,7 +111,7 @@ export const OpenStatusesAreTheOnesStillBeingManaged: Story = {
   beforeEach: () => mockApis([
     ...(["identified", "assessed", "treatment_planned", "treatment_in_progress", "mitigated", "accepted"] as const)
       .map((status, i) => buildRisk({ id: `open-${i}`, unique_code: `RSK-10${i}`, title: `Open ${status}`, status })),
-    ...(["transferred", "avoided", "realised", "rejected", "closed"] as const)
+    ...(["transferred", "avoided", "realised", "rejected", "completed"] as const)
       .map((status, i) => buildRisk({ id: `done-${i}`, unique_code: `RSK-20${i}`, title: `Done ${status}`, status })),
   ]),
   play: async ({ canvasElement }) => {
@@ -124,8 +124,8 @@ export const OpenStatusesAreTheOnesStillBeingManaged: Story = {
 
 /** A link that names a status shows that slice, so the default never produces an empty register. */
 export const AStatusLinkStartsWithOpenOnlyOff: Story = {
-  parameters: { query: "?status=closed" },
-  beforeEach: () => mockApis([...RISKS, CLOSED_RISK]),
+  parameters: { query: "?status=completed" },
+  beforeEach: () => mockApis([...RISKS, COMPLETED_RISK]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("link", { name: "RSK-003" })).toBeInTheDocument();
@@ -137,7 +137,7 @@ export const AStatusLinkStartsWithOpenOnlyOff: Story = {
 /** `open=0` turns the default off. */
 export const OpenZeroShowsEverything: Story = {
   parameters: { query: "?open=0" },
-  beforeEach: () => mockApis([...RISKS, CLOSED_RISK]),
+  beforeEach: () => mockApis([...RISKS, COMPLETED_RISK]),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("link", { name: "RSK-003" })).toBeInTheDocument();
@@ -147,7 +147,7 @@ export const OpenZeroShowsEverything: Story = {
 
 /** When only the default hides everything, the empty state says why. */
 export const EmptyBecauseOfOpenOnlySaysSo: Story = {
-  beforeEach: () => mockApis([CLOSED_RISK]),
+  beforeEach: () => mockApis([COMPLETED_RISK]),
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(within(canvasElement).getByText(/^No open Risks\. Untick Open only/)).toBeInTheDocument());
   },

@@ -4706,6 +4706,32 @@ The engine makes the new record, copies what it owns, then carries tags and plac
 
 A registered type with none of a table `create`, a copier `create` or a reason fails `backend/tests/test_record_copy.py`. A copy never carries comments, links, subscribers, external references, review dates, approval or status, versions or attachments; it is a draft with a new code. The project bundle needs no change.
 
+### 4l36. Standard end states: withdraw, reinstate, restart
+
+Every record type that moves through states declares which of its own states are which standard kind (`LifecycleDefinition.state_kinds`, kinds from `STATE_KINDS`: `approved`, `completed`, `withdrawn`, `cancelled`, `rejected`), and how an approved record changes (`ModuleDefinition.approved_change`, from `APPROVED_CHANGE_KINDS`). A type with no end states declares nothing. `registry.end_states`, `state_kind`, `approved_states` and `get_approved_change` read the declarations; the governance engine (§4l15 to §4l17) and every list, badge, report and health reader use them instead of a state name.
+
+```mermaid
+flowchart LR
+    A["Approved"] -->|"withdraw(reason)"| W["Withdrawn"]
+    W -->|"reinstate (window)"| A
+    W -->|"restart"| D["Draft"]
+    R["Rejected or Cancelled"] -->|"restart"| D
+    C["Completed"] -->|"reopen"| P["a state the type allows"]
+```
+
+| Part | Where | What it does |
+| --- | --- | --- |
+| Service | `services/withdrawal.py` | `withdraw`, `reinstate`, `restart`, `reopen`, `archive_record`: check the type's entry guard and `check_move`, call the type's own move through `StateAccess.move`, write the `record_outcomes` overlay, announce the change to the modules and audit it once. |
+| Overlay | `record_outcomes` (`models/record_outcome.py`) | One row per record that is Withdrawn: the reason (name and kind), the note, the successor, who and when. Read only while the record's state is a Withdrawn kind; erased with the record (`delete_outcomes`). |
+| Routes | `routers/withdrawal.py` | `/artefacts/{type}/{id}/end-state`, `withdraw`, `archive`, `reinstate`, `restart`, `reopen`; `/withdrawal-reasons` and `/reinstate-window` at both tiers. A type adds no route. |
+| Reasons | `WithdrawalReasonDefinition` | A name over a closed kind (`superseded`, `retired`, `archived`, `revoked`), organisation default and project override through `TypeVocabulary`; a name never carries behaviour. A Revoked withdrawal needs a note. |
+| Window | `services/withdrawal.py` | Days after a withdrawal in which Reinstate is offered, kept in `services/withdrawal.py` (`reinstate_window`): the shortest finite value of the organisation's, the nearest project's and a governance profile's applies (`0` never, no value no limit), else the default of 7 days. |
+| Bundles | `services/bundle_outcomes.py` | `record_outcomes` travels in the project bundle on the link keys the other sections use; a template copy leaves it out. |
+| Migration | one per module, `services/end_state_migration.py` | Old values to the new states and reasons, with a downgrade. Legacy spellings stay accepted on input. |
+| Frontend | `useEndStateActions`, `WithdrawDialog`, `RecordHeader endState`, `RecordOutcomeNote` | The Withdraw, Reinstate, Restart and Reopen rows of the actions menu, shown only where the server's end-state read allows them; a refusal appears in the dialog. |
+
+A type that moves through the withdrawal service gives the person's right as its entry guard for the Withdrawn state, so a withdrawal is an approval act; it never crosses an organisation, and an organisation reason name carries no behaviour. A type's own state function accepts `via_withdrawal` so the overlay and audit event are written once, by the service.
+
 ---
 
 ## Where to go next

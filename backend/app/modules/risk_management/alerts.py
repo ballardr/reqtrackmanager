@@ -23,7 +23,7 @@ from app.modules.registry import (
     NotificationTypeDefinition,
     is_module_subcomponent_enabled,
 )
-from app.modules.risk_management.enums import RiskStatus, TreatmentAssessmentStatus
+from app.modules.risk_management.enums import ENDED_STATUSES, TreatmentAssessmentStatus
 from app.modules.risk_management.models import Risk, RiskTreatmentAssessment, RiskVersion
 from app.modules.risk_management.service import (
     RISK_ARTEFACT_TYPE,
@@ -106,7 +106,7 @@ def on_artefact_changed(db: Session, change: ArtefactChange) -> None:
         if risk is None or risk.is_archived:
             continue
         version = get_current_risk_version(db, risk.id)
-        if version.status == RiskStatus.CLOSED or not is_module_subcomponent_enabled(
+        if version.status in ENDED_STATUSES or not is_module_subcomponent_enabled(
             db, risk.project_id, RISK_MODULE_KEY, RISK_SUBCOMPONENT_KEY
         ):
             continue

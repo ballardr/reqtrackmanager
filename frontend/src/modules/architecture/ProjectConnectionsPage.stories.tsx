@@ -9,7 +9,7 @@ import { ProjectConnectionsPage } from "./ProjectConnectionsPage";
 const CONNECTIONS = [
   buildConnection(),
   buildConnection({ id: "con-2", unique_code: "CON-002", name: "", protocol: "", target_locked: true, target_element_name: "" }),
-  buildConnection({ id: "con-3", unique_code: "CON-003", name: "Old feed", status: "retired" }),
+  buildConnection({ id: "con-3", unique_code: "CON-003", name: "Old feed", status: "withdrawn" }),
 ];
 
 /** A person who has chosen every optional column, including the two that are off by default. */

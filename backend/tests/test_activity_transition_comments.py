@@ -58,7 +58,7 @@ def test_every_pain_point_step_carries_its_comment_into_the_activity(world):
     assert comments["triaged"] == "Looks real"
     assert comments["accepted"] == "We will fix it"
     assert comments["addressed"] == "Shipped in 2.1"
-    assert comments["closed"] == "Verified"
+    assert comments["completed"] == "Verified"
 
 
 @pytest.mark.parametrize("step", ["reject", "mark-duplicate"])

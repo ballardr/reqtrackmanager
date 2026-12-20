@@ -57,7 +57,7 @@ LIVE_STATUSES = frozenset(
     {DecisionStatus.DRAFT, DecisionStatus.PROPOSED, DecisionStatus.UNDER_REVIEW, DecisionStatus.APPROVED}
 )
 AWAITING_STATUSES = frozenset({DecisionStatus.PROPOSED, DecisionStatus.UNDER_REVIEW})
-MADE_STATUSES = frozenset({DecisionStatus.APPROVED, DecisionStatus.SUPERSEDED})
+MADE_STATUSES = frozenset({DecisionStatus.APPROVED, DecisionStatus.WITHDRAWN})
 # The audit action recorded when a Decision entered each awaiting status.
 _ENTERED_ACTION = {DecisionStatus.PROPOSED: "proposed", DecisionStatus.UNDER_REVIEW: "submitted_for_review"}
 DEFAULT_LOG_DAYS = 90
@@ -255,7 +255,7 @@ def collect_decision_register(db: Session, req: ReportContext) -> ReportResult:
         ReportMetric("Decisions", len(decisions)),
         ReportMetric("Approved", by_status[DecisionStatus.APPROVED.value]),
         ReportMetric("Awaiting a verdict", sum(by_status[s.value] for s in AWAITING_STATUSES)),
-        ReportMetric("Superseded", by_status[DecisionStatus.SUPERSEDED.value]),
+        ReportMetric("Withdrawn", by_status[DecisionStatus.WITHDRAWN.value]),
         ReportMetric("Rejected", by_status[DecisionStatus.REJECTED.value]),
     ]
     result.data = {"items": [RegisterRow(d.id, d.project_id, req.code(d.unique_code, d.project_id), d.title) for d in decisions]}
@@ -380,7 +380,7 @@ def collect_decision_log(db: Session, req: ReportContext) -> ReportResult:
     type_names = _type_names(db, decisions)
     people = _people(db, decisions, owner=False)
     result = _result(req, "d3", "Decision log", eligible=len(projects), notes=[
-        f"Approved and Superseded Decisions with a decision date from {date_from.isoformat()} to {date_to.isoformat()}. "
+        f"Approved and Withdrawn Decisions with a decision date from {date_from.isoformat()} to {date_to.isoformat()}. "
         f"Free-text fields are cut to {_CLIP} characters; open the Decision for the full text.",
     ])
     columns = [
@@ -424,7 +424,7 @@ def collect_rationale_coverage(db: Session, req: ReportContext) -> ReportResult:
     project_ids = {p.id for p in projects}
     result = _result(req, "d4", "Rationale coverage", eligible=len(projects), notes=[
         "A Decision counts as having rationale when it links to at least one artefact other than a Decision. "
-        "Rejected and Superseded Decisions are history and are not listed. Links to records you cannot read count as absent.",
+        "Rejected and Withdrawn Decisions are history and are not listed. Links to records you cannot read count as absent.",
     ])
     decisions = _load(db, projects)
     live = [d for d in decisions if d.status in LIVE_STATUSES]

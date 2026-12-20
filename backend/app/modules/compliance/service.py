@@ -782,6 +782,12 @@ def build_status_out(db: Session, project_compliance: ProjectCompliance) -> Proj
 _IN_FLIGHT_APPROVAL_STATES = (ComplianceApprovalState.PENDING_APPROVAL, ComplianceApprovalState.APPROVED)
 
 
+def _carried_approval_state(state: ComplianceApprovalState) -> ComplianceApprovalState:
+    """The approval state a carried-forward assessment takes in a newer standard version: a Withdrawn one is no longer in
+    force, and the new version has no withdrawal record, so it returns as Assessed."""
+    return ComplianceApprovalState.ASSESSED if state == ComplianceApprovalState.WITHDRAWN else state
+
+
 def advance_approval_state_on_assessment(pcr: ProjectComplianceRequirement) -> ComplianceApprovalState:
     """Applies §12/§16's assessment-side approval transition: performing a
     fresh compliance-status assessment (`project_router.py::update_
@@ -1917,7 +1923,7 @@ def migrate_project_compliance(
             new_pcr.assessed_by = old_pcr.assessed_by
             new_pcr.applicability_set_at = old_pcr.applicability_set_at
             new_pcr.applicability_set_by = old_pcr.applicability_set_by
-            new_pcr.approval_state = old_pcr.approval_state
+            new_pcr.approval_state = _carried_approval_state(old_pcr.approval_state)
             previous_approval_state = invalidate_approval_if_in_flight(new_pcr)
             if previous_approval_state is not None:
                 invalidated.append((new_pcr, previous_approval_state))
@@ -1947,7 +1953,7 @@ def migrate_project_compliance(
                 new_pcr.assessed_by = old_pcr_for_replacement.assessed_by
                 new_pcr.applicability_set_at = old_pcr_for_replacement.applicability_set_at
                 new_pcr.applicability_set_by = old_pcr_for_replacement.applicability_set_by
-                new_pcr.approval_state = old_pcr_for_replacement.approval_state
+                new_pcr.approval_state = _carried_approval_state(old_pcr_for_replacement.approval_state)
                 previous_approval_state = invalidate_approval_if_in_flight(new_pcr)
                 if previous_approval_state is not None:
                     invalidated.append((new_pcr, previous_approval_state))

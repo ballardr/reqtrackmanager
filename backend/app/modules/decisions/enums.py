@@ -16,18 +16,16 @@ class DecisionStatus(str, enum.Enum):
     RequirementStatus`, whose four states don't cover approval-with-
     rejection or supersession).
 
-    `REJECTED` and `SUPERSEDED` are both real, queryable terminal-ish
-    states rather than events layered on an earlier status — a rejected or
-    superseded Decision "remains available for historical purposes" (source
-    overview §13/10.6) precisely because it's still filterable/reportable
-    by its own status, not just recoverable from the audit log.
+    `REJECTED` and `WITHDRAWN` are real, queryable end states: a rejected or
+    withdrawn Decision "remains available for historical purposes" (source
+    overview §13/10.6) because it is still filterable and reportable by its
+    own status. A Decision replaced by a newer one is Withdrawn with the
+    reason Superseded and names its successor (`RecordOutcome`).
 
     Transition enforcement (Draft -> Proposed -> Under Review -> Approved,
-    with Rejected reachable from Proposed/Under Review and Superseded only
-    reachable from Approved once a superseding Decision itself reaches
-    Approved) is the service layer's responsibility, not this enum's — this module
-    declares the full set of valid values up front so the
-    column doesn't need a later migration to widen it.
+    with Rejected reachable from Proposed/Under Review and Withdrawn only
+    reachable from Approved) is the service layer's responsibility, not this
+    enum's. The legacy value `superseded` is read as `withdrawn`.
     """
 
     DRAFT = "draft"
@@ -35,4 +33,9 @@ class DecisionStatus(str, enum.Enum):
     UNDER_REVIEW = "under_review"
     APPROVED = "approved"
     REJECTED = "rejected"
-    SUPERSEDED = "superseded"
+    WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object) -> DecisionStatus | None:
+        """Reads the legacy value `superseded` as Withdrawn."""
+        return cls.WITHDRAWN if value == "superseded" else None

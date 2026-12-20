@@ -13,7 +13,7 @@ For example, "Flight controller fails in flight" is recorded as Risk RSK-001: Sa
 | Falcon-3's four Risks with inherent and residual ratings, status, owner and next review; one review is overdue |
 | ![Risk register for the Falcon-3 project listing four Risks with High and Medium rating badges, statuses from Identified to Accepted, and an Overdue marker on the supplier risk's review date](../../../static/img/screenshots/risk-register.png) |
 
-The register opens on the Risks still being managed (Identified through Mitigated, and Accepted): **Open only** is ticked, and clearing it adds the Transferred, Avoided, Realised, Rejected and Closed ones. A link that names a status opens the register with that status and **Open only** off.
+The register opens on the Risks still being managed (Identified through Mitigated, and Accepted): **Open only** is ticked, and clearing it adds the Transferred, Avoided, Realised, Rejected, Completed and Withdrawn ones. A link that names a status opens the register with that status and **Open only** off.
 
 ## When to use a Risk
 
@@ -25,7 +25,7 @@ Use a Risk for an uncertain event that would hurt the project if it happened: a 
 flowchart LR
     R["Risk<br/>statement, cause, event, consequence"] --> S["Scoring<br/>Likelihood × Consequence"]
     S --> RT["Inherent and residual rating"]
-    R --> L["Lifecycle<br/>Identified … Closed"]
+    R --> L["Lifecycle<br/>Identified … Completed"]
     REQ["Requirement or Action"] -- "treatment link" --> V{"Verdict<br/>proposed / effective /<br/>ineffective / needs reassessment"}
     V --> R
     R --> RV["Reviews<br/>scheduled, with a rating snapshot"]

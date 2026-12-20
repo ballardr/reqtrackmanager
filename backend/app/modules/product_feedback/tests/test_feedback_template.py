@@ -32,7 +32,7 @@ def test_a_template_clone_copies_requests_as_new_and_the_people_as_drafts(client
     request = create_request(client, token, project["id"], title="Export the list")
     assert transition(client, token, base, request["id"], "under_review").status_code == 200
     rejected = create_request(client, token, project["id"], title="Dark mode")
-    assert transition(client, token, base, rejected["id"], "declined", "Out of scope.").status_code == 200
+    assert transition(client, token, base, rejected["id"], "rejected", "Out of scope.").status_code == 200
     persona = create_persona(client, token, project["id"], "Ada Operator", weight=2.0)
     assert client.post(
         f"/api/v1/projects/{project['id']}/modules/stakeholders/personas/{persona['id']}/activate", headers=h,

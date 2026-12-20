@@ -1,6 +1,6 @@
 """Registry completeness of `LifecycleDefinition.state_kinds`: the states a rule reads as approved. Every type with a gated
-state names it as approved, every kind and state named exists, and a type with no approval concept names none (a rule
-never judges it as approved or not approved)."""
+state names it as approved, every kind and state named exists, and a type with no approved state is never judged as
+approved or not approved."""
 
 from __future__ import annotations
 
@@ -24,11 +24,16 @@ def test_every_state_kind_names_a_state_of_the_type_and_a_known_kind():
             assert kind in registry.STATE_KINDS, f"{artefact_type}: {kind!r} is not a known state kind"
 
 
-def test_a_type_without_a_gated_state_is_not_judged():
+def test_a_type_without_an_approved_state_is_not_judged():
+    """A type with no state of the approved kind has no approval concept, so a rule never judges it; a type with no
+    approval step names its in-force state (Active) as the approved kind."""
     for artefact_type, (_module, definition) in registry.get_lifecycles().items():
-        if not definition.gated:
+        approved = {state for state, kind in definition.state_kinds.items() if kind == registry.STATE_KIND_APPROVED}
+        if not approved:
             assert registry.approved_states(artefact_type) is None, artefact_type
-            assert not definition.state_kinds, f"{artefact_type} has no gated state, so it has no approval to map"
+        else:
+            assert registry.approved_states(artefact_type), artefact_type
+            assert set(definition.gated) <= approved, artefact_type
 
 
 def test_the_approved_states_of_types_whose_records_stay_in_force_after_approval():

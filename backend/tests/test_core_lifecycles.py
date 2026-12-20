@@ -60,8 +60,8 @@ def test_the_change_request_path_has_no_optional_state():
 
 
 def test_turning_reviewed_off_steps_a_draft_straight_to_approval():
-    assert _moves(REQUIREMENT_TYPE, "draft") == {"reviewed", "approved", "archived"}
-    assert _moves(REQUIREMENT_TYPE, "draft", ("reviewed",)) == {"approved", "archived"}
+    assert _moves(REQUIREMENT_TYPE, "draft") == {"reviewed", "approved"}
+    assert _moves(REQUIREMENT_TYPE, "draft", ("reviewed",)) == {"approved"}
     assert effective_moves(_definition(REQUIREMENT_TYPE), ("reviewed",), "draft")["approved"] == ()
 
 
@@ -116,7 +116,7 @@ def test_every_requirement_move_the_endpoints_make_is_in_the_table(client, admin
         return client.get(f"/api/v1/projects/{pid}/requirements/{requirement}", headers=auth_headers(token)).json()["status"]
 
     observed: list[tuple[str, str]] = []
-    for target in ("reviewed", "draft", "archived", "draft", "reviewed"):
+    for target in ("reviewed", "draft", "reviewed"):
         before = status()
         assert _edit_status(client, token, pid, requirement, target).status_code == 200
         assert status() == target
@@ -130,9 +130,9 @@ def test_every_requirement_move_the_endpoints_make_is_in_the_table(client, admin
     for source, target in observed:
         assert target in _moves(REQUIREMENT_TYPE, source), (source, target)
 
-    # Approved locks the requirement: no direct edit moves it, which the table states by giving it no way out.
+    # Approved locks the requirement: no direct edit moves it, and its one way out is Withdraw.
     assert _edit_status(client, token, pid, requirement, "draft").status_code == 409
-    assert _moves(REQUIREMENT_TYPE, "approved") == set()
+    assert _moves(REQUIREMENT_TYPE, "approved") == {"withdrawn"}
 
 
 def test_a_draft_can_be_approved_directly_as_the_table_says(client, admin_token):
@@ -205,19 +205,20 @@ def test_every_change_request_move_the_endpoints_make_is_in_the_table(client, ad
     observed.append(("submitted", _cr_status(client, token, pid, withdrawn_sent)))
 
     assert observed == [
-        ("draft", "submitted"), ("submitted", "approved"), ("submitted", "rejected"), ("draft", "withdrawn"),
-        ("submitted", "withdrawn"),
+        ("draft", "submitted"), ("submitted", "approved"), ("submitted", "rejected"), ("draft", "cancelled"),
+        ("submitted", "cancelled"),
     ]
     for source, target in observed:
         assert target in _moves(CHANGE_REQUEST_TYPE, source), (source, target)
     # A decided request is final: the table gives each decided state no way out, as the endpoints refuse a second decision.
     assert decide(drafted, False).status_code == 409
-    assert all(_moves(CHANGE_REQUEST_TYPE, final) == set() for final in ("approved", "rejected", "withdrawn"))
-    assert "draft" not in {t for state in ("draft", "submitted", "in_review") for t in _moves(CHANGE_REQUEST_TYPE, state)}
+    assert _moves(CHANGE_REQUEST_TYPE, "approved") == {"withdrawn"}
+    assert all(_moves(CHANGE_REQUEST_TYPE, final) == {"draft"} for final in ("rejected", "cancelled"))
+    assert "draft" not in {t for state in ("draft", "submitted", "under_review") for t in _moves(CHANGE_REQUEST_TYPE, state)}
 
 
-def test_a_request_in_review_can_still_be_decided_or_withdrawn():
-    assert _moves(CHANGE_REQUEST_TYPE, "in_review") == {"approved", "rejected", "withdrawn"}
+def test_a_request_under_review_can_still_be_decided_or_cancelled():
+    assert _moves(CHANGE_REQUEST_TYPE, "under_review") == {"approved", "rejected", "cancelled"}
 
 
 # --- the step entry checks ------------------------------------------------------------------
@@ -282,11 +283,11 @@ def test_the_project_view_lists_the_core_types_without_a_module(client, admin_to
     assert [s["key"] for s in requirement["path"]] == ["draft", "reviewed", "approved"]
     assert [s["key"] for s in requirement["path"] if s["optional"]] == ["reviewed"]
     assert [s["key"] for s in requirement["path"] if s["gated"]] == ["approved"]
-    assert {s["key"] for s in requirement["off_path"]} == {"archived"}
-    assert requirement["transitions"]["draft"] == ["reviewed", "approved", "archived"]
+    assert {s["key"] for s in requirement["off_path"]} == {"withdrawn"}
+    assert requirement["transitions"]["draft"] == ["reviewed", "approved"]
     assert requirement["required_by_profiles"] == {}
     assert [s["key"] for s in change_request["path"] if s["optional"]] == []
-    assert {s["key"] for s in change_request["off_path"]} == {"in_review", "rejected", "withdrawn"}
+    assert {s["key"] for s in change_request["off_path"]} == {"under_review", "rejected", "cancelled", "withdrawn"}
 
 
 def test_a_project_turns_reviewed_off_and_the_organisation_can_require_it(client, admin_token):
@@ -295,7 +296,7 @@ def test_a_project_turns_reviewed_off_and_the_organisation_can_require_it(client
     off = client.put(url, json={"disabled_states": ["reviewed"]}, headers=auth_headers(token))
     assert off.status_code == 200, off.text
     shown = next(x for x in off.json()["lifecycles"] if x["artefact_type"] == "requirement")
-    assert shown["disabled"] == ["reviewed"] and shown["transitions"]["draft"] == ["approved", "archived"]
+    assert shown["disabled"] == ["reviewed"] and shown["transitions"]["draft"] == ["approved"]
 
     assert client.put(url, json={"disabled_states": ["approved"]}, headers=auth_headers(token)).status_code == 422
     required = client.put(

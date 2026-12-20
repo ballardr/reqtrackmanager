@@ -59,7 +59,7 @@ def test_merging_marks_the_duplicate_and_unions_demand_and_unmerging_reverses_bo
     merged = _merge(client, token, base, duplicate["id"], canonical["id"], "Same ask.")
     assert merged.status_code == 200, merged.text
     body = merged.json()
-    assert body["status"] == "duplicate" and body["allowed_next_statuses"] == []
+    assert body["status"] == "rejected" and body["allowed_next_statuses"] == []
     assert body["merged_into"]["id"] == canonical["id"] and body["merged_into"]["unique_code"] == canonical["unique_code"]
     assert body["version_number"] == 3  # created, under review, merged
 
@@ -111,10 +111,10 @@ def test_the_merge_rules_keep_it_one_level_deep(client, admin_token):
     assert _unmerge(client, token, base, c["id"]).status_code == 409  # not merged
 
     delivered = create_request(client, token, pid, title="Shipped")
-    for step in ("under_review", "accepted", "delivered"):
+    for step in ("under_review", "accepted", "completed"):
         assert transition(client, token, base, delivered["id"], step).status_code == 200
     rejected = create_request(client, token, pid, title="Rejected")
-    assert transition(client, token, base, rejected["id"], "declined", "No.").status_code == 200
+    assert transition(client, token, base, rejected["id"], "rejected", "No.").status_code == 200
     assert _merge(client, token, base, delivered["id"], c["id"]).status_code == 409
     assert _merge(client, token, base, rejected["id"], c["id"]).status_code == 409
 

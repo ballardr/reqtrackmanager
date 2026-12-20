@@ -1,6 +1,6 @@
 import { expect, test, type Page } from "@playwright/test";
 
-import { addDefinition, chooseRecordAction, installCleanupHook, selectOptionContaining, selectProjectAdminGroup } from "../../e2e-workflows/helpers";
+import { addDefinition, chooseRecordAction, installCleanupHook, selectOptionContaining, selectProjectAdminGroup, withdrawRecord } from "../../e2e-workflows/helpers";
 import { chooseColumn } from "../../columnChooser";
 import { setUpOrg } from "../stakeholders/helpers";
 
@@ -141,15 +141,18 @@ test.describe("System Architecture: elements, connections and sharing", () => {
 
       await page.goBack();
       await page.getByRole("link", { name: /ELM-001/ }).click();
-      await chooseRecordAction(page, "Element", "Retire");
-      await expect(page.getByText(/still has 1 child element\(s\) in use/)).toBeVisible();
+      const refused = await withdrawRecord(page, "Element", "Retired");
+      await expect(refused.getByText(/still has 1 child element\(s\) in use/)).toBeVisible();
+      await refused.getByRole("button", { name: "Close" }).click();
 
       await page.goBack();
       await page.getByRole("link", { name: /ELM-002/ }).click();
-      await moveTo("Retire", "Element moved to Retired.");
+      await withdrawRecord(page, "Element", "Retired");
+      await expect(page.getByText("Withdrawn.")).toBeVisible();
       await page.goBack();
       await page.getByRole("link", { name: /ELM-001/ }).click();
-      await moveTo("Retire", "Element moved to Retired.");
+      await withdrawRecord(page, "Element", "Retired");
+      await expect(page.getByText("Withdrawn.")).toBeVisible();
     });
   });
 

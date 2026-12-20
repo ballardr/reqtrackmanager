@@ -31,38 +31,36 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.modules.registry import ArtefactSummary, ArtefactSummaryProvider, BrowseLevel
 from app.modules.workflow_capture._shared import organization_workflows_enabled, visible_to
-from app.modules.workflow_capture.enums import WORKFLOW_STATUS_LABEL, WorkflowStatus
+from app.modules.workflow_capture.enums import WORKFLOW_STATUS_LABEL
 from app.modules.workflow_capture.models import Workflow, WorkflowStep
 from app.services.summary_facets import status_facet
 
 BROWSE_LEVELS = (BrowseLevel("status", "Status"),)
 
-_ARCHIVED = WorkflowStatus.ARCHIVED.value
 
-
-def _summary(record: Workflow | WorkflowStep, label: str, status: str) -> ArtefactSummary:
-    """One record's summary."""
+def _summary(record: Workflow | WorkflowStep, label: str, status: str, in_use: bool) -> ArtefactSummary:
+    """One record's summary; `in_use` is false for an archived or withdrawn workflow."""
     return ArtefactSummary(
         id=record.id, project_id=record.project_id, organization_id=record.organization_id, label=label, status=status,
-        is_archived=status == _ARCHIVED, facets={"status": status_facet(status, WORKFLOW_STATUS_LABEL)},
+        is_archived=not in_use, facets={"status": status_facet(status, WORKFLOW_STATUS_LABEL)},
     )
 
 
 def _workflows(db: Session, *conditions: Any) -> list[ArtefactSummary]:
     """Summaries of the workflows meeting `conditions`, ordered by code."""
     rows = db.scalars(select(Workflow).where(*conditions).order_by(Workflow.unique_code, Workflow.id))
-    return [_summary(w, f"{w.unique_code} {w.title}", w.served_status) for w in rows]
+    return [_summary(w, f"{w.unique_code} {w.title}", w.served_status, w.in_use) for w in rows]
 
 
 def _steps(db: Session, *conditions: Any) -> list[ArtefactSummary]:
     """Summaries of the live steps meeting `conditions`, ordered by code, with their workflows' statuses."""
     rows = db.execute(
-        select(WorkflowStep, Workflow.served_status)
+        select(WorkflowStep, Workflow.served_status, Workflow.in_use)
         .join(Workflow, Workflow.id == WorkflowStep.workflow_id)
         .where(WorkflowStep.removed_at.is_(None), *conditions)
         .order_by(WorkflowStep.unique_code, WorkflowStep.id)
     ).all()
-    return [_summary(step, f"{step.unique_code} {step.name}", status) for step, status in rows]
+    return [_summary(step, f"{step.unique_code} {step.name}", status, in_use) for step, status, in_use in rows]
 
 
 def _organization_of(db: Session, project_id: UUID) -> UUID:
@@ -78,7 +76,7 @@ def _get_workflow(db: Session, workflow_id: UUID) -> ArtefactSummary | None:
 
 def _list_workflows(db: Session, project_id: UUID) -> list[ArtefactSummary]:
     condition = visible_to(db, Workflow, project_id, _organization_of(db, project_id))
-    return _workflows(db, condition, Workflow.status != _ARCHIVED)
+    return _workflows(db, condition, Workflow.in_use)
 
 
 def _many_workflows(db: Session, project_id: UUID, ids: Sequence[UUID]) -> list[ArtefactSummary]:
@@ -97,7 +95,7 @@ def _get_step(db: Session, step_id: UUID) -> ArtefactSummary | None:
 
 def _list_project_steps(db: Session, project_id: UUID) -> list[ArtefactSummary]:
     condition = visible_to(db, WorkflowStep, project_id, _organization_of(db, project_id))
-    return _steps(db, condition, Workflow.status != _ARCHIVED)
+    return _steps(db, condition, Workflow.in_use)
 
 
 def _many_steps(db: Session, project_id: UUID, ids: Sequence[UUID]) -> list[ArtefactSummary]:

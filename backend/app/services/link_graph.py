@@ -136,12 +136,12 @@ def _read_core_summaries(
     actions = db.execute(
         select(
             RequirementAction.id, RequirementAction.project_id, RequirementAction.unique_code, RequirementAction.title,
-            RequirementAction.outcome_status, RequirementAction.is_archived,
+            RequirementAction.is_archived,
         ).where(RequirementAction.id.in_(ids), RequirementAction.project_id.in_(project_ids))
     ).all()
     return {
-        i: ArtefactSummary(id=i, project_id=project_id, label=f"{code} {title}", status=outcome.value, is_archived=archived)
-        for i, project_id, code, title, outcome, archived in actions
+        i: ArtefactSummary(id=i, project_id=project_id, label=f"{code} {title}", status="active", is_archived=archived)
+        for i, project_id, code, title, archived in actions
     }
 
 

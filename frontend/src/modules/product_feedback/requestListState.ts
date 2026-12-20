@@ -35,6 +35,7 @@ import { useUrlChoice, useUrlFlag, useUrlText } from "../../hooks/useUrlFilter";
 import { isDerivedAxis } from "./requestLevels";
 import { REQUEST_OPEN_STATUSES, REQUEST_STATUS_LABEL } from "./types";
 import type { EnhancementRequest, RequestStatus } from "./types";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 
 const STATUSES = Object.keys(REQUEST_STATUS_LABEL) as RequestStatus[];
 const SCORED_FILTERS = ["unscored", "scored"] as const;
@@ -68,7 +69,7 @@ export function useRequestListFilters(
 ) {
   const initial = useInitialSearchParams();
   const [search, setSearch] = useUrlText("q");
-  const [status, setStatus] = useUrlChoice("status", STATUSES);
+  const [status, setStatus] = useUrlChoice("status", STATUSES, LEGACY_STATUS_PARAMS);
   const [scored, setScored] = useUrlChoice("scored", SCORED_FILTERS);
   const [painPointsChoice, setPainPoints] = useUrlChoice("pain_points", PAIN_POINT_FILTERS);
   const painPoints = painPointsAvailable ? painPointsChoice : "";

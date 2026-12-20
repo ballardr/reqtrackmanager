@@ -88,7 +88,6 @@ export const ActiveShowsFieldsAndLinks: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Diagnose faults quickly" })).toBeInTheDocument());
     await expect(currentLifecycleStep(canvasElement)).toBe("Active");
-    await expect(await recordActionNames(canvas, "Stakeholder Need")).toContain("Retire");
     await expect(canvas.queryByText("active")).not.toBeInTheDocument();
     await expect(canvas.getByText("Observed on site visits; each delay costs an hour.")).toBeInTheDocument();
     await waitFor(() => expect(canvas.getByRole("link", { name: "Pat Regulator" })).toBeInTheDocument());
@@ -103,32 +102,14 @@ export const ActiveShowsFieldsAndLinks: Story = {
   },
 };
 
-export const DraftOffersActivateAndRetire: Story = {
+export const DraftOffersActivateAndWithdraw: Story = {
   beforeEach: () => mockDetailApis(buildNeed({ status: "draft" })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Next step: Active" })).toBeInTheDocument());
     const names = await recordActionNames(canvas, "Stakeholder Need");
     await expect(names[0]).toBe("Promote to Active");
-    await expect(names).toContain("Retire");
     await expect(currentLifecycleStep(canvasElement)).toBe("Draft");
-  },
-};
-
-export const RetireAsksForConfirmation: Story = {
-  beforeEach: () => {
-    mockDetailApis(buildNeed());
-    spyOn(api, "post").mockResolvedValue(buildNeed({ status: "retired" }));
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Stakeholder Need actions" }));
-    await chooseRecordAction(canvas, "Stakeholder Need", "Retire");
-    const dialog = within(within(document.body).getByRole("dialog", { name: "Retire this Stakeholder Need?" }));
-    await userEvent.type(dialog.getByLabelText("Transition comment"), "Superseded");
-    await userEvent.click(dialog.getByRole("button", { name: "Retire" }));
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/needs/${NEED_ID}/retire`, { comment: "Superseded" }));
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Retired"));
   },
 };
 

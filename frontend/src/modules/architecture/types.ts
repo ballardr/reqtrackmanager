@@ -11,13 +11,13 @@ import type { ProjectScopedRow } from "../../api/projectScope";
 import type { AttachPoint } from "../../components/graphAttachPoints";
 import type { LineShape } from "../../components/graphLinePath";
 
-export type ArchitectureRecordStatus = "draft" | "proposed" | "active" | "retired" | "rejected";
+export type ArchitectureRecordStatus = "draft" | "proposed" | "active" | "withdrawn" | "rejected";
 
 export const ARCHITECTURE_STATUS_LABEL: Record<ArchitectureRecordStatus, string> = {
   draft: "Draft",
   proposed: "Proposed",
   active: "Active",
-  retired: "Retired",
+  withdrawn: "Withdrawn",
   rejected: "Rejected",
 };
 
@@ -26,7 +26,7 @@ export const ARCHITECTURE_STATUS_DESCRIPTION: Record<ArchitectureRecordStatus, s
   draft: "Being written. It is not yet part of the plan.",
   proposed: "Put forward for consideration. It is not yet agreed.",
   active: "In force.",
-  retired: "No longer in force. It can be reactivated.",
+  withdrawn: "No longer in force, with a reason. It can be reinstated.",
   rejected: "Considered and not adopted. It can be reopened as a draft.",
 };
 
@@ -92,9 +92,9 @@ export const PORT_DIRECTION_LABEL: Record<PortDirection, string> = {
 };
 
 /** The states that mean a record is out of use: hidden by "Open only", not offered as a new end, parent, scope or box, drawn faded. */
-export const ARCHITECTURE_INACTIVE_STATUSES: ArchitectureRecordStatus[] = ["retired", "rejected"];
+export const ARCHITECTURE_INACTIVE_STATUSES: ArchitectureRecordStatus[] = ["withdrawn", "rejected"];
 
-/** Whether a record in `status` is out of use (retired or rejected). */
+/** Whether a record in `status` is out of use (withdrawn or rejected). */
 export function isOutOfUse(status: ArchitectureRecordStatus): boolean {
   return ARCHITECTURE_INACTIVE_STATUSES.includes(status);
 }
@@ -103,7 +103,7 @@ export const ARCHITECTURE_STATUS_TONE: Record<ArchitectureRecordStatus, BadgeTon
   draft: "muted",
   proposed: "info",
   active: "accent",
-  retired: "muted",
+  withdrawn: "muted",
   rejected: "danger",
 };
 

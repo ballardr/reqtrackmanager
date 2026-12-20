@@ -15,7 +15,7 @@
  * "Inherited from parent project" / ...) and a one-click "Use inherited value" (docs/ux-style-guide.md principle 2 and
  * "Pattern: scoring and inherited settings"); the organisation route shows only the persona's own weight.
  *
- * Personas have no approval gate, so lifecycle is Activate / Retire / Reactivate, each behind a tier-1 `ConfirmDialog`
+ * Personas have no approval gate, so lifecycle is Activate and the shared Withdraw / Reinstate moves, each behind a tier-1 `ConfirmDialog`
  * with an optional comment (`useLifecycleTransition`). Mutating controls always render whatever the role; the backend
  * enforces `persona_owner` / `org_persona_owner` and a 403 surfaces as a toast. Owner and champion use
  * `RecordPrincipalField` (a user or a group; a project group only on a project persona) and assigning sends a partial
@@ -59,7 +59,6 @@ import { ORG_PERSONAS_SECTION_KEY } from "./orgResourceKeys";
 
 const TRANSITION_DONE: Record<LifecycleAction, string> = {
   activate: "Persona activated.",
-  retire: "Persona retired.",
 };
 
 export function PersonaDetailPage() {
@@ -186,14 +185,13 @@ export function PersonaDetailPage() {
     },
   });
 
-  const { lifecycle, menuRows, dialog: lifecycleDialog } = useLifecycleTransition({
+  const { lifecycle, dialog: lifecycleDialog } = useLifecycleTransition({
     noun: "Persona",
     status: persona?.status ?? "draft",
     labels: PERSONA_STATUS_LABEL,
     descriptions: PERSONA_STATUS_DESCRIPTION,
     hidden: !persona || readOnlyInProject,
     activateBody: "An Active persona is offered as a target when scoring. A comment is optional.",
-    retireBody: "A Retired persona is no longer offered when scoring, but keeps its history and can be reactivated. A comment is optional.",
     onTransition: async (action, comment) => {
       if (!scopeId || !persona) return;
       await run(() => scopedApi[action](scopeId, persona.id, comment), TRANSITION_DONE[action]);
@@ -241,7 +239,12 @@ export function PersonaDetailPage() {
         version={persona.version_number}
         subtitle={[persona.persona_type_name, persona.role_title].filter(Boolean).join(" · ") || "No type or role set"}
         onEdit={readOnlyInProject ? undefined : () => setEditing(true)}
-        actions={[...menuRows, archive.item]}
+        endState={readOnlyInProject ? undefined : {
+          artefactType: "persona", recordId: persona.id, projectId, organizationId,
+          onChanged: () => void scopedApi.get(scopeId, persona.id).then(setPersona),
+          stateLabels: PERSONA_STATUS_LABEL, refreshKey: persona.status,
+        }}
+        actions={[archive.item]}
         lifecycle={lifecycle}
       />
       {archive.dialog}

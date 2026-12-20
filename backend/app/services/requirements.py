@@ -59,7 +59,7 @@ CAN_EDIT_ROLES = (ProjectRole.PROJECT_MANAGER, ProjectRole.PROJECT_ADMINISTRATOR
 
 # C-G-11: completion is an overlay marker on APPROVED (`Requirement.is_completed`), not a separate status,
 # so a completed requirement is still APPROVED and this set has one member.
-LOCKED_STATUSES = {RequirementStatus.APPROVED}
+LOCKED_STATUSES = {RequirementStatus.APPROVED, RequirementStatus.WITHDRAWN}
 
 
 def get_current_version(db: Session, requirement_id: UUID) -> RequirementVersion:
@@ -391,15 +391,15 @@ def apply_new_version(
     )
     db.add(new_version)
     changed_fields = requirement_content_changed(current_version, new_version)
-    if new_version.status == RequirementStatus.ARCHIVED and current_version.status != RequirementStatus.ARCHIVED:
-        _announce_change(db, requirement, actor, "archived", "archived")
+    if new_version.status == RequirementStatus.WITHDRAWN and current_version.status != RequirementStatus.WITHDRAWN:
+        _announce_change(db, requirement, actor, "withdrawn", "withdrawn")
     elif changed_fields:
         _announce_change(db, requirement, actor, "content_changed", f"changed {', '.join(changed_fields)}")
     return new_version
 
 
 def _announce_change(
-    db: Session, requirement: Requirement, actor: User, kind: Literal["content_changed", "archived"], what: str,
+    db: Session, requirement: Requirement, actor: User, kind: Literal["content_changed", "archived", "withdrawn", "reinstated"], what: str,
 ) -> None:
     """Tells the modules a requirement changed (see `notify_artefact_changed`)."""
     notify_artefact_changed(db, ArtefactChange(
@@ -445,7 +445,7 @@ def get_keywords(db: Session, requirement_id: UUID) -> list[str]:
 
 # --- list filtering (shared by the list endpoint and the record table export) ----------------------
 
-OPEN_CR_STATUSES = (ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.IN_REVIEW)
+OPEN_CR_STATUSES = (ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.UNDER_REVIEW)
 """Change request statuses that count as "open" for a requirement's list badge."""
 
 

@@ -14,7 +14,7 @@ Design decisions:
   rule becoming one an organisation enforces all end it without a write.
 - A rule of an Enforced profile is covered only by an exception approved with the organisation-level right, so a project
   cannot waive an organisation's requirement, including by approving before the profile was enforced.
-- An edit to a rule's logic does not end the cover; it is reported with the exception so a person can revoke it. The name,
+- An edit to a rule's logic does not end the cover; it is reported with the exception so a person can withdraw it. The name,
   description and enforcement level are not part of the logic.
 - An expiry date is the last day covered, judged against the caller's day (`services.client_date`).
 - With the `traceability_exceptions` part off nothing is covered; the records are kept.

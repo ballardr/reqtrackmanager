@@ -16,7 +16,7 @@ DECISION_STATUS_LABEL: dict[str, str] = {
     "under_review": "Under review",
     "approved": "Approved",
     "rejected": "Rejected",
-    "superseded": "Superseded",
+    "withdrawn": "Withdrawn",
 }
 
 # Badge tone per status, mirroring `DECISION_STATUS_TONE` in `frontend/src/modules/decisions/types.ts` by hand (a test pins the two).
@@ -26,7 +26,7 @@ DECISION_STATUS_TONE: dict[str, str] = {
     "under_review": "info",
     "approved": "accent",
     "rejected": "danger",
-    "superseded": "muted",
+    "withdrawn": "muted",
 }
 
 

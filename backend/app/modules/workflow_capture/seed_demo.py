@@ -245,7 +245,7 @@ def seed_workflows(
             {"to": to, "row_version": found.json()["row_version"], "comment": comment}, by,
         )
 
-    move(org_base, shared["id"], "in_review", headers)
+    move(org_base, shared["id"], "under_review", headers)
     move(org_base, shared["id"], "approved", headers)
     # From here the project's workflows need an approver other than their creator. The seed uses the real transitions
     # with two people, so each approval is recorded as one and none is a self-approval.
@@ -264,7 +264,7 @@ def seed_workflows(
         },
     ).raise_for_status()
     grant_custom_role(headers, org_id, "Data flow approver", colleague_user_id, project_id)
-    move(base, current["id"], "in_review", headers, "Ready for the flight safety review.")
+    move(base, current["id"], "under_review", headers, "Ready for the flight safety review.")
     move(base, current["id"], "approved", colleague_headers, "Checked against the flight manual.")
     post(f"{base}/workflows/{proposed['id']}/steps", {
         "name": "Report any occurrence", "called_workflow_id": shared["id"], "after_step_id": proposed_steps[3]["id"],
@@ -302,7 +302,7 @@ def seed_workflows(
         ),
         by=colleague_headers,
     )
-    move(base, lost_link["id"], "in_review", colleague_headers, "Follows the lost link procedure of the flight manual.")
+    move(base, lost_link["id"], "under_review", colleague_headers, "Follows the lost link procedure of the flight manual.")
     move(base, lost_link["id"], "approved", headers, "Reviewed with the safety manager.")
     own_steps = len(steps) + len(children) + len(proposed_steps) + len(lost_link_steps) + 1
     return {"workflows": 3, "organization_workflows": 2, "steps": own_steps}

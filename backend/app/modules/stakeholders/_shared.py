@@ -55,6 +55,7 @@ from app.modules.stakeholders.service import (
     transition_persona,
 )
 from app.services import module_attachments as att
+from app.services import withdrawal
 from app.services.audit import log_event
 from app.services.current_versions import current_versions
 from app.services.permissions import encode_permission
@@ -383,10 +384,18 @@ def transition_persona_endpoint(
     comment: str | None, project_id: uuid.UUID | None,
 ) -> PersonaOut:
     """Runs a lifecycle transition (409 if illegal), commits and returns the
-    API shape."""
+    API shape. Moving to Withdrawn is a withdrawal with the reason Retired and moving a withdrawn persona to Active is a
+    reinstatement (`services.withdrawal`), so a record never leaves or re-enters force without them."""
     lock_row_for_update(db, Persona, persona.id)
     current = get_current_persona_version(db, persona.id)
-    apply_value_error_as_conflict(transition_persona, db, persona, current, new_status, actor, action=action, comment=comment)
+    if new_status == PersonaStatus.WITHDRAWN:
+        withdrawal.withdraw(
+            db, actor, "persona", persona.id, withdrawal.WithdrawalRequest(reason_kind="retired", note=comment),
+        )
+    elif current.status == PersonaStatus.WITHDRAWN and new_status == PersonaStatus.ACTIVE:
+        withdrawal.reinstate(db, actor, "persona", persona.id, comment or "Reinstated.")
+    else:
+        apply_value_error_as_conflict(transition_persona, db, persona, current, new_status, actor, action=action, comment=comment)
     db.commit()
     return persona_to_out(db, persona, get_current_persona_version(db, persona.id), project_id=project_id)
 

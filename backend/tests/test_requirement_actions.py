@@ -1,5 +1,5 @@
 """Tests for requirement actions (`RequirementAction`) — CRUD, archive,
-`unique_code` sequencing, outcome-transition stamping, comments, direct
+`unique_code` sequencing, the legacy `outcome_status` applied as results, comments, direct
 file attachments, and cross-project IDOR."""
 
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project, login
@@ -22,9 +22,9 @@ def test_create_action_and_get(client, admin_token, org_id):
     body = created.json()
     assert body["unique_code"] == "ACT-001"
     assert body["title"] == "Review the design"
-    assert body["outcome_status"] == "pending"
+    assert "outcome_status" not in body and "completed_at" not in body
+    assert body["results"] == [] and body["result_summary"] == {"uses": 1, "recorded": 0, "passed": 0, "failed": 0}
     assert body["is_archived"] is False
-    assert body["completed_at"] is None
 
     fetched = client.get(f"/api/v1/projects/{project['id']}/actions/{body['id']}", headers=auth_headers(admin_token))
     assert fetched.status_code == 200
@@ -70,10 +70,10 @@ def test_update_action_fields(client, admin_token, org_id):
     assert resp.status_code == 200
     assert resp.json()["title"] == "Updated"
     assert resp.json()["action_type_id"] == action_types[1]["id"]
-    assert resp.json()["outcome_status"] == "pending"
+    assert resp.json()["results"] == []
 
 
-def test_outcome_transition_stamps_and_clears_completion(client, admin_token, org_id):
+def test_legacy_outcome_status_is_applied_as_a_result_and_cleared(client, admin_token, org_id):
     project = create_project(client, admin_token, org_id)
     action_type_id = _action_types(client, admin_token, project["id"])[0]["id"]
     action = client.post(
@@ -86,26 +86,22 @@ def test_outcome_transition_stamps_and_clears_completion(client, admin_token, or
         json={"title": "T", "action_type_id": action_type_id, "outcome_status": "completed"},
         headers=auth_headers(admin_token),
     ).json()
-    assert completed["outcome_status"] == "completed"
-    assert completed["completed_at"] is not None
-    assert completed["completed_by"] is not None
+    assert [r["result"] for r in completed["results"]] == ["passed"]
+    assert completed["results"][0]["requirement_id"] is None and completed["results"][0]["recorded_by"] is not None
 
     reverted = client.patch(
         f"/api/v1/projects/{project['id']}/actions/{action['id']}",
         json={"title": "T", "action_type_id": action_type_id, "outcome_status": "pending"},
         headers=auth_headers(admin_token),
     ).json()
-    assert reverted["outcome_status"] == "pending"
-    assert reverted["completed_at"] is None
-    assert reverted["completed_by"] is None
+    assert reverted["results"] == []
 
     failed = client.patch(
         f"/api/v1/projects/{project['id']}/actions/{action['id']}",
         json={"title": "T", "action_type_id": action_type_id, "outcome_status": "failed"},
         headers=auth_headers(admin_token),
     ).json()
-    assert failed["outcome_status"] == "failed"
-    assert failed["completed_at"] is not None
+    assert [r["result"] for r in failed["results"]] == ["failed"] and failed["result_summary"]["failed"] == 1
 
 
 def test_list_actions_filters(client, admin_token, org_id):

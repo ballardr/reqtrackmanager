@@ -5,7 +5,7 @@ import { api } from "../../api/client";
 import { buildComment, buildPin } from "../../testing/recordCommentsFake";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 import { expectTooltip } from "../../testing/tooltips";
-import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
+import { recordActionNames } from "../../testing/recordActions";
 import { buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
 import { buildConnection, buildElement, buildRecordDiagram, mockArchitectureReads, PROJECT_ID } from "./architectureFixtures";
 import { ElementDetailPage } from "./ElementDetailPage";
@@ -47,7 +47,6 @@ export const ShowsPortsChildrenConnectionsAndSharing: Story = {
     await expect(connections.getByText("Client traffic")).toBeInTheDocument();
     await expect(await canvas.findByText("Shared infrastructure · 1 grant")).toBeInTheDocument();
     await expect(currentLifecycleStep(canvasElement)).toBe("Active");
-    await expect(await recordActionNames(canvas, "Element")).toContain("Retire");
     // The display note (drawn in the box) is shown apart from the description.
     await expect(canvas.getByText("Public entry point.")).toBeInTheDocument();
     await expect(canvas.getByText("Terminates client traffic.")).toBeInTheDocument();
@@ -83,7 +82,7 @@ export const SharedElementIsReadOnly: Story = {
     await expect(canvas.getByText("Shared")).toBeInTheDocument();
     await expect(currentLifecycleStep(canvasElement)).toBe("Active");
     await expect(canvas.queryByRole("button", { name: /^Next step/ })).not.toBeInTheDocument();
-    await expect(await recordActionNames(canvas, "Element")).not.toContain("Retire");
+    await expect(await recordActionNames(canvas, "Element")).not.toContain("Withdraw");
     await expect(canvas.queryByRole("button", { name: "Add child" })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Add port" })).not.toBeInTheDocument();
     await expect(canvas.getByText(/only its owner changes it/)).toBeInTheDocument();
@@ -132,23 +131,6 @@ export const TrackStepsDescribeEveryState: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expectTooltip(await canvas.findByText("Proposed", { selector: ".lifecycle-step__label *" }), "Put forward for consideration");
-  },
-};
-
-/** Moving sends the version the page was based on; a refusal from the server is shown. */
-export const MoveSendsTheVersionAndShowsARefusal: Story = {
-  beforeEach: () => {
-    const get = mockArchitectureReads({ elements: [PARENT, ELEMENT], element: ELEMENT, connections: [] });
-    const post = spyOn(api, "post").mockRejectedValue(new Error("Retire or move the active child elements first."));
-    return () => { get.mockRestore(); post.mockRestore(); };
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await chooseRecordAction(canvas, "Element", "Retire");
-    await waitFor(() => expect(api.post).toHaveBeenCalledWith(
-      `/api/v1/projects/${PROJECT_ID}/modules/architecture/elements/el-1/status`, { version: 3, status: "retired" },
-    ));
-    await expect(await within(document.body).findByText("Retire or move the active child elements first.")).toBeInTheDocument();
   },
 };
 

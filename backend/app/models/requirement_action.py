@@ -12,7 +12,8 @@ ArtefactType.REQUIREMENT_ACTION`) instead of being owned by exactly one.
 Comments on an action are `RecordComment` rows of artefact type `requirement_action`, the same shared comment
 tables requirements, change requests and every module record use.
 
-An action is never hard-deleted, only archived (`is_archived`, mirroring
+An action has no outcome of its own: its results are recorded per requirement it serves
+(`RequirementActionResult`). An action is never hard-deleted, only archived (`is_archived`, mirroring
 `Requirement.is_archived`, C-A-06) — the same "preserve history, hide from
 default views" rule this codebase already applies to requirements.
 
@@ -28,14 +29,16 @@ from __future__ import annotations
 import uuid
 from datetime import date, datetime
 
-from sqlalchemy import Boolean, Date, DateTime, ForeignKey, String, Text, UniqueConstraint
+from sqlalchemy import Boolean, Date, DateTime, ForeignKey, Index, String, Text, UniqueConstraint, text
 from sqlalchemy.dialects.postgresql import UUID
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database import Base
-from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
-from app.models.enums import RequirementActionOutcome
+from app.models.base import TimestampMixin, UUIDPKMixin
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
+
+#: The longest note a result may carry.
+RESULT_NOTE_LIMIT = 1000
 
 
 class RequirementAction(UUIDPKMixin, TimestampMixin, Base):
@@ -49,9 +52,6 @@ class RequirementAction(UUIDPKMixin, TimestampMixin, Base):
             `Requirement.unique_code`.
         action_type_id: Which project-defined `ActionTypeDefinition` this
             action is.
-        outcome_status: Lifecycle/outcome state (C-A-06-style soft state,
-            not a version history — an action has no versioned content the
-            way a requirement does).
         assignee_type / assignee_id: The principal (a user, an organisation
             group or one of the project's groups — `models.principal`)
             accountable for completing the action (mirrors the accountability
@@ -60,10 +60,6 @@ class RequirementAction(UUIDPKMixin, TimestampMixin, Base):
             `services.principals.validate_principal` checks it on write and
             `CORE_PRINCIPAL_REFERENCES` guards group deletion.
         due_date: When the action is due.
-        completed_at / completed_by: Stamped when `outcome_status`
-            transitions away from PENDING (to COMPLETED or FAILED) — "when
-            was this action's outcome actually recorded", regardless of
-            which of the two terminal outcomes it landed on.
         is_archived / archived_at / archived_by: Soft-delete, mirroring
             `Requirement.is_archived` (C-A-06).
     """
@@ -76,15 +72,48 @@ class RequirementAction(UUIDPKMixin, TimestampMixin, Base):
     action_type_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("action_type_definitions.id"))
     title: Mapped[str] = mapped_column(String(500))
     description: Mapped[str] = mapped_column(Text, default="")
-    outcome_status: Mapped[RequirementActionOutcome] = mapped_column(
-        str_enum(RequirementActionOutcome, 20), default=RequirementActionOutcome.PENDING
-    )
     assignee_type: Mapped[str | None] = principal_type_column(nullable=True)
     assignee_id: Mapped[uuid.UUID | None] = principal_id_column(nullable=True)
     due_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    completed_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
     creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
     archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
     archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
+
+
+class RequirementActionResult(UUIDPKMixin, TimestampMixin, Base):
+    """The result of an action for one requirement it serves (Passed or Failed), recorded per use.
+
+    An action has no outcome of its own: the same action can pass for one requirement and fail for another, so the
+    result belongs to the action's use by a requirement. A row with no requirement is the result of an action that serves
+    none.
+
+    Attributes:
+        action_id: The action.
+        requirement_id: The requirement the result is for, or `None` for an action that serves none.
+        result: `passed` or `failed`.
+        note: What was found, up to `RESULT_NOTE_LIMIT` characters, or `None`.
+        recorded_by: The user who recorded it (kept `None` if the user is later removed).
+        recorded_at: When it was recorded (UTC).
+    """
+
+    __tablename__ = "requirement_action_results"
+    __table_args__ = (
+        UniqueConstraint("action_id", "requirement_id", name="uq_requirement_action_results_use"),
+        Index(
+            "uq_requirement_action_results_unlinked", "action_id", unique=True, postgresql_where=text("requirement_id IS NULL")
+        ),
+    )
+
+    action_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("requirement_actions.id", ondelete="CASCADE"), index=True
+    )
+    requirement_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("requirements.id", ondelete="CASCADE"), nullable=True, index=True
+    )
+    result: Mapped[str] = mapped_column(String(10))
+    note: Mapped[str | None] = mapped_column(String(RESULT_NOTE_LIMIT), nullable=True)
+    recorded_by: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    recorded_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

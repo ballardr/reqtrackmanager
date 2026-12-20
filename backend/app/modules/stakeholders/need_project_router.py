@@ -150,7 +150,7 @@ def unarchive_need(project_id: UUID, need_id: UUID, current_user: User = Depends
     project = _project(db, project_id)
     need = _get(db, project_id, need_id)
     nd.require_need_manage(db, current_user, project)
-    unarchive_record(db, need)
+    unarchive_record(db, need, current_user)
     log_event(db, entity_type=NEED_ARTEFACT_TYPE, entity_id=need.id, action="unarchived", actor_id=current_user.id,
               project_id=project_id)
     db.commit()
@@ -162,7 +162,7 @@ def activate_need(
     project_id: UUID, need_id: UUID, payload: NeedTransitionRequest | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """`DRAFT`/`RETIRED` -> `ACTIVE`."""
+    """`DRAFT` -> `ACTIVE`, or Reinstate for a withdrawn record."""
     project = _project(db, project_id)
     need = _get(db, project_id, need_id)
     nd.require_need_manage(db, current_user, project)
@@ -176,12 +176,12 @@ def retire_need(
     project_id: UUID, need_id: UUID, payload: NeedTransitionRequest | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """`DRAFT`/`ACTIVE` -> `RETIRED`."""
+    """`ACTIVE` -> `WITHDRAWN` with the reason Retired."""
     project = _project(db, project_id)
     need = _get(db, project_id, need_id)
     nd.require_need_manage(db, current_user, project)
     return nd.transition_need_endpoint(
-        db, need, NeedStatus.RETIRED, current_user, action="retired", comment=payload.comment if payload else None
+        db, need, NeedStatus.WITHDRAWN, current_user, action="withdrawn", comment=payload.comment if payload else None
     )
 
 

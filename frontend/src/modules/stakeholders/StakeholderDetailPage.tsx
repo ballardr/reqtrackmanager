@@ -62,7 +62,6 @@ import { markdownPlainText } from "../../utils/markdownPlain";
 
 const TRANSITION_DONE: Record<LifecycleAction, string> = {
   activate: "Stakeholder activated.",
-  retire: "Stakeholder retired.",
 };
 
 export function StakeholderDetailPage() {
@@ -236,14 +235,13 @@ export function StakeholderDetailPage() {
     onConfirm: erase,
   });
 
-  const { lifecycle, menuRows, dialog: lifecycleDialog } = useLifecycleTransition({
+  const { lifecycle, dialog: lifecycleDialog } = useLifecycleTransition({
     noun: "Stakeholder",
     status: stakeholder?.status ?? "draft",
     labels: STAKEHOLDER_STATUS_LABEL,
     descriptions: STAKEHOLDER_STATUS_DESCRIPTION,
     hidden: !stakeholder || readOnlyInProject,
     activateBody: "An Active stakeholder is part of the current stakeholder register. A comment is optional.",
-    retireBody: "A Retired stakeholder is no longer part of the current register, but keeps its history and can be reactivated. A comment is optional.",
     onTransition: async (action, comment) => {
       if (!scopeId || !stakeholder) return;
       await run(() => scopedApi[action](scopeId, stakeholder.id, comment), TRANSITION_DONE[action]);
@@ -288,7 +286,12 @@ export function StakeholderDetailPage() {
         version={stakeholder.version_number}
         subtitle={[stakeholder.stakeholder_type_name, stakeholder.role, stakeholder.organisation_group].filter(Boolean).join(" · ") || "No type or role set"}
         onEdit={readOnlyInProject ? undefined : () => setEditing(true)}
-        actions={[...menuRows, archive.item, eraseAction.item]}
+        endState={readOnlyInProject ? undefined : {
+          artefactType: "stakeholder", recordId: stakeholder.id, projectId, organizationId,
+          onChanged: () => void scopedApi.get(scopeId, stakeholder.id).then(setStakeholder),
+          stateLabels: STAKEHOLDER_STATUS_LABEL, refreshKey: stakeholder.status,
+        }}
+        actions={[archive.item, eraseAction.item]}
         lifecycle={lifecycle}
       />
       {archive.dialog}

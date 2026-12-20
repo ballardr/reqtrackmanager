@@ -106,7 +106,8 @@ def test_org_export_import_round_trips_types_and_org_stakeholders(client, admin_
     stakeholder = _create_org_stakeholder(
         client, token, org["id"], name="Org shared", stakeholder_type_id=created.json()["id"], target_cadence="monthly",
     )
-    client.post(f"{_org_base(org['id'])}/stakeholders/{stakeholder['id']}/retire", headers=h)
+    assert client.post(f"{_org_base(org['id'])}/stakeholders/{stakeholder['id']}/activate", headers=h).status_code == 200
+    assert client.post(f"{_org_base(org['id'])}/stakeholders/{stakeholder['id']}/retire", headers=h).status_code == 200
     client.post(
         f"{_org_base(org['id'])}/stakeholders/{stakeholder['id']}/personas", json={"persona_id": persona["id"]}, headers=h
     )
@@ -134,4 +135,4 @@ def test_org_export_import_round_trips_types_and_org_stakeholders(client, admin_
         assert len(stakeholders) == 1
         version = get_current_stakeholder_version(db, stakeholders[0].id)
         assert version.name == "Org shared" and version.target_cadence == TargetCadence.MONTHLY
-        assert version.status == StakeholderStatus.RETIRED and version.org_type_id is not None
+        assert version.status == StakeholderStatus.WITHDRAWN and version.org_type_id is not None

@@ -195,7 +195,7 @@ def test_an_edit_to_an_active_diagram_that_adds_an_error_is_saved_and_shown(clie
     assert client.delete(f"{base}/states/{added['id']}", params={"version": version}, headers=auth_headers(token)).status_code == 200
     assert machine_model(client, token, project["id"], machine["id"])["diagram"]["error_count"] == 0
     # Retiring and reactivating runs the gate again.
-    move_status(client, token, project["id"], machine["id"], "retired")
+    move_status(client, token, project["id"], machine["id"], "withdrawn")
     assert move_status(client, token, project["id"], machine["id"], "active")["status"] == "active"
     assert states
 

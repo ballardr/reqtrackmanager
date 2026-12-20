@@ -40,7 +40,7 @@ from app.services.scoring import list_levels
 
 _S = EnhancementRequestStatus
 _STATUS_MIX = (
-    (_S.NEW, 0.3), (_S.UNDER_REVIEW, 0.2), (_S.ACCEPTED, 0.2), (_S.DELIVERED, 0.1), (_S.DECLINED, 0.15),
+    (_S.NEW, 0.3), (_S.UNDER_REVIEW, 0.2), (_S.ACCEPTED, 0.2), (_S.COMPLETED, 0.1), (_S.REJECTED, 0.15),
 )
 
 
@@ -71,7 +71,7 @@ def generate_requests(ctx: PerfProjectContext) -> dict[str, int]:
         prior = final
         duplicate_of = None
         if canonicals and final in (_S.NEW, _S.UNDER_REVIEW, _S.ACCEPTED) and rng.random() < 0.08:
-            duplicate_of, final = rng.choice(canonicals), _S.DUPLICATE
+            duplicate_of, final = rng.choice(canonicals), _S.REJECTED
         archived = rng.random() < 0.03
         record_id = batch.new_id()
         if duplicate_of is None:
@@ -119,7 +119,7 @@ def generate_requests(ctx: PerfProjectContext) -> dict[str, int]:
                 "valid_to": None if last else next_from, "title": title,
                 "description": textgen.paragraphs(rng, empty_chance=0.1, short_max=3),
                 "status": final if last else _S.NEW, "owner_type": "user" if owner else None, "owner_id": owner,
-                "decline_reason": textgen.sentences(rng, 1) if last and final == _S.DECLINED else "",
+                "decline_reason": textgen.sentences(rng, 1) if last and final == _S.REJECTED else "",
                 "change_note": "Initial creation." if number == 1 else "Reworded.", "created_by": author,
                 "created_at": valid_from,
             })

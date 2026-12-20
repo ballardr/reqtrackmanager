@@ -252,8 +252,8 @@ export function ChangeRequestDetailPage() {
   }
 
   /** Withdraws a draft or submitted request. */
-  function withdraw() {
-    return act(() => api.post(`/api/v1/projects/${projectId}/change-requests/${crId}/withdraw`), strings.changeRequests.withdrawnToast);
+  function cancel() {
+    return act(() => api.post(`/api/v1/projects/${projectId}/change-requests/${crId}/cancel`), strings.changeRequests.cancelledToast);
   }
 
   /**
@@ -324,7 +324,7 @@ export function ChangeRequestDetailPage() {
   if (!cr) return <Spinner />;
 
   // A draft is promoted by submitting it; a submitted or in-review request by approving it (project managers).
-  const isDecidable = cr.status === "submitted" || cr.status === "in_review";
+  const isDecidable = cr.status === "submitted" || cr.status === "under_review";
   let nextPromotion: LifecyclePromote | undefined;
   if (cr.status === "draft") nextPromotion = { to: "submitted", onPromote: submit };
   else if (isDecidable) {
@@ -362,14 +362,14 @@ export function ChangeRequestDetailPage() {
             label: strings.changeRequests.approveAndClearCompletion, onSelect: () => approve(true),
           },
           isDecidable && mayDecide && { label: strings.changeRequests.reject, danger: true, onSelect: reject },
-          (cr.status === "draft" || cr.status === "submitted") && { label: strings.changeRequests.withdraw, onSelect: withdraw },
+          (cr.status === "draft" || cr.status === "submitted") && { label: strings.changeRequests.cancel, onSelect: cancel },
         ]}
         lifecycle={{
-          steps: lifecycleSteps(["draft", "submitted", "in_review", "approved"], CHANGE_REQUEST_STATUS_LABEL, {
+          steps: lifecycleSteps(["draft", "submitted", "under_review", "approved"], CHANGE_REQUEST_STATUS_LABEL, {
             descriptions: strings.changeRequests.stateDescription,
           }),
           current: cr.status,
-          offPath: cr.status === "rejected" || cr.status === "withdrawn"
+          offPath: cr.status === "rejected" || cr.status === "cancelled" || cr.status === "withdrawn"
             ? { key: cr.status, label: CHANGE_REQUEST_STATUS_LABEL[cr.status], description: strings.changeRequests.stateDescription[cr.status] }
             : undefined,
           promote: nextPromotion,
@@ -535,7 +535,7 @@ export function ChangeRequestDetailPage() {
             )}
           </div>
         )}
-        {canVote && (cr.status === "submitted" || cr.status === "in_review") && (
+        {canVote && (cr.status === "submitted" || cr.status === "under_review") && (
           <div className="row" style={{ alignItems: "flex-end" }}>
             <TextField helpNotNeeded
               label={strings.changeRequests.voteComment} placeholder={strings.changeRequests.voteComment}

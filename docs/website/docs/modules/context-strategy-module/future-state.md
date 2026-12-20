@@ -42,13 +42,13 @@ stateDiagram-v2
     UnderReview --> Draft: send back (comment required)
     UnderReview --> Approved: approve
     Approved --> Active: activate
-    Active --> Superseded: a new Future State that supersedes this one is itself Approved
-    Active --> Retired: retire
-    Approved --> Retired: retire
-    Approved --> Superseded: a new Future State that supersedes this one is itself Approved
+    Active --> Withdrawn: withdraw (a reason; Superseded when a new Future State that supersedes this one is itself Approved)
+    Approved --> Withdrawn: withdraw (a reason)
+    Withdrawn --> Approved: reinstate
+    Withdrawn --> Draft: restart
 ```
 
-**Content lock:** from **Approved** onward — Approved, Active, Superseded, and Retired all lock, the same rule as Strategy.
+**Content lock:** from **Approved** onward — Approved, Active and Withdrawn all lock, the same rule as Strategy.
 
 **Version history:** full (`FutureStateVersion`).
 
@@ -57,7 +57,7 @@ stateDiagram-v2
 | Role | Scope | Grants |
 | --- | --- | --- |
 | **Future State Owner** | Project | Creates and manages a project's Future State records. |
-| **Future State Approver** | Project | Approves, activates, supersedes, and retires a project's Future State records. |
+| **Future State Approver** | Project | Approves, activates, supersedes, and withdraws a project's Future State records. |
 | **Organisation Future State Owner** | Organisation | The organisation-scoped equivalent of Future State Owner. |
 | **Organisation Future State Approver** | Organisation | The organisation-scoped equivalent of Future State Approver. |
 
@@ -77,7 +77,7 @@ Creating a relationship from a Future State, or a supersession below, requires t
 
 ## Supersession
 
-A Future State supports **Supersedes** / **Is superseded by**, the same mechanism Strategy uses: creating the link and having the new Future State itself reach Approved is what flips the old one's status to Superseded.
+A Future State supports **Supersedes** / **Is superseded by**, the same mechanism Strategy uses: creating the link and having the new Future State itself reach Approved is what withdraws the old one with the reason Superseded.
 
 ## Where this fits
 

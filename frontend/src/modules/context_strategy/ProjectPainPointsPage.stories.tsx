@@ -277,7 +277,7 @@ export const OpensPreFilteredFromAReportFigure: Story = {
         painPoint({ id: "pp-block", title: "Blocking problem" }),
         painPoint({ id: "pp-fine", title: "Fine problem" }),
         painPoint({ id: "pp-int", title: "Intentional blocker", is_intentional: true }),
-        painPoint({ id: "pp-closed", title: "Closed blocker", status: "closed" }),
+        painPoint({ id: "pp-closed", title: "Closed blocker", status: "completed" }),
       ],
       [
         scoringSummary({ pain_point_id: "pp-block", is_blocker: true, blocker_labels: ["Pilot"], counted: 1, score: scoreValue({ raw: 10 }) }),

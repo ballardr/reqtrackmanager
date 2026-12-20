@@ -73,9 +73,9 @@ const OPTIONAL_COMMENT_COPY: Record<OptionalCommentAction, { title: string; body
     confirmLabel: "Address",
   },
   close: {
-    title: "Close this Pain Point?",
+    title: "Complete this Pain Point?",
     body: "This ends its lifecycle. A comment is optional.",
-    confirmLabel: "Close",
+    confirmLabel: "Complete",
   },
 };
 
@@ -98,9 +98,9 @@ const MANDATORY_COMMENT_COPY: Record<MandatoryCommentAction, { title: string; hi
 };
 
 /** The move request that enters each later step a skip may target. */
-const SKIP_ACTIONS: Record<string, "accept" | "address" | "close"> = { accepted: "accept", addressed: "address", closed: "close" };
+const SKIP_ACTIONS: Record<string, "accept" | "address" | "close"> = { accepted: "accept", addressed: "address", completed: "close" };
 
-const MAIN_PATH = ["submitted", "triaged", "accepted", "addressed", "closed"] as const;
+const MAIN_PATH = ["submitted", "triaged", "accepted", "addressed", "completed"] as const;
 
 export function PainPointDetailPage() {
   const { projectId, painPointId } = useParams<{ projectId: string; painPointId: string }>();
@@ -136,6 +136,16 @@ export function PainPointDetailPage() {
       setLoadError(toErrorMessage(err, "This Pain Point could not be found, or you do not have access to it."));
     });
   }, [projectId, painPointId]);
+
+  /** Reads the record again after a move made outside this page's own actions. */
+  async function reloadRecord() {
+    if (!projectId || !painPointId) return;
+    try {
+      setPainPoint(await projectPainPointApi.get(projectId, painPointId));
+    } catch (err) {
+      showToast(toErrorMessage(err, "Could not reload this Pain Point."), "error");
+    }
+  }
 
   async function reloadCommentsAndFiles() {
     if (!projectId || !painPointId) return;
@@ -235,19 +245,20 @@ export function PainPointDetailPage() {
     promote = { to: "accepted", onPromote: () => setOptionalAction("accept") };
   } else if (next === "addressed") {
     promote = { to: "addressed", onPromote: () => setOptionalAction("address") };
-  } else if (next === "closed") {
-    promote = { to: "closed", onPromote: () => setOptionalAction("close") };
+  } else if (next === "completed") {
+    promote = { to: "completed", onPromote: () => setOptionalAction("close") };
   }
 
-  // A rejected or duplicate Pain Point ended after triage.
-  const offPath = painPoint.status === "rejected" || painPoint.status === "duplicate"
+  // A rejected Pain Point (a duplicate is rejected with the original as its successor) ended after triage; a withdrawn one
+  // was in work.
+  const offPath = painPoint.status === "rejected" || painPoint.status === "withdrawn"
     ? {
         key: painPoint.status,
         label: PAIN_POINT_STATUS_LABEL[painPoint.status],
         description: PAIN_POINT_STATUS_DESCRIPTION[painPoint.status],
         locked: true,
         lockedReason: TERMINAL_LOCKED_REASON,
-        after: lifecycle.lastOnPath(MAIN_PATH, "triaged"),
+        after: lifecycle.lastOnPath(MAIN_PATH, painPoint.status === "rejected" ? "triaged" : "accepted"),
       }
     : undefined;
 
@@ -285,17 +296,21 @@ export function PainPointDetailPage() {
           </>
         }
         onEdit={painPoint.is_locked ? undefined : () => setEditing(true)}
+        endState={{
+          artefactType: "pain_point", recordId: painPoint.id, projectId, onChanged: () => void reloadRecord(),
+          stateLabels: PAIN_POINT_STATUS_LABEL, refreshKey: painPoint.status,
+        }}
         actions={[
           skipSteps.menuRow,
           lifecycle.canMove(painPoint.status, "rejected", painPoint.status === "triaged") && { label: "Reject", danger: true, onSelect: () => setMandatoryAction("reject") },
-          lifecycle.canMove(painPoint.status, "duplicate", painPoint.status === "triaged") && { label: "Mark duplicate", onSelect: () => setMandatoryAction("mark_duplicate") },
+          lifecycle.canMove(painPoint.status, "rejected", painPoint.status === "triaged") && { label: "Mark duplicate", onSelect: () => setMandatoryAction("mark_duplicate") },
           archive.item,
         ]}
         lifecycle={{
           steps: lifecycle.visibleSteps(
             lifecycleSteps(MAIN_PATH, PAIN_POINT_STATUS_LABEL, {
               descriptions: PAIN_POINT_STATUS_DESCRIPTION,
-              locked: { closed: TERMINAL_LOCKED_REASON },
+              locked: { completed: TERMINAL_LOCKED_REASON },
             }),
             painPoint.status,
           ),

@@ -29,11 +29,13 @@ from app.schemas.action import (
     RequirementActionLinkCreate,
     RequirementActionOut,
 )
+from app.services import action_results
 from app.services.actions import (
     action_to_out,
     assignee_labels,
     generate_unique_code,
     get_requirement_action_in_project,
+    result_out,
 )
 from app.services.audit import log_event
 from app.services.lookups import project_or_404
@@ -137,7 +139,7 @@ def list_requirement_actions(
     project_id: UUID, requirement_id: UUID,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Lists every action linked to this requirement, each with the link that joins them."""
+    """Lists every action linked to this requirement, each with the link that joins them and its result for this requirement."""
     _get_requirement_in_project(db, project_id, requirement_id)
     links = {
         link.source_id: link
@@ -150,9 +152,13 @@ def list_requirement_actions(
         select(RequirementAction).where(RequirementAction.id.in_(links)).order_by(RequirementAction.unique_code)
     ).all()
     labels = assignee_labels(db, actions)
+    ids = [a.id for a in actions]
+    results, uses = action_results.results_of(db, ids), action_results.uses_of(db, ids)
     return [
         LinkedRequirementActionOut(
-            **action_to_out(db, a, labels=labels).model_dump(), link_id=links[a.id].id, link_note=links[a.id].note,
+            **action_to_out(db, a, labels=labels, results=results, uses=uses).model_dump(),
+            link_id=links[a.id].id, link_note=links[a.id].note,
+            result=next((result_out(r) for r in results.get(a.id, []) if r.requirement_id == requirement_id), None),
         )
         for a in actions
     ]

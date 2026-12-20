@@ -53,7 +53,7 @@ test.describe("Risk Management", () => {
     await page.getByRole("button", { name: "Risk actions" }).click();
     const menu = page.getByRole("menu", { name: "Risk actions" });
     await expect(menu.getByRole("menuitem", { name: "Mark as Rejected" })).toBeVisible();
-    await expect(menu.getByRole("menuitem", { name: "Promote to Closed" })).toHaveCount(0);
+    await expect(menu.getByRole("menuitem", { name: "Promote to Completed" })).toHaveCount(0);
     await menu.getByRole("menuitem", { name: "Promote to Assessed" }).click();
     const move = page.getByRole("dialog", { name: "Move RSK-001 to Assessed" });
     await move.getByLabel("Status change comment").fill("Rated with the supplier");

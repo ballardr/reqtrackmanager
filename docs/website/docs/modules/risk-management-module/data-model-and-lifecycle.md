@@ -37,7 +37,7 @@ A **Risk type** categorises a Risk. An organisation starts with twelve: Safety, 
 
 ## Lifecycle
 
-The main line is *Identified → Assessed → Treatment planned → Treatment in progress → Mitigated → Closed*. A Risk can instead reach an outcome such as **Accepted**, **Transferred**, **Avoided**, **Realised** or **Rejected**, and each of those leads to **Closed**.
+The main line is *Identified → Assessed → Treatment planned → Treatment in progress → Mitigated → Completed*. A Risk can instead reach an outcome such as **Accepted**, **Transferred**, **Avoided**, **Realised** or **Rejected**, and each of those leads to **Completed**. An Accepted Risk can also be **Withdrawn** with a reason, and reinstated or restarted from Identified.
 
 ```mermaid
 stateDiagram-v2
@@ -52,13 +52,15 @@ stateDiagram-v2
     Assessed --> Avoided
     Assessed --> Realised
     Assessed --> Rejected
-    Mitigated --> Closed
-    Accepted --> Closed
-    Transferred --> Closed
-    Avoided --> Closed
-    Realised --> Closed
-    Rejected --> Closed
-    Closed --> Assessed: reopen
+    Mitigated --> Completed
+    Accepted --> Completed
+    Transferred --> Completed
+    Avoided --> Completed
+    Realised --> Completed
+    Rejected --> Completed
+    Accepted --> Withdrawn: withdraw (a reason)
+    Withdrawn --> Accepted: reinstate
+    Completed --> Assessed: reopen
 ```
 
 The diagram shows the usual forward moves and the reopen. The outcomes are also reachable from *Treatment planned* and *Treatment in progress*; a Mitigated, Accepted or Transferred Risk can still become **Realised** if the event happens; and a reassessment can move a Risk back to an earlier working state. A wrongly Rejected Risk returns to Identified.

@@ -51,14 +51,15 @@ import enum
 import math
 import uuid
 from collections.abc import Callable, Iterable, Sequence
-from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.models.project import Project
 from app.models.user import User
 from app.modules.architecture import boundaries as boundary_rules
+from app.modules.architecture import end_state
 from app.modules.architecture.enums import AttachPoint, LeaderKind, LineEnd, LineShape, NoteAlign, NoteSizeMode, NoteTone, RecordStatus
 from app.modules.architecture.labels import INACTIVE_STATUSES
 from app.modules.architecture.lifecycles import ProjectMoves
@@ -76,6 +77,7 @@ from app.modules.architecture.models import (
 from app.modules.architecture.records import (
     ElementOwner,
     RuleError,
+    _archive_or_restore,
     _check_version,
     _detail,
     _forget,
@@ -109,6 +111,7 @@ from app.modules.architecture.service import (
 )
 from app.modules.architecture.transitions import move_refusal
 from app.modules.architecture.visibility import Viewer, visible_element_ids
+from app.services import withdrawal
 from app.services.audit import log_event
 from app.services.sequences import generate_unique_code
 
@@ -121,6 +124,14 @@ MAX_POPULATE = 200
 
 
 # --- Lookups ---------------------------------------------------------------
+
+
+def _project_organization(db: Session, project_id: uuid.UUID) -> uuid.UUID:
+    """The organisation that owns the project."""
+    organization_id = db.scalar(select(Project.organization_id).where(Project.id == project_id))
+    if organization_id is None:
+        raise RuleError("Project not found.", 404)
+    return organization_id
 
 
 def get_diagram(db: Session, project_id: uuid.UUID, diagram_id: uuid.UUID, *, lock: bool = False) -> ArchitectureDiagram:
@@ -299,8 +310,10 @@ def update_diagram(
 
 def change_diagram_status(
     db: Session, project_id: uuid.UUID, actor: User, diagram_id: uuid.UUID, version: int, status: RecordStatus,
+    *, via_withdrawal: bool = False,
 ) -> ArchitectureDiagram:
-    """Moves a diagram to `status`. The caller commits.
+    """Moves a diagram to `status`; a move to or from Withdrawn keeps the withdrawal overlay in step unless
+    `via_withdrawal` (`services.withdrawal` makes that move itself). The caller commits.
 
     Raises:
         RuleError: 404 if absent, 409 on a stale version or when the status is unchanged.
@@ -314,7 +327,12 @@ def change_diagram_status(
     previous = diagram.status
     _touch(diagram, status=status.value)
     db.flush()
-    _audit(db, diagram.id, "status_changed", actor, project_id, previous=previous, status=status.value)
+    if not via_withdrawal:
+        _audit(db, diagram.id, "status_changed", actor, project_id, previous=previous, status=status.value)
+        end_state.sync_overlay(
+            db, actor, DIAGRAM_ARTEFACT_TYPE, diagram.id, withdrawal.RecordOwner(_project_organization(db, project_id), project_id),
+            previous=previous, status=status,
+        )
     return diagram
 
 
@@ -329,12 +347,9 @@ def set_diagram_archived(
     diagram = get_diagram(db, project_id, diagram_id, lock=True)
     if diagram.is_archived == archived:
         return diagram
-    diagram.is_archived = archived
-    diagram.archived_at = datetime.now(UTC) if archived else None
-    diagram.archived_by = actor.id if archived else None
-    diagram.version += 1
-    db.flush()
-    _audit(db, diagram.id, "archived" if archived else "unarchived", actor, project_id)
+    _archive_or_restore(db, actor, DIAGRAM_ARTEFACT_TYPE, diagram, archived)
+    if not (archived and diagram.status == RecordStatus.WITHDRAWN.value):
+        _audit(db, diagram.id, "archived" if archived else "unarchived", actor, project_id)
     return diagram
 
 

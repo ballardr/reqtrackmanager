@@ -86,7 +86,7 @@ export const NothingCanBeRecordedBeforeTheOutcome: Story = {
 export const DeclinedShowsTheReasonAndAHiddenRequesterStillHasARow: Story = {
   args: {
     loop: buildLoop({
-      status: "declined", decline_reason: "Out of scope",
+      status: "rejected", decline_reason: "Out of scope",
       requesters: [buildLoopRequester({ hidden: true, label: null })],
       informed_count: 0, open_count: 1,
     }),

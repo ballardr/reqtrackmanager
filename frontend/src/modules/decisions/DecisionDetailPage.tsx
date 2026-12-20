@@ -54,8 +54,8 @@ import { DECISIONS_HELP } from "./help";
 /** The main path; a project may turn Proposed and Under review off. */
 const PATH = ["draft", "proposed", "under_review", "approved"] as const;
 
-/** Why an approved or superseded Decision cannot be edited directly. */
-const LOCKED_REASON = "Locked: approved and superseded Decisions cannot be edited.";
+/** Why an approved or withdrawn Decision cannot be edited directly. */
+const LOCKED_REASON = "Locked: approved and withdrawn Decisions cannot be edited.";
 
 export function DecisionDetailPage() {
   const { projectId, decisionId } = useParams<{ projectId: string; decisionId: string }>();
@@ -166,12 +166,12 @@ export function DecisionDetailPage() {
     : next === "under_review" ? { to: "under_review", onPromote: () => void runTransition(() => decisionsApi.submitDecisionForReview(projectId, decision.id), "Decision submitted for review.") }
     : next === "approved" ? approval.approve("approved", () => setApproving(true))
     : undefined;
-  const offPathStep = decision.status === "rejected" || decision.status === "superseded" ? {
+  const offPathStep = decision.status === "rejected" || decision.status === "withdrawn" ? {
     key: decision.status,
     label: DECISION_STATUS_LABEL[decision.status],
     description: DECISION_STATUS_DESCRIPTION[decision.status],
     after: lifecycle.lastOnPath(PATH, decision.status === "rejected" ? "under_review" : "approved"),
-    ...(decision.status === "superseded" ? { locked: true, lockedReason: LOCKED_REASON } : {}),
+    ...(decision.status === "withdrawn" ? { locked: true, lockedReason: LOCKED_REASON } : {}),
   } : undefined;
 
 
@@ -219,6 +219,11 @@ export function DecisionDetailPage() {
         back={{ to: `/projects/${projectId}/modules/decisions`, label: "Decisions" }}
         subtitle={decision.decision_type_name ?? "—"}
         onEdit={decision.is_locked ? undefined : () => setEditing(true)}
+        endState={{
+          artefactType: "decision", recordId: decision.id, projectId,
+          onChanged: () => void decisionsApi.getDecision(projectId, decision.id).then(setDecision),
+          stateLabels: DECISION_STATUS_LABEL, refreshKey: decision.status,
+        }}
         actions={[
           skipSteps.menuRow,
           lifecycle.canMove(decision.status, "rejected", decision.status === "under_review") && { label: "Reject", danger: true, onSelect: () => setRejecting(true) },
@@ -265,7 +270,7 @@ export function DecisionDetailPage() {
           <FileAttachmentList
             files={files}
             disabled={decision.is_locked}
-            emptyHint={decision.is_locked ? "This Decision is approved or superseded; new attachments can no longer be added." : undefined}
+            emptyHint={decision.is_locked ? "This Decision is approved or withdrawn; new attachments can no longer be added." : undefined}
             onUpload={async (file) => { await uploadAttachment(file); }}
             onRemove={async (fileId) => {
               await decisionsApi.unlinkDecisionFile(projectId, decision.id, fileId);

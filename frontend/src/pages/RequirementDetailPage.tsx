@@ -28,8 +28,8 @@ import type {
 } from "../api/types";
 import {
   ENTITY_ACCENT_COLOR,
-  REQUIREMENT_ACTION_OUTCOME_LABEL,
-  REQUIREMENT_ACTION_OUTCOME_TONE,
+  ACTION_RESULT_LABEL,
+  ACTION_RESULT_TONE,
   REQUIREMENT_LEVEL_LABEL,
   REQUIREMENT_STATUS_LABEL,
   principalRef,
@@ -615,6 +615,10 @@ export function RequirementDetailPage() {
         title={requirement.name}
         code={requirement.unique_code}
         copy={{ artefactType: "requirement", code: requirement.unique_code, projectId }}
+        endState={projectId && requirementId ? {
+          artefactType: "requirement", recordId: requirementId, projectId,
+          onChanged: () => void reload(), stateLabels: REQUIREMENT_STATUS_LABEL, refreshKey: requirement.status,
+        } : undefined}
         approval={approval.status}
         tags={projectId && requirementId ? <RecordTags projectId={projectId} artefactType="requirement" artefactId={requirementId} /> : undefined}
         badges={requirement.is_archived ? <Badge>{strings.requirements.archivedBadge}</Badge> : undefined}
@@ -639,8 +643,8 @@ export function RequirementDetailPage() {
             descriptions: strings.requirements.stateDescription,
             locked: { approved: strings.requirements.lockedReason, completed: strings.requirements.lockedReason },
           }),
-          current: requirement.is_completed ? "completed" : requirement.status === "archived" ? "archived" : requirement.status,
-          offPath: { key: "archived", label: REQUIREMENT_STATUS_LABEL.archived, description: strings.requirements.stateDescription.archived },
+          current: requirement.is_completed ? "completed" : requirement.status,
+          offPath: { key: "withdrawn", label: REQUIREMENT_STATUS_LABEL.withdrawn, description: strings.requirements.stateDescription.withdrawn },
           promote: nextPromotion,
         }}
       />
@@ -905,8 +909,8 @@ export function RequirementDetailPage() {
           >
             <span>
               <Link to={`/projects/${projectId}/actions/${a.id}`}><RecordCode code={a.unique_code} /> — {a.title}</Link>{" "}
-              <Badge tone={REQUIREMENT_ACTION_OUTCOME_TONE[a.outcome_status]}>
-                {REQUIREMENT_ACTION_OUTCOME_LABEL[a.outcome_status]}
+              <Badge tone={a.result ? ACTION_RESULT_TONE[a.result.result] : "muted"}>
+                {a.result ? ACTION_RESULT_LABEL[a.result.result] : strings.actions.notRecorded}
               </Badge>
               {a.link_note && <span className="text-muted"> {a.link_note}</span>}
             </span>

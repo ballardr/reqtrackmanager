@@ -132,7 +132,7 @@ def seed_records(ctx: SeedContext) -> None:
         description="Let operators trim flight footage in the app.",
     )
     transition_enhancement_request(
-        h_pm, feedback_url, declined_request["id"], "declined",
+        h_pm, feedback_url, declined_request["id"], "rejected",
         "Out of scope: footage is edited in the customer's existing tools.",
     )
     create_enhancement_request(
@@ -230,7 +230,7 @@ def seed_records(ctx: SeedContext) -> None:
         h_pm, feedback_url, title="Pre-flight checklist as a printable sheet",
         description="Pilots want the pre-flight checklist on one printable page.",
     )
-    for status in ("under_review", "accepted", "delivered"):
+    for status in ("under_review", "accepted", "completed"):
         transition_enhancement_request(h_pm, feedback_url, delivered_request["id"], status)
     for other_type, other in (("stakeholder", stakeholder_fleet), ("persona", persona_auditor)):
         create_artefact_link(

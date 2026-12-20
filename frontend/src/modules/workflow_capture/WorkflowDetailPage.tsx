@@ -77,7 +77,7 @@ import { RelatedRecordsPanel } from "./RelatedRecordsPanel";
 import { ReplacesDialog } from "./ReplacesDialog";
 import { ORG_WORKFLOWS_SECTION_KEY } from "./sections";
 import {
-  VIEW_KIND_LABEL, VIEW_KINDS, codeRecord, revisionBadgeLabel, type Capabilities, type FlowProblem, type ViewKind,
+  VIEW_KIND_LABEL, VIEW_KINDS, WORKFLOW_STATUS_LABEL, codeRecord, revisionBadgeLabel, type Capabilities, type FlowProblem, type ViewKind,
   type WorkflowDetail, type WorkflowValues,
 } from "./types";
 import { useConfirmedDelete } from "./useConfirmedDelete";
@@ -284,7 +284,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
     run: (deleteLinks) => client.remove(scope, workflow.id, deleteLinks),
     after: () => navigate(back.to),
   });
-  const changeNotice = !editsContent || workflow.status !== "in_review" ? null
+  const changeNotice = !editsContent || workflow.status !== "under_review" ? null
     : workflow.review_guarded
       ? "This workflow is under review. A change is part of the review and marks it as changed since submission; where a separate approver is required, whoever changes it cannot approve it."
       : "This workflow is under review. A change is part of the review: it is approved as changed.";
@@ -319,6 +319,12 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         approval={approval.status}
         lifecycle={states.lifecycle}
         onEdit={editsStructure ? () => openForm("workflow") : undefined}
+        endState={own && canManage ? {
+          artefactType: "workflow", recordId: workflow.id,
+          projectId: scope.kind === "project" ? scope.projectId : undefined,
+          organizationId: scope.kind === "org" ? scope.organizationId : undefined,
+          onChanged: reload, stateLabels: WORKFLOW_STATUS_LABEL, refreshKey: `${workflow.status}:${workflow.is_archived}`,
+        } : undefined}
         actions={[
           ...states.menuRows,
           workflow.shown_version && writable && {
@@ -333,6 +339,7 @@ function WorkflowDetailBody({ client = workflowApi, autoSaveDelayMs }: { client?
         ]}
         badges={
           <>
+            {workflow.is_archived && <Badge tone="muted">Archived</Badge>}
             {workflow.revision && <Badge tone="warning">{revisionBadgeLabel(workflow)}</Badge>}
             {workflow.changed_since_submission && <Badge tone="warning">Changed since submission</Badge>}
             {noLongerValid && (

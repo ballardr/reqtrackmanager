@@ -64,7 +64,7 @@ def test_moves_step_over_a_turned_off_state_and_name_it():
     _, definition = get_lifecycles()["pain_point"]
     assert effective_moves(definition, set(), "submitted") == {"triaged": ()}
     moves = effective_moves(definition, {"triaged"}, "submitted")
-    assert moves == {"accepted": ("triaged",), "rejected": ("triaged",), "duplicate": ("triaged",)}
+    assert moves == {"accepted": ("triaged",), "rejected": ("triaged",)}
 
 
 def test_a_record_parked_in_a_turned_off_state_still_moves_on():
@@ -161,7 +161,7 @@ def test_default_project_uses_every_state(client, admin_token):
     assert entry["disabled"] == [] and entry["own_disabled"] is None and entry["source"] == "default"
     assert entry["transitions"]["submitted"] == ["triaged"]
     assert [s["key"] for s in entry["path"]][:2] == ["submitted", "triaged"]
-    assert {s["key"] for s in entry["off_path"]} == {"rejected", "duplicate"}
+    assert {s["key"] for s in entry["off_path"]} == {"rejected", "withdrawn"}
     assert payload["can_manage"] is True
 
 
@@ -180,7 +180,7 @@ def test_turning_a_state_off_lets_a_pain_point_skip_it(client, admin_token):
     assert resp.status_code == 200, resp.text
     entry = _entry(resp.json(), "pain_point")
     assert entry["disabled"] == ["triaged"] and entry["own_disabled"] == ["triaged"]
-    assert set(entry["transitions"]["submitted"]) == {"accepted", "rejected", "duplicate"}
+    assert set(entry["transitions"]["submitted"]) == {"accepted", "rejected"}
 
     triage = _post_pp(client, token, project["id"], pain_point, "triage")
     assert triage.status_code == 409 and "turned off" in triage.json()["detail"]

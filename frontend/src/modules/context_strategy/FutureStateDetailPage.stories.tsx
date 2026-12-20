@@ -3,7 +3,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../../api/client";
 import { buildGraph, buildGraphNode } from "../../testing/artefactLinksFixtures";
-import { buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
+import { buildEndState, buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
 import { FutureStateDetailPage } from "./FutureStateDetailPage";
 import type { FutureState } from "./types";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
@@ -28,6 +28,13 @@ const LINKED_DECISION = buildGraphNode({ type: "decision", id: "dec-1", type_lab
 
 function mockDetailApis(current: FutureState) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.endsWith("/end-state")) {
+      return buildEndState({
+        state: current.status, kind: current.status === "withdrawn" ? "withdrawn" : "approved",
+        can_withdraw: current.status === "approved" || current.status === "active",
+        can_reinstate: current.status === "withdrawn", can_restart: current.status === "withdrawn",
+      });
+    }
     if (path.endsWith(`/future-states/${FUTURE_STATE_ID}`)) return current;
     if (path.endsWith("/versions")) return [];
     if (path.includes("/comments")) return [];
@@ -80,13 +87,14 @@ export const DraftOffersPropose: Story = {
   },
 };
 
-export const ActiveOffersSupersedeAndRetire: Story = {
+export const ActiveOffersWithdraw: Story = {
   beforeEach: () => mockDetailApis(futureState({ status: "active", is_locked: true })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Future State actions" })).toBeInTheDocument());
     const names = await recordActionNames(canvas, "Future State");
-    await expect(names).toEqual(expect.arrayContaining(["Supersede", "Retire"]));
+    await expect(names).toContain("Withdraw");
+    await expect(names).not.toContain("Retire");
     await expect(names.some((name) => name.startsWith("Promote to"))).toBe(false);
     await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     await expect(canvas.getByText(/new attachments can no longer be added/)).toBeInTheDocument();
@@ -94,11 +102,11 @@ export const ActiveOffersSupersedeAndRetire: Story = {
   },
 };
 
-export const SupersededShowsTheEndStep: Story = {
-  beforeEach: () => mockDetailApis(futureState({ status: "superseded", is_locked: true })),
+export const WithdrawnShowsTheEndStep: Story = {
+  beforeEach: () => mockDetailApis(futureState({ status: "withdrawn", is_locked: true })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Superseded"));
+    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Withdrawn"));
     await expect(canvas.queryByRole("button", { name: /^Next step/ })).not.toBeInTheDocument();
   },
 };

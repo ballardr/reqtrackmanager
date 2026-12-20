@@ -127,19 +127,25 @@ export function useUrlFlag(name: string, defaultValue = false, options: { explic
  *
  * @param name The query parameter.
  * @param allowed The accepted values; anything else in the URL reads as no filter.
+ * @param aliases Spellings from earlier links and bookmarks (`{ delivered: "completed" }`), read as the value they name
+ *   when that value is `allowed` and the spelling itself is not.
  * @returns The chosen value (`""` for none) and its setter.
  */
-export function useUrlChoice<T extends string>(name: string, allowed: readonly T[]): [T | "", UrlSetter<T | "">] {
+export function useUrlChoice<T extends string>(
+  name: string, allowed: readonly T[], aliases: Readonly<Record<string, string>> = {},
+): [T | "", UrlSetter<T | "">] {
   const [params, setParams] = useSearchParams();
-  const raw = params.get(name);
-  const fromUrl = allowed.includes(raw as T) ? (raw as T) : "";
+  const known = (raw: string | null): T | "" => {
+    if (raw !== null && allowed.includes(raw as T)) return raw as T;
+    const named = raw === null ? undefined : aliases[raw];
+    return named !== undefined && allowed.includes(named as T) ? (named as T) : "";
+  };
+  const fromUrl = known(params.get(name));
   const [value, remember] = useJustSet<T | "">(fromUrl, fromUrl);
   const set: UrlSetter<T | ""> = (next) => {
     let chosen: T | "" = "";
     write(params, setParams, (p) => {
-      const rawNow = p.get(name);
-      const current = allowed.includes(rawNow as T) ? (rawNow as T) : "";
-      chosen = resolve(next, current);
+      chosen = resolve(next, known(p.get(name)));
       if (chosen) p.set(name, chosen);
       else p.delete(name);
     });

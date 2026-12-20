@@ -443,6 +443,7 @@ MODULE_DEFINITION = ModuleDefinition(
     get_global_router=get_global_router,
     approval_gates=ASSESSMENT_APPROVAL_GATES,
     lifecycles=LIFECYCLES,
+    approved_change={"project_compliance_requirement": "reassessment"},
     no_lifecycle={
         "compliance_requirement": (
             "A requirement of a standard version has no status of its own: its version is Draft, Published or Retired, "

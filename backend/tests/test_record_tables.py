@@ -370,18 +370,18 @@ def test_a_user_of_another_organisation_reads_like_an_unknown_email(client, admi
     assert result["rows"][0]["message"].replace(foreign_email, "<e>") == unknown["rows"][0]["message"].replace("nobody-here@example.com", "<e>")
 
 
-def test_an_action_round_trips_with_a_group_assignee_an_outcome_and_a_due_date(world, client):
+def test_an_action_round_trips_with_a_group_assignee_and_a_due_date(world, client):
     project = world.project()
     create_project_group(client, world.token, project["id"], "Reviewers", users=[str(world.user_id)])
     types = client.get(f"/api/v1/projects/{project['id']}/action-types", headers=auth_headers(world.token)).json()
     text = _csv(
-        ["code", "title", "action_type", "assignee", "outcome", "due_date"],
-        ["", "Review spec", types[0]["name"], "Reviewers (Project group)", "Completed", "2027-03-05"],
+        ["code", "title", "action_type", "assignee", "due_date"],
+        ["", "Review spec", types[0]["name"], "Reviewers (Project group)", "2027-03-05"],
     )
     assert _import(world, project, text, ACTION, apply=True).json()["created"] == 1
     row = _rows(_export(world, project, ACTION))[0]
-    assert (row["title"], row["assignee"], row["outcome"], row["due_date"]) == ("Review spec", "Reviewers (Project group)", "Completed", "2027-03-05")
-    assert row["completed_at"]
+    assert (row["title"], row["assignee"], row["due_date"]) == ("Review spec", "Reviewers (Project group)", "2027-03-05")
+    assert row["results"] == "0 of 1 recorded"
     again = _import(world, project, _export(world, project, ACTION).content.decode("utf-8-sig"), ACTION, apply=True).json()
     assert again["unchanged"] == 1
     bad = _import(world, project, _csv(["code", "action_type"], [row["code"], "Not a type"]), ACTION).json()
@@ -636,12 +636,7 @@ def test_actions_keep_working_through_their_own_endpoints_after_the_shared_edit_
             "outcome_status": "completed"},
         headers=auth_headers(world.token),
     )
-    assert patched.status_code == 200 and patched.json()["outcome_status"] == "completed"
-    db = SessionLocal()
-    try:
-        assert db.get(RequirementAction, aid).completed_at is not None
-    finally:
-        db.close()
+    assert patched.status_code == 200 and patched.json()["result_summary"]["passed"] == 1
 
 
 # --- change requests ----------------------------------------------------------------------------------------------
@@ -688,8 +683,8 @@ def test_the_change_request_export_takes_the_lists_filters_and_agrees_with_the_l
     project = world.project()
     base = f"/api/v1/projects/{project['id']}/change-requests"
     open_one = _change_request(world, project, "Still open")
-    gone = _change_request(world, project, "Withdrawn one")
-    assert world.client.post(f"{base}/{gone['id']}/withdraw", headers=auth_headers(world.token)).status_code == 200
+    gone = _change_request(world, project, "Cancelled one")
+    assert world.client.post(f"{base}/{gone['id']}/cancel", headers=auth_headers(world.token)).status_code == 200
     _, modify = _modify_request(world, project, "Battery monitor")
 
     def listed(**params) -> set[str]:
@@ -698,10 +693,10 @@ def test_the_change_request_export_takes_the_lists_filters_and_agrees_with_the_l
     def exported(**params) -> set[str]:
         return {r["code"] for r in _rows(_export(world, project, CR, **params))}
 
-    for params in ({}, {"active_only": "true"}, {"cr_status": "withdrawn"}, {"search": "battery"}, {"search": "because still"}):
+    for params in ({}, {"active_only": "true"}, {"cr_status": "cancelled"}, {"search": "battery"}, {"search": "because still"}):
         assert exported(**params) == listed(**params), params
     assert exported(active_only="true") == {open_one["unique_code"], modify["unique_code"]}
-    assert exported(cr_status="withdrawn") == {gone["unique_code"]}
+    assert exported(cr_status="cancelled") == {gone["unique_code"]}
     assert _export(world, project, CR, cr_status="bogus").status_code == 422
     assert _export(world, project, CR, colour="red").status_code == 422
 

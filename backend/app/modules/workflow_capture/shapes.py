@@ -327,7 +327,7 @@ def workflow_outs(db: Session, user: User, workflows: Sequence[Workflow]) -> lis
             connection_routing=w.connection_routing, boundary_symbol=w.boundary_symbol,
             boundary_position=w.boundary_position, workflow_type_id=typed[w.id].id, workflow_type_name=typed[w.id].name,
             hidden_views=sorted(w.hidden_views),
-            status=w.status, has_pending_revision=w.approved_version_id is not None,
+            status=w.status, has_pending_revision=w.approved_version_id is not None, is_archived=w.is_archived,
             owner=label_of(owners, w.owner_type, w.owner_id), step_count=steps.get(w.id, 0), version_count=kept.get(w.id, 0),
             row_version=w.row_version,
             created_at=w.created_at, updated_at=w.updated_at,

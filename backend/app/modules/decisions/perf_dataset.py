@@ -29,7 +29,7 @@ from app.services.perf_dataset.records import (
 
 _STATUS_MIX = (
     (DecisionStatus.DRAFT, 0.15), (DecisionStatus.PROPOSED, 0.15), (DecisionStatus.UNDER_REVIEW, 0.1),
-    (DecisionStatus.APPROVED, 0.45), (DecisionStatus.REJECTED, 0.08), (DecisionStatus.SUPERSEDED, 0.07),
+    (DecisionStatus.APPROVED, 0.45), (DecisionStatus.REJECTED, 0.08), (DecisionStatus.WITHDRAWN, 0.07),
 )
 
 
@@ -54,7 +54,7 @@ def generate_decisions(ctx: PerfProjectContext) -> dict[str, int]:
     for _ in range(count):
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
         status = pick_weighted(rng, _STATUS_MIX)
-        decided = status in (DecisionStatus.APPROVED, DecisionStatus.REJECTED, DecisionStatus.SUPERSEDED)
+        decided = status in (DecisionStatus.APPROVED, DecisionStatus.REJECTED, DecisionStatus.WITHDRAWN)
         archived = rng.random() < 0.03
         title = textgen.title(rng)
         maker = rng.choice(ctx.user_ids) if decided or rng.random() < 0.3 else None

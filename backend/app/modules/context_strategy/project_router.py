@@ -187,6 +187,7 @@ from app.modules.context_strategy.service import (
     archive_open_question,
     archive_pain_point,
     archive_strategy,
+    cancel_open_question,
     close_pain_point,
     create_future_state_link,
     create_future_state_supersession,
@@ -236,7 +237,6 @@ from app.modules.context_strategy.service import (
     unarchive_open_question,
     unarchive_pain_point,
     unarchive_strategy,
-    withdraw_open_question,
 )
 from app.modules.context_strategy.submission_policy import (
     can_submit_pain_point,
@@ -404,7 +404,7 @@ def unarchive_project_strategy(
     require_manage_role(db, current_user, _SCOPE, organization_id=project.organization_id, project_id=project_id)
     if not strategy.is_archived:
         raise HTTPException(status.HTTP_409_CONFLICT, "This Strategy is not archived.")
-    unarchive_strategy(db, strategy)
+    unarchive_strategy(db, strategy, current_user)
     log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy.id, action="unarchived",
               actor_id=current_user.id, project_id=project_id)
     db.commit()
@@ -807,7 +807,7 @@ def unarchive_project_future_state(
     )
     if not future_state.is_archived:
         raise HTTPException(status.HTTP_409_CONFLICT, "This Future State is not archived.")
-    unarchive_future_state(db, future_state)
+    unarchive_future_state(db, future_state, current_user)
     log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state.id, action="unarchived",
               actor_id=current_user.id, project_id=project_id)
     db.commit()
@@ -1394,7 +1394,7 @@ def unarchive_project_pain_point(
     require_pain_point_manage_role(db, current_user, organization_id=project.organization_id, project_id=project_id)
     if not pain_point.is_archived:
         raise HTTPException(status.HTTP_409_CONFLICT, "This Pain Point is not archived.")
-    unarchive_pain_point(db, pain_point)
+    unarchive_pain_point(db, pain_point, current_user)
     log_event(db, entity_type=PAIN_POINT_ARTEFACT_TYPE, entity_id=pain_point.id, action="unarchived",
               actor_id=current_user.id, project_id=project_id)
     db.commit()
@@ -1580,7 +1580,7 @@ def mark_project_pain_point_duplicate(
     project_id: UUID, pain_point_id: UUID, payload: PainPointTransitionRequest,
     current_user: User = Depends(_require_pain_point_view), db: Session = Depends(get_db),
 ):
-    """`TRIAGED` -> `DUPLICATE`. A comment is required (`service.mark_
+    """`TRIAGED` -> `REJECTED`, as a duplicate. A comment is required (`service.mark_
     pain_point_duplicate`'s own docstring — this is also where the
     canonical Pain Point is noted)."""
     if not (payload.comment or "").strip():
@@ -1924,7 +1924,7 @@ def unarchive_project_guiding_principle(
     )
     if not guiding_principle.is_archived:
         raise HTTPException(status.HTTP_409_CONFLICT, "This Guiding Principle is not archived.")
-    unarchive_guiding_principle(db, guiding_principle)
+    unarchive_guiding_principle(db, guiding_principle, current_user)
     log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle.id, action="unarchived",
               actor_id=current_user.id, project_id=project_id)
     db.commit()
@@ -2378,19 +2378,20 @@ def mark_project_open_question_ready_for_decision(
     return open_question_to_out(db, open_question)
 
 
-@router.post("/open-questions/{open_question_id}/withdraw", response_model=OpenQuestionOut)
-def withdraw_project_open_question(
+@router.post("/open-questions/{open_question_id}/withdraw", response_model=OpenQuestionOut, include_in_schema=False)
+@router.post("/open-questions/{open_question_id}/cancel", response_model=OpenQuestionOut)
+def cancel_project_open_question(
     project_id: UUID, open_question_id: UUID, payload: OpenQuestionTransitionRequest,
     current_user: User = Depends(_require_open_question_view), db: Session = Depends(get_db),
 ):
-    """`INVESTIGATING`/`READY_FOR_DECISION` -> `WITHDRAWN`. A comment is
-    required — §9.4's "Close" capability, `open_question_owner`-gated."""
+    """`INVESTIGATING`/`READY_FOR_DECISION` -> `CANCELLED`. A comment is
+    required — §9.4's "Close" capability, `open_question_owner`-gated. The earlier `/withdraw` path is the same move."""
     if not (payload.comment or "").strip():
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "A comment is required to withdraw an Open Question.")
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "A comment is required to cancel an Open Question.")
     project = project_or_404(db, project_id)
     open_question = _get_open_question(db, project_id, open_question_id)
     require_open_question_manage_role(db, current_user, organization_id=project.organization_id, project_id=project_id)
-    apply_value_error_as_conflict(withdraw_open_question, db, open_question, current_user, comment=payload.comment)
+    apply_value_error_as_conflict(cancel_open_question, db, open_question, current_user, comment=payload.comment)
     db.commit()
     return open_question_to_out(db, open_question)
 
@@ -2401,7 +2402,7 @@ def resolve_project_open_question(
     current_user: User = Depends(_require_open_question_view), db: Session = Depends(get_db),
     channel: str = Depends(get_request_channel),
 ):
-    """`READY_FOR_DECISION` -> `RESOLVED`. §9.4's "Decision Maker: Resolve
+    """`READY_FOR_DECISION` -> `COMPLETED`. §9.4's "Decision Maker: Resolve
     through a Decision" tier — gated separately from `open_question_owner`
     (`_shared.require_open_question_resolve_permission`). A plain status
     transition here, not the actual "Create Decision from Open Question"
@@ -2622,7 +2623,7 @@ def create_project_strategy_supersession(
     """`strategy_id` (the new Strategy) supersedes `payload.old_strategy_id`.
     Gated the same as the existing `/supersede` endpoint (`require_approve_
     permission`) — this endpoint performs the identical `ACTIVE ->
-    SUPERSEDED` transition on the old Strategy, just also recording which
+    WITHDRAWN` (Superseded) move on the old Strategy, just also recording which
     Strategy superseded it."""
     new_strategy = _get_strategy(db, project_id, strategy_id)
     project = project_or_404(db, project_id)

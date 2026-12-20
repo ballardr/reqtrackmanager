@@ -31,13 +31,13 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Iterable, Sequence
-from datetime import UTC, datetime
 from typing import Any
 
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.models.user import User
+from app.modules.architecture import end_state
 from app.modules.architecture import state_machine_checks as checks
 from app.modules.architecture.diagrams import _check_new_element, leaders_of, machine_notes_of, note_out, sync_notes
 from app.modules.architecture.enums import AttachPoint, LabelPosition, LeaderKind, LineShape, RecordStatus, StateKind, ValidationSeverity
@@ -50,7 +50,15 @@ from app.modules.architecture.models import (
     ArchitectureStateMachineDiagram,
     ArchitectureTransition,
 )
-from app.modules.architecture.records import RuleError, _check_version, _detail, _forget, _touch, require_lifecycle_move
+from app.modules.architecture.records import (
+    RuleError,
+    _archive_or_restore,
+    _check_version,
+    _detail,
+    _forget,
+    _touch,
+    require_lifecycle_move,
+)
 from app.modules.architecture.schemas import (
     NoteIn,
     StateCreate,
@@ -74,6 +82,7 @@ from app.modules.architecture.service import (
 )
 from app.modules.architecture.transitions import move_refusal
 from app.modules.architecture.visibility import Viewer, visible_element_ids
+from app.services import withdrawal
 from app.services.audit import log_event
 from app.services.sequences import generate_unique_code
 
@@ -270,8 +279,11 @@ def update_state_machine(
 
 def change_state_machine_status(
     db: Session, project: Any, actor: User, diagram_id: uuid.UUID, version: int, status: RecordStatus,
+    *, via_withdrawal: bool = False,
 ) -> ArchitectureStateMachineDiagram:
-    """Moves the diagram to `status`; the move to `active` needs a diagram without an error issue. The caller commits.
+    """Moves the diagram to `status`; the move to `active` needs a diagram without an error issue. A move to or from
+    Withdrawn keeps the withdrawal overlay in step unless `via_withdrawal` (`services.withdrawal` makes that move itself).
+    The caller commits.
 
     Raises:
         RuleError: 404 if absent, 409 on a stale version, a move the map does not allow, or (`ActivationRefused`) errors.
@@ -287,7 +299,12 @@ def change_state_machine_status(
     previous = diagram.status
     _touch(diagram, status=status.value)
     db.flush()
-    _audit_machine(db, diagram.id, "status_changed", actor, project.id, previous=previous, status=status.value)
+    if not via_withdrawal:
+        _audit_machine(db, diagram.id, "status_changed", actor, project.id, previous=previous, status=status.value)
+        end_state.sync_overlay(
+            db, actor, STATE_MACHINE_ARTEFACT_TYPE, diagram.id,
+            withdrawal.RecordOwner(project.organization_id, project.id), previous=previous, status=status,
+        )
     return diagram
 
 
@@ -302,12 +319,9 @@ def set_state_machine_archived(
     diagram = get_state_machine(db, Viewer.of_user(actor, project), project.id, diagram_id, lock=True)
     if diagram.is_archived == archived:
         return diagram
-    diagram.is_archived = archived
-    diagram.archived_at = datetime.now(UTC) if archived else None
-    diagram.archived_by = actor.id if archived else None
-    diagram.version += 1
-    db.flush()
-    _audit_machine(db, diagram.id, "archived" if archived else "unarchived", actor, project.id)
+    _archive_or_restore(db, actor, STATE_MACHINE_ARTEFACT_TYPE, diagram, archived)
+    if not (archived and diagram.status == RecordStatus.WITHDRAWN.value):
+        _audit_machine(db, diagram.id, "archived" if archived else "unarchived", actor, project.id)
     return diagram
 
 

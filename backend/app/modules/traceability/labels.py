@@ -32,7 +32,7 @@ EXCEPTION_STATUS_LABEL: dict[str, str] = {
     ExceptionStatus.APPROVED.value: "Approved",
     ExceptionStatus.REJECTED.value: "Rejected",
     ExceptionStatus.WITHDRAWN.value: "Withdrawn",
-    ExceptionStatus.REVOKED.value: "Revoked",
+    ExceptionStatus.CANCELLED.value: "Cancelled",
 }
 
 EXCEPTION_NO_COVER_REASON_LABEL: dict[str, str] = {
@@ -47,6 +47,6 @@ EXCEPTION_STATUS_TONE: dict[str, str] = {
     ExceptionStatus.REQUESTED.value: "info",
     ExceptionStatus.APPROVED.value: "accent",
     ExceptionStatus.REJECTED.value: "danger",
-    ExceptionStatus.WITHDRAWN.value: "muted",
-    ExceptionStatus.REVOKED.value: "danger",
+    ExceptionStatus.WITHDRAWN.value: "danger",
+    ExceptionStatus.CANCELLED.value: "muted",
 }

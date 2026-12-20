@@ -30,6 +30,7 @@ STUBS = {
     "scripts/check_query_order.py": "query-order",
     "scripts/check_status_wording.py": "status-wording",
     "scripts/check_label_case.py": "label-case",
+    "scripts/check_route_specs.py": "route-specs",
     "perf/scrub_check.py": "perf-scrub",
     "scripts/check_licences.py": "licences",
     "scripts/check_cla.py": "cla",
@@ -72,7 +73,7 @@ DOCS = "do" + "cs/"
         ([DOCS + "guide.md"], ["doc-links --staged"]),
         (
             ["frontend/src/modules/demo/module.ts"],
-            ["comment-style --staged", "doc-links --staged", "label-case", "module-ownership", "status-wording"],
+            ["comment-style --staged", "doc-links --staged", "label-case", "module-ownership", "route-specs", "status-wording"],
         ),
         (["frontend/src/a.tsx"], ["comment-style --staged", "doc-links --staged", "module-ownership", "status-wording"]),
         (["README.md"], ["doc-links --staged", "status-wording"]),

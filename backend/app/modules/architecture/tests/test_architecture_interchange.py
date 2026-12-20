@@ -188,7 +188,7 @@ def test_the_dsl_names_neither_a_retired_element_nor_a_hidden_box_and_cannot_be_
     gone = make_element(client, token, project["id"], "Retired one", type_name="Service")
     make_connection(client, token, project["id"], nasty["id"], gone["id"])
     record = gone
-    for step in ("proposed", "active", "retired"):
+    for step in ("proposed", "active", "withdrawn"):
         resp = client.post(
             f"{project_base(project['id'])}/elements/{gone['id']}/status", json={"version": record["version"], "status": step},
             headers=auth_headers(token),

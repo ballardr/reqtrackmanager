@@ -19,7 +19,7 @@ flowchart LR
     DI -. "element leaves the component and returns" .-> SU
 ```
 
-Only elements the project owns are suggested, because a component belongs to one project. An element shared from another owner is allocated from the Links panel. A retired or archived element, an archived requirement, and a pair that is already linked are not suggested.
+Only elements the project owns are suggested, because a component belongs to one project. An element shared from another owner is allocated from the Links panel. A withdrawn or archived element, an archived requirement, and a pair that is already linked are not suggested.
 
 ## Where allocation appears
 

@@ -110,7 +110,7 @@ export function buildGrid(overrides: Partial<RecordGridData> = {}): RecordGridDa
       id: "r3", code: "PNP-003", read_only: null, project_id: "project-1", cells: { status: "Triaged", title: "Per persona", priority: "Low", severity: "", frequency: "", confidence: "", is_intentional: "false", date_identified: "" },
       locks: { severity: "This Pain Point is scored per persona; edit its scores on the Pain Point page.", frequency: "Scored per persona.", confidence: "Scored per persona." },
     },
-    { id: "r4", code: "PNP-004", project_id: "project-1", read_only: "This Pain Point has reached a terminal outcome; its content can no longer be edited.", locks: {}, cells: { status: "Closed", title: "Closed one", priority: "Low", severity: "Minor", frequency: "Rare", confidence: "Low", is_intentional: "false", date_identified: "" } },
+    { id: "r4", code: "PNP-004", project_id: "project-1", read_only: "This Pain Point has reached a terminal outcome; its content can no longer be edited.", locks: {}, cells: { status: "Completed", title: "Completed one", priority: "Low", severity: "Minor", frequency: "Rare", confidence: "Low", is_intentional: "false", date_identified: "" } },
   ];
   return {
     label: "Pain points",

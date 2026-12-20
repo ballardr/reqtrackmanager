@@ -26,6 +26,7 @@ from app.modules.decisions.models import Decision
 from app.modules.decisions.project_router._shared import _get_decision_in_project, _is_locked, _require_edit_role, _require_view
 from app.modules.decisions.schemas import DecisionCreate, DecisionOut, DecisionUpdate
 from app.modules.decisions.service import DECISION_ARTEFACT_TYPE, decision_type_names
+from app.services import withdrawal
 from app.services.audit import log_event
 from app.services.lookups import project_or_404
 from app.services.principals import label_of, principal_labels, principal_ref
@@ -144,7 +145,7 @@ def update_decision(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """Direct edit of a Decision's content fields. 409s once the Decision
-    is locked (`APPROVED`/`SUPERSEDED`) — see this module's own docstring."""
+    is locked (`APPROVED`/`WITHDRAWN`) — see this module's own docstring."""
     project = project_or_404(db, project_id)
     decision = _get_decision_in_project(db, project_id, decision_id)
     _require_edit_role(db, current_user, project)
@@ -160,7 +161,8 @@ def archive_decision(
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
     """Soft-deletes a Decision (never hard-deleted — §13/10.6's "remains available for historical purposes" applies to every
-    non-current Decision, not just a rejected one). Not blocked by the
+    non-current Decision, not just a rejected one). An Approved Decision is withdrawn with the reason Archived
+    (`services.withdrawal.archive_record`). Not blocked by the
     content lock: archiving isn't a content edit, the same distinction
     `routers.requirements.delete_requirement` draws (no `is_locked` check
     there either)."""
@@ -169,11 +171,14 @@ def archive_decision(
     _require_edit_role(db, current_user, project)
     if decision.is_archived:
         raise HTTPException(status.HTTP_409_CONFLICT, "This Decision is already archived.")
-    decision.is_archived = True
-    decision.archived_at = datetime.now(UTC)
-    decision.archived_by = current_user.id
-    log_event(db, entity_type=DECISION_ARTEFACT_TYPE, entity_id=decision.id, action="archived",
-              actor_id=current_user.id, project_id=project_id)
+    if decision.status == DecisionStatus.APPROVED:
+        withdrawal.archive_record(db, current_user, DECISION_ARTEFACT_TYPE, decision.id)
+    else:
+        decision.is_archived = True
+        decision.archived_at = datetime.now(UTC)
+        decision.archived_by = current_user.id
+        log_event(db, entity_type=DECISION_ARTEFACT_TYPE, entity_id=decision.id, action="archived",
+                  actor_id=current_user.id, project_id=project_id)
     db.commit()
     db.refresh(decision)
     return _decision_to_out(db, decision)
@@ -193,9 +198,12 @@ def unarchive_decision(
     _require_edit_role(db, current_user, project)
     if not decision.is_archived:
         raise HTTPException(status.HTTP_409_CONFLICT, "This Decision is not archived.")
-    decision.is_archived = False
-    decision.archived_at = None
-    decision.archived_by = None
+    if decision.status == DecisionStatus.WITHDRAWN:
+        withdrawal.unarchive_record(db, current_user, DECISION_ARTEFACT_TYPE, decision.id)
+    else:
+        decision.is_archived = False
+        decision.archived_at = None
+        decision.archived_by = None
     log_event(db, entity_type=DECISION_ARTEFACT_TYPE, entity_id=decision.id, action="unarchived",
               actor_id=current_user.id, project_id=project_id)
     db.commit()

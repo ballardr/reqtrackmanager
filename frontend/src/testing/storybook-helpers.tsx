@@ -12,6 +12,7 @@ import type { Decorator } from "@storybook/react-vite";
 import { userEvent, within } from "storybook/test";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 
+import type { EndState } from "../api/endState";
 import type { ScoringScheme } from "../api/scoring";
 import type { EffectiveTypeRow } from "../components/TypeVocabularyPanels";
 import { AuthContext, type AuthContextValue } from "../context/AuthContextValue";
@@ -442,9 +443,9 @@ export function buildRequirementAction(overrides: Partial<RequirementAction> = {
   return {
     id: nextId("action"), project_id: "project-1", unique_code: "ACT-001", action_type_id: "actiontype-1",
     title: "Review password reset flow", description: "Confirm the reset link expiry window matches policy.",
-    outcome_status: "pending",
+    results: [], result_summary: { uses: 1, recorded: 0, passed: 0, failed: 0 },
     assignee: { type: "user", id: "user-1", label: "Alex Morgan", member_count: null, exists: true }, due_date: "2026-04-01",
-    completed_at: null, completed_by: null, creator_id: "user-1", is_archived: false,
+    creator_id: "user-1", is_archived: false,
     archived_at: null, archived_by: null, created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
     comment_count: 0,
     ...overrides,
@@ -726,4 +727,19 @@ export async function expandScoringLevels(canvas: ReturnType<typeof within>): Pr
 export async function openAddDialog(canvas: ReturnType<typeof within>, name: string): Promise<ReturnType<typeof within>> {
   await userEvent.click(await canvas.findByRole("button", { name }));
   return within(await within(document.body).findByRole("dialog", { name }));
+}
+
+
+/**
+ * An end-state read (`GET .../end-state`) offering no move: what a story's API mock answers for a record page so the
+ * Withdraw, Reinstate, Restart and Reopen rows are absent.
+ *
+ * @param overrides The fields a story opens (`can_withdraw: true`).
+ * @returns A complete `EndState`.
+ */
+export function buildEndState(overrides: Partial<EndState> = {}): EndState {
+  return {
+    state: "approved", kind: "approved", outcome: null, can_withdraw: false, can_reinstate: false, can_restart: false,
+    reopen_to: [], ...overrides,
+  };
 }

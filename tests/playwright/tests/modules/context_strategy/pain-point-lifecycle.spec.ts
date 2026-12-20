@@ -118,7 +118,7 @@ test.describe("Context & Strategy: Pain Point lifecycle and type vocabulary", ()
     await expect(page.getByRole("heading", { name: painPointTitle })).toBeVisible();
     await expectCurrentStep(page, "Submitted");
 
-    await test.step("walk the lifecycle: Submitted -> Triaged -> Accepted -> Addressed -> Closed", async () => {
+    await test.step("walk the lifecycle: Submitted -> Triaged -> Accepted -> Addressed -> Completed", async () => {
       await promoteTo(page, "Triaged");
       await expectCurrentStep(page, "Triaged");
 
@@ -132,25 +132,23 @@ test.describe("Context & Strategy: Pain Point lifecycle and type vocabulary", ()
       await addressDialog.getByRole("button", { name: "Address" }).click();
       await expectCurrentStep(page, "Addressed");
 
-      await promoteTo(page, "Closed");
-      const closeDialog = page.getByRole("dialog", { name: "Close this Pain Point?" });
-      // `closeDialog.getByRole("button", { name: "Close" })` would be ambiguous: `Modal`'s header dismiss ("X")
-      // button also has `aria-label="Close"`, colliding with this action's `confirmLabel` ("Close"). The
-      // locator is scoped to the confirm button's class instead.
-      await closeDialog.locator("button.btn-danger").click();
-      await expectCurrentStep(page, "Closed");
+      await promoteTo(page, "Completed");
+      const closeDialog = page.getByRole("dialog", { name: "Complete this Pain Point?" });
+      // the confirm button is named by its label, which the `Modal` header dismiss ("Close") does not share.
+      await closeDialog.getByRole("button", { name: "Complete", exact: true }).click();
+      await expectCurrentStep(page, "Completed");
       await expectRecordLocked(page);
     });
 
     // --- Back on the list, the Pain Point shows its final status.
     await page.getByRole("link", { name: "← Pain points", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/pain-points(?:\\?.*)?$`));
-    // The list opens on open Pain Points only, so a closed one appears once that filter is cleared.
+    // The list opens on open Pain Points only, so a completed one appears once that filter is cleared.
     await expect(page.getByRole("checkbox", { name: "Open only" })).toBeChecked();
     await expect(page.locator("tr", { hasText: painPointTitle })).toHaveCount(0);
     await page.getByRole("checkbox", { name: "Open only" }).uncheck();
     const row = page.locator("tr", { hasText: painPointTitle });
-    await expect(row.getByText("Closed", { exact: true })).toBeVisible();
+    await expect(row.getByText("Completed", { exact: true })).toBeVisible();
 
     await test.step("Triaged -> Reject requires a comment", async () => {
       await page.getByRole("button", { name: "New Pain Point" }).click();

@@ -308,7 +308,7 @@ def unarchive_org_stakeholder(
 ):
     stakeholder = _get(db, organization_id, stakeholder_id)
     _require_manage(db, current_user, organization_id)
-    unarchive_record(db, stakeholder)
+    unarchive_record(db, stakeholder, current_user)
     log_event(db, entity_type=STAKEHOLDER_ARTEFACT_TYPE, entity_id=stakeholder.id, action="unarchived",
               actor_id=current_user.id, organization_id=organization_id)
     db.commit()
@@ -320,7 +320,7 @@ def activate_org_stakeholder(
     organization_id: UUID, stakeholder_id: UUID, payload: StakeholderTransitionRequest | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """`DRAFT`/`RETIRED` -> `ACTIVE`."""
+    """`DRAFT` -> `ACTIVE`, or Reinstate for a withdrawn record."""
     stakeholder = _get(db, organization_id, stakeholder_id)
     _require_manage(db, current_user, organization_id)
     return sh.transition_stakeholder_endpoint(
@@ -334,11 +334,11 @@ def retire_org_stakeholder(
     organization_id: UUID, stakeholder_id: UUID, payload: StakeholderTransitionRequest | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """`DRAFT`/`ACTIVE` -> `RETIRED`."""
+    """`ACTIVE` -> `WITHDRAWN` with the reason Retired."""
     stakeholder = _get(db, organization_id, stakeholder_id)
     _require_manage(db, current_user, organization_id)
     return sh.transition_stakeholder_endpoint(
-        db, stakeholder, StakeholderStatus.RETIRED, current_user, action="retired",
+        db, stakeholder, StakeholderStatus.WITHDRAWN, current_user, action="withdrawn",
         comment=payload.comment if payload else None,
     )
 

@@ -103,14 +103,14 @@ def test_table_covers_every_status_and_never_loops_to_itself():
             frontier.extend(RISK_ALLOWED_TRANSITIONS[state])
     assert seen == set(RiskStatus)
     for state in RiskStatus:
-        if state != RiskStatus.CLOSED:
+        if state != RiskStatus.COMPLETED:
             reachable, frontier = set(), [state]
             while frontier:
                 s = frontier.pop()
                 if s not in reachable:
                     reachable.add(s)
                     frontier.extend(RISK_ALLOWED_TRANSITIONS[s])
-            assert RiskStatus.CLOSED in reachable, state
+            assert RiskStatus.COMPLETED in reachable, state
 
 
 def test_main_line_to_mitigated_and_closed_records_each_version(client, admin_token):
@@ -119,7 +119,7 @@ def test_main_line_to_mitigated_and_closed_records_each_version(client, admin_to
     assert risk["allowed_next_statuses"] == ["assessed", "rejected"]
     _ready(client, token, org, project, risk)
 
-    for target in ("assessed", "treatment_planned", "treatment_in_progress", "mitigated", "closed"):
+    for target in ("assessed", "treatment_planned", "treatment_in_progress", "mitigated", "completed"):
         resp = _move(client, token, project["id"], risk["id"], target, comment=f"to {target}")
         assert resp.status_code == 200, resp.text
         assert resp.json()["status"] == target
@@ -128,7 +128,7 @@ def test_main_line_to_mitigated_and_closed_records_each_version(client, admin_to
 
     versions = client.get(_url(project["id"], risk["id"]) + "/versions", headers=auth_headers(token)).json()
     moves = [v for v in versions if v["change_note"].startswith("to ")]
-    assert [v["status"] for v in moves] == ["assessed", "treatment_planned", "treatment_in_progress", "mitigated", "closed"]
+    assert [v["status"] for v in moves] == ["assessed", "treatment_planned", "treatment_in_progress", "mitigated", "completed"]
     assert versions[-1]["valid_to"] is None and all(v["valid_to"] for v in versions[:-1])
 
 
@@ -150,24 +150,24 @@ def _score_and_create(client, token, project):
 def test_outcomes_from_assessed_lead_to_closed(client, admin_token, outcome):
     _, project, token = setup(client, admin_token, f"Risk Life {outcome} Co")
     risk = _score_and_create(client, token, project)
-    _walk(client, token, project["id"], risk["id"], "assessed", outcome, "closed")
+    _walk(client, token, project["id"], risk["id"], "assessed", outcome, "completed")
 
 
 def test_rejected_from_identified_then_closed_or_back_to_identified(client, admin_token):
     _, project, token = setup(client, admin_token, "Risk Life Reject Co")
     risk = create_risk(client, token, project["id"])
-    _walk(client, token, project["id"], risk["id"], "rejected", "identified", "rejected", "closed")
+    _walk(client, token, project["id"], risk["id"], "rejected", "identified", "rejected", "completed")
 
 
 @pytest.mark.parametrize(
     ("path", "bad"),
     [
-        ((), "closed"),
+        ((), "completed"),
         ((), "mitigated"),
         ((), "treatment_planned"),
         (("assessed",), "mitigated"),
         (("assessed",), "treatment_in_progress"),
-        (("assessed",), "closed"),
+        (("assessed",), "completed"),
         (("assessed",), "identified"),
         (("rejected",), "assessed"),
     ],
@@ -190,7 +190,7 @@ def test_a_reassessment_moves_a_risk_back_and_closed_reopens(client, admin_token
     _ready(client, token, org, project, risk)
     _walk(client, token, project["id"], risk["id"], "assessed", "treatment_planned", "treatment_in_progress", "mitigated")
     _walk(client, token, project["id"], risk["id"], "treatment_in_progress", "treatment_planned", "assessed")
-    _walk(client, token, project["id"], risk["id"], "treatment_planned", "treatment_in_progress", "mitigated", "closed", "assessed")
+    _walk(client, token, project["id"], risk["id"], "treatment_planned", "treatment_in_progress", "mitigated", "completed", "assessed")
 
 
 def test_a_settled_risk_can_still_be_realised(client, admin_token):

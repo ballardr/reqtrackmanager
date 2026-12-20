@@ -10,7 +10,7 @@ const ELEMENTS = [
   buildElement(),
   buildElement({ id: "el-2", unique_code: "ELM-002", name: "Orders", ports: [] }),
   buildElement({ id: "el-9", project_id: "project-2", shared: true, unique_code: "ELM-009", name: "Identity", ports: [] }),
-  buildElement({ id: "el-8", unique_code: "ELM-008", name: "Old bus", status: "retired", ports: [] }),
+  buildElement({ id: "el-8", unique_code: "ELM-008", name: "Old bus", status: "withdrawn", ports: [] }),
 ];
 
 const meta: Meta<typeof ConnectionFormModal> = {

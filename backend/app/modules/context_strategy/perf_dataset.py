@@ -69,20 +69,19 @@ STRATEGY, FUTURE_STATE = "strategy", "future_state"
 GUIDING_PRINCIPLE, PAIN_POINT, OPEN_QUESTION = "guiding_principle", "pain_point", "open_question"
 
 _LIFECYCLE_MIX = (
-    ("draft", 0.2), ("proposed", 0.1), ("under_review", 0.1), ("approved", 0.1), ("active", 0.4), ("superseded", 0.05),
-    ("retired", 0.05),
+    ("draft", 0.2), ("proposed", 0.1), ("under_review", 0.1), ("approved", 0.1), ("active", 0.4), ("withdrawn", 0.1),
 )
-_PRINCIPLE_MIX = (("draft", 0.2), ("proposed", 0.1), ("approved", 0.1), ("active", 0.5), ("superseded", 0.05), ("retired", 0.05))
+_PRINCIPLE_MIX = (("draft", 0.2), ("proposed", 0.1), ("approved", 0.1), ("active", 0.5), ("withdrawn", 0.1))
 _PER_PERSONA_AXES = ("severity", "frequency", "confidence", "value")
 _AXES = (*_PER_PERSONA_AXES, "time_criticality", "risk_reduction", "job_size")
 _PRIORITY_MIX = (("low", 0.25), ("medium", 0.5), ("high", 0.25))
 _PAIN_STATUS_MIX = tuple((s, w) for s, w in (
     (PainPointStatus.SUBMITTED, 0.25), (PainPointStatus.TRIAGED, 0.15), (PainPointStatus.ACCEPTED, 0.25),
-    (PainPointStatus.ADDRESSED, 0.15), (PainPointStatus.CLOSED, 0.1), (PainPointStatus.REJECTED, 0.05), (PainPointStatus.DUPLICATE, 0.05),
+    (PainPointStatus.ADDRESSED, 0.15), (PainPointStatus.COMPLETED, 0.1), (PainPointStatus.REJECTED, 0.05), (PainPointStatus.WITHDRAWN, 0.05),
 ))
 _QUESTION_MIX = tuple((s, w) for s, w in (
     (OpenQuestionStatus.OPEN, 0.4), (OpenQuestionStatus.INVESTIGATING, 0.2), (OpenQuestionStatus.READY_FOR_DECISION, 0.1),
-    (OpenQuestionStatus.RESOLVED, 0.25), (OpenQuestionStatus.WITHDRAWN, 0.05),
+    (OpenQuestionStatus.COMPLETED, 0.25), (OpenQuestionStatus.CANCELLED, 0.05),
 ))
 
 

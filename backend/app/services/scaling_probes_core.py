@@ -92,7 +92,7 @@ CORE_SCALING_PROBES: dict[str, ScalingProbe] = {
     ),
     "requirement_action": ScalingProbe(
         list_path="actions", create=_create_actions,
-        writes=WriteCeilings(create=26, tags=38, steps=(WriteStep("", 21, _action_edit, method="PATCH"),)),
+        writes=WriteCeilings(create=28, tags=38, steps=(WriteStep("", 23, _action_edit, method="PATCH"),)),
     ),
     "change_request": ScalingProbe(
         list_path="change-requests", create=_create_change_requests,

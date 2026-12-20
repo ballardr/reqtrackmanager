@@ -43,7 +43,7 @@ def _world(client, admin_token, name: str):
 
 def _deliver(client, token, pid, request_id) -> None:
     base = project_base(pid)
-    for status in ("under_review", "accepted", "delivered"):
+    for status in ("under_review", "accepted", "completed"):
         assert transition(client, token, base, request_id, status).status_code == 200
 
 
@@ -148,7 +148,7 @@ def test_a_declined_request_has_a_loop_too_and_an_archived_one_is_left_out_and_c
     request = create_request(client, token, pid)
     ann = create_stakeholder(client, token, pid, "Ann")
     assert add_requester(client, token, org["id"], pid, request["id"], "stakeholder", ann["id"]).status_code == 201
-    assert transition(client, token, base, request["id"], "declined", "Out of scope.").status_code == 200
+    assert transition(client, token, base, request["id"], "rejected", "Out of scope.").status_code == 200
     loop = get_loop(client, token, pid, request["id"])
     assert loop["can_record"] and loop["decline_reason"] == "Out of scope." and loop["open_count"] == 1
     assert client.get(base + "/close-the-loop", headers=h).json()[0]["decline_reason"] == "Out of scope."
@@ -217,7 +217,7 @@ def test_the_delivered_prompt_appears_only_when_an_accepted_request_has_only_com
     loop = get_loop(client, token, pid, request["id"])
     assert loop["suggest_delivered"] is True and loop["all_requirements_complete"] is True
     assert get_request(client, token, pid, request["id"])["status"] == "accepted"  # a prompt, never a transition
-    assert transition(client, token, base, request["id"], "delivered").status_code == 200
+    assert transition(client, token, base, request["id"], "completed").status_code == 200
     assert get_loop(client, token, pid, request["id"])["suggest_delivered"] is False
 
 

@@ -75,6 +75,8 @@ OPEN: dict[tuple[str, str], str] = {
     ("POST", "/workflows/{record_id}/comments"): "comments are not content",
     ("POST", "/workflows"): "creates another workflow",
     ("POST", "/workflows/copy"): "creates another workflow and reads the source",
+    ("POST", "/workflows/{workflow_id}/archive"): "a flag and a withdrawal that Archive records; an approved workflow is never edited",
+    ("POST", "/workflows/{workflow_id}/unarchive"): "clears the flag and reinstates inside the window",
     ("POST", "/workflows/{workflow_id}/supersede"): "a link to another workflow, not content; it archives the replaced one",
     ("DELETE", "/workflows/{workflow_id}/supersede/{replaced_workflow_id}"): "removes a link, not content",
     ("POST", "/workflows/{workflow_id}/addresses"): "a link to a record, not content",

@@ -41,6 +41,7 @@ import { TagFilterField } from "../../components/TagFilterField";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 
 export function ProjectStrategiesPage() {
   const strings = useStrings();
@@ -55,7 +56,7 @@ export function ProjectStrategiesPage() {
 
   // Filters live in the URL so the list comes back as it was left after a visit to a record.
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(STRATEGY_STATUS_LABEL) as StrategyStatus[]);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(STRATEGY_STATUS_LABEL) as StrategyStatus[], LEGACY_STATUS_PARAMS);
   const [priorityFilter, setPriorityFilter] = useUrlChoice("priority", Object.keys(STRATEGY_PRIORITY_LABEL) as StrategyPriority[]);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const listSort = useListSort("strategies", STRATEGY_SORT_KEYS, "code");

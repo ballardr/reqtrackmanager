@@ -171,6 +171,10 @@ export function ConnectionDetailPage() {
         version={connection.version}
         subtitle={<>{connection.connection_type_name}{connection.protocol ? ` · ${connection.protocol}` : ""}</>}
         onEdit={connection.is_archived ? undefined : () => setEditing(true)}
+        endState={{
+          artefactType: "architecture_connection", recordId: connection.id, projectId, onChanged: reload,
+          stateLabels: ARCHITECTURE_STATUS_LABEL, refreshKey: connection.status,
+        }}
         actions={[...menuRows, archive.item, remove.item]}
         lifecycle={lifecycle}
       />

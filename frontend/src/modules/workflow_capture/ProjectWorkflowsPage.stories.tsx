@@ -80,7 +80,7 @@ export const AWorkflowOpensItsVersionsInPlace: Story = {
 export const ARevisionReadsApprovedWithItsStage: Story = {
   beforeEach: () => mockApis([
     buildWorkflow({ id: "workflow-3", unique_code: "WFL-003", title: "Revised draft", status: "draft", has_pending_revision: true }),
-    buildWorkflow({ id: "workflow-4", unique_code: "WFL-004", title: "Revised under review", status: "in_review", has_pending_revision: true }),
+    buildWorkflow({ id: "workflow-4", unique_code: "WFL-004", title: "Revised under review", status: "under_review", has_pending_revision: true }),
     buildWorkflow({ id: "workflow-5", unique_code: "WFL-005", title: "Plain draft", status: "draft" }),
   ]),
   play: async ({ canvasElement }) => {

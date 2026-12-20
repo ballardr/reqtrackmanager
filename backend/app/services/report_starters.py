@@ -207,12 +207,12 @@ REVIEW = StarterLayout(
         )),
         (20, section(
             "Change requests under review",
-            "Change requests submitted or in review.",
+            "Change requests submitted or under review.",
             table(
                 "change_request",
                 [("code", "Code"), ("title", "Change request"), ("kind", "Kind"), ("status", "Status"), ("submitted_at", "Submitted")],
                 empty="No change requests are under review.",
-                where=[{"field": "status", "op": "in", "value": ["submitted", "in_review"]}],
+                where=[{"field": "status", "op": "in", "value": ["submitted", "under_review"]}],
             ),
         )),
     ),

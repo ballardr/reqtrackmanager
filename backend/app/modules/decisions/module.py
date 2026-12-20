@@ -258,7 +258,7 @@ MODULE_DEFINITION = ModuleDefinition(
     },
     activity_link_ends={_activity_links.LINK_EVENT_TYPE: _activity_links.link_ends},
     search_providers=SEARCH_PROVIDERS,
-    review_dates={DECISION_ARTEFACT_TYPE: ReviewDateSchedule(closed_statuses=frozenset({"rejected", "superseded"}))},
+    review_dates={DECISION_ARTEFACT_TYPE: ReviewDateSchedule()},
     markdown_fields=MARKDOWN_FIELDS,
     plain_text_fields=PLAIN_TEXT_FIELDS,
     report_fields=REPORT_FIELDS,
@@ -268,6 +268,7 @@ MODULE_DEFINITION = ModuleDefinition(
     record_tables=RECORD_TABLES,
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
+    approved_change={DECISION_ARTEFACT_TYPE: "lock_and_supersede"},
     seed_hooks=(
         SeedHook("demo", "records", "app.modules.decisions.seed_demo:seed_records", 30),
         SeedHook("demo", "links", "app.modules.decisions.seed_demo:seed_links", 30),

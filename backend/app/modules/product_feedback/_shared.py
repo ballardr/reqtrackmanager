@@ -91,6 +91,7 @@ from app.modules.product_feedback.service import (
     create_request,
     get_current_version,
     get_submission_policy,
+    has_active_merge,
     transition_request,
     unarchive_request,
     validate_levels,
@@ -232,8 +233,8 @@ def _allowed_next_statuses(
     lifecycles: dict[uuid.UUID, ResolvedLifecycle] | None,
 ) -> list[EnhancementRequestStatus]:
     """The legal next statuses of a request: a project request follows its project's lifecycle (turned-off states
-    stepped over), an organisation inbox request the base table. A direct move to Duplicate is never offered (a merge
-    makes one)."""
+    stepped over), an organisation inbox request the base table. Withdrawn is never offered (Withdraw records the
+    reason) and a merged duplicate has no move (unmerge it)."""
     if request.project_id is None:
         moves = [s.value for s in ALLOWED_TRANSITIONS[status]]
     else:
@@ -241,7 +242,7 @@ def _allowed_next_statuses(
         if request.project_id not in cache:
             cache[request.project_id] = lifecycle_for(db, request.project_id, REQUEST_ARTEFACT_TYPE)
         moves = next_states(cache[request.project_id], status.value)
-    wanted = {EnhancementRequestStatus(m) for m in moves} - {EnhancementRequestStatus.DUPLICATE}
+    wanted = {EnhancementRequestStatus(m) for m in moves} - {EnhancementRequestStatus.WITHDRAWN}
     return sorted(wanted, key=list(EnhancementRequestStatus).index)
 
 
@@ -268,7 +269,9 @@ def request_to_out(
         unique_code=request.unique_code, creator_id=request.creator_id, is_archived=request.is_archived,
         archived_at=request.archived_at, archived_by=request.archived_by, title=version.title,
         description=version.description, status=version.status,
-        allowed_next_statuses=_allowed_next_statuses(db, request, version.status, lifecycles),
+        allowed_next_statuses=(
+            [] if extras.merged_into.get(request.id) else _allowed_next_statuses(db, request, version.status, lifecycles)
+        ),
         owner=_owner_of(labels, version), external_refs=extras.references.get(request.id, []),
         decline_reason=version.decline_reason,
         levels=levels, derived_levels=derived_levels(ctx, levels, demand.weighted),
@@ -280,7 +283,7 @@ def request_to_out(
         requester_count=demand.count, weighted_demand=demand.weighted,
         pain_point_count=len(links.pain_point_ids), requirement_count=len(links.requirement_ids),
         informed_count=sum(1 for r in demand.requesters if (r.artefact_type, r.id) in informed),
-        loop_open_count=open_count(demand, version.status, informed),
+        loop_open_count=0 if extras.merged_into.get(request.id) else open_count(demand, version.status, informed),
     )
 
 
@@ -583,9 +586,9 @@ def set_archived(
 ) -> RequestOut:
     """Archives or unarchives a request (the caller has checked the actor may), audit-logs and commits."""
     if archived:
-        archive_request(request, actor)
+        archive_request(db, request, actor)
     else:
-        unarchive_request(request)
+        unarchive_request(db, request, actor)
     audit_request(db, holder, request, "archived" if archived else "unarchived", actor)
     db.commit()
     return current_request_out(db, request)
@@ -823,7 +826,7 @@ def close_the_loop_out(db: Session, project: Project, request: EnhancementReques
     state = delivery_state(db, links.requirement_ids)
     return CloseTheLoopOut(
         request_id=request.id, status=version.status, decline_reason=version.decline_reason,
-        can_record=version.status in CLOSED_STATUSES, requesters=requesters,
+        can_record=version.status in CLOSED_STATUSES and not has_active_merge(db, request.id), requesters=requesters,
         informed_count=sum(1 for r in requesters if r.informed), open_count=open_count(demand, version.status, told),
         pain_points=[
             LinkedRecordOut(id=i, label=label, hidden=label is None)

@@ -58,7 +58,7 @@ import { withLifecycleSkip } from "../../api/client";
 const ACCEPTED_LOCKED_REASON = "Locked: the rating, acceptance criteria and treatment strategy are signed off.";
 
 /** Outcome statuses, drawn as the one branch step while current. */
-const OUTCOME_STATUSES: readonly RiskStatus[] = ["accepted", "transferred", "avoided", "realised", "rejected"];
+const OUTCOME_STATUSES: readonly RiskStatus[] = ["accepted", "transferred", "avoided", "realised", "rejected", "withdrawn"];
 
 /** The menu row that moves a risk to a status other than the next forward step. */
 function moveLabel(target: RiskStatus): string {
@@ -184,19 +184,19 @@ export function RiskDetailPage() {
   // The next forward move, when the backend allows it; every other allowed move is a row of the actions menu.
   const nextOnPath = lifecycle.nextOnPath(RISK_MAIN_PATH, risk.status) as RiskStatus | undefined;
   const promoteTo: RiskStatus | undefined = risk.is_archived ? undefined
-    : OUTCOME_STATUSES.includes(risk.status) ? "closed"
+    : OUTCOME_STATUSES.includes(risk.status) && risk.status !== "withdrawn" ? "completed"
     : nextOnPath;
   const promote = promoteTo && risk.allowed_next_statuses.includes(promoteTo)
     ? { to: promoteTo, onPromote: () => setMoveTarget(promoteTo) }
     : undefined;
   const moveRows: ActionMenuItem[] = risk.is_archived ? [] : risk.allowed_next_statuses
-    .filter((s) => s !== promote?.to)
+    .filter((s) => s !== promote?.to && s !== "withdrawn" && risk.status !== "completed" && risk.status !== "withdrawn")
     .map((s) => ({ label: moveLabel(s), onSelect: () => setMoveTarget(s), danger: s === "rejected" }));
   const offPathStep = OUTCOME_STATUSES.includes(risk.status) ? {
     key: risk.status,
     label: RISK_STATUS_LABEL[risk.status],
     description: RISK_STATUS_DESCRIPTION[risk.status],
-    after: risk.status === "rejected" ? "identified" : "assessed",
+    after: risk.status === "rejected" ? "identified" : risk.status === "withdrawn" ? "accepted" : "assessed",
     ...(risk.status === "accepted" ? { locked: true, lockedReason: ACCEPTED_LOCKED_REASON } : {}),
   } : undefined;
 
@@ -241,6 +241,10 @@ export function RiskDetailPage() {
           </>
         }
         onEdit={risk.is_archived ? undefined : () => setEditing(true)}
+        endState={{
+          artefactType: "risk", recordId: risk.id, projectId, onChanged: () => void reloadRisk(),
+          stateLabels: RISK_STATUS_LABEL, refreshKey: risk.status,
+        }}
         actions={[skipSteps.menuRow, ...moveRows, archive.item]}
         lifecycle={{
           steps: lifecycle.visibleSteps(lifecycleSteps(RISK_MAIN_PATH, RISK_STATUS_LABEL, { descriptions: RISK_STATUS_DESCRIPTION }), risk.status),

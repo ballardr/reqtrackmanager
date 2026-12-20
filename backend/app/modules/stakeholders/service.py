@@ -77,6 +77,7 @@ from app.services.relationships import create_link, delete_link, get_all_links, 
 from app.services.sequences import code_owner, generate_unique_code
 from app.services.tags import forget_record_tags
 from app.services.type_vocabulary import TypeVocabulary
+from app.services.withdrawal import delete_outcomes
 
 STAKEHOLDERS_MODULE_KEY = "stakeholders"
 PERSONA_ARTEFACT_TYPE = "persona"
@@ -112,9 +113,9 @@ PERSONA_CONTENT_FIELDS: tuple[str, ...] = (
 )
 
 PERSONA_ALLOWED_TRANSITIONS: dict[PersonaStatus, frozenset[PersonaStatus]] = {
-    PersonaStatus.DRAFT: frozenset({PersonaStatus.ACTIVE, PersonaStatus.RETIRED}),
-    PersonaStatus.ACTIVE: frozenset({PersonaStatus.RETIRED}),
-    PersonaStatus.RETIRED: frozenset({PersonaStatus.ACTIVE}),
+    PersonaStatus.DRAFT: frozenset({PersonaStatus.ACTIVE}),
+    PersonaStatus.ACTIVE: frozenset({PersonaStatus.WITHDRAWN}),
+    PersonaStatus.WITHDRAWN: frozenset({PersonaStatus.ACTIVE, PersonaStatus.DRAFT}),
 }
 
 
@@ -233,18 +234,51 @@ def apply_persona_new_version(
     return new_version
 
 
+def set_archive_flag(record: Persona | Stakeholder | StakeholderNeed, actor: User | None, archived: bool) -> None:
+    """Sets or clears the archive flag (the soft delete) on a persona, stakeholder or need."""
+    record.is_archived = archived
+    record.archived_at = datetime.now(UTC) if archived else None
+    record.archived_by = actor.id if archived and actor is not None else None
+
+
+def _record_type_and_state(db: Session, record: Persona | Stakeholder | StakeholderNeed) -> tuple[str, str]:
+    """The registered type and current state of a persona, stakeholder or need."""
+    if isinstance(record, Persona):
+        return PERSONA_ARTEFACT_TYPE, get_current_persona_version(db, record.id).status.value
+    if isinstance(record, Stakeholder):
+        return STAKEHOLDER_ARTEFACT_TYPE, get_current_stakeholder_version(db, record.id).status.value
+    return NEED_ARTEFACT_TYPE, get_current_need_version(db, record.id).status.value
+
+
 def archive_record(db: Session, record: Persona | Stakeholder | StakeholderNeed, actor: User) -> None:
-    """Soft-archives a persona, stakeholder or need."""
-    record.is_archived = True
-    record.archived_at = datetime.now(UTC)
-    record.archived_by = actor.id
+    """Archives a persona, stakeholder or need: an Active one is withdrawn with the reason Archived (it leaves force and is
+    hidden), any other only gets the archive flag.
+
+    Raises:
+        HTTPException: 403 or 409 from the withdrawal when the person may not withdraw it or the type refuses.
+    """
+    from app.services import withdrawal
+
+    artefact_type, state = _record_type_and_state(db, record)
+    if state == "active":
+        withdrawal.withdraw(db, actor, artefact_type, record.id, withdrawal.WithdrawalRequest(), archive=True)
+    else:
+        set_archive_flag(record, actor, True)
 
 
-def unarchive_record(db: Session, record: Persona | Stakeholder | StakeholderNeed) -> None:
-    """Reverses `archive_record`."""
-    record.is_archived = False
-    record.archived_at = None
-    record.archived_by = None
+def unarchive_record(db: Session, record: Persona | Stakeholder | StakeholderNeed, actor: User) -> None:
+    """Reverses `archive_record`: a withdrawn record is reinstated inside the reinstate window, any other loses the flag.
+
+    Raises:
+        HTTPException: 403 or 409 from the reinstatement when the person may not or the window has closed.
+    """
+    from app.services import withdrawal
+
+    artefact_type, state = _record_type_and_state(db, record)
+    if state == "withdrawn":
+        withdrawal.reinstate(db, actor, artefact_type, record.id, "Restored from the archive.")
+    else:
+        set_archive_flag(record, actor, False)
 
 
 archive_persona = archive_record
@@ -477,9 +511,9 @@ STAKEHOLDER_CONTENT_FIELDS: tuple[str, ...] = (
 )
 
 STAKEHOLDER_ALLOWED_TRANSITIONS: dict[StakeholderStatus, frozenset[StakeholderStatus]] = {
-    StakeholderStatus.DRAFT: frozenset({StakeholderStatus.ACTIVE, StakeholderStatus.RETIRED}),
-    StakeholderStatus.ACTIVE: frozenset({StakeholderStatus.RETIRED}),
-    StakeholderStatus.RETIRED: frozenset({StakeholderStatus.ACTIVE}),
+    StakeholderStatus.DRAFT: frozenset({StakeholderStatus.ACTIVE}),
+    StakeholderStatus.ACTIVE: frozenset({StakeholderStatus.WITHDRAWN}),
+    StakeholderStatus.WITHDRAWN: frozenset({StakeholderStatus.ACTIVE, StakeholderStatus.DRAFT}),
 }
 
 GridQuadrant = Literal["manage_closely", "keep_satisfied", "keep_informed", "monitor"]
@@ -980,6 +1014,7 @@ def erase_stakeholder(db: Session, stakeholder: Stakeholder, actor: User) -> Non
     forget_record_comments(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id)
     forget_record_placements(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id)
     forget_record_references(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id)
+    delete_outcomes(db, STAKEHOLDER_ARTEFACT_TYPE, [stakeholder.id])
     notify_record_deleted(db, STAKEHOLDER_ARTEFACT_TYPE, stakeholder.id, actor.id)
     db.execute(delete(StakeholderGroupMember).where(StakeholderGroupMember.stakeholder_id == stakeholder.id))
     # The attachment rows cascade from the stakeholder; the bytes must be
@@ -1011,9 +1046,9 @@ def resolve_stakeholder_file_project_id(db: Session, file_id: uuid.UUID) -> uuid
 NEED_CONTENT_FIELDS: tuple[str, ...] = ("name", "description", "rationale", "status", "owner_type", "owner_id")
 
 NEED_ALLOWED_TRANSITIONS: dict[NeedStatus, frozenset[NeedStatus]] = {
-    NeedStatus.DRAFT: frozenset({NeedStatus.ACTIVE, NeedStatus.RETIRED}),
-    NeedStatus.ACTIVE: frozenset({NeedStatus.RETIRED}),
-    NeedStatus.RETIRED: frozenset({NeedStatus.ACTIVE}),
+    NeedStatus.DRAFT: frozenset({NeedStatus.ACTIVE}),
+    NeedStatus.ACTIVE: frozenset({NeedStatus.WITHDRAWN}),
+    NeedStatus.WITHDRAWN: frozenset({NeedStatus.ACTIVE, NeedStatus.DRAFT}),
 }
 
 # §10.5's relationship names for the Need's two link directions.

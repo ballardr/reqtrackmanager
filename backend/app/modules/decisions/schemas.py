@@ -92,7 +92,7 @@ class DecisionCreate(BaseModel):
 class DecisionUpdate(BaseModel):
     """Full replace of every content field — rejected outright (409) by
     `project_router.py::update_decision` once the Decision's own `status`
-    is `APPROVED`/`SUPERSEDED` (§13/10.6's "approved
+    is `APPROVED`/`WITHDRAWN` (§13/10.6's "approved
     decisions should not normally be edited in-place"), mirroring
     `services.requirements.is_locked`'s router-layer enforcement pattern
     exactly (see that router's own module docstring)."""

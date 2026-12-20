@@ -387,6 +387,7 @@ MODULE_DEFINITION = ModuleDefinition(
         EXCEPTION_ARTEFACT_TYPE: PerfDatasetGenerator(generate=exception_perf.generate_exceptions, order=140),
     },
     lifecycles=exception_governance.LIFECYCLES,
+    approved_change={"traceability_exception": "in_place"},
     review_adapters=exception_governance.REVIEW_ADAPTERS,
     health_providers=exception_governance.HEALTH_PROVIDERS,
     notification_types=(*exceptions.NOTIFICATION_TYPES, *profiles.NOTIFICATION_TYPES),

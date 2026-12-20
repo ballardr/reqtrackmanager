@@ -44,7 +44,7 @@ from app.services.scoring import list_levels
 _STATUS_MIX = (
     (RiskStatus.IDENTIFIED, 0.2), (RiskStatus.ASSESSED, 0.2), (RiskStatus.TREATMENT_PLANNED, 0.1),
     (RiskStatus.TREATMENT_IN_PROGRESS, 0.15), (RiskStatus.MITIGATED, 0.1), (RiskStatus.ACCEPTED, 0.1),
-    (RiskStatus.CLOSED, 0.1), (RiskStatus.REALISED, 0.05),
+    (RiskStatus.COMPLETED, 0.1), (RiskStatus.REALISED, 0.05),
 )
 _VERDICT_MIX = (
     (None, 0.4), (TreatmentAssessmentStatus.EFFECTIVE, 0.35), (TreatmentAssessmentStatus.INEFFECTIVE, 0.1),

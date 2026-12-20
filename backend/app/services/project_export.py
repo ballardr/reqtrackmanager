@@ -90,6 +90,7 @@ from app.modules.registry import get_all_module_project_bundle_hooks, get_all_re
 from app.schemas.principal import PrincipalRef
 from app.services import (
     approval_separation,
+    bundle_outcomes,
     bundle_record_links,
     code_prefixes,
     lifecycles,
@@ -207,6 +208,7 @@ def collect_project_data(db: Session, project: Project) -> tuple[dict[str, Any],
     project_json[bundle_record_links.PROJECT_SECTION] = bundle_record_links.export_record_links(
         db, collected, project=project,
     )
+    project_json[bundle_outcomes.PROJECT_SECTION] = bundle_outcomes.export_record_outcomes(db, collected)
     return project_json, file_assets_by_id
 
 
@@ -789,6 +791,10 @@ def apply_project_data(
         bundle_record_links.import_record_links(
             db, restored, data.get(bundle_record_links.PROJECT_SECTION), organization_id=project.organization_id,
             project=project, current_user=current_user, users=users, warnings=warnings,
+        )
+        bundle_outcomes.import_record_outcomes(
+            db, restored, data.get(bundle_outcomes.PROJECT_SECTION), project=project,
+            organization_id=project.organization_id, current_user=current_user, warnings=warnings,
         )
         pictures.finish(db)
 

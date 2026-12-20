@@ -57,6 +57,7 @@ import { useArchitectureReference } from "./useArchitectureReference";
 import {
   ARCHITECTURE_STATUS_LABEL, ARCHITECTURE_STATUS_TONE, type ArchitectureElement, type ArchitectureRecordStatus, isOutOfUse,
 } from "./types";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 
 type View = "list" | "tree";
 const VIEW_PARAMS: readonly View[] = ["tree"];
@@ -71,7 +72,7 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
   const [viewParam, setViewParam] = useUrlChoice("view", VIEW_PARAMS);
   const view: View = viewParam || "list";
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", STATUSES);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", STATUSES, LEGACY_STATUS_PARAMS);
   const [typeFilter, setTypeFilter] = useUrlText("type");
   const [openOnly, setOpenOnly] = useOpenOnly(initial, STATUSES);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
@@ -174,7 +175,7 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
   const emptyState = (
     <p className="text-muted">
       {emptyBecauseOfOpenOnly
-        ? "No open elements. Untick Open only to include retired ones."
+        ? "No open elements. Untick Open only to include withdrawn ones."
         : rows.length === 0 ? "No elements recorded for this project yet." : "No elements match these filters."}
     </p>
   );
@@ -233,7 +234,7 @@ export function ProjectElementsPage({ chrome }: { chrome?: ArchitectureListChrom
             <TreeView
               nodes={tree}
               nodeLabel={(node) => node.element.name}
-              emptyText={emptyBecauseOfOpenOnly ? "No open elements. Untick Open only to include retired ones." : "No elements match these filters."}
+              emptyText={emptyBecauseOfOpenOnly ? "No open elements. Untick Open only to include withdrawn ones." : "No elements match these filters."}
               renderNode={(node) => (
                 <span className="row" style={{ gap: "var(--space-2)", alignItems: "center" }}>
                   <Link to={rowHref(node.element)}>

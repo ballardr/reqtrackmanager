@@ -14,7 +14,7 @@ Go to a project's **Change Requests** page to propose a new requirement or a mod
 2. Optionally **propose links** (see [Proposing links](#proposing-links)).
 3. **Submit** it — this notifies project managers and stakeholders.
 4. A manager or administrator **approves** or **rejects** it, with an optional decision note. Approval applies only the ticked fields to the target requirement (creating it, for a "new requirement" change request) and notifies the requester. A proposed attachment is only actually attached to the requirement once the change request is approved.
-5. The creator — or a manager, on their behalf — can **withdraw** a change request before it's decided.
+5. The creator — or a manager, on their behalf — can **cancel** a change request before it's decided; its status is then **Cancelled**.
 
 By default only stakeholders, administrators, and managers can submit change requests; a project setting (**Project Admin → Settings**) can open this up to ordinary members too.
 

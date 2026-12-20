@@ -46,7 +46,6 @@ from app.modules.workflow_capture.enums import (
     StepType,
     TypeRule,
     ViewKind,
-    WorkflowStatus,
 )
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
@@ -323,6 +322,8 @@ class WorkflowOut(ProjectScopedRow):
     workflow_type_definition: str | None = None
     status: str
     has_pending_revision: bool = False
+    #: Whether the workflow carries the archive flag; a withdrawn workflow archived with the reason Archived carries it too.
+    is_archived: bool = False
     owner: PrincipalOut | None = None
     step_count: int = 0
     version_count: int = 0
@@ -570,9 +571,16 @@ class WorkflowDetailOut(WorkflowOut):
 class TransitionRequest(BaseModel):
     """A move to another state, quoting the `row_version` it was decided on."""
 
-    to: WorkflowStatus
+    to: Literal["draft", "under_review", "approved", "archived"]
     row_version: int
     comment: str = Field(default="", max_length=COMMENT_MAX)
+
+    @field_validator("to", mode="before")
+    @classmethod
+    def _legacy_name(cls, value: object) -> object:
+        """Reads the legacy value `in_review` as `under_review`. Withdrawn is made with Withdraw, which records the reason,
+        so it is not a target here (422)."""
+        return "under_review" if value == "in_review" else value
 
 
 class StartRevisionRequest(BaseModel):

@@ -151,7 +151,7 @@ def test_rk2_exposure_compares_inherent_and_residual_and_leaves_out_history(clie
     closed = _scored(client, token, project, inherent=("Almost certain", "Catastrophic"), title="Settled")
     for risk in (worst, mild, untreated, closed):
         _move(client, token, project["id"], risk["id"], "assessed")
-    _move(client, token, project["id"], closed["id"], "avoided", "closed")
+    _move(client, token, project["id"], closed["id"], "avoided", "completed")
 
     report = _report(client, token, project["id"], "risk-exposure")
     by_rating = {r[0]: r[1:] for r in _section(report, "by_rating")["rows"]}
@@ -305,7 +305,7 @@ def test_rk4_schedule_separates_overdue_due_soon_and_unscheduled(client, admin_t
         _move(client, token, project["id"], risk["id"], "assessed")
     _put(client, token, project["id"], overdue["id"], review_date=_days(-4))
     _put(client, token, project["id"], done["id"], review_date=_days(-4))
-    _move(client, token, project["id"], done["id"], "rejected", "closed")
+    _move(client, token, project["id"], done["id"], "rejected", "completed")
 
     report = _report(client, token, project["id"], "review-schedule")
     assert _col(_section(report, "overdue"), "Title") == ["Overdue"]

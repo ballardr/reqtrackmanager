@@ -66,7 +66,7 @@ def create_risk(
     return r.json()
 
 
-def transition_risk(headers: dict, project_id: str, risk_id: str, *statuses: str) -> dict:
+def move_risk_through(headers: dict, project_id: str, risk_id: str, *statuses: str) -> dict:
     """Moves a Risk through the given lifecycle statuses in order and returns the last response."""
     out: dict = {}
     for status in statuses:
@@ -139,9 +139,9 @@ def seed_records(ctx: SeedContext) -> None:
     )
     # Spread the register across the lifecycle: one in treatment, one assessed, one formally accepted (the project
     # manager satisfies the Risk Acceptor role), and the unscored one left Identified.
-    transition_risk(h_pm, drone["id"], risk_single_controller["id"], "assessed", "treatment_planned", "treatment_in_progress")
-    transition_risk(h_pm, drone["id"], risk_modem["id"], "assessed")
-    transition_risk(h_pm, drone["id"], risk_regulator["id"], "assessed", "accepted")
+    move_risk_through(h_pm, drone["id"], risk_single_controller["id"], "assessed", "treatment_planned", "treatment_in_progress")
+    move_risk_through(h_pm, drone["id"], risk_modem["id"], "assessed")
+    move_risk_through(h_pm, drone["id"], risk_regulator["id"], "assessed", "accepted")
     risk_unscored = create_risk(
         h_pm, drone["id"], risk_levels, risk_type_id=risk_types["Performance"]["id"], title="Gimbal vibration degrades imagery",
         statement="Rotor vibration may blur inspection imagery at the gimbal's maximum zoom.",

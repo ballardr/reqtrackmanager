@@ -63,6 +63,7 @@ import { addSharedListFilters } from "../../utils/listFilterParams";
 import { TagFilterField } from "../../components/TagFilterField";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 
 type View = "register" | "matrix";
 
@@ -141,7 +142,7 @@ export function ProjectRisksPage() {
   const cell = useMemo(() => parseCell(cellParam), [cellParam]);
   const setCell = (next: CellFilter | null) => setCellParam(next ? formatCell(next) : "");
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(RISK_STATUS_LABEL) as RiskStatus[]);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(RISK_STATUS_LABEL) as RiskStatus[], LEGACY_STATUS_PARAMS);
   const [openOnly, setOpenOnly] = useOpenOnly(initial, Object.keys(RISK_STATUS_LABEL));
   const [typeFilter, setTypeFilter] = useUrlText("type");
   const [overdueOnly, setOverdueOnly] = useUrlFlag("overdue");
@@ -322,7 +323,7 @@ export function ProjectRisksPage() {
                 emptyState={
                   <p className="text-muted">
                     {emptyBecauseOfOpenOnly
-                      ? "No open Risks. Untick Open only to include transferred, avoided, realised, rejected and closed ones."
+                      ? "No open Risks. Untick Open only to include transferred, avoided, realised, rejected, completed and withdrawn ones."
                       : risks.length === 0 ? "No Risks recorded for this project yet." : "No Risks match these filters."}
                   </p>
                 }

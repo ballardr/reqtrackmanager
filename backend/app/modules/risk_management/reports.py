@@ -58,7 +58,7 @@ TREATED_STATUSES = frozenset({_S.ASSESSED, _S.TREATMENT_PLANNED, _S.TREATMENT_IN
 #: Risks not yet settled either way (the register's "open" figure).
 OPEN_STATUSES = frozenset({_S.IDENTIFIED, _S.ASSESSED, _S.TREATMENT_PLANNED, _S.TREATMENT_IN_PROGRESS})
 #: Risks that are still due a review (RK4): not history.
-REVIEWABLE_STATUSES = frozenset(set(RiskStatus) - {_S.CLOSED, _S.REJECTED})
+REVIEWABLE_STATUSES = frozenset(set(RiskStatus) - {_S.COMPLETED, _S.WITHDRAWN, _S.REJECTED})
 NOT_RATED = "Not rated"
 TOP_RESIDUAL_ROWS = 20
 _CLIP = 300

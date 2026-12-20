@@ -35,7 +35,7 @@ export interface ExceptionRequest extends Omit<ExceptionValues, "title"> {
 }
 
 /** An action on an exception, each its own route. */
-export type ExceptionAction = "approve" | "reject" | "revoke" | "withdraw" | "resubmit" | "archive" | "unarchive";
+export type ExceptionAction = "approve" | "reject" | "cancel" | "resubmit" | "archive" | "unarchive";
 
 /** Optional filters of the exception list. */
 export interface ExceptionListFilters extends TagListFilters, ScopeListFilters {

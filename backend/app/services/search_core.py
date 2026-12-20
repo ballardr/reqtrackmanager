@@ -27,7 +27,7 @@ from typing import Any
 from sqlalchemy import Boolean, func, literal, select
 
 from app.models.change_request import ChangeRequest, ChangeRequestVersion
-from app.models.enums import ArtefactType, RequirementActionOutcome, RequirementStatus
+from app.models.enums import ArtefactType, RequirementStatus
 from app.models.record_comment import RecordComment
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.requirement_action import RequirementAction
@@ -185,12 +185,12 @@ CORE_SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
             project_id=RequirementAction.project_id,
             code=RequirementAction.unique_code,
             title=RequirementAction.title,
-            status=RequirementAction.outcome_status,
+            status=literal("active"),
             is_archived=RequirementAction.is_archived,
             updated_at=RequirementAction.updated_at,
         ),
         fields=(SearchField("description", "Description", RequirementAction.description, markdown=True),),
-        status_labels=humanise_labels(RequirementActionOutcome),
+        status_labels={"active": "Active"},
         comments=record_comments_of(ArtefactType.REQUIREMENT_ACTION.value),
     ),
     "change_request": _change_request_provider(),

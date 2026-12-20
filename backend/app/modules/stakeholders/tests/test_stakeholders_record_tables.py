@@ -189,7 +189,7 @@ def test_status_is_exported_by_label_and_a_file_never_moves_a_record_through_its
     base = BASE.format(pid=project["id"])
     assert client.post(f"{base}/personas/{persona['id']}/activate", json={}, headers=auth_headers(token)).status_code == 200
     assert _rows(_export(client, token, project, PERSONA))[0]["status"] == "Active"
-    result = _import(client, token, project, PERSONA, _csv(["code", "status"], [persona["unique_code"], "Retired"]), apply=True).json()
+    result = _import(client, token, project, PERSONA, _csv(["code", "status"], [persona["unique_code"], "Withdrawn"]), apply=True).json()
     assert result["updated"] == 0 and "status" in result["ignored_columns"]
     assert _get(client, token, project, PERSONA, persona["id"])["status"] == "active"
 

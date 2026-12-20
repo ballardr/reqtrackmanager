@@ -38,15 +38,15 @@ stateDiagram-v2
     Proposed --> Draft: send back (comment required)
     Proposed --> Approved: approve
     Approved --> Active: activate
-    Active --> Superseded: a new Guiding Principle that supersedes this one is itself Approved
-    Active --> Retired: retire
-    Approved --> Retired: retire
-    Approved --> Superseded: a new Guiding Principle that supersedes this one is itself Approved
+    Active --> Withdrawn: withdraw (a reason; Superseded when a new Guiding Principle that supersedes this one is itself Approved)
+    Approved --> Withdrawn: withdraw (a reason)
+    Withdrawn --> Approved: reinstate
+    Withdrawn --> Draft: restart
 ```
 
-Shorter than Strategy/Future State's lifecycle — there is no separate `Under Review` step; a proposed Guiding Principle moves directly to Approved. `Superseded` is still kept as its own terminal state (despite the shorter chain) for exactly the version-history reason in this page's own intro above.
+Shorter than Strategy/Future State's lifecycle — there is no separate `Under Review` step; a proposed Guiding Principle moves directly to Approved. **Withdrawn** (with a reason such as Superseded or Retired) is still kept as its own state (despite the shorter chain) for exactly the version-history reason in this page's own intro above.
 
-**Content lock:** from **Approved** onward — Approved, Active, Superseded, and Retired all lock, the same rule as Strategy/Future State.
+**Content lock:** from **Approved** onward — Approved, Active and Withdrawn all lock, the same rule as Strategy/Future State.
 
 **Version history:** full (`GuidingPrincipleVersion`) — see this page's own intro for why this one matters more here than it might first appear.
 
@@ -55,7 +55,7 @@ Shorter than Strategy/Future State's lifecycle — there is no separate `Under R
 | Role | Scope | Grants |
 | --- | --- | --- |
 | **Guiding Principle Owner** | Project | Creates and manages a project's Guiding Principle records. |
-| **Guiding Principle Approver** | Project | Approves, activates, supersedes, and retires a project's Guiding Principle records. |
+| **Guiding Principle Approver** | Project | Approves, activates, supersedes, and withdraws a project's Guiding Principle records. |
 | **Organisation Guiding Principle Owner** | Organisation | The organisation-scoped equivalent of Guiding Principle Owner. |
 | **Organisation Guiding Principle Approver** | Organisation | The organisation-scoped equivalent of Guiding Principle Approver. |
 
@@ -72,7 +72,7 @@ Creating a relationship from a Guiding Principle, or a supersession below, requi
 
 ## Supersession
 
-A Guiding Principle supports **Supersedes** / **Is superseded by**, the same mechanism Strategy/Future State use: creating the link and having the new Guiding Principle itself reach Approved is what flips the old one's status to Superseded.
+A Guiding Principle supports **Supersedes** / **Is superseded by**, the same mechanism Strategy/Future State use: creating the link and having the new Guiding Principle itself reach Approved is what withdraws the old one with the reason Superseded.
 
 ## Where this fits
 

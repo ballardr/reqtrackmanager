@@ -47,6 +47,7 @@ import { TagFilterField } from "../../components/TagFilterField";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 
 export function ProjectFutureStatesPage() {
   const strings = useStrings();
@@ -61,7 +62,7 @@ export function ProjectFutureStatesPage() {
 
   // Filters live in the URL so the list comes back as it was left after a visit to a record.
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(FUTURE_STATE_STATUS_LABEL) as FutureStateStatus[]);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(FUTURE_STATE_STATUS_LABEL) as FutureStateStatus[], LEGACY_STATUS_PARAMS);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const listSort = useListSort("future_states", FUTURE_STATE_SORT_KEYS, "code");
   const tagFilter = useTagFilter();

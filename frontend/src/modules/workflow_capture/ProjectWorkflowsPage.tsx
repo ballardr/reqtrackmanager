@@ -39,6 +39,7 @@ import { workflowColumns } from "./workflowColumns";
 import { useWorkflowVersionRows } from "./useWorkflowVersionRows";
 import { WORKFLOW_SORT_KEYS, workflowSortValues } from "./workflowSort";
 import { WorkflowTypeFilter } from "./WorkflowTypeFilter";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 
 export function ProjectWorkflowsPage() {
   const strings = useStrings();
@@ -47,7 +48,7 @@ export function ProjectWorkflowsPage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   // Filters live in the URL so the list comes back as it was left after a visit to a record.
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(WORKFLOW_STATUS_LABEL) as WorkflowStatus[]);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(WORKFLOW_STATUS_LABEL) as WorkflowStatus[], LEGACY_STATUS_PARAMS);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const [typeFilter, setTypeFilter] = useUrlList("type");
   const listSort = useListSort("workflows", WORKFLOW_SORT_KEYS, "unique_code");

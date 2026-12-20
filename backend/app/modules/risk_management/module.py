@@ -181,6 +181,7 @@ MODULE_DEFINITION = ModuleDefinition(
     record_tables=RECORD_TABLES,
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
+    approved_change={RISK_ARTEFACT_TYPE: "reassessment"},
     seed_hooks=(
         SeedHook("demo", "records", "app.modules.risk_management.seed_demo:seed_records", 60),
         SeedHook("demo", "links", "app.modules.risk_management.seed_demo:seed_links", 60),

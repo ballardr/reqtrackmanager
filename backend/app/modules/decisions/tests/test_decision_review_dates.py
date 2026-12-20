@@ -188,7 +188,7 @@ def test_a_closed_or_archived_record_is_not_reminded_and_is_not_due(client, admi
     with SessionLocal() as db:
         row = db.get(Decision, uuid.UUID(decision["id"]))
         assert row is not None
-        row.status = DecisionStatus.SUPERSEDED
+        row.status = DecisionStatus.WITHDRAWN
         db.commit()
     assert _sweep(due) == 0
     with SessionLocal() as db:

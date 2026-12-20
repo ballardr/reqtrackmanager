@@ -33,7 +33,7 @@ from app.services.rbac import user_satisfies_module_role
 from app.services.sequences import generate_unique_code
 
 #: A Decision's content becomes immutable once it reaches either of these statuses.
-LOCKED_STATUSES = frozenset({DecisionStatus.APPROVED, DecisionStatus.SUPERSEDED})
+LOCKED_STATUSES = frozenset({DecisionStatus.APPROVED, DecisionStatus.WITHDRAWN})
 
 #: The free-text content fields of a Decision (everything an edit may change except type, date and people).
 TEXT_FIELDS = (

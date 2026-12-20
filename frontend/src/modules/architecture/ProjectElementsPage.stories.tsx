@@ -9,7 +9,7 @@ import { ProjectElementsPage } from "./ProjectElementsPage";
 const ELEMENTS = [
   buildElement(),
   buildElement({ id: "el-2", unique_code: "ELM-002", name: "Orders", element_type_id: "et-1", parent_id: "el-1", ports: [] }),
-  buildElement({ id: "el-3", unique_code: "ELM-003", name: "Legacy bus", status: "retired", ports: [] }),
+  buildElement({ id: "el-3", unique_code: "ELM-003", name: "Legacy bus", status: "withdrawn", ports: [] }),
 ];
 
 /** A person who has chosen every optional column, including the two that are off by default. */

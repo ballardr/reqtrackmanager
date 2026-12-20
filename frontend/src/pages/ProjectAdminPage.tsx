@@ -53,6 +53,7 @@ import { ComponentPhasesPanel } from "../components/ComponentPhasesPanel";
 import { NavLabelsPanel } from "../components/NavLabelsPanel";
 import { ProjectExternalSystemsPanel } from "../components/ExternalSystemsPanels";
 import { ProjectRequirementTypesPanel } from "../components/RequirementTypesPanels";
+import { ProjectWithdrawalReasonsPanel, ReinstateWindowPanel } from "../components/WithdrawalSettingsPanels";
 import { RecordCodePrefixPanel } from "../components/RecordCodePrefixPanel";
 import { StructurePanel } from "../components/StructurePanel";
 import { ProjectLifecyclesPanel } from "../components/ProjectLifecyclesPanel";
@@ -1571,6 +1572,18 @@ function ProjectAdminSettings() {
         {projectId && (
           <CollapsibleSection sectionKey="projectAdmin.fieldsActions.requirementTypes" title={strings.requirementTypes.heading} help={strings.requirementTypes.projectHelp} defaultCollapsed={false}>
             <ProjectRequirementTypesPanel projectId={projectId} />
+          </CollapsibleSection>
+        )}
+
+        {projectId && (
+          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.withdrawalReasons" title={strings.withdrawalSettings.reasonsHeading} help={strings.withdrawalSettings.reasonsProjectHelp} defaultCollapsed>
+            <ProjectWithdrawalReasonsPanel projectId={projectId} />
+          </CollapsibleSection>
+        )}
+
+        {projectId && (
+          <CollapsibleSection sectionKey="projectAdmin.fieldsActions.reinstateWindow" title={strings.withdrawalSettings.windowHeading} help={strings.withdrawalSettings.windowHelp} defaultCollapsed>
+            <ReinstateWindowPanel projectId={projectId} />
           </CollapsibleSection>
         )}
 

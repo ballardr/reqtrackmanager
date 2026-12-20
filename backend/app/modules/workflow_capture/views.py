@@ -177,7 +177,7 @@ def workflow_detail(
     guarded = changed = False
     if own:
         moves, review_step = transitions.offered_path(db, user, owner, workflow)
-        if workflow.status == "in_review":
+        if workflow.status == "under_review":
             return_needs_comment = transitions.submitter_of(db, workflow) != user.id
             guarded = transitions.review_guarded(db, owner)
             changed = guarded and bool(workflow.review_editor_ids)

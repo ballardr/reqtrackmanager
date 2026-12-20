@@ -4,7 +4,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import { api } from "../../api/client";
 import type { OrgGroup, OrgUser, ProjectGroup } from "../../api/types";
 import { buildGraph, buildGraphNode } from "../../testing/artefactLinksFixtures";
-import { buildFileAsset, withRouter, withToast } from "../../testing/storybook-helpers";
+import { buildEndState, buildFileAsset, withRouter, withToast } from "../../testing/storybook-helpers";
 import { RequirementAssessmentPanel } from "./RequirementAssessmentPanel";
 import type {
   ComplianceEvidence,
@@ -58,6 +58,7 @@ function actionAssessment(overrides: Partial<ComplianceRequiredActionAssessment>
  */
 function mockApis(pcrRow: ProjectComplianceRequirement, assessments: ComplianceRequiredActionAssessment[] = [actionAssessment()]) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.endsWith("/end-state")) return buildEndState({ state: "draft", kind: null });
     if (path.includes("/users/search")) {
       const needle = new URLSearchParams(path.split("?")[1]).get("q")?.toLowerCase() ?? "";
       return { members: ORG_USERS.filter((u) => u.display_name.toLowerCase().includes(needle)), external: null };
@@ -102,6 +103,7 @@ function mockEvidenceApis(pcrRow: ProjectComplianceRequirement) {
   let linked: ComplianceEvidence[] = [];
 
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.endsWith("/end-state")) return buildEndState({ state: "draft", kind: null });
     if (path.includes("/link-graph")) return buildGraph();
     if (path.includes("/required-action-assessments")) return [];
     if (path.includes("/required-actions")) return [];

@@ -59,13 +59,12 @@ SCALING_PROBES = {
         writes=WriteCeilings(create=75, tags=45, steps=(
             WriteStep("", 65, _quoting(title=_RENAMED), method="PUT"),
             WriteStep("versions", 36, {"comment": "Write guard"}),
-            WriteStep("transition", 98, _quoting(to="in_review")),
+            WriteStep("transition", 98, _quoting(to="under_review")),
             WriteStep("transition", 110, _quoting(to="approved")),
             WriteStep("start-revision", 81, _quoting()),
             WriteStep("", 66, _quoting(title=f"{_RENAMED} again"), method="PUT"),
             WriteStep("discard-revision", 83, _quoting()),
-            WriteStep("transition", 97, _quoting(to="archived")),
-            WriteStep("transition", 95, _quoting(to="draft")),
+            WriteStep("transition", 113, _quoting(to="archived")),
         )),
     ),
     STEP_ARTEFACT_TYPE: ScalingProbe(

@@ -45,7 +45,7 @@ export function requestColumns({
   const modelLabel = (key: string) => scheme?.models.find((m) => m.key === key)?.label ?? key;
   // A model's label spells out its axes ("ICE (Impact × Confidence × Ease)"); the header keeps the name and the tooltip the rest.
   const shortLabel = (key: string) => modelShortName(modelLabel(key));
-  const settled = (r: EnhancementRequest) => r.status === "declined" || r.status === "duplicate";
+  const settled = (r: EnhancementRequest) => r.status === "rejected" || r.status === "withdrawn";
   // A request that addresses no Pain Point is a solution with no stated problem: flagged, never blocked, except where
   // the request is settled (rejected or a duplicate) and the gap no longer matters.
   const painPointCell = (r: EnhancementRequest) => (

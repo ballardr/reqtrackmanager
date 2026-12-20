@@ -60,25 +60,26 @@ def _create_findings(api: Any, project_id: str, start: int, count: int) -> list[
     ]
 
 
-def _activate_and_retire(ceiling: int) -> tuple[WriteStep, ...]:
-    """The two moves of a record's state path, each held to `ceiling`."""
-    return (WriteStep("activate", ceiling), WriteStep("retire", ceiling))
+def _activate_and_withdraw(activate: int, withdraw: int) -> tuple[WriteStep, ...]:
+    """The two moves of a record's state path: Activate, then the `retire` move, which withdraws with a reason and so also
+    writes the outcome, its audit event and the announcement."""
+    return (WriteStep("activate", activate), WriteStep("retire", withdraw))
 
 
 SCALING_PROBES = {
     "stakeholder": ScalingProbe(
         list_path=f"{_BASE}/stakeholders",
         create=_typed_creator("stakeholders", "stakeholder-types", "stakeholder_type_id", lambda n: {"name": f"Probe stakeholder {n}"}),
-        writes=WriteCeilings(create=41, tags=46, steps=_activate_and_retire(49)),
+        writes=WriteCeilings(create=41, tags=46, steps=_activate_and_withdraw(49, 63)),
     ),
     "persona": ScalingProbe(
         list_path=f"{_BASE}/personas",
         create=_typed_creator("personas", "persona-types", "persona_type_id", lambda n: {"name": f"Probe persona {n}"}),
-        writes=WriteCeilings(create=42, tags=46, steps=_activate_and_retire(50)),
+        writes=WriteCeilings(create=42, tags=46, steps=_activate_and_withdraw(50, 64)),
     ),
     "stakeholder_need": ScalingProbe(
         list_path=f"{_BASE}/needs", create=_creator("needs", lambda n: {"name": f"Probe need {n}"}),
-        writes=WriteCeilings(create=32, tags=44, steps=_activate_and_retire(45)),
+        writes=WriteCeilings(create=32, tags=44, steps=_activate_and_withdraw(45, 59)),
     ),
     "stakeholder_group": ScalingProbe(
         list_path=f"{_BASE}/stakeholder-groups", create=_creator("stakeholder-groups", lambda n: {"name": f"Probe group {n}"}),

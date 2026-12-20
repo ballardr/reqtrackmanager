@@ -22,6 +22,7 @@ from app.services.custom_role_presets import seed_custom_role_presets
 from app.services.definitions import seed_link_types, seed_project_statuses
 from app.services.report_starters import add_starter_layouts
 from app.services.stage_workflows import seed_stage_workflow
+from app.services.withdrawal_reasons import seed_org_reasons
 
 settings = get_settings()
 
@@ -57,6 +58,7 @@ def run_bootstrap(db: Session) -> None:
             seed_link_types(db, org.id)
             seed_stage_workflow(db, org.id)
             seed_custom_role_presets(db, org.id)
+            seed_org_reasons(db, org.id)
             # Generic module-contributed org-creation seeding — same
             # reasoning/mechanism as `routers.orgs.create_organization`
             # (`ModuleDefinition.on_org_created`'s own docstring).

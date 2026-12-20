@@ -211,7 +211,7 @@ def list_steps(
     if workflow_id is not None:
         query = query.where(Workflow.id == workflow_id)
     elif not include_archived:
-        query = query.where(Workflow.status != WorkflowStatus.ARCHIVED.value)
+        query = query.where(Workflow.in_use)
     return list(db.scalars(query.order_by(WorkflowStep.unique_code, WorkflowStep.id)))
 
 

@@ -593,6 +593,10 @@ export function StateMachineEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: 
         version={diagram.version}
         subtitle={<>Describes <Link to={`/projects/${projectId}/modules/architecture/elements/${diagram.element_id}`}>{elementLabel}</Link>{diagram.description ? ` · ${markdownPlainText(diagram.description)}` : ""}</>}
         onEdit={editable ? () => { setFormError(null); setEditingDiagram(true); } : undefined}
+        endState={{
+          artefactType: "architecture_state_machine_diagram", recordId: diagram.id, projectId, onChanged: () => void editor.reload(false),
+          stateLabels: ARCHITECTURE_STATUS_LABEL, refreshKey: diagram.status,
+        }}
         actions={[...menuRows, archive.item, remove.item]}
         lifecycle={lifecycle}
       />

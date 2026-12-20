@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { addDefinition, chooseRecordAction, installCleanupHook, recordActionNames, selectOrgAdminGroup } from "../../e2e-workflows/helpers";
+import { addDefinition, installCleanupHook, recordActionNames, selectOrgAdminGroup, withdrawRecord } from "../../e2e-workflows/helpers";
 import { chooseColumn } from "../../columnChooser";
 import { API_BASE_URL, openNew, openPeople, setUpOrg, statusBadge } from "./helpers";
 
@@ -56,16 +56,15 @@ test.describe("Stakeholders & Personas: Persona lifecycle and weight", () => {
     await expect(page.getByTestId("effective-weight")).toHaveText("2");
     await expect(page.getByText("Persona's own weight", { exact: true })).toBeVisible();
 
-    // --- Retire, then reactivate (a retired persona keeps its history).
-    await chooseRecordAction(page, "Persona", "Retire");
-    await page.getByRole("dialog", { name: "Retire this Persona?" }).getByRole("button", { name: "Retire" }).click();
-    await expect(statusBadge(page, "Retired")).toBeVisible();
-    expect(await recordActionNames(page, "Persona")).toContain("Reactivate");
+    // --- Withdraw with the reason Retired, then reinstate within the window (a withdrawn persona keeps its history).
+    await withdrawRecord(page, "Persona", "Retired");
+    await expect(statusBadge(page, "Withdrawn")).toBeVisible();
+    expect(await recordActionNames(page, "Persona")).toContain("Reinstate");
 
     // --- The list shows the final status through its label map.
     await page.getByRole("link", { name: "← People", exact: true }).click();
     const row = page.locator("tr", { hasText: personaName });
-    await expect(row.getByText("Retired", { exact: true })).toBeVisible();
+    await expect(row.getByText("Withdrawn", { exact: true })).toBeVisible();
   });
 
   test("a child project inherits its parent's weight override and can override it itself", async ({ page }) => {
@@ -133,7 +132,7 @@ test.describe("Stakeholders & Personas: organisation Personas and types", () => 
     await expect(page.getByText(/organisation-wide Persona/)).toBeVisible();
     await expect(page.getByRole("button", { name: "Edit" })).toHaveCount(0);
     await expect(page.getByRole("button", { name: "Next step: Active" })).toHaveCount(0);
-    expect(await recordActionNames(page, "Persona")).not.toContain("Retire");
+    expect(await recordActionNames(page, "Persona")).not.toContain("Withdraw");
     await page.getByRole("link", { name: "organisation view" }).click();
     await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}/modules/stakeholders/personas/[^/]+$`));
 

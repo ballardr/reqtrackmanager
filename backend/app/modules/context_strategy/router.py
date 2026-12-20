@@ -282,7 +282,7 @@ def unarchive_org_strategy(
     require_manage_role(db, current_user, _SCOPE, organization_id=organization_id, project_id=None)
     if not strategy.is_archived:
         raise HTTPException(status.HTTP_409_CONFLICT, "This Strategy is not archived.")
-    unarchive_strategy(db, strategy)
+    unarchive_strategy(db, strategy, current_user)
     log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy.id, action="unarchived",
               actor_id=current_user.id, organization_id=organization_id)
     db.commit()
@@ -649,7 +649,7 @@ def unarchive_org_future_state(
     require_future_state_manage_role(db, current_user, _FS_SCOPE, organization_id=organization_id, project_id=None)
     if not future_state.is_archived:
         raise HTTPException(status.HTTP_409_CONFLICT, "This Future State is not archived.")
-    unarchive_future_state(db, future_state)
+    unarchive_future_state(db, future_state, current_user)
     log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state.id, action="unarchived",
               actor_id=current_user.id, organization_id=organization_id)
     db.commit()
@@ -1166,7 +1166,7 @@ def unarchive_org_guiding_principle(
     require_guiding_principle_manage_role(db, current_user, _GP_SCOPE, organization_id=organization_id, project_id=None)
     if not guiding_principle.is_archived:
         raise HTTPException(status.HTTP_409_CONFLICT, "This Guiding Principle is not archived.")
-    unarchive_guiding_principle(db, guiding_principle)
+    unarchive_guiding_principle(db, guiding_principle, current_user)
     log_event(db, entity_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, entity_id=guiding_principle.id, action="unarchived",
               actor_id=current_user.id, organization_id=organization_id)
     db.commit()

@@ -46,6 +46,7 @@ COMPLIANCE_APPROVAL_STATE_LABEL: dict[str, str] = {
     "approved": "Approved",
     "rejected": "Rejected",
     "requires_reassessment": "Requires reassessment",
+    "withdrawn": "Withdrawn",
 }
 
 COMPLIANCE_EVIDENCE_VALIDITY_STATE_LABEL: dict[str, str] = {

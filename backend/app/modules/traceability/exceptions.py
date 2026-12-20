@@ -21,7 +21,7 @@ Design decisions:
   "Requester" is the person who raised the record, the named requester and every member of a requester group, all
   handled by the core separation rule. A requester cannot remove themselves from the requester field, which would
   otherwise lift that rule.
-- An approved exception is locked: only its nominated approver and review date change. Anything else needs it revoked
+- An approved exception is locked: only its nominated approver and review date change. Anything else needs it withdrawn
   and requested again, so what is in force is exactly what was approved.
 - An exception in force cannot be archived: removing cover is a revocation, with its comment and its authority.
 - A nominated approver is told of the request and may record reviews; the nomination grants no approval right.
@@ -92,26 +92,26 @@ REVIEW_OVERDUE_TYPE = "traceability_exception_review_overdue"
 
 NOTIFICATION_TYPES: tuple[NotificationTypeDefinition, ...] = (
     NotificationTypeDefinition(REQUESTED_TYPE, "Traceability exception requested", target_kinds=("record",)),
-    NotificationTypeDefinition(DECIDED_TYPE, "Traceability exception approved, rejected or revoked", target_kinds=("record",)),
+    NotificationTypeDefinition(DECIDED_TYPE, "Traceability exception approved, rejected or withdrawn", target_kinds=("record",)),
     NotificationTypeDefinition(REVIEW_DUE_TYPE, "Traceability exception review due soon", target_kinds=("record",)),
     NotificationTypeDefinition(REVIEW_OVERDUE_TYPE, "Traceability exception review overdue", target_kinds=("record",)),
 )
 
 #: Every legal move; `transition` and the registered lifecycle both read it.
 TRANSITIONS: dict[ExceptionStatus, frozenset[ExceptionStatus]] = {
-    ExceptionStatus.REQUESTED: frozenset({ExceptionStatus.APPROVED, ExceptionStatus.REJECTED, ExceptionStatus.WITHDRAWN}),
-    ExceptionStatus.APPROVED: frozenset({ExceptionStatus.REVOKED}),
+    ExceptionStatus.REQUESTED: frozenset({ExceptionStatus.APPROVED, ExceptionStatus.REJECTED, ExceptionStatus.CANCELLED}),
+    ExceptionStatus.APPROVED: frozenset({ExceptionStatus.WITHDRAWN}),
     ExceptionStatus.REJECTED: frozenset({ExceptionStatus.REQUESTED}),
-    ExceptionStatus.WITHDRAWN: frozenset({ExceptionStatus.REQUESTED}),
-    ExceptionStatus.REVOKED: frozenset({ExceptionStatus.REQUESTED}),
+    ExceptionStatus.CANCELLED: frozenset({ExceptionStatus.REQUESTED}),
+    ExceptionStatus.WITHDRAWN: frozenset({ExceptionStatus.APPROVED, ExceptionStatus.REQUESTED}),
 }
 
 #: The moves that need a comment saying why.
-_COMMENT_REQUIRED = frozenset({ExceptionStatus.REJECTED, ExceptionStatus.REVOKED})
+_COMMENT_REQUIRED = frozenset({ExceptionStatus.REJECTED})
 #: The fields of an approved exception that may still change.
 _EDITABLE_WHEN_APPROVED = frozenset({"approver", "review_date"})
 _DECISION_VERB = {
-    ExceptionStatus.APPROVED: "approved", ExceptionStatus.REJECTED: "rejected", ExceptionStatus.REVOKED: "revoked",
+    ExceptionStatus.APPROVED: "approved", ExceptionStatus.REJECTED: "rejected", ExceptionStatus.WITHDRAWN: "withdrawn",
 }
 
 
@@ -167,7 +167,7 @@ def has_org_authority(db: Session, user_id: uuid.UUID, organization_id: uuid.UUI
 
 
 def may_decide(db: Session, user: User, project: Project, entry: rules.EffectiveRule | None) -> bool:
-    """Whether the person may approve, reject or revoke exceptions to the rule, before the requester bar is applied. An
+    """Whether the person may approve, reject or withdraw exceptions to the rule, before the requester bar is applied. An
     Enforced rule's exception needs the organisation's authority, and where only an approval policy's approvers may
     approve exceptions it needs both."""
     if entry is not None and entry.enforced:
@@ -227,12 +227,17 @@ def allowed_actions(
                 actions.append("approve")
             actions.append("reject")
         if own or manager:
-            actions.append("withdraw")
+            actions.append("cancel")
     elif state == ExceptionStatus.APPROVED:
         if decides or own or manager:
-            actions.append("revoke")
-    elif own or manager:
-        actions.append("resubmit")
+            actions.append("withdraw")
+    else:
+        if state == ExceptionStatus.WITHDRAWN and decides and entry is not None and entry.active and (
+            not own or _may_self_approve(db, user, project)
+        ):
+            actions.append("reinstate")
+        if own or manager:
+            actions.append("resubmit")
     if state in (ExceptionStatus.REQUESTED, ExceptionStatus.APPROVED) and _may_review(db, user, exception, own, manager, decides):
         actions.append("review")
     if (own or manager) and exception_cover.no_cover_reason(exception, entry, effective_today()) is not None:
@@ -385,7 +390,7 @@ def update_exception(
         raise _conflict("An archived exception cannot be changed; restore it first.")
     changed = _changed_values(exception, changes)
     if exception.status == ExceptionStatus.APPROVED and set(changed) - _EDITABLE_WHEN_APPROVED:
-        raise _conflict("An approved exception is locked. Revoke it and request it again to change it.")
+        raise _conflict("An approved exception is locked. Withdraw it and request it again to change it.")
     if "title" in changed:
         exception.title = _clean_title(changed["title"], exception.rule_name)
     if "reason" in changed:
@@ -433,9 +438,11 @@ def _changed_values(exception: TraceabilityException, changes: Mapping[str, Any]
 
 def transition(
     db: Session, *, project: Project, exception: TraceabilityException, target: ExceptionStatus, actor: User,
-    comment: str = "", via_mcp: bool = False,
+    comment: str = "", via_mcp: bool = False, audit: bool = True,
 ) -> None:
     """Moves an exception to `target`, the one function every action goes through.
+
+    `audit=False` leaves the status-change event to the caller (`services.withdrawal` writes its own).
 
     Raises:
         HTTPException: 403 when the actor may not make the move (including a requester approving who may not); 409 for a move the
@@ -484,7 +491,8 @@ def transition(
         detail["comment"] = comment
     if via_mcp:
         detail["via"] = "mcp"
-    _log(db, exception, "status_changed", actor.id, detail)
+    if audit:
+        _log(db, exception, "status_changed", actor.id, detail)
     if target == ExceptionStatus.REQUESTED and entry is not None:
         _notify_requested(db, project, exception, entry, actor)
     elif target in _DECISION_VERB:
@@ -508,9 +516,9 @@ def require_may_move(
                 "This rule is enforced by the organisation, so only an organisation-level approver may decide its exceptions."
                 if entry is not None and entry.enforced else "You may not decide traceability exceptions in this project."
             )
-    elif target == ExceptionStatus.REVOKED:
+    elif target == ExceptionStatus.WITHDRAWN:
         if not (own or manager or may_decide(db, actor, project, entry)):
-            raise _forbidden("You may not revoke this exception.")
+            raise _forbidden("You may not withdraw this exception.")
     elif not (own or manager):
         raise _forbidden("Only the requester or a Traceability Manager may do this.")
 
@@ -568,7 +576,7 @@ def set_archived(db: Session, *, project: Project, exception: TraceabilityExcept
     if archived:
         entry = None if exception.rule_id is None else rules.get_rule_in_project(db, project, exception.rule_id)
         if exception_cover.no_cover_reason(exception, entry, effective_today()) is None:
-            raise _conflict("This exception is in force. Revoke it before archiving it.")
+            raise _conflict("This exception is in force. Withdraw it before archiving it.")
     exception.is_archived = archived
     exception.archived_at = datetime.now(UTC) if archived else None
     exception.archived_by = actor.id if archived else None

@@ -28,12 +28,20 @@ import uuid
 from collections.abc import Sequence
 from datetime import UTC, date, datetime
 
+from fastapi import HTTPException, status
 from sqlalchemy import func, or_, select
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.models.user import User
-from app.modules.registry import STATE_KIND_APPROVED, LifecycleDefinition
+from app.modules.registry import (
+    STATE_KIND_APPROVED,
+    STATE_KIND_CANCELLED,
+    STATE_KIND_REJECTED,
+    STATE_KIND_WITHDRAWN,
+    LifecycleDefinition,
+    StateAccess,
+)
 from app.modules.seams import DueReview, HealthMeasure, HealthProvider, ReminderMark, ReviewAdapter, ReviewReminder
 from app.modules.traceability import exceptions
 from app.modules.traceability._shared import EXCEPTION_ARTEFACT_TYPE, TRACEABILITY_EXCEPTIONS
@@ -50,10 +58,47 @@ _LIVE = (ExceptionStatus.REQUESTED, ExceptionStatus.APPROVED)
 def _entry_guard(db: Session, user: User, project: Project, record_id: uuid.UUID, state: str) -> None:
     """The check the approval makes, for the lifecycle engine: raises 403 for anyone who may not approve."""
     exception = db.get(TraceabilityException, record_id)
-    if exception is None or state != ExceptionStatus.APPROVED.value:
+    if exception is None or state not in (ExceptionStatus.APPROVED.value, ExceptionStatus.WITHDRAWN.value):
         return
     entry = None if exception.rule_id is None else exceptions.rule_entries(db, project).get(exception.rule_id)
-    exceptions.require_may_move(db, project, exception, entry, ExceptionStatus.APPROVED, user)
+    exceptions.require_may_move(db, project, exception, entry, ExceptionStatus(state), user)
+
+
+def _access() -> StateAccess:
+    """The `StateAccess` of an exception: its status is a column on the record and moves through `exceptions.transition`
+    (without its status-change event, the withdrawal service writes its own); the archive flag is cleared before a restart."""
+
+    def current(db: Session, record_id: uuid.UUID) -> str | None:
+        exception = db.get(TraceabilityException, record_id)
+        return None if exception is None else exception.status.value
+
+    def move(db: Session, user: User, record_id: uuid.UUID, target: str, note: str | None) -> None:
+        exception = db.get(TraceabilityException, record_id)
+        project = None if exception is None else db.get(Project, exception.project_id)
+        if exception is None or project is None:
+            raise ValueError("The exception does not exist.")
+        try:
+            exceptions.transition(
+                db, project=project, exception=exception, target=ExceptionStatus(target), actor=user, comment=note or "",
+                audit=False,
+            )
+        except HTTPException as exc:
+            if exc.status_code == status.HTTP_409_CONFLICT:
+                raise ValueError(str(exc.detail)) from exc
+            raise
+
+    def is_archived(db: Session, record_id: uuid.UUID) -> bool:
+        exception = db.get(TraceabilityException, record_id)
+        return exception is not None and exception.is_archived
+
+    def set_archived(db: Session, user: User, record_id: uuid.UUID, archived: bool) -> None:
+        exception = db.get(TraceabilityException, record_id)
+        if exception is not None:
+            exception.is_archived = archived
+            exception.archived_at = datetime.now(UTC) if archived else None
+            exception.archived_by = user.id if archived else None
+
+    return StateAccess(current=current, move=move, is_archived=is_archived, set_archived=set_archived)
 
 
 LIFECYCLES: dict[str, LifecycleDefinition] = {
@@ -62,7 +107,11 @@ LIFECYCLES: dict[str, LifecycleDefinition] = {
         path=(ExceptionStatus.REQUESTED.value, ExceptionStatus.APPROVED.value),
         transitions=table_from_enum(exceptions.TRANSITIONS), labels=EXCEPTION_STATUS_LABEL,
         gated=(ExceptionStatus.APPROVED.value,), entry_guard=_entry_guard, record_model=TraceabilityException,
-        self_approval_org_admins_only=True, state_kinds={ExceptionStatus.APPROVED.value: STATE_KIND_APPROVED},
+        self_approval_org_admins_only=True, access=_access(),
+        state_kinds={
+            ExceptionStatus.APPROVED.value: STATE_KIND_APPROVED, ExceptionStatus.REJECTED.value: STATE_KIND_REJECTED,
+            ExceptionStatus.WITHDRAWN.value: STATE_KIND_WITHDRAWN, ExceptionStatus.CANCELLED.value: STATE_KIND_CANCELLED,
+        },
         notifies_itself="A request tells the nominated approver, and a decision tells the requester.",
     ),
 }

@@ -363,7 +363,7 @@ def test_full_branch_accepted_through_closed(client, admin_token):
         headers=auth_headers(org_admin_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "closed"
+    assert resp.json()["status"] == "completed"
     assert resp.json()["is_locked"] is True
 
 
@@ -397,7 +397,7 @@ def test_branch_duplicate_requires_a_comment(client, admin_token):
         json={"comment": "Duplicate of PP-0007."}, headers=auth_headers(org_admin_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "duplicate"
+    assert resp.json()["status"] == "rejected"
     assert resp.json()["is_locked"] is True
 
 

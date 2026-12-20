@@ -52,6 +52,8 @@ export interface OrgTypeRow {
   url_template?: string | null;
   /** The type's priority (a requirement type): lower is higher, null is unranked. */
   rank?: number | null;
+  /** The kind a withdrawal reason carries (`superseded`, `retired`, `archived` or `revoked`). */
+  kind?: string | null;
 }
 
 /** One row of a project's effective type list. */
@@ -66,6 +68,7 @@ export interface EffectiveTypeRow {
   /** The link pattern in effect here (an external system): the project's own, else the organisation's. */
   url_template?: string | null;
   rank?: number | null;
+  kind?: string | null;
 }
 
 /** The org-tier calls a module supplies. `scopeId` is the organisation id. */
@@ -73,7 +76,7 @@ export interface OrgTypeVocabularyApi<T extends OrgTypeRow> {
   list(orgId: string): Promise<T[]>;
   create(orgId: string, name: string, text?: string): Promise<unknown>;
   move(orgId: string, typeId: string, direction: "up" | "down"): Promise<unknown>;
-  update(orgId: string, typeId: string, values: { name?: string; is_active?: boolean; definition?: string; url_template?: string | null; rank?: string | null }): Promise<unknown>;
+  update(orgId: string, typeId: string, values: { name?: string; is_active?: boolean; definition?: string; url_template?: string | null; rank?: string | null; kind?: string | null }): Promise<unknown>;
   delete(orgId: string, typeId: string): Promise<unknown>;
 }
 
@@ -86,7 +89,7 @@ export interface ProjectTypeVocabularyApi {
     typeRefId: string,
     values: {
       name?: string | null; display_order?: number | null; is_enabled?: boolean | null; definition?: string | null;
-      url_template?: string | null; rank?: string | null;
+      url_template?: string | null; rank?: string | null; kind?: string | null;
     },
   ): Promise<unknown>;
   /** Deletes a project-only type, or hides an organisation default (any org-backed row's id). */
@@ -98,7 +101,7 @@ export interface ProjectTypeVocabularyApi {
 
 /** A second text field a vocabulary's rows carry beside the name: a type's definition, or an external system's link pattern. */
 export interface VocabularyTextField {
-  key: "definition" | "url_template" | "rank";
+  key: "definition" | "url_template" | "rank" | "kind";
   label: string;
   placeholder: string;
   ariaLabel: string;
@@ -124,7 +127,7 @@ function definitionTextField(noun: string, scope: string): VocabularyTextField {
 }
 
 /** The `DefinitionList` column for a `VocabularyTextField`. */
-function textFieldColumn<T extends { definition?: string | null; url_template?: string | null; rank?: number | null }>(field: VocabularyTextField): DefinitionListField<T> {
+function textFieldColumn<T extends { definition?: string | null; url_template?: string | null; rank?: number | null; kind?: string | null }>(field: VocabularyTextField): DefinitionListField<T> {
   return {
     key: field.key,
     getValue: (item) => String(item[field.key] ?? ""),

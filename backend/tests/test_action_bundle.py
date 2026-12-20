@@ -67,10 +67,6 @@ def _rich_project(world: World) -> dict:
     audit_action = _api(world, "post", f"{_base(project)}/actions", json={"title": "Audit supplier", "action_type_id": audit["id"]}).json()
     _api(world, "post", f"{_base(project)}/actions", json={"title": "Plain action", "action_type_id": types[0]["id"]})
     archived = _api(world, "post", f"{_base(project)}/actions", json={"title": "Old action", "action_type_id": types[0]["id"]}).json()
-    _api(world, "patch", f"{_base(project)}/actions/{review['id']}", json={
-        "title": "Review wiring", "description": "Check every harness", "action_type_id": types[0]["id"],
-        "outcome_status": "completed", "due_date": "2026-12-01", "assignee": {"type": "user", "id": str(world.user_id)},
-    })
     _api(world, "post", f"{_base(project)}/actions/{archived['id']}/archive")
     comment = _api(world, "post", f"{_base(project)}/actions/{review['id']}/comments", json={"body": "Done on site"}).json()
     _api(
@@ -86,6 +82,10 @@ def _rich_project(world: World) -> dict:
     world.link((ACTION, uuid.UUID(review["id"])), (REQ, second))
     world.link((ACTION, uuid.UUID(audit_action["id"])), (REQ, second))
     world.link((ACTION, uuid.UUID(audit_action["id"])), (ACTION, uuid.UUID(review["id"])))
+    _api(world, "put", f"{_base(project)}/actions/{review['id']}/results", json={
+        "requirement_id": str(first), "result": "passed", "note": "Signed off",
+    })
+    _api(world, "put", f"{_base(project)}/actions/{review['id']}/results", json={"requirement_id": str(second), "result": "failed"})
     return project
 
 
@@ -101,12 +101,14 @@ def test_a_bundle_carries_actions_with_everything_attached(client, admin_token):
     assert set(copied) == set(original) == {"Review wiring", "Audit supplier", "Plain action", "Old action"}
     for title, action in original.items():
         assert copied[title]["unique_code"] == action["unique_code"], "an action keeps its code"
-        assert copied[title]["outcome_status"] == action["outcome_status"]
+        assert copied[title]["result_summary"] == action["result_summary"]
         assert copied[title]["is_archived"] == action["is_archived"]
     review = copied["Review wiring"]
     assert review["description"] == "Check every harness" and review["due_date"] == "2026-12-01"
     assert review["assignee"]["id"] == str(world.user_id)
-    assert review["completed_at"] is not None
+    assert {r["result"] for r in review["results"]} == {"passed", "failed"}
+    assert {r["note"] for r in review["results"]} == {"Signed off", None}
+    assert all(r["requirement_id"] is not None for r in review["results"])
     assert copied["Old action"]["is_archived"] is True
 
     types = _api(world, "get", f"{_base(copy)}/action-types").json()

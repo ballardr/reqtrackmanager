@@ -75,6 +75,7 @@ import { TagFilterField } from "../../components/TagFilterField";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 
 const SCHEME_KEY = "pain_point";
 const DEFAULT_ROLLUP: PainPointRollup = "weighted_average";
@@ -99,7 +100,7 @@ export function ProjectPainPointsPage() {
   const [submission, setSubmission] = useState<PainPointSubmissionSettings | null>(null);
 
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(PAIN_POINT_STATUS_LABEL) as PainPointStatus[]);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(PAIN_POINT_STATUS_LABEL) as PainPointStatus[], LEGACY_STATUS_PARAMS);
   const [priorityFilter, setPriorityFilter] = useUrlChoice("priority", Object.keys(PAIN_POINT_PRIORITY_LABEL) as PainPointPriority[]);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const tagFilter = useTagFilter();

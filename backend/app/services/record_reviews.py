@@ -20,7 +20,8 @@ Design decisions:
 - The date is metadata about the record, so changing it needs the authority to tag the type (`services.tags.can_tag`),
   not the right to edit approved content. The reviewer, the policy's default owner (for a record with no reviewer) and
   anyone with that authority may record a review.
-- A record is reminded only while it is open: not archived and not in one of the type's `closed_statuses`.
+- A record is reminded only while it is open: not archived and not in an end state of the type (a state kind, or one of
+  the schedule's `closed_statuses`).
 - A record the organisation owns has no project, so no review policy applies and the managers are the organisation's
   administrators.
 - Reminders are sent by the engine through `notifications.notify`; nothing here sends or calls out.
@@ -328,9 +329,13 @@ def forget_record_review(db: Session, artefact_type: str, artefact_id: uuid.UUID
 # --- the review engine's adapter --------------------------------------------------------------
 
 
-def _open(summary: ArtefactSummary | None, schedule: ReviewDateSchedule) -> bool:
-    """Whether a record is open to review: it exists, is not archived and is not in an end state."""
-    return summary is not None and not summary.is_archived and summary.status not in schedule.closed_statuses
+def _open(summary: ArtefactSummary | None, schedule: ReviewDateSchedule, artefact_type: str) -> bool:
+    """Whether a record is open to review: it exists, is not archived and is not in an end state (a state of an end kind in
+    the type's lifecycle, or one the schedule names)."""
+    return (
+        summary is not None and not summary.is_archived and summary.status not in schedule.closed_statuses
+        and summary.status not in registry.end_states(artefact_type)
+    )
 
 
 def _open_ids(db: Session, artefact_type: str, schedule: ReviewDateSchedule, rows: Sequence[RecordReview]) -> dict[uuid.UUID, ArtefactSummary]:
@@ -346,10 +351,10 @@ def _open_ids(db: Session, artefact_type: str, schedule: ReviewDateSchedule, row
         elif row.organization_id is not None:
             by_organization.setdefault(row.organization_id, set()).add(row.artefact_id)
     for project_id, project_ids in by_project.items():
-        found.update({i: s for i, s in read_summaries(db, project_id, artefact_type, project_ids).items() if _open(s, schedule)})
+        found.update({i: s for i, s in read_summaries(db, project_id, artefact_type, project_ids).items() if _open(s, schedule, artefact_type)})
     for organization_id, organization_ids in by_organization.items():
         for summary in registry.list_organization_artefact_summaries(db, organization_id, artefact_type):
-            if summary.id in organization_ids and _open(summary, schedule):
+            if summary.id in organization_ids and _open(summary, schedule, artefact_type):
                 found[summary.id] = summary
     return found
 

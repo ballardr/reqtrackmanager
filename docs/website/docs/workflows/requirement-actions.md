@@ -13,8 +13,8 @@ Go to a project's **Actions** page and click **New action**:
 
 | Action detail |
 | --- |
-| An action's outcome, assignee, due date and discussion, with its linked requirements in the Links panel |
-| ![Action detail page showing outcome, assignee, and discussion, with a Links panel listing two linked requirements](../../static/img/screenshots/action-detail.png) |
+| An action's results, assignee, due date and discussion, with its linked requirements in the Links panel |
+| ![Action detail page showing results, assignee, and discussion, with a Links panel listing two linked requirements](../../static/img/screenshots/action-detail.png) |
 
 ## Linking an action to requirements
 
@@ -22,13 +22,13 @@ From the action's detail page, link it to any requirement it helps satisfy — o
 
 Once a requirement is locked, adding or removing an action link to it goes through a [change request](./change-requests.md) instead of a direct edit, the same lock that governs the requirement's own fields.
 
-## Recording an outcome
+## Recording results
 
-Open the action and record its outcome — **Pending**, **Completed**, or **Failed** — which stamps who recorded it and when. An action carries its own discussion thread and file attachments, separate from any requirement it's linked to.
+Open the action and, in its **Results** card, choose **Passed** or **Failed** for each requirement it serves (and add a note), which stamps who recorded it and when. Choosing **Not recorded** clears a result. An action carries its own discussion thread and file attachments, separate from any requirement it's linked to.
 
 ## Finding and archiving actions
 
-The **Actions** list filters by type and outcome. **Include archived** brings back actions that have been archived rather than deleted — like requirements, actions are never hard-deleted, only archived, preserving the record of what was done.
+The **Actions** list filters by type and result. **Include archived** brings back actions that have been archived rather than deleted — like requirements, actions are never hard-deleted, only archived, preserving the record of what was done.
 
 ## Where this fits
 

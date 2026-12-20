@@ -107,7 +107,7 @@ def test_f1_ranks_open_requests_by_weighted_demand_and_flags_those_with_no_probl
     _ask(client, token, org, pid, gone, "Dee", "Eve", "Fay")
     pain = create_pain_point(client, token, pid)
     assert add_link(client, token, org["id"], pid, loud["id"], "Addresses", "pain_point", pain["id"]).status_code == 201
-    assert transition(client, token, base, gone["id"], "declined", "Not now").status_code == 200
+    assert transition(client, token, base, gone["id"], "rejected", "Not now").status_code == 200
 
     report = _report(client, token, pid, "demand-ranking")
     ranking = _section(report, "ranking")
@@ -203,7 +203,7 @@ def test_f2_lists_requests_with_no_pain_point_loudest_first(client, admin_token)
     assert add_link(client, token, org["id"], pid, linked["id"], "Addresses", "pain_point", pain["id"]).status_code == 201
     requirement = create_core_requirement(client, token, pid)
     assert add_link(client, token, org["id"], pid, quiet["id"], "Realised by", "requirement", requirement["id"]).status_code == 201
-    for status in ("under_review", "accepted", "delivered"):
+    for status in ("under_review", "accepted", "completed"):
         assert transition(client, token, base, done["id"], status).status_code == 200
 
     report = _report(client, token, pid, "unlinked-requests")
@@ -227,9 +227,9 @@ def test_f3_lists_requests_with_requesters_still_to_tell_and_names_no_one(client
     ann, bob = _ask(client, token, org, pid, request, "Zelda Quill", "Yosef Brandt")
     _ask(client, token, org, pid, rejected, "Xena Marsh")
     _ask(client, token, org, pid, open_one, "Wim Hart")
-    for status in ("under_review", "accepted", "delivered"):
+    for status in ("under_review", "accepted", "completed"):
         assert transition(client, token, base, request["id"], status).status_code == 200
-    assert transition(client, token, base, rejected["id"], "declined", "Out of scope").status_code == 200
+    assert transition(client, token, base, rejected["id"], "rejected", "Out of scope").status_code == 200
 
     report = _report(client, token, pid, "close-the-loop")
     table = _section(report, "open_loops")
@@ -312,7 +312,7 @@ def test_f5_counts_requests_and_distinct_requesters_per_pain_point_and_whether_a
     for request in (first, second, refused):
         assert add_link(client, token, org["id"], pid, request["id"], "Addresses", "pain_point", popular["id"]).status_code == 201
     assert add_link(client, token, org["id"], pid, refused["id"], "Addresses", "pain_point", lonely["id"]).status_code == 201
-    assert transition(client, token, base, refused["id"], "declined", "No").status_code == 200
+    assert transition(client, token, base, refused["id"], "rejected", "No").status_code == 200
 
     report = _report(client, token, pid, "problem-demand")
     table = _section(report, "problems")

@@ -14,18 +14,24 @@ from app.models.external_reference import ExternalReferenceRole
 class EnhancementRequestStatus(str, enum.Enum):
     """Lifecycle states of an `EnhancementRequest`.
 
-    `NEW -> UNDER_REVIEW -> ACCEPTED -> DELIVERED` is the main line; `DECLINED` (a reason is
-    mandatory) is the other terminal outcome. `DUPLICATE` is set only by merging a request
-    into a canonical one, never by a direct transition. The legal moves are
-    `service.ALLOWED_TRANSITIONS`.
+    `NEW -> UNDER_REVIEW -> ACCEPTED -> COMPLETED` is the main line. `REJECTED` (a reason is mandatory) is the other
+    outcome; a request merged into a canonical one is also `REJECTED`, with the canonical request as its successor and an
+    `EnhancementRequestMerge` row, never by a direct transition. An Accepted request can be `WITHDRAWN`
+    (`services.withdrawal`). The legal moves are `service.ALLOWED_TRANSITIONS`. The values `delivered`, `declined` and
+    `duplicate` are accepted on input as `COMPLETED`, `REJECTED` and `REJECTED`.
     """
 
     NEW = "new"
     UNDER_REVIEW = "under_review"
     ACCEPTED = "accepted"
-    DELIVERED = "delivered"
-    DECLINED = "declined"
-    DUPLICATE = "duplicate"
+    COMPLETED = "completed"
+    REJECTED = "rejected"
+    WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object) -> EnhancementRequestStatus | None:
+        """Accepts the values an earlier release stored or exported."""
+        return {"delivered": cls.COMPLETED, "declined": cls.REJECTED, "duplicate": cls.REJECTED}.get(str(value))
 
 
 class EnhancementRequestScope(str, enum.Enum):

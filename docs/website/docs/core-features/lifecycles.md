@@ -4,11 +4,11 @@ sidebar_position: 7
 
 # Lifecycles
 
-Records such as Pain Points, Decisions, Strategies and Risks move through **states**: a Pain Point is Submitted, Triaged, Accepted, Addressed and Closed. A project can turn off the **optional** states it does not use, and an organisation can **require** states so no project turns them off.
+Records such as Pain Points, Decisions, Strategies and Risks move through **states**: a Pain Point is Submitted, Triaged, Accepted, Addressed and Completed. A project can turn off the **optional** states it does not use, and an organisation can **require** states so no project turns them off.
 
 ```mermaid
 flowchart LR
-    S["Submitted"] --> T["Triaged (optional)"] --> A["Accepted"] --> D["Addressed"] --> C["Closed"]
+    S["Submitted"] --> T["Triaged (optional)"] --> A["Accepted"] --> D["Addressed"] --> C["Completed"]
     S -. "Triaged turned off" .-> A
 ```
 
@@ -28,7 +28,35 @@ flowchart LR
 | Element, Connection, Diagram, State machine diagram (Architecture) | Proposed |
 | Compliance requirement assessment | Pending approval (the submit-for-approval step) |
 
-A start state, an end state, a state outside the main path (Rejected, Withdrawn, Retired) and an **approval** state (Approved) are never optional. With the review steps of a Decision turned off, it goes from Draft to Approved through the same approval dialog, and only a person who holds the approval permission can do it.
+A start state, an end state, a state outside the main path (Rejected, Withdrawn, Cancelled) and an **approval** state (Approved) are never optional. With the review steps of a Decision turned off, it goes from Draft to Approved through the same approval dialog, and only a person who holds the approval permission can do it.
+
+## End states: how a record leaves force
+
+Every record type ends in one of five standard kinds, whatever the type's own state names are. The kind sets what the record can still do, so a list, a badge and a report say the same thing for every type.
+
+| End state | Meaning | Typical records |
+|---|---|---|
+| Approved | In force and locked or governed | Requirement, Decision, Strategy, Workflow |
+| Completed | Its work is done | Pain Point, Risk, Enhancement request, Open Question |
+| Withdrawn | Taken out of force by a person, with a **reason** | Every record that has an Approved state |
+| Cancelled | Stopped before it was approved | Change request, Open Question |
+| Rejected | Decided against | Decision, Pain Point, Risk, Enhancement request, Architecture records |
+
+```mermaid
+flowchart LR
+    A["Approved"] -->|"Withdraw, with a reason"| W["Withdrawn"]
+    W -->|"Reinstate, inside the reinstate window"| A
+    W -->|"Restart, at any time"| D["Draft"]
+    R["Rejected"] -->|"Restart"| D
+    D --> A
+```
+
+- **Withdraw** is a row of the record's actions menu and opens one dialog. Choose a **Reason**, add a **Note** and, for **Superseded**, name the record that replaces it. **Revoked** takes back an approval and needs a note. A record that is not Approved cannot be withdrawn.
+- The reasons are **Superseded**, **Retired**, **Archived** and **Revoked**. An organisation administrator can add names for them (for example "Obsolete" as a Retired reason) under **Organisation administration, Withdrawal reasons**, and a project can rename, hide or add reasons of its own under **Project administration, Withdrawal reasons**. Archived also removes the record from the default lists.
+- A withdrawn record is frozen, and its page says how it left force (for example "Withdrawn (Retired)") with the note and the date until which it can be reinstated.
+- **Reinstate** returns a withdrawn record to Approved with a comment, and is offered only inside the **reinstate window**. **Restart** returns a Withdrawn record to a Draft and is always available; the record keeps its history, links and tags.
+- The **reinstate window** is set under **Reinstate window**, beside **Withdrawal reasons**, as a number of days, **Never** or **No limit**. The shortest window set by the organisation, the project (or its nearest parent project) or a governance profile applies, so a project can shorten the organisation's window but not lengthen it; with none set the default is 7 days.
+- A Rejected or Cancelled record is restarted as a Draft with **Restart**; a Completed record is returned to work with **Reopen**, which names the state it returns to.
 
 ## Turning a state off in a project
 
@@ -94,7 +122,7 @@ An organisation administrator can select **Required for every project** under **
 
 ## Workflows: Approved is read-only
 
-A workflow (Workflow Capture) is Draft, Under review, Approved or Archived. Approved always needs an approver. **Under review** is optional: a project can turn the step off under its lifecycle settings, and a workflow then moves from Draft straight to Approved.
+A workflow (Workflow Capture) is Draft, Under review or Approved, and is Withdrawn once taken out of force. Approved always needs an approver. **Under review** is optional: a project can turn the step off under its lifecycle settings, and a workflow then moves from Draft straight to Approved.
 
 ```mermaid
 flowchart LR
@@ -105,18 +133,18 @@ flowchart LR
     V -->|"discard revision"| A
 ```
 
-- An Approved workflow cannot be changed. The page shows it read-only with one action, **Start revision**; the server refuses every other change (content, settings, files, restore, publish, import) with a message that names it. Its owner, tags, places, links, comments and attachments can still be changed, and it can be archived.
+- An Approved workflow cannot be changed. The page shows it read-only with one action, **Start revision**; the server refuses every other change (content, settings, files, restore, publish, import) with a message that names it. Its owner, tags, places, links, comments and attachments can still be changed, and it can be withdrawn.
 - Starting a revision returns the workflow to Draft while the approved version stays in use, and approving the revision replaces it. **Restore** and **Publish to organisation** into an Approved workflow start a revision themselves.
 - A workflow can call only a workflow that has been approved.
 
 - Submitting and approving run the **flow check** and are refused while it reports an error. Each activity needs a failure connection, or the workflow needs a **default failure mode**; a connected process needs one start event, an end event and no unreachable or unfinished step. The **Flow check** button in the page toolbar counts the errors (else the warnings) and, with **Check workflow**, lists the problems at any time; choosing a problem opens its step. The button is offered only while the content can change (Draft, Under review, Archived or a revision), so an Approved workflow and a kept version show none. A refused submission or approval opens the list. Editing is never refused.
 - **Content needed to approve**, in the **Approval** card of **Workflow settings** (open it by its heading; it is closed until opened), decides whether a workflow with no steps is a warning (**Not required**) or an error (**Steps required**).
-- An Approved workflow that a later rule refuses (a called workflow archived since, for example) stays Approved and is marked **No longer valid**. The mark opens the list of problems, whose rows open the step; start a revision to correct them.
+- An Approved workflow that a later rule refuses (a called workflow withdrawn since, for example) stays Approved and is marked **No longer valid**. The mark opens the list of problems, whose rows open the step; start a revision to correct them.
 - A workflow that is Under review can still be changed and stays Under review, so it is approved as it then stands. An approval made from a page opened before the change is refused until the page is reloaded.
 - **Changes during review**, in the **Review** card of **Workflow settings**, can guard this. With the guard, a changed workflow shows **Changed since submission**, and where a separate approver is required, nobody who changed it during the review may approve it. The copy made at submission is in the version list. A project with no choice of its own follows its parent project, then the organisation, which may stop projects choosing; the guard is off until chosen. On the project's page each open card names where its value comes from (**Set on this project**, **Inherited from parent project**, **Inherited from organisation** or **Module default**), and **Use inherited value** returns a project's own choice to the inherited one. Where the organisation has stopped projects choosing, the value is shown as text with the reason.
 - An imported workflow always arrives as Draft.
 - **Publish to organisation** copies a project's workflow into an organisation workflow, which arrives as Draft, so the organisation's flow check and approval apply to it. Where a separate approver is required, the person who published it may not approve it.
-- A step can call another workflow. A called workflow cannot be archived or deleted until the calls are removed.
+- A step can call another workflow. A called workflow cannot be withdrawn or deleted until the calls are removed.
 - While an Approved workflow is revised, the approved version stays in use for callers and reports; the draft and the kept versions are chosen with the **Version N** pill. A project viewing an organisation workflow sees the approved version.
 - The **Version N** pill lists a copy kept for each move and each **Save version**. **Restore version as draft** returns the content to a copy as a draft.
 

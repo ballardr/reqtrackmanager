@@ -59,7 +59,7 @@ def test_the_list_exports_with_codes_and_status_and_a_filtered_export_keeps_only
     _, project, token = setup(client, admin_token, "Feedback Tables Export Co")
     first = create_request(client, token, project["id"], title="Keep me")
     second = create_request(client, token, project["id"], title="Rejected one")
-    transition(client, token, project_base(project["id"]), second["id"], "declined", "Not now.")
+    transition(client, token, project_base(project["id"]), second["id"], "rejected", "Not now.")
     resp = client.get(f"{_project_tier(project)}/export", headers=auth_headers(token))
     rows = _rows(resp)
     assert {r["code"]: r["status"] for r in rows} == {first["unique_code"]: "New", second["unique_code"]: "Rejected"}

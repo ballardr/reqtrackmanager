@@ -208,7 +208,7 @@ def _action_candidates(
         stmt = stmt.where(or_(RequirementAction.unique_code.ilike(like), RequirementAction.title.ilike(like)))
     return [
         ArtefactSummary(
-            id=a.id, project_id=a.project_id, label=f"{a.unique_code} {a.title}", status=a.outcome_status.value,
+            id=a.id, project_id=a.project_id, label=f"{a.unique_code} {a.title}", status="active",
             is_archived=a.is_archived,
         )
         for a in db.scalars(stmt.order_by(RequirementAction.unique_code).limit(limit + _SPARE)).all()

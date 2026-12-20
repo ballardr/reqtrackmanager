@@ -51,6 +51,7 @@ import {
   ARCHITECTURE_STATUS_LABEL, ARCHITECTURE_STATUS_TONE, type ArchitectureConnection, type ArchitectureElement,
   type ArchitectureRecordStatus, isOutOfUse,
 } from "./types";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 
 const STATUSES = Object.keys(ARCHITECTURE_STATUS_LABEL) as ArchitectureRecordStatus[];
 
@@ -62,7 +63,7 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
   const reference = useArchitectureReference(projectId);
 
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", STATUSES);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", STATUSES, LEGACY_STATUS_PARAMS);
   const [typeFilter, setTypeFilter] = useUrlText("type");
   const [elementFilter, setElementFilter] = useUrlText("element");
   const listSort = useListSort("connections", CONNECTION_SORT_KEYS, "code");
@@ -206,7 +207,7 @@ export function ProjectConnectionsPage({ chrome }: { chrome?: ArchitectureListCh
           emptyState={
             <p className="text-muted">
               {emptyBecauseOfOpenOnly
-                ? "No open connections. Untick Open only to include retired ones."
+                ? "No open connections. Untick Open only to include withdrawn ones."
                 : connections.length === 0 ? "No connections recorded for this project yet." : "No connections match these filters."}
             </p>
           }

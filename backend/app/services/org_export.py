@@ -57,6 +57,7 @@ from app.schemas.principal import PrincipalRef
 from app.services import (
     announcements,
     approval_separation,
+    bundle_outcomes,
     bundle_record_links,
     code_prefixes,
     group_membership,
@@ -251,6 +252,7 @@ def _write_org_bundle(db: Session, org: Organization, exported_by: User, zf: zip
     module_bundle_json[bundle_record_links.ORG_SECTION] = bundle_record_links.export_record_links(
         db, collected, project=None,
     )
+    module_bundle_json[bundle_outcomes.ORG_SECTION] = bundle_outcomes.export_record_outcomes(db, collected)
 
     member_rows = list(
         db.execute(
@@ -925,6 +927,10 @@ def import_org_bundle(
             db, restored, data.get(bundle_record_links.ORG_SECTION), organization_id=org.id, project=None,
             current_user=acting_user, users=users, warnings=warnings,
         )
+        bundle_outcomes.import_record_outcomes(
+            db, restored, data.get(bundle_outcomes.ORG_SECTION), project=None, organization_id=org.id,
+            current_user=acting_user, warnings=warnings,
+        )
 
     template_ref = data.get("default_template_project_ref")
     if template_ref and template_ref in project_id_by_ref:
@@ -1112,6 +1118,10 @@ def merge_org_bundle(
         bundle_record_links.import_record_links(
             db, restored, data.get(bundle_record_links.ORG_SECTION), organization_id=target_org.id, project=None,
             current_user=acting_user, users=users, warnings=warnings,
+        )
+        bundle_outcomes.import_record_outcomes(
+            db, restored, data.get(bundle_outcomes.ORG_SECTION), project=None, organization_id=target_org.id,
+            current_user=acting_user, warnings=warnings,
         )
 
     project_conflicts = [c for c in conflicts if c["kind"] == "project"]

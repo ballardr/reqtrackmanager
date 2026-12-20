@@ -161,13 +161,21 @@ class RequirementStatus(str, enum.Enum):
 
     There is no `COMPLETED` member: C-G-11 makes completion independent of lifecycle state, so it is an
     overlay marker on `Requirement.is_completed`/`completed_at`/`completed_by`, layered on `APPROVED`
-    (docs/decisions.md).
+    (docs/decisions.md). `WITHDRAWN` is the standard end state of an approved requirement that left force; its reason
+    (Archived, Superseded, Retired, Revoked) is the `RecordOutcome` overlay (`services.withdrawal`). Archiving an approved
+    requirement is a withdrawal with the reason Archived; the archive flag is a separate soft delete.
     """
+
+    @classmethod
+    def _missing_(cls, value: object) -> "RequirementStatus | None":
+        """Accepts the pre-standard value `archived` on input as `withdrawn` (a requirement that left force)."""
+        return cls.WITHDRAWN if value == "archived" else None
+
 
     DRAFT = "draft"
     REVIEWED = "reviewed"
     APPROVED = "approved"
-    ARCHIVED = "archived"
+    WITHDRAWN = "withdrawn"
 
 
 class ChangeRequestKind(str, enum.Enum):
@@ -199,14 +207,25 @@ class ProposedLinkOutcome(str, enum.Enum):
 
 
 class ChangeRequestStatus(str, enum.Enum):
-    """Lifecycle states for a change request (introduction, C-G-03)."""
+    """Lifecycle states for a change request (introduction, C-G-03).
+
+    `CANCELLED` is a request its creator pulled back before a decision; `WITHDRAWN` is an approved request that was taken out
+    of force afterwards (the standard end state, with a reason overlay). The pre-standard values `in_review` and the old
+    `withdrawn` (a pulled-back request) are accepted on input as `under_review` and `cancelled`.
+    """
 
     DRAFT = "draft"
     SUBMITTED = "submitted"
-    IN_REVIEW = "in_review"
+    UNDER_REVIEW = "under_review"
     APPROVED = "approved"
     REJECTED = "rejected"
+    CANCELLED = "cancelled"
     WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object) -> "ChangeRequestStatus | None":
+        """Accepts the pre-standard value `in_review` on input as `under_review`."""
+        return cls.UNDER_REVIEW if value == "in_review" else None
 
 
 class ArtefactType(str, enum.Enum):
@@ -291,15 +310,22 @@ class PermissionLevel(str, enum.Enum):
 
 
 class RequirementActionOutcome(str, enum.Enum):
-    """Lifecycle/outcome state of a `RequirementAction`.
+    """The legacy outcome of an action, accepted on input only.
 
-    A fixed enum, not an org/project-configurable definition table (unlike `ProjectStatusDefinition`,
-    `RequirementLinkTypeDefinition`, `ActionTypeDefinition`): like `RequirementReviewOutcome` and
-    `ChangeRequestStatus`, this lifecycle vocabulary does not vary per organisation or project.
+    An action has no outcome of its own; a result is recorded per requirement it serves (`ActionResultValue`,
+    `services.action_results`). Imports, bundles and API or MCP callers that send `outcome_status` have it applied as
+    a result on every use of the action: `completed` records Passed, `failed` records Failed and `pending` clears them.
     """
 
     PENDING = "pending"
     COMPLETED = "completed"
+    FAILED = "failed"
+
+
+class ActionResultValue(str, enum.Enum):
+    """The result of an action for one requirement it serves."""
+
+    PASSED = "passed"
     FAILED = "failed"
 
 

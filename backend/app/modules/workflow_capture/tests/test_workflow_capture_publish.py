@@ -374,6 +374,6 @@ def test_the_publisher_cannot_approve_what_they_published(client, admin_token):
     grant_project_role(client, token, project["id"], user_id, "workflow_author")
     # A colleague publishes a new version: neither the creator of the copy nor the new publisher may approve it.
     _published(client, colleague, base, workflow["id"])
-    assert _move(client, token, shared, made["id"], "in_review").status_code == 200
+    assert _move(client, token, shared, made["id"], "under_review").status_code == 200
     refused = _move(client, colleague, shared, made["id"], "approved")
     assert refused.status_code == 403, refused.text

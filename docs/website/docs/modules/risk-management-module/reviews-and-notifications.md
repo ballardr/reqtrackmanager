@@ -25,7 +25,7 @@ Each review is kept permanently with a **snapshot** of the Risk at that moment: 
 
 Rules:
 
-- A review can't be recorded on an archived or Closed Risk.
+- A review can't be recorded on an archived, Withdrawn or Completed Risk.
 - **Confirmed** is refused while any treatment *needs reassessment*: reassess it first, or record the review as **Reassessed**.
 - Reviews can't be edited or deleted.
 

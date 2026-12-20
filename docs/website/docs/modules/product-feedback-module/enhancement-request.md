@@ -39,18 +39,20 @@ stateDiagram-v2
     UnderReview --> Accepted
     UnderReview --> Rejected
     Accepted --> UnderReview: Return to review
-    Accepted --> Delivered: Mark delivered
+    Accepted --> Completed: Mark delivered
     Accepted --> Rejected
-    Delivered --> Accepted
-    Rejected --> New
-    New --> Duplicate: merge only
-    UnderReview --> Duplicate: merge only
-    Accepted --> Duplicate: merge only
+    Accepted --> Withdrawn: Withdraw (a reason)
+    Withdrawn --> Accepted: Reinstate
+    Completed --> Accepted: Reopen
+    Rejected --> New: Restart
+    New --> Rejected: merge only (a duplicate)
+    UnderReview --> Rejected: merge only (a duplicate)
+    Accepted --> Rejected: merge only (a duplicate)
 ```
 
 - **Rejecting needs a reason**, which is kept and shown on the request.
-- **Duplicate** is set only by [merging](./demand-and-merging.md#merging-duplicates), never by a status button, and can be undone.
-- **Delivered is your decision.** When every linked Requirement is complete, an accepted request shows a **Ready to deliver?** prompt, but nothing moves it automatically.
+- A duplicate is **Rejected** only by [merging](./demand-and-merging.md#merging-duplicates), never by a status button, with the canonical request as its successor, and the merge can be undone.
+- **Completed (delivered) is your decision.** When every linked Requirement is complete, an accepted request shows a **Ready to deliver?** prompt, but nothing moves it automatically.
 
 ## The list
 

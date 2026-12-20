@@ -65,7 +65,7 @@ from app.services.requirements import LOCKED_STATUSES, requires_change_request_f
 # Above this many links the per-artefact project lookup is skipped.
 MAX_PROJECT_SCAN = 1000
 
-_PENDING_STATUSES = (ChangeRequestStatus.DRAFT, ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.IN_REVIEW)
+_PENDING_STATUSES = (ChangeRequestStatus.DRAFT, ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.UNDER_REVIEW)
 
 DeleteMode = Literal["reassign", "remove_links"]
 

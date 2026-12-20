@@ -96,6 +96,7 @@ from app.routers import (
     stage_workflows,
     system,
     tags,
+    withdrawal,
     ws,
 )
 from app.services import after_commit, markdown_fields, pubsub, reading_terms, report_font_catalogue, secret_keys
@@ -481,6 +482,8 @@ app.include_router(record_subscriptions.router)
 app.include_router(record_subscriptions.org_router)
 app.include_router(record_reviews.router)
 app.include_router(record_reviews.org_router)
+app.include_router(withdrawal.router)
+app.include_router(withdrawal.org_router)
 app.include_router(org_record_tables.router)
 app.include_router(record_list_report.router)
 app.include_router(files.router)

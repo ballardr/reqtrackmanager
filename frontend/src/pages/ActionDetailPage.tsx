@@ -10,9 +10,8 @@ import type {
   OrgUser,
   PrincipalRef,
   RequirementAction,
-  RequirementActionOutcome,
 } from "../api/types";
-import { principalRef, REQUIREMENT_ACTION_OUTCOME_LABEL, savedPrincipalDisplay } from "../api/types";
+import { principalRef, savedPrincipalDisplay } from "../api/types";
 import { ArtefactLinksPanel } from "../components/ArtefactLinksPanel";
 import { RecordActivity } from "../components/RecordActivity";
 import { recordActivityKey } from "../components/recordActivityKey";
@@ -29,14 +28,13 @@ import { Badge } from "../components/Badge";
 import { RecordHeader } from "../components/RecordHeader";
 import { useConfirmedAction } from "../components/useConfirmedAction";
 import { ActionFields } from "../components/ActionFields";
-import { LabeledSelect } from "../components/LabeledSelect";
+import { ActionResultsCard } from "../components/ActionResultsCard";
 import { useLoadOnChange } from "../hooks/useLoadOnChange";
 import { DetailCard } from "../components/DetailCard";
 
 /**
- * Detail view for a single requirement action: an editable outcome-status control (a transition away from "pending"
- * stamps `completed_at` / `completed_by` server-side, see `RequirementActionUpdate`), the requirements this action is
- * linked to (the reverse of `RequirementDetailPage.tsx`'s Actions card), its file attachments (`FileAttachmentList`,
+ * Detail view for a single requirement action: its fields, the result recorded for each requirement it serves
+ * (`ActionResultsCard`; an action has no outcome state of its own), its file attachments (`FileAttachmentList`,
  * always enabled: actions have no lock concept) and the shared `ArtefactCommentsSection`.
  */
 export function ActionDetailPage() {
@@ -126,25 +124,6 @@ export function ActionDetailPage() {
       });
       formDirtyRef.current = false;
       showToast(strings.mutation.success("action", strings.mutation.past.save));
-      reload();
-    } catch (err) {
-      setSaveError(err instanceof Error ? err.message : strings.common.error);
-    }
-  }
-
-  async function setOutcome(outcome: RequirementActionOutcome) {
-    setSaveError(null);
-    try {
-      await api.patch(`/api/v1/projects/${projectId}/actions/${actionId}`, {
-        title: form.title,
-        description: form.description,
-        action_type_id: form.actionTypeId,
-        assignee: form.assignee,
-        due_date: form.dueDate || null,
-        outcome_status: outcome,
-      });
-      formDirtyRef.current = false;
-      showToast(strings.mutation.success("outcome", strings.mutation.past.update));
       reload();
     } catch (err) {
       setSaveError(err instanceof Error ? err.message : strings.common.error);
@@ -279,22 +258,11 @@ export function ActionDetailPage() {
                 {strings.common.save}
               </button>
             )}
-            <LabeledSelect helpNotNeeded
-              label={strings.actions.outcome}
-              value={action.outcome_status}
-              onChange={(next) => setOutcome(next as RequirementActionOutcome)}
-              options={(["pending", "completed", "failed"] as RequirementActionOutcome[]).map((o) => ({
-                value: o, label: REQUIREMENT_ACTION_OUTCOME_LABEL[o],
-              }))}
-              placeholder={null}
-              disabled={action.is_archived}
-            />
-            {action.completed_at && (
-              <span className="text-muted" style={{ fontSize: "0.85rem" }}>
-                {strings.actions.completedAt}: {new Date(action.completed_at).toLocaleString()}
-              </span>
-            )}
           </DetailCard>
+
+          {projectId && (
+            <ActionResultsCard projectId={projectId} action={action} disabled={action.is_archived} onChanged={setAction} />
+          )}
 
           <DetailCard heading={strings.requirements.attachments} rank="supporting">
             <FileAttachmentList files={files} onUpload={uploadFile} onRemove={removeFile} />

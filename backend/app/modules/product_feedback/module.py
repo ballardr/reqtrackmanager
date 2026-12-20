@@ -143,6 +143,7 @@ MODULE_DEFINITION = ModuleDefinition(
     record_tables=RECORD_TABLES,
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
+    approved_change={"enhancement_request": "new_version"},
     read_only_routes=frozenset({("POST", "/api/v1/projects/{project_id}/modules/product_feedback/score-preview")}),
     seed_hooks=(
         SeedHook("demo", "records", "app.modules.product_feedback.seed_demo:seed_records", 70),

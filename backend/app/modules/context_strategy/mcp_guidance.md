@@ -1,11 +1,11 @@
 Capture the "why" above requirements: strategies, future states, pain points, guiding principles and open questions.
 
 Five artefact types, each with its own lifecycle (read the current `status` before choosing a transition tool):
-- **Strategy**: `draft` -> `proposed` -> `under_review` -> `approved` -> `active` -> `superseded` / `retired`.
+- **Strategy**: `draft` -> `proposed` -> `under_review` -> `approved` -> `active` -> `withdrawn` (reason Superseded or Retired; `reinstate` brings it back).
 - **Future state**: same shape as strategy.
-- **Guiding principle**: `draft` -> `proposed` -> `approved` -> `active` -> `superseded` / `retired`.
-- **Pain point**: `submitted` -> `triaged` -> `accepted` -> `addressed` -> `closed`; also `rejected` or `duplicate`.
-- **Open question**: `open` -> `investigating` -> `ready_for_decision` -> `resolved`, or `withdrawn`.
+- **Guiding principle**: `draft` -> `proposed` -> `approved` -> `active` -> `withdrawn`.
+- **Pain point**: `submitted` -> `triaged` -> `accepted` -> `addressed` -> `completed`; also `rejected` (a duplicate is rejected with its original as successor) or `withdrawn`.
+- **Open question**: `open` -> `investigating` -> `ready_for_decision` -> `completed`, or `cancelled`.
 
 A person may skip steps of a record's lifecycle in the application (a project setting, with a reason); an MCP tool never does. A refused move names the allowed next states: choose one of those.
 

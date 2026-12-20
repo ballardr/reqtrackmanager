@@ -85,8 +85,11 @@ def bundle_name(value: Any, default: str) -> str:
 
 
 def bundle_value(enum_class: type[enum.Enum], value: Any, default: str) -> str:
-    """An enum value from a bundle, `default` when it is not one."""
-    return value if value in {member.value for member in enum_class} else default
+    """An enum value from a bundle (a legacy spelling the enum still reads counts), `default` when it is not one."""
+    try:
+        return str(enum_class(value).value)
+    except (ValueError, TypeError):
+        return default
 
 
 def bundle_position(value: Any) -> int:

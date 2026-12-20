@@ -28,7 +28,7 @@ from app.modules.product_feedback.channels import channels_by_request
 from app.modules.product_feedback.demand import EMPTY_DEMAND, Demand, compute_demand
 from app.modules.product_feedback.enums import EnhancementRequestScope, EnhancementRequestStatus
 from app.modules.product_feedback.labels import REQUEST_STATUS_LABEL, REQUEST_STATUS_TONE, request_status_label
-from app.modules.product_feedback.loop import CLOSED_STATUSES, informed_by_request
+from app.modules.product_feedback.loop import CLOSED_STATUSES, informed_by_request, merged_duplicate_ids
 from app.modules.product_feedback.models import EnhancementRequest, EnhancementRequestVersion
 from app.modules.product_feedback.ratings import RatingContext, RequestScore, load_rating_context, score_levels
 from app.modules.product_feedback.relationships import NO_LINKS, PAIN_POINT_TYPE, REQUIREMENT_TYPE, RequestLinks, compute_links
@@ -67,7 +67,7 @@ _S = EnhancementRequestStatus
 #: Statuses F4 is about: a request nobody has decided on yet.
 TRIAGE_STATUSES = frozenset({_S.NEW, _S.UNDER_REVIEW})
 #: Statuses F2 lists besides the open ones when asked (`include_closed`); a merged duplicate is never listed.
-CLOSED_LISTED_STATUSES = frozenset({_S.DELIVERED, _S.DECLINED})
+CLOSED_LISTED_STATUSES = frozenset({_S.COMPLETED, _S.REJECTED})
 INBOX = "Inbox"
 NOT_SCORED = "Not scored"
 _CLIP = 300
@@ -176,7 +176,7 @@ def _load_rows(
         .join(EnhancementRequestVersion, EnhancementRequestVersion.request_id == EnhancementRequest.id)
         .where(
             where, EnhancementRequest.is_archived.is_(False), EnhancementRequestVersion.valid_to.is_(None),
-            EnhancementRequestVersion.status.in_(statuses),
+            EnhancementRequestVersion.status.in_(statuses), EnhancementRequest.id.not_in(merged_duplicate_ids()),
         )
     ).all()
     rows = [RequestRow(request, version, by_id.get(request.project_id) if request.project_id else None) for request, version in pairs]
@@ -430,7 +430,7 @@ def _open_loops(db: Session, ctx: ReportContext) -> list[tuple[RequestRow, int, 
 
 
 def collect_close_the_loop(db: Session, ctx: ReportContext) -> ReportResult:
-    """F3 — delivered or rejected requests whose requesters have not all been told.
+    """F3 — completed or rejected requests whose requesters have not all been told.
 
     Args:
         db: Database session.
@@ -446,7 +446,7 @@ def collect_close_the_loop(db: Session, ctx: ReportContext) -> ReportResult:
         group=lambda entry: entry[0].project_name,
     )
     result = _result(ctx, "f3", "Close the loop", eligible=len(projects), notes=[
-        "Delivered or rejected requests with at least one requester not marked as told. Nothing is sent to anyone: "
+        "Completed or rejected requests with at least one requester not marked as told. Nothing is sent to anyone: "
         "a triager tells the person and ticks them off on the request page.",
         "Requesters are not named here (their names are personal data); open the request to see who to tell. "
         "The organisation inbox is left out: an inbox request has no requesters.",
@@ -455,7 +455,7 @@ def collect_close_the_loop(db: Session, ctx: ReportContext) -> ReportResult:
     table = [
         [
             _code(ctx, row), row.version.title, row.project_name, _status_text(row), str(pending), str(told), mix,
-            _clip(row.version.decline_reason) if row.version.status == _S.DECLINED else "", row.owner, row.tags,
+            _clip(row.version.decline_reason) if row.version.status == _S.REJECTED else "", row.owner, row.tags,
         ]
         for row, pending, told, mix in loops
     ]
@@ -463,8 +463,8 @@ def collect_close_the_loop(db: Session, ctx: ReportContext) -> ReportResult:
     result.metrics = [
         ReportMetric("Requests with an open loop", len(loops), gap=True),
         ReportMetric("Requesters still to tell", sum(pending for _, pending, _, _ in loops), gap=True),
-        ReportMetric("Delivered", sum(row.version.status == _S.DELIVERED for row, *_ in loops)),
-        ReportMetric("Rejected", sum(row.version.status == _S.DECLINED for row, *_ in loops)),
+        ReportMetric("Completed", sum(row.version.status == _S.COMPLETED for row, *_ in loops)),
+        ReportMetric("Rejected", sum(row.version.status == _S.REJECTED for row, *_ in loops)),
     ]
     result.data = _items(ctx, [row for row, *_ in loops])
     return result
@@ -590,7 +590,7 @@ def collect_problem_demand(db: Session, ctx: ReportContext) -> ReportResult:
         The report; `data` is `{"items": [{id, project_id, code, title}]}` (the Pain Points, most requested first;
         `code` is the Pain Point's own label).
     """
-    projects, rows, _ = _load_rows(db, ctx, frozenset(_S) - {_S.DUPLICATE, _S.DECLINED})
+    projects, rows, _ = _load_rows(db, ctx, frozenset(_S) - {_S.REJECTED, _S.WITHDRAWN})
     by_project: dict[uuid.UUID, dict[uuid.UUID, list[RequestRow]]] = defaultdict(lambda: defaultdict(list))
     for row in rows:
         if row.project is None:

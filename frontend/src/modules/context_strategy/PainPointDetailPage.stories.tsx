@@ -198,23 +198,23 @@ export const AcceptedOffersAddress: Story = {
   },
 };
 
-export const AddressedOffersClose: Story = {
+export const AddressedOffersComplete: Story = {
   beforeEach: () => mockDetailApis(painPoint({ status: "addressed" })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByRole("button", { name: "Next step: Closed" })).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByRole("button", { name: "Next step: Completed" })).toBeInTheDocument());
     const names = await recordActionNames(canvas, "Pain Point");
-    await expect(names[0]).toBe("Promote to Closed");
+    await expect(names[0]).toBe("Promote to Completed");
   },
 };
 
-export const ClosedIsLockedNoNewEvidence: Story = {
-  beforeEach: () => mockDetailApis(painPoint({ status: "closed", is_locked: true })),
+export const CompletedIsLockedNoNewEvidence: Story = {
+  beforeEach: () => mockDetailApis(painPoint({ status: "completed", is_locked: true })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument());
     await expect(canvas.getByText(/new evidence can no longer be added/)).toBeInTheDocument();
-    await expect(currentLifecycleStep(canvasElement)).toBe("Closed");
+    await expect(currentLifecycleStep(canvasElement)).toBe("Completed");
     await expect(canvas.getAllByRole("img", { name: /^Locked/ }).length).toBeGreaterThan(0);
     await expect(canvas.queryByRole("button", { name: /^Next step/ })).not.toBeInTheDocument();
   },

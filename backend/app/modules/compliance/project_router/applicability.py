@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app.models.notification import NotificationType
 from app.models.user import User
-from app.modules.compliance.enums import ComplianceApplicability, ComplianceStatus
+from app.modules.compliance.enums import ComplianceApplicability, ComplianceApprovalState, ComplianceStatus
 from app.modules.compliance.project_router._shared import (
     _get_pcr_or_404,
     _get_project_compliance_or_404,
@@ -144,6 +144,8 @@ def update_requirement_assessment(
     automatically and logs the previous/new value (§16: "who changed the
     compliance state... previous state... new state")."""
     project_compliance, pcr = _get_pcr_or_404(db, project_id, project_compliance_id, pcr_id)
+    if pcr.approval_state == ComplianceApprovalState.WITHDRAWN:
+        raise HTTPException(status.HTTP_409_CONFLICT, "A withdrawn assessment is frozen. Reinstate or restart it first.")
     if payload.compliance_status == ComplianceStatus.NON_COMPLIANT and not payload.justification.strip():
         raise HTTPException(
             status.HTTP_400_BAD_REQUEST, "A justification is required to mark a requirement Non-Compliant."

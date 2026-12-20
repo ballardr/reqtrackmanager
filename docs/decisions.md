@@ -25717,7 +25717,7 @@ The plan is `docs/plans/platform-review-2026-12-b-plan.md`. The report is `docs/
 | Navigation labels (F10) | Plural for a list, sentence case for section, rail and tab labels, stated in the style guide with a check (Phase 2b); project addresses stay as released. | User (rule), Agent (addresses) |
 | Settings location (F11) | Accepted: a Standard is perpendicular to projects, so Standard settings are the counterpart of project settings and stay on their own page; settings group names stay. | User |
 | Evidence tag filter (F12) | Fix: the backend already takes `TagFilter`; the list lacks the filter field (Phase 2b). | Agent |
-| MCP shapes, documentation depth (F13, F14) | Covered by Phase 11 and Phase 16 (System Architecture gains its Known limitations and MCP pages). | Agent |
+| MCP shapes, documentation depth (F13, F14) | Covered by Phase 11 and Phase 19 (System Architecture gains its Known limitations and MCP pages). | Agent |
 | Browser specifications (F15) | A route coverage check, then the missing specifications for Traceability, Workflow Capture and Risk (Phase 2h). | User |
 | Backend layout (F16) | Accepted: not visible to a user; moving released module files churns imports and history for no behaviour. | Agent |
 | Editor behaviour parity (F17) | Raised by the user after the first pass (Workflow Capture autosaves, System Architecture editors do not): survey every editor and record action, triage, then fix (Phase 2i). | User |
@@ -26110,3 +26110,68 @@ Legacy values stay accepted on input without an end date: imports, bundles, poli
 A record that is not approved cannot be withdrawn (409); archiving an approved record withdraws it with the reason Archived and archiving a draft only flags it; Reinstate works inside the window and is refused after it; the window merges to the shortest applying source and a project cannot lengthen a profile's; Reinstate needs the approval right (the manage right where there is no gate), honours a policy that widens or restricts, follows separation and needs a comment; a Superseded record cannot be reinstated while its successor is in force; Reinstate restores the same version; a Withdrawn record cannot be edited; Restart returns a Withdrawn, Rejected or Cancelled record to Draft; a Completed record reopens to its previous state; a duplicate is Rejected with its successor and unmerging restores it; Revoked needs a note; an organisation reason name carries its kind's behaviour, a project hides and restores it and a child project falls back to its ancestor's; per type a withdrawal with each reason and the entry guard and approval rules unchanged; the Action results migration up and down on populated data (Pending, Completed, Failed, and an action with no requirement) and a partial failure on one requirement of an action; migration up and down on every type with counts, reasons, links and versions; project and organisation bundles exported before the change import correctly and a round trip keeps the overlay; legacy CSV, filter, API and MCP values are accepted; every registry completeness test passes; Storybook for the Withdraw dialog, the Restart and Reopen rows and the lifecycle track branch states; Playwright withdrawing a record of at least four types from different areas, restarting a rejected one and recording a result on an Action.
 
 **Verification.** The inventory was read from the registered `LifecycleDefinition`s and each type's transition table (`docs/consistency-report.md`, "Lifecycle vocabulary"); the two diagrams parse with the project's Mermaid parser. Nothing was built, so no test ran. Identify, verify and remediate review for the security-relevant parts (Withdraw and Reinstate are approval acts, the freeze is a central guard rather than a per-type check, an organisation reason name never carries behaviour, a withdrawal never crosses organisations) is part of Phase 3c and the plan's security review.
+
+## Platform review, December 2026 (second review): Phase 3c, standard end states: build and migration (2026-12-20)
+
+Built as designed in "Phase 3b, standard end states: design", for every registered record type. This entry records the build decisions, the measured effects and the verification; the design stands.
+
+### What was built
+
+| Area | Outcome |
+| --- | --- |
+| State kinds | `LifecycleDefinition.state_kinds` carries `approved`, `completed`, `withdrawn`, `cancelled` and `rejected` for every type; `registry.end_states`, `state_kind` and `approved_states` read them. The review adapters' `closed_statuses` and the health and baseline readers use the kinds. |
+| Overlay | `record_outcomes` (reason kind and name, note, successor, previous state and version, who and when), exactly one of project or organisation set; `services/withdrawal.py` is the only writer (`withdraw`, `reinstate`, `restart`, `reopen`, `archive_record`, `unarchive_record`). Archive of an approved record is a withdrawal with the reason Archived; of any other record it sets the flag only. |
+| Moves | Generic routes under `/artefacts/{type}/{id}/` (`end-state`, `withdraw`, `archive`, `reinstate`, `restart`, `reopen`) for projects and organisations, gated by the type's own entry guard (`entry_guard`, `organization_entry_guard`); an approval gate and the separation rules are unchanged. Revoked requires a note; a superseded withdrawal may name a successor. |
+| Reasons and window | `withdrawal_reason_definitions` and `project_withdrawal_reasons` on `TypeVocabulary` (hide and restore in a project, nested-project fallback); the reinstate window is a setting of the organisation, of the project and of a governance profile; the shortest applying value wins and the default is 7 days. |
+| Migration | Core migration 0235 (requirements, change requests, actions) and one migration per module (0236 Stakeholders, 0237 Decisions, 0238 Risk, 0239 Context & Strategy, 0240 Product Feedback, 0241 Traceability, 0242 Architecture, 0243 Workflow Capture) built on `services/end_state_migration.py`, each with a downgrade that maps back by reason kind. `in_review` becomes `under_review` (change request, Workflow), `declined` becomes `rejected`, `duplicate` becomes `rejected` with a successor. Compliance needs none (its Withdrawn state is new). |
+| Action results | `requirement_action_results` replaces `outcome_status`; one result per requirement an action serves, shown in `ActionResultsCard`, the Actions list and the MCP tools (`record_action_result`, `clear_action_result`). |
+| Bundles and templates | A `record_outcomes` section in the project and organisation bundles (`services/bundle_outcomes.py`, built on the link keys of `services/bundle_record_links.py`, so a module declares nothing); an overlay for a record that did not land in a matching end state is skipped with a warning. A template copy starts every record as a draft and carries no outcome. Bundles exported before the change import: a legacy `archived` or `retired` status maps to Withdrawn with the reason. |
+| Frontend | `useEndStateActions` and the shared `WithdrawDialog`, `RecordOutcomeNote` under the record title (reason, note, reinstate date), the lifecycle track's branch states, label maps for every new state, `WithdrawalSettingsPanels` for the reasons and the window, `ActionResultsCard`. |
+| Legacy input | Old values stay accepted without an end date (enum `_missing_`, request validators, CSV and filter parameters, MCP arguments). Output uses the new values only. |
+
+### Decisions made in this phase
+
+| Decision | Outcome | Decided by |
+| --- | --- | --- |
+| `lock_row_for_update` does not lock a row twice | A row this transaction already locked is not locked again (`Session.info`, cleared when any transaction or savepoint ends, because a rolled-back savepoint releases its locks). A path that locks its row and then calls the generic withdrawal, which must also lock for the routes that did not, otherwise paid for the statement and discarded the request's kept lookups twice. | Agent |
+| Write ceilings after the change | Retiring a Persona, Stakeholder or Need (the `retire` move, which now withdraws with a reason and writes the outcome, its audit event and the announcement) runs 64, 63 and 59 statements (was 50, 49 and 45); archiving a Workflow runs 113 (was 97); an Action create and edit run 28 and 23 (were 26 and 21), for the results read the response needs. The ceilings are set to what runs; each added statement is the withdrawal's own write or read. | Agent |
+| Types with no approval step offer Withdraw from Active | Follows the design (Active has the `approved` kind), so a rule asking for approved far-end records judges them. | User (design answer) |
+| Four existing tests were failing on the branch before this phase and were corrected with it | The CI gate test read a `--exit-code 1` loop the workflow replaced with `scripts/image_scan_gate.py`; the pre-commit hook test lacked the route-specification stub; the governance seam test claimed `decision` for its fake review adapter, which the Decisions module owns; the requirement list test expected a commenter not to watch the record, though a first comment subscribes the commenter. Each test now states the behaviour the product has. | Agent |
+| Name collisions that made the version-writer lock scan fail | The scan matches function names, so Risk's `record_review` (renamed `record_risk_review`) and the Risk demo seed's `transition_risk` (renamed `move_risk_through`) no longer collide with the shared review service and the Risk transition. The three `move` closures that call a version writer lock the row first (Product Feedback, Risk, Stakeholders). | Agent |
+
+### Security review (identify, verify, remediate)
+
+- **Authorization:** every end-state route resolves the record's owner and runs the type's entry guard for the target state before any change; a record of another project or organisation is a 404; a named successor must be a record of the same organisation (a record of another organisation is refused as not existing, found while verifying: the first build checked only that the record exists, `test_a_successor_of_another_organisation_is_refused`). `tests/test_withdrawal.py` covers a draft (409), Revoked without a note (422), a closed window (409) and a frozen withdrawn record.
+- **Audit:** every move writes one audit event with the states, reason kind and whether a note exists, never the note text; the overlay and the reasons carry no Restricted-classified value.
+- **Tenant isolation:** the overlay carries exactly one of project and organisation, and `delete_outcomes` runs when a record is deleted; the bundle import resolves a record only through the keys of the import itself.
+- **Concurrency:** the version writers lock the row before reading the current version (`tests/test_versioned_update_locks.py`).
+
+### Tests
+
+`tests/test_withdrawal.py` (each reason, Revoked, draft refused, reinstate, restart, window, frozen record, reasons, bundle round trip, overlay ignored for a record not in an end state), `tests/test_standard_end_states.py` (registry completeness), `tests/test_end_state_migration.py` (downgrade and upgrade on populated data), `tests/test_action_results.py`, the changed module suites, Storybook for the dialog, the header outcome and the settings panels, and `tests/playwright/tests/end-states.spec.ts` (four types withdrawn, reinstate, restart, Revoked).
+
+### Found and fixed while verifying (Decided by: Agent)
+
+| Finding | Fix |
+| --- | --- |
+| The Requirement page never passed `endState` to `RecordHeader`, so no Withdraw row existed for the one type the Playwright spec withdrew first | Passed `endState` (reload on change, `REQUIREMENT_STATUS_LABEL`); a Requirement's lifecycle track names Withdrawn as its off-path step. |
+| A refused withdrawal (a parent element with a child in use, a called workflow) showed a toast and left the dialog open with no reason beside its Withdraw button | `useEndStateActions` throws the refusal to `WithdrawDialog`, which shows it in its header; story `RefusedWithdrawalShowsItsReason`. |
+| The header showed no outcome | `RecordOutcomeNote` under the title (reason, note, reinstate date or closed window). |
+| A named successor was only checked for existence | Same-organisation check, above. |
+| The reinstate window help said a project follows its parent then the organisation | It is the shortest applying value, default 7 days; help text and documentation corrected. |
+| `WithdrawalSettingsPanels` held a `react-hooks/exhaustive-deps` suppression and `WithdrawDialog` set state in an effect | `useLoadOnChange` and a derived `searching` value; no suppression remains. |
+
+Playwright (`--no-deps`, the default project, two workers): `end-states.spec.ts` (withdraw a Requirement, Stakeholder, Persona and Pain Point; reinstate; restart; Revoked needs a note; a project shortens the window and hides an organisation reason) and the nine edited specs pass. Two single failures did not repeat: a login that answered 401 for a seeded persona right after a failed run of the global-state specs, and one `persona-lifecycle` heading wait (18 repeats at three workers all passed); neither was reproduced, so neither has a root cause yet. The e2e stack stopped when the Docker disk filled (`No space left on device`), which is the known build-cache trap.
+
+A local database on an earlier build of this branch must be reset: migration 0235 was edited in place because it had not been released.
+
+## Platform review, December 2026 (second review): review items 18 and 19 added (2026-12-20)
+
+Two review items were added to `docs/plans/platform-review-2026-12-b-plan.md` as Phases 12 to 14; the phases that followed move to 15 to 21.
+
+| Decision | Outcome | Decided by |
+| --- | --- | --- |
+| D17 | A record that never was approved (a draft or in review) is **Abandoned**, not archived; the reason is an overlay with organisation-defined names (for example "Did not follow policy X"); lifecycle states are normalised as far as the kinds allow. | User (direction) |
+| D17 details | Abandoned is the Cancelled kind (D13) widened to every type and renamed, not a sixth kind; Abandoned means never approved, Withdrawn was approved. Closed reason kinds (Not needed, Replaced, Inactive, Other) and the `draft` and `under_review` kinds are proposals signed off in Phase 12. The unreleased Phase 3c Cancelled kind is renamed in place. Replaces the Phase 3b answer that every other type abandons a draft by Archive. | Agent (proposed) |
+| D18 | A bot reminds when a record that is not approved has had no activity for x days and may abandon it after y days. | User (direction) |
+| D18 details | A lifecycle-policy pair, off by default, shortest applying value wins; the reminder through the review engine and `notify`, an optional comment by a reserved system actor that never counts as activity; "Still needed" counts as activity; automatic abandon uses the reason kind Inactive, is audited with the system as actor and is reversed by Restart. Signed off at the start of Phase 14. | Agent (proposed) |

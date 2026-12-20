@@ -12,7 +12,7 @@ flowchart LR
     P["Project workflow"] -- "Publish to organisation" --> O["Organisation workflow<br/>(Draft copy)"]
     S["Workflow"] -- "Copy workflow" --> C["New draft<br/>fresh step codes"]
     C -. "Replaces" .-> S
-    C -- "approved" --> X["Source archived<br/>(unless called)"]
+    C -- "approved" --> X["Source withdrawn<br/>(Archived, unless called)"]
 ```
 
 ## Calling another workflow
@@ -27,7 +27,7 @@ A step's **Calls** field names the workflow carried out as that step. The step i
 - **Only an Approved workflow can be called.** A draft that was never approved cannot, and a workflow with a revision pending counts as Approved, because its approved version is served.
 - **No loops.** A call that would lead back to the caller is refused when saved, and the flow check reports one that arises later.
 - **Only a task without child steps can call a workflow.**
-- **A called workflow cannot be archived or deleted while it is called.** The **Used by** list names the callers the reader may see and counts the rest.
+- **A called workflow cannot be withdrawn or deleted while it is called.** The **Used by** list names the callers the reader may see and counts the rest.
 - **Visibility is checked at every hop.** A reader who cannot open a called workflow, including through a token limited to other projects, sees a locked reference that names nothing, and a target outside the allowed set is refused with the same answer as a missing one.
 - A step opens the workflow it calls, and the page offers a link back to the caller.
 
@@ -55,9 +55,9 @@ A step's **Calls** field names the workflow carried out as that step. The step i
 
 A workflow can state that it **replaces** others of the same project, from **Replaces…** in its menu or the copy dialog; the other side reads **Replaced by**. The link is a *Supersedes* link in the Links panel.
 
-- When the replacing workflow is approved, each replaced workflow is **archived** by that approval.
-- A replaced workflow is **not** archived while another workflow calls it, or when the approver may not archive it. The approval stands either way, and the result of each archive, with its reason, is recorded.
-- If the replacing workflow is already Approved when the link is made, the archive happens at once.
+- When the replacing workflow is approved, each replaced workflow is **withdrawn** by that approval, with the reason Archived.
+- A replaced workflow is **not** withdrawn while another workflow calls it, or when the approver may not withdraw it. The approval stands either way, and the result of each withdrawal, with its reason, is recorded.
+- If the replacing workflow is already Approved when the link is made, the withdrawal happens at once.
 
 ## Related records
 

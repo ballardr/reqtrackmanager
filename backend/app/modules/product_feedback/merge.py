@@ -2,8 +2,8 @@
 Module: modules.product_feedback.merge
 
 Merging a duplicate request into a canonical one, and reversing it.
-`merge_requests` records an `EnhancementRequestMerge` and marks the duplicate
-`DUPLICATE`; `unmerge_request` restores its previous status. Nothing is copied:
+`merge_requests` records an `EnhancementRequestMerge` and Rejects the duplicate with the
+canonical request as its successor; `unmerge_request` restores its previous status. Nothing is copied:
 demand is derived from the active merges, so unmerging ends the row.
 - Same tier and owner only; no chains; only an open request can be merged away.
 - Nothing commits or checks the role; the caller owns both.
@@ -21,7 +21,8 @@ from app.models.user import User
 from app.modules.product_feedback.enums import EnhancementRequestStatus
 from app.modules.product_feedback.labels import request_status_label
 from app.modules.product_feedback.models import EnhancementRequest, EnhancementRequestMerge
-from app.modules.product_feedback.service import apply_new_version, get_current_version
+from app.modules.product_feedback.service import REQUEST_ARTEFACT_TYPE, apply_new_version, get_current_version
+from app.services import withdrawal
 
 _S = EnhancementRequestStatus
 
@@ -72,9 +73,8 @@ def merge_requests(
         raise ValueError("Only requests of the same project (or the same organisation inbox) can be merged.")
     if canonical.is_archived or duplicate.is_archived:
         raise ValueError("An archived request cannot be merged; unarchive it first.")
-    canonical_version = get_current_version(db, canonical.id)
     duplicate_version = get_current_version(db, duplicate.id)
-    if canonical_version.status == _S.DUPLICATE:
+    if active_merge_of(db, canonical.id) is not None:
         raise ValueError(f"{canonical.unique_code} is itself a duplicate; merge into the request it duplicates.")
     if db.scalar(select(EnhancementRequestMerge.id).where(
         EnhancementRequestMerge.canonical_id == duplicate.id, EnhancementRequestMerge.unmerged_at.is_(None),
@@ -93,10 +93,14 @@ def merge_requests(
     )
     db.add(merge)
     apply_new_version(
-        db, duplicate, duplicate_version, actor, changes={"status": _S.DUPLICATE},
+        db, duplicate, duplicate_version, actor, changes={"status": _S.REJECTED, "decline_reason": ""},
         change_note=f"Merged into {canonical.unique_code} as a duplicate." + (f" {note}" if note else ""),
     )
     db.flush()
+    withdrawal.record_rejection_successor(
+        db, actor, REQUEST_ARTEFACT_TYPE, duplicate.id, previous_state=duplicate_version.status.value,
+        successor_type=REQUEST_ARTEFACT_TYPE, successor_id=canonical.id,
+    )
     return merge
 
 
@@ -125,5 +129,6 @@ def unmerge_request(db: Session, duplicate: EnhancementRequest, actor: User) -> 
         db, duplicate, get_current_version(db, duplicate.id), actor, changes={"status": merge.prior_status},
         change_note=f"Unmerged from {canonical.unique_code if canonical else 'its canonical request'}.",
     )
+    withdrawal.delete_outcomes(db, REQUEST_ARTEFACT_TYPE, [duplicate.id])
     db.flush()
     return merge

@@ -52,8 +52,9 @@ _CREATE_BODY = [
 ACTION_MCP_GUIDANCE = (
     "Actions: an action is a task (a review, a test) with its own code, owned by the project and linked to the "
     "requirements it serves. Read the project's action types with `list_action_types`, create with `create_action` (or "
-    "`create_and_link_action` to link it at once), and record the result by sending `outcome_status` to `update_action` "
-    "(`pending`, `completed` or `failed`; completing stamps who and when). A link to a requirement that is approved is "
+    "`create_and_link_action` to link it at once), and record the result for each requirement the action serves with "
+    "`record_action_result` (Passed or Failed, with a note; `clear_action_result` removes one). An action has no outcome "
+    "of its own, so the same action can pass for one requirement and fail for another. A link to a requirement that is approved is "
     "refused (409): such a change goes through a change request. Archiving hides an action without losing its history. "
     "`move_requirement` changes where a requirement sits in its list and is allowed only while the current stage is in "
     "an open status."
@@ -71,20 +72,23 @@ ACTION_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
     McpToolDefinition(
         name="list_actions",
         description=(
-            "Lists the project's actions with their code, type, outcome, assignee, due date and comment count. Archived "
+            "Lists the project's actions with their code, type, results (`result_summary`), assignee, due date and comment count. Archived "
             "actions are left out unless `include_archived` is true."
         ),
         toolset=_TOOLSET, method="GET", path_template="/api/v1/projects/{project_id}/actions",
         params=[
             _PROJECT,
-            _param("outcome_status", "string", "query", "Only actions with this outcome: `pending`, `completed` or `failed`."),
+            _param(
+                "outcome_status", "string", "query",
+                "Only actions by result: `failed` (a Failed result), `completed` (every use Passed) or `pending` (a use with no result).",
+            ),
             _param("action_type_id", "uuid", "query", "Only actions of this kind. Find it with `list_action_types`."),
             _param("include_archived", "boolean", "query", "True to include archived actions. Default false."),
         ],
     ),
     McpToolDefinition(
         name="get_action",
-        description="Reads one action: its code, type, title, description, outcome, assignee, due date and who completed it.",
+        description="Reads one action: its code, type, title, description, assignee, due date and its results per requirement.",
         toolset=_TOOLSET, method="GET", path_template="/api/v1/projects/{project_id}/actions/{action_id}",
         params=[_PROJECT, _ACTION],
     ),
@@ -106,8 +110,9 @@ ACTION_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
     McpToolDefinition(
         name="update_action",
         description=(
-            "Edits an action, or records its result with `outcome_status` (`pending`, `completed` or `failed`; a change "
-            "away from pending stamps who completed it and when). Needs a stakeholder, manager or administrator role."
+            "Edits an action. Prefer `record_action_result` to record a result; the legacy `outcome_status` (`pending`, "
+            "`completed` or `failed`) applies Passed, Failed or none to every requirement the action serves. Needs a "
+            "stakeholder, manager or administrator role."
         ),
         toolset=_TOOLSET, method="PATCH", merge=True, path_template="/api/v1/projects/{project_id}/actions/{action_id}",
         params=[
@@ -116,7 +121,34 @@ ACTION_MCP_TOOLS: tuple[McpToolDefinition, ...] = (
             _body("description", "string", "What is to be done and how it is judged complete (Markdown)."),
             _body("action_type_id", "uuid", "The kind of action. Find it with `list_action_types`."),
             _ASSIGNEE, _DUE_DATE,
-            _body("outcome_status", "string", "`pending`, `completed` or `failed`."),
+            _body("outcome_status", "string", "Legacy: `pending`, `completed` or `failed`, applied to every requirement served."),
+        ],
+    ),
+    McpToolDefinition(
+        name="record_action_result",
+        description=(
+            "Records (or replaces) the result of an action for one requirement it serves: `passed` or `failed`, with an "
+            "optional note. Omit `requirement_id` only for an action that serves no requirement. Answers 400 when the "
+            "action does not serve that requirement. Needs a stakeholder, manager or administrator role."
+        ),
+        toolset=_TOOLSET, method="PUT", path_template="/api/v1/projects/{project_id}/actions/{action_id}/results",
+        params=[
+            _PROJECT, _ACTION,
+            _body("requirement_id", "uuid", "The requirement the result is for. Find it with `list_action_requirements`.", nullable=True),
+            _body("result", "string", "`passed` or `failed`.", required=True),
+            _body("note", "string", "What was found (up to 1000 characters).", nullable=True),
+        ],
+    ),
+    McpToolDefinition(
+        name="clear_action_result",
+        description=(
+            "Clears the result of an action for one requirement (omit `requirement_id` for an action that serves none). "
+            "Clearing a result that is not recorded changes nothing. Needs a stakeholder, manager or administrator role."
+        ),
+        toolset=_TOOLSET, method="DELETE", path_template="/api/v1/projects/{project_id}/actions/{action_id}/results",
+        params=[
+            _PROJECT, _ACTION,
+            _param("requirement_id", "uuid", "query", "The requirement whose result is cleared."),
         ],
     ),
     McpToolDefinition(

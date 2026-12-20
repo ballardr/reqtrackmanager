@@ -211,6 +211,10 @@ MODULE_DEFINITION = ModuleDefinition(
     },
     artefact_types=_ALL,
     lifecycles=LIFECYCLES,
+    approved_change={
+        "architecture_element": "in_place", "architecture_connection": "in_place", "architecture_diagram": "in_place",
+        "architecture_state_machine_diagram": "in_place",
+    },
     no_lifecycle={
         "architecture_state": "A state is a drawn part of a state machine diagram and follows the status of its diagram.",
     },

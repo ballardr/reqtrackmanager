@@ -1,7 +1,7 @@
 """
 Module: modules.risk_management.reviews
 
-Periodic risk reviews: `record_review` stores one review with a snapshot of the
+Periodic risk reviews: `record_risk_review` stores one review with a snapshot of the
 ratings (derived on read, so they would otherwise change with the matrix) and
 moves `review_date`; `list_reviews` returns the history; `count_stale_treatments`
 counts verdicts awaiting reassessment, which block confirming a risk.
@@ -12,7 +12,7 @@ judgement without editing the risk; `next_review_date` is required (nullable).
 (`services.review_engine`): the due list, the reminders still to send (one "due" and
 one "overdue" per `review_date`, stamped on the risk) and who hears of them. The
 engine applies the project's review policy: its reminder lead, its default owner
-and its interval, which caps the next review date `record_review` accepts.
+and its interval, which caps the next review date `record_risk_review` accepts.
 
 Dependencies: `services.review_engine` (policy), `services.client_date` (the caller's day).
 """
@@ -29,7 +29,7 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.user import User
 from app.modules.risk_management.alerts import REVIEW_DUE_TYPE, REVIEW_OVERDUE_TYPE, manager_recipients
-from app.modules.risk_management.enums import RiskReviewOutcome, RiskStatus, TreatmentAssessmentStatus
+from app.modules.risk_management.enums import ENDED_STATUSES, RiskReviewOutcome, TreatmentAssessmentStatus
 from app.modules.risk_management.labels import RISK_REVIEW_OUTCOME_LABEL
 from app.modules.risk_management.models import Risk, RiskReview, RiskTreatmentAssessment, RiskVersion
 from app.modules.risk_management.ratings import RatingContext, rate_version
@@ -56,7 +56,7 @@ def count_stale_treatments(db: Session, risk_id: uuid.UUID) -> int:
     ) or 0
 
 
-def record_review(
+def record_risk_review(
     db: Session, risk: Risk, current: RiskVersion, actor: User, ctx: RatingContext,
     *, outcome: RiskReviewOutcome, notes: str, next_review_date: date | None,
 ) -> RiskReview:
@@ -78,14 +78,14 @@ def record_review(
         The stored review.
 
     Raises:
-        ValueError: If the risk is archived or `CLOSED`, `notes` is blank,
+        ValueError: If the risk is archived, completed or withdrawn, `notes` is blank,
             `next_review_date` is not in the future or breaks the policy's interval,
             or `outcome` is `CONFIRMED` while a treatment verdict needs reassessment.
     """
     if risk.is_archived:
         raise ValueError("An archived risk cannot be reviewed; unarchive it first.")
-    if current.status == RiskStatus.CLOSED:
-        raise ValueError("A closed risk is no longer reviewed; reopen it first.")
+    if current.status in ENDED_STATUSES:
+        raise ValueError("A completed or withdrawn risk is no longer reviewed; reopen or reinstate it first.")
     notes = notes.strip()
     if not notes:
         raise ValueError("A review needs notes recording what was found.")
@@ -137,7 +137,7 @@ def _due_reviews(db: Session, project_id: uuid.UUID, as_of: date) -> Sequence[Du
     rows = db.execute(
         select(Risk, RiskVersion).join(RiskVersion, RiskVersion.risk_id == Risk.id).where(
             Risk.project_id == project_id, RiskVersion.valid_to.is_(None), RiskVersion.review_date.is_not(None),
-            RiskVersion.review_date <= as_of, Risk.is_archived.is_(False), RiskVersion.status != RiskStatus.CLOSED,
+            RiskVersion.review_date <= as_of, Risk.is_archived.is_(False), RiskVersion.status.not_in(ENDED_STATUSES),
         ).order_by(RiskVersion.review_date, Risk.unique_code)
     ).all()
     return [
@@ -155,7 +155,7 @@ def _pending_reminders(db: Session) -> Sequence[ReviewReminder]:
         .join(RiskVersion, RiskVersion.risk_id == Risk.id).join(Project, Project.id == Risk.project_id)
         .where(
             RiskVersion.valid_to.is_(None), RiskVersion.review_date.is_not(None), Risk.is_archived.is_(False),
-            RiskVersion.status != RiskStatus.CLOSED,
+            RiskVersion.status.not_in(ENDED_STATUSES),
             or_(
                 Risk.review_due_notified_for.is_distinct_from(RiskVersion.review_date),
                 Risk.review_overdue_notified_for.is_distinct_from(RiskVersion.review_date),

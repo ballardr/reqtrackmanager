@@ -73,12 +73,12 @@ export interface StageWorkflowPhaseWrite {
 // (`Requirement.is_completed`, below), not a `RequirementStatus` value —
 // see docs/decisions.md's entry on this rework. `"completed"` deliberately
 // does not appear here any more.
-export type RequirementStatus = "draft" | "reviewed" | "approved" | "archived";
+export type RequirementStatus = "draft" | "reviewed" | "approved" | "withdrawn";
 export const REQUIREMENT_STATUS_LABEL: Record<RequirementStatus, string> = {
   draft: "Draft",
   reviewed: "Reviewed",
   approved: "Approved",
-  archived: "Archived",
+  withdrawn: "Withdrawn",
 };
 export type RequirementLevel = "requirement" | "recommended" | "optional";
 export const REQUIREMENT_LEVEL_LABEL: Record<RequirementLevel, string> = {
@@ -98,21 +98,65 @@ export type ChangeRequestKind =
   | "remove_action"
   | "add_link"
   | "remove_link";
-export type ChangeRequestStatus = "draft" | "submitted" | "in_review" | "approved" | "rejected" | "withdrawn";
+export type ChangeRequestStatus =
+  | "draft" | "submitted" | "under_review" | "approved" | "rejected" | "cancelled" | "withdrawn";
 export const CHANGE_REQUEST_STATUS_LABEL: Record<ChangeRequestStatus, string> = {
   draft: "Draft",
   submitted: "Submitted",
-  in_review: "Under review",
+  under_review: "Under review",
   approved: "Approved",
   rejected: "Rejected",
+  cancelled: "Cancelled",
   withdrawn: "Withdrawn",
 };
+/** Where an action's recorded results stand as a whole: the vocabulary of the Actions list's Results filter. */
 export type RequirementActionOutcome = "pending" | "completed" | "failed";
 export const REQUIREMENT_ACTION_OUTCOME_LABEL: Record<RequirementActionOutcome, string> = {
-  pending: "Pending",
-  completed: "Completed",
-  failed: "Failed",
+  pending: "Not recorded",
+  completed: "All passed",
+  failed: "Has a failed result",
 };
+
+/** The result an action has for one requirement it serves. */
+export type ActionResultValue = "passed" | "failed";
+export const ACTION_RESULT_LABEL: Record<ActionResultValue, string> = { passed: "Passed", failed: "Failed" };
+
+/** One recorded result: `requirement_id` is null for an action that serves no requirement. */
+export interface ActionResult {
+  requirement_id: string | null;
+  result: ActionResultValue;
+  note: string | null;
+  recorded_by: string | null;
+  recorded_at: string;
+}
+
+/** How many of the requirements an action serves have a result. */
+export interface ActionResultSummary {
+  uses: number;
+  recorded: number;
+  passed: number;
+  failed: number;
+}
+
+/**
+ * The whole-action standing of a result summary.
+ *
+ * @param summary The action's `result_summary`.
+ * @returns `failed` with any Failed result, `completed` when every requirement served (or the action alone) has a Passed
+ *   result, otherwise `pending`.
+ */
+export function actionOutcomeOf(summary: ActionResultSummary): RequirementActionOutcome {
+  if (summary.failed > 0) return "failed";
+  const needed = Math.max(summary.uses, 1);
+  return summary.passed >= needed ? "completed" : "pending";
+}
+
+/** The Results column's text: "2 of 3 recorded" with the failed count when there is one. */
+export function actionResultsText(summary: ActionResultSummary): string {
+  const total = Math.max(summary.uses, summary.recorded, 1);
+  const base = `${summary.recorded} of ${total} recorded`;
+  return summary.failed > 0 ? `${base}, ${summary.failed} failed` : base;
+}
 
 // Status colour: one of 5 tones, each backed by a `.badge--<tone>` CSS modifier (styles/theme.css). muted = not
 // yet actionable (draft/withdrawn/archived); info = awaiting a decision (in review/pending; not --color-warning,
@@ -141,14 +185,15 @@ export const REQUIREMENT_STATUS_TONE: Record<RequirementStatus, BadgeTone> = {
   draft: "muted",
   reviewed: "info",
   approved: "accent",
-  archived: "muted",
+  withdrawn: "muted",
 };
 export const CHANGE_REQUEST_STATUS_TONE: Record<ChangeRequestStatus, BadgeTone> = {
   draft: "muted",
   submitted: "info",
-  in_review: "info",
+  under_review: "info",
   approved: "accent",
   rejected: "danger",
+  cancelled: "muted",
   withdrawn: "muted",
 };
 /** What became of a link proposed on a change request */
@@ -170,6 +215,7 @@ export const REQUIREMENT_ACTION_OUTCOME_TONE: Record<RequirementActionOutcome, B
   completed: "accent",
   failed: "danger",
 };
+export const ACTION_RESULT_TONE: Record<ActionResultValue, BadgeTone> = { passed: "accent", failed: "danger" };
 
 // Entity-type accent: a left-border stripe (`.entity-accent-row`/`.entity-accent-card`, styles/theme.css) on
 // each list row or card of these kinds, so a mixed list (e.g. a requirement's Links card) shows the entity kind
@@ -406,6 +452,10 @@ const ACTIVITY_ACTION_LABEL: Record<string, string> = {
   proposed: "proposed",
   accepted: "accepted",
   unarchived: "unarchived",
+  reinstated: "reinstated",
+  restarted: "restarted",
+  reopened: "reopened",
+  cancelled: "cancelled",
   restored: "restored",
   investigating: "started investigating",
   triaged: "triaged",
@@ -2020,12 +2070,12 @@ export interface RequirementAction extends ProjectScopedRow {
   action_type_id: string;
   title: string;
   description: string;
-  outcome_status: RequirementActionOutcome;
+  /** The results recorded for the requirements this action serves. */
+  results: ActionResult[];
+  result_summary: ActionResultSummary;
   /** A user, an organisation group or a project group, resolved for display. */
   assignee: Principal | null;
   due_date: string | null;
-  completed_at: string | null;
-  completed_by: string | null;
   creator_id: string;
   is_archived: boolean;
   archived_at: string | null;
@@ -2040,6 +2090,8 @@ export interface LinkedRequirementAction extends RequirementAction {
   link_id: string;
   /** Why the link exists when it was not authored directly (a carried-over link). */
   link_note: string | null;
+  /** The action's result for this requirement, or null when none is recorded. */
+  result: ActionResult | null;
 }
 
 export interface Comment {

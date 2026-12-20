@@ -1031,17 +1031,20 @@ def link_action(headers: dict, project_id: str, requirement_id: str, action_id: 
 
 
 def set_action_outcome(headers: dict, project_id: str, action: dict, outcome_status: str) -> dict:
-    r = web.patch(
-        f"{BASE}/projects/{project_id}/actions/{action['id']}",
-        json={
-            "title": action["title"], "description": action["description"], "action_type_id": action["action_type_id"],
-            "assignee": action.get("assignee"), "due_date": action.get("due_date"),
-            "outcome_status": outcome_status,
-        },
-        headers=headers, timeout=30,
-    )
-    r.raise_for_status()
-    return r.json()
+    """Records the action's result (`completed` as Passed, `failed` as Failed) for every requirement it serves."""
+    result = {"completed": "passed", "failed": "failed"}[outcome_status]
+    served = web.get(f"{BASE}/projects/{project_id}/actions/{action['id']}/requirements", headers=headers, timeout=30)
+    served.raise_for_status()
+    uses = [r["id"] for r in served.json()] or [None]
+    latest = action
+    for requirement_id in uses:
+        r = web.put(
+            f"{BASE}/projects/{project_id}/actions/{action['id']}/results",
+            json={"requirement_id": requirement_id, "result": result}, headers=headers, timeout=30,
+        )
+        r.raise_for_status()
+        latest = r.json()
+    return latest
 
 
 def add_action_comment(headers: dict, project_id: str, action_id: str, body: str) -> dict:

@@ -450,7 +450,7 @@ def _finder(model: type[Workflow] | type[WorkflowStep], *, organization: bool) -
 
 def _count_workflows(db: Session, user: User, project_id: uuid.UUID) -> int:
     return int(db.scalar(select(func.count()).select_from(Workflow).where(
-        Workflow.project_id == project_id, Workflow.status != WorkflowStatus.ARCHIVED.value,
+        Workflow.project_id == project_id, Workflow.in_use,
     )) or 0)
 
 
@@ -784,7 +784,7 @@ def _count_steps(db: Session, user: User, project_id: uuid.UUID) -> int:
         .join(Workflow, Workflow.id == WorkflowStep.workflow_id)
         .where(
             WorkflowStep.project_id == project_id, WorkflowStep.removed_at.is_(None),
-            Workflow.status != WorkflowStatus.ARCHIVED.value,
+            Workflow.in_use,
         )
     ) or 0)
 

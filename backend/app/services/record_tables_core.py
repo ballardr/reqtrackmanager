@@ -54,6 +54,7 @@ from app.modules.registry import (
     RecordTableProvider,
 )
 from app.schemas.principal import PrincipalRef
+from app.services import action_results
 from app.services import actions as action_service
 from app.services import change_request_list as change_request_service
 from app.services import requirement_aliases as alias_service
@@ -593,6 +594,14 @@ class _ActionTable:
         type_ids = {a.action_type_id for a in actions}
         self.types = {t.id: t.name for t in db.scalars(select(ActionTypeDefinition).where(ActionTypeDefinition.id.in_(type_ids)))} if type_ids else {}
         self.people = PrincipalCells.load(db, [principal_ref(a.assignee_type, a.assignee_id) for a in actions])
+        ids = [a.id for a in actions]
+        self.uses, self.results = action_results.uses_of(db, ids), action_results.results_of(db, ids)
+
+    def results_text(self, action: RequirementAction) -> str:
+        """The action's results as one cell: how many uses have one, and how many Failed."""
+        summary = action_results.summarise(self.uses.get(action.id, []), self.results.get(action.id, []))
+        text = f"{summary.recorded} of {summary.uses} recorded"
+        return f"{text}, {summary.failed} Failed" if summary.failed else text
 
 
 def _list_actions(db: Session, user: User, project_id: uuid.UUID, filters: RecordFilters) -> list[RequirementAction]:
@@ -611,7 +620,6 @@ def _action_type(ctx: RecordImportContext, name: str) -> uuid.UUID:
 
 
 def _action_columns(db: Session, project: Project) -> list[RecordColumn]:
-    outcomes = label_map(RequirementActionOutcome)
     type_names = tuple(t.name for t in resolve_effective_action_types(db, project.id))
     return [
         RecordColumn("title", "Title", lambda t, a: a.title, text_parser, editable=True, required=True),
@@ -620,20 +628,13 @@ def _action_columns(db: Session, project: Project) -> list[RecordColumn]:
             "action_type", "Action type", lambda t, a: t.types.get(a.action_type_id, ""), text_parser, kind="enum", required=True,
             choices=type_names,
         ),
-        RecordColumn(
-            "outcome", "Outcome", lambda t, a: outcomes[a.outcome_status.value],
-            enum_parser(RequirementActionOutcome, "Outcome", blank=RequirementActionOutcome.PENDING), kind="enum", editable=True,
-            choices=tuple(outcomes.values()),
-        ),
+        RecordColumn("results", "Results", lambda t, a: t.results_text(a), kind="text"),
         RecordColumn(
             "assignee", "Assignee", lambda t, a: t.people.text(a.assignee_type, a.assignee_id), person_parser("assignee"), kind="principal",
         ),
         RecordColumn(
             "due_date", "Due date", lambda t, a: a.due_date.isoformat() if a.due_date else "", date_parser("Due date"), kind="date",
             editable=True,
-        ),
-        RecordColumn(
-            "completed_at", "Completed at", lambda t, a: a.completed_at.isoformat() if a.completed_at else "", kind="instant",
         ),
     ]
 
@@ -643,9 +644,6 @@ def _create_action(ctx: RecordImportContext, values: Mapping[str, Any]) -> Requi
         ctx.db, ctx.project, ctx.user, title=values["title"], description=values.get("description", ""),
         action_type_id=_action_type(ctx, values["action_type"]), assignee=values.get("assignee"), due_date=values.get("due_date"),
     )
-    outcome = values.get("outcome")
-    if outcome is not None and outcome != RequirementActionOutcome.PENDING:
-        action_service.apply_outcome_transition(action, outcome, ctx.user)
     return action
 
 
@@ -655,7 +653,6 @@ def _update_action(ctx: RecordImportContext, action: RequirementAction, values: 
         action_type_id=_action_type(ctx, values["action_type"]) if "action_type" in values else None,
         assignee=values["assignee"] if "assignee" in values else action_service.UNSET,
         due_date=values["due_date"] if "due_date" in values else action_service.UNSET,
-        outcome_status=values.get("outcome"),
     )
 
 

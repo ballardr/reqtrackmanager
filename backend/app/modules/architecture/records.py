@@ -38,6 +38,7 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, TypedDict
 
+from fastapi import HTTPException
 from sqlalchemy import ColumnElement, func, or_, select
 from sqlalchemy.orm import Session
 
@@ -45,6 +46,7 @@ from app.models.organization import Organization
 from app.models.project import Project
 from app.models.relationship import ArtefactLink
 from app.models.user import User
+from app.modules.architecture import end_state
 from app.modules.architecture.enums import RecordStatus
 from app.modules.architecture.labels import INACTIVE_STATUSES
 from app.modules.architecture.lifecycles import ProjectMoves
@@ -95,6 +97,7 @@ from app.schemas.principal import PrincipalRef
 from app.services import placements as placement_service
 from app.services import record_comments as comment_service
 from app.services import tags as tag_service
+from app.services import withdrawal
 from app.services.artefact_changes import notify_record_deleted
 from app.services.audit import log_event
 from app.services.external_references import forget_record_references
@@ -355,8 +358,6 @@ def _check_version(
 def _validate_owner(db: Session, owner: ElementOwner, principal: PrincipalRef | None) -> None:
     """Rejects an accountable owner who is not valid for the element's owner (a non-member user, a foreign group,
     a project group on an organisation element)."""
-    from fastapi import HTTPException
-
     try:
         validate_principal(db, principal, organization_id=owner.organization_id, project_id=owner.project_id, field="owner")
     except HTTPException as exc:
@@ -625,8 +626,11 @@ def _ref(owner: PrincipalRef | None):
 
 def change_element_status(
     db: Session, owner: ElementOwner, actor: User, element_id: uuid.UUID, version: int, status: RecordStatus,
+    *, via_withdrawal: bool = False,
 ) -> ArchitectureElement:
-    """Moves an element to `status`. Retiring or rejecting needs every child to be retired, rejected or archived. The caller commits.
+    """Moves an element to `status`. Withdrawing or rejecting needs every child to be withdrawn, rejected or archived. A move
+    to or from Withdrawn keeps the withdrawal overlay in step unless `via_withdrawal` (`services.withdrawal` makes that move
+    and writes the overlay and the audit event itself). The caller commits.
 
     Raises:
         RuleError: 404 if absent, 409 on a stale version, when the status is unchanged or a child is still in use.
@@ -638,16 +642,21 @@ def change_element_status(
         raise RuleError(refusal, 409)
     require_lifecycle_move(db, owner.project_id, ELEMENT_ARTEFACT_TYPE, element.id, element.status, status)
     if status.value in INACTIVE_STATUSES:
-        _require_children_finished(db, element, "retire" if status is RecordStatus.RETIRED else "reject")
+        _require_children_finished(db, element, "withdraw" if status is RecordStatus.WITHDRAWN else "reject")
     previous = element.status
     _touch(element, status=status.value)
     db.flush()
-    _audit_element(db, element.id, "status_changed", actor, owner, previous=previous, status=status.value)
+    if not via_withdrawal:
+        _audit_element(db, element.id, "status_changed", actor, owner, previous=previous, status=status.value)
+        end_state.sync_overlay(
+            db, actor, ELEMENT_ARTEFACT_TYPE, element.id, withdrawal.RecordOwner(owner.organization_id, owner.project_id),
+            previous=previous, status=status,
+        )
     return element
 
 
 def _require_children_finished(db: Session, element: ArchitectureElement, verb: str) -> None:
-    """Raises 409 when a child of `element` is not out of use (retired or rejected) and not archived."""
+    """Raises 409 when a child of `element` is not out of use (withdrawn or rejected) and not archived."""
     open_children = db.scalar(
         select(func.count()).select_from(ArchitectureElement).where(
             ArchitectureElement.parent_id == element.id, ArchitectureElement.is_archived.is_(False),
@@ -655,13 +664,15 @@ def _require_children_finished(db: Session, element: ArchitectureElement, verb: 
         )
     )
     if open_children:
-        raise RuleError(f"This element still has {open_children} child element(s) in use; retire or reject them first to {verb} it.", 409)
+        raise RuleError(f"This element still has {open_children} child element(s) in use; withdraw or reject them first to {verb} it.", 409)
 
 
 def set_element_archived(
     db: Session, owner: ElementOwner, actor: User, element_id: uuid.UUID, archived: bool,
 ) -> ArchitectureElement:
-    """Archives or unarchives an element (archiving needs every child retired or archived). The caller commits.
+    """Archives or unarchives an element (archiving needs every child withdrawn or archived). An active element is withdrawn
+    with the reason Archived (`services.withdrawal.archive_record`), and unarchiving reinstates one withdrawn that way inside the
+    reinstate window. The caller commits.
 
     Raises:
         RuleError: 404 if absent; 409 if archiving with children in use or the parent is archived on restore.
@@ -675,13 +686,44 @@ def set_element_archived(
         parent = db.get(ArchitectureElement, element.parent_id)
         if parent is not None and parent.is_archived:
             raise RuleError("Restore the parent element first.", 409)
-    element.is_archived = archived
-    element.archived_at = datetime.now(UTC) if archived else None
-    element.archived_by = actor.id if archived else None
-    element.version += 1
-    db.flush()
-    _audit_element(db, element.id, "archived" if archived else "unarchived", actor, owner)
+    _archive_or_restore(db, actor, ELEMENT_ARTEFACT_TYPE, element, archived)
+    if not (archived and element.status == RecordStatus.WITHDRAWN.value):
+        _audit_element(db, element.id, "archived" if archived else "unarchived", actor, owner)
     return element
+
+
+def set_archive_flag(
+    record: ArchitectureElement | ArchitectureConnection | ArchitectureDiagram | ArchitectureStateMachineDiagram,
+    actor: User | None, archived: bool,
+) -> None:
+    """Sets or clears the archive flag on a record and advances its version (no state change)."""
+    record.is_archived = archived
+    record.archived_at = datetime.now(UTC) if archived else None
+    record.archived_by = actor.id if archived and actor is not None else None
+    record.version += 1
+
+
+def _archive_or_restore(
+    db: Session, actor: User, artefact_type: str,
+    record: ArchitectureElement | ArchitectureConnection | ArchitectureDiagram | ArchitectureStateMachineDiagram,
+    archived: bool,
+) -> None:
+    """Archives or restores a record: an active one is withdrawn with the reason Archived, and a record withdrawn that way is
+    reinstated inside the window (`services.withdrawal`); any other only gets or loses the flag.
+
+    Raises:
+        RuleError: 409 with the withdrawal's message when the person may not withdraw it or the type refuses the move.
+    """
+    try:
+        if archived and record.status == RecordStatus.ACTIVE.value:
+            withdrawal.archive_record(db, actor, artefact_type, record.id)
+        elif not archived:
+            withdrawal.unarchive_record(db, actor, artefact_type, record.id)
+        else:
+            set_archive_flag(record, actor, True)
+    except HTTPException as exc:
+        raise RuleError(str(exc.detail), exc.status_code) from exc
+    db.flush()
 
 
 def delete_element(db: Session, owner: ElementOwner, actor: User, element_id: uuid.UUID) -> None:
@@ -925,8 +967,10 @@ def update_connection(
 
 def change_connection_status(
     db: Session, project: Project, actor: User, connection_id: uuid.UUID, version: int, status: RecordStatus,
+    *, via_withdrawal: bool = False,
 ) -> ArchitectureConnection:
-    """Moves a connection to `status`. The caller commits.
+    """Moves a connection to `status`; a move to or from Withdrawn keeps the withdrawal overlay in step unless
+    `via_withdrawal`, as `change_element_status`. The caller commits.
 
     Raises:
         RuleError: 404 if absent, 409 on a stale version or when the status is unchanged.
@@ -940,7 +984,12 @@ def change_connection_status(
     previous = connection.status
     _touch(connection, status=status.value)
     db.flush()
-    _audit_connection(db, connection.id, "status_changed", actor, project.id, previous=previous, status=status.value)
+    if not via_withdrawal:
+        _audit_connection(db, connection.id, "status_changed", actor, project.id, previous=previous, status=status.value)
+        end_state.sync_overlay(
+            db, actor, CONNECTION_ARTEFACT_TYPE, connection.id,
+            withdrawal.RecordOwner(project.organization_id, project.id), previous=previous, status=status,
+        )
     return connection
 
 
@@ -960,12 +1009,9 @@ def set_connection_archived(
         ArchitectureElement.is_archived.is_(True),
     )):
         raise RuleError("An end of this connection is archived; restore it first.", 409)
-    connection.is_archived = archived
-    connection.archived_at = datetime.now(UTC) if archived else None
-    connection.archived_by = actor.id if archived else None
-    connection.version += 1
-    db.flush()
-    _audit_connection(db, connection.id, "archived" if archived else "unarchived", actor, project.id)
+    _archive_or_restore(db, actor, CONNECTION_ARTEFACT_TYPE, connection, archived)
+    if not (archived and connection.status == RecordStatus.WITHDRAWN.value):
+        _audit_connection(db, connection.id, "archived" if archived else "unarchived", actor, project.id)
     return connection
 
 

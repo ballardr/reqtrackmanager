@@ -48,9 +48,9 @@ The page opens from a list at the place you left it: **Back** (labelled with the
 A record with states (a requirement, change request, Decision, Risk, Persona and the like) shows a row of steps across the page under its title:
 
 - The **current** step is filled, earlier steps are tinted and later steps are plain. A padlock on a step means the record cannot be edited directly in that state; hover the padlock for the reason (for example, use a change request to modify).
-- A state outside the main path (Rejected, Withdrawn, Retired, Superseded) appears as one extra step at the end while the record is in it.
+- A state outside the main path (Rejected, Withdrawn, Cancelled) appears as one extra step at the end while the record is in it.
 - The **next step** is a button. Press it and choose **Promote to \<step\>**; the same **Promote to \<step\>** is the first item of the **⋮ "\{Record\} actions"** menu. Moves that need an approval or a comment open the same dialog as before.
-- Every other move (Reject, Send back, Withdraw, Retire, Revert completion) is an item of the actions menu.
+- Every other move (Reject, Send back, Withdraw, Reinstate, Restart, Reopen) is an item of the actions menu.
 - A padlock on the next step means you do not have permission to promote the record; the server checks the permission in every case.
 - On a narrow screen the track shows the current step and its position ("Step 2 of 4"); press it to see the whole track.
 
@@ -83,7 +83,7 @@ The filter panel on the right narrows the table; every filter is kept in the add
 | --- | --- |
 | **Period** | Any time, Today, Last 7 days, Last 30 days, or a Custom range. A custom range uses your own time zone, and the **To** time includes the whole minute you pick. |
 | **Type** | A two-level list; several types or groups may be chosen, and choosing a heading chooses all its types. **Records** has one heading per module, with Core first. **Metadata** holds what surrounds the records: Links and files, Tags and places, Access, Structure and settings, and Other. Only types the project has events for are listed. |
-| **Change** | One or more of Created, Edited, Status changes (submitted, approved, rejected, completed, archived and similar) and Deleted. A link, tag, role or group event is a metadata event, so it is never counted as Created or Deleted; find it under **Type**, Metadata. |
+| **Change** | One or more of Created, Edited, Status changes (submitted, approved, rejected, completed, withdrawn, reinstated and similar) and Deleted. A link, tag, role or group event is a metadata event, so it is never counted as Created or Deleted; find it under **Type**, Metadata. |
 | **Person or group** | Only what these people did. A group stands for its current members, including members of groups nested in it. |
 | **Include discussion comments** | Discussion comments are left out unless ticked. |
 

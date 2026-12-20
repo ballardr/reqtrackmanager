@@ -5,7 +5,7 @@ Service layer: the Decision type list (`DECISION_TYPES`, seeded for each organis
 seeding (`seed_decision_templates` with
 the Nygard, MADR and Y-Statement packs), the audited, uncommitted status
 workflow (`_ALLOWED_TRANSITIONS`) and relationships. Supersession links the old
-Decision and flips it to `SUPERSEDED` only once the new one is `APPROVED`,
+Decision and withdraws it as Superseded only once the new one is `APPROVED`,
 whichever happens last (`_maybe_supersede`). The content lock after approval
 lives at the router layer; other modules' targets are not linked here.
 """
@@ -25,6 +25,7 @@ from app.models.project import Project
 from app.models.relationship import ArtefactLink
 from app.models.requirement import Requirement
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
+from app.models.user import User
 from app.modules.decisions.enums import DecisionStatus
 from app.modules.decisions.models import (
     Decision,
@@ -312,15 +313,16 @@ def seed_decision_templates(db: Session, organization_id: uuid.UUID, selected_ke
 # --- approval, rejection, and supersession workflow --------------
 
 # Legal `DecisionStatus` transitions: forward through the in-flight states;
-# `REJECTED` from `PROPOSED` or `UNDER_REVIEW`; `SUPERSEDED` only from
-# `APPROVED`, via `_maybe_supersede`/`_supersede_predecessors`.
+# `REJECTED` from `PROPOSED` or `UNDER_REVIEW`; `WITHDRAWN` only from `APPROVED`
+# (Withdraw, or the supersession of `_maybe_supersede`/`_supersede_predecessors`), and a Withdrawn or Rejected
+# Decision returns to `DRAFT` (Restart) or, Withdrawn, to `APPROVED` (Reinstate).
 _ALLOWED_TRANSITIONS: dict[DecisionStatus, frozenset[DecisionStatus]] = {
     DecisionStatus.DRAFT: frozenset({DecisionStatus.PROPOSED}),
     DecisionStatus.PROPOSED: frozenset({DecisionStatus.UNDER_REVIEW, DecisionStatus.REJECTED}),
     DecisionStatus.UNDER_REVIEW: frozenset({DecisionStatus.APPROVED, DecisionStatus.REJECTED}),
-    DecisionStatus.APPROVED: frozenset({DecisionStatus.SUPERSEDED}),
-    DecisionStatus.REJECTED: frozenset(),
-    DecisionStatus.SUPERSEDED: frozenset(),
+    DecisionStatus.APPROVED: frozenset({DecisionStatus.WITHDRAWN}),
+    DecisionStatus.REJECTED: frozenset({DecisionStatus.DRAFT}),
+    DecisionStatus.WITHDRAWN: frozenset({DecisionStatus.APPROVED, DecisionStatus.DRAFT}),
 }
 
 # The `RequirementLinkTypeDefinition` name of the typed supersession link
@@ -361,6 +363,26 @@ def _transition_status(
     return decision
 
 
+def apply_status(db: Session, decision: Decision, new_status: DecisionStatus) -> None:
+    """Moves a Decision to `new_status` without an audit event: the move `services.withdrawal` makes, which records its own.
+
+    Args:
+        db: Active session (not committed).
+        decision: The Decision.
+        new_status: The state to enter.
+
+    Raises:
+        ValueError: When the move is not in `_ALLOWED_TRANSITIONS` or a project setting refuses it.
+    """
+    if new_status not in _ALLOWED_TRANSITIONS[decision.status]:
+        raise ValueError(f"Cannot move from '{decision.status.value}' to '{new_status.value}'.")
+    check_move(
+        db, decision.project_id, DECISION_ARTEFACT_TYPE, decision.status.value, new_status.value, record_id=decision.id,
+    )
+    decision.status = new_status
+    db.flush()
+
+
 def propose_decision(db: Session, decision: Decision, actor_id: uuid.UUID) -> Decision:
     """`DRAFT` -> `PROPOSED`: the decision is ready for others to review."""
     return _transition_status(db, decision, DecisionStatus.PROPOSED, actor_id, action="proposed")
@@ -389,7 +411,7 @@ def approve_decision(
 ) -> Decision:
     """`UNDER_REVIEW` -> `APPROVED`. Also flips any predecessor Decision
     this one already supersedes (a `create_supersession` link created
-    before this approval) to `SUPERSEDED` —
+    before this approval) to `WITHDRAWN` (Superseded) —
     see `_supersede_predecessors`. `via_mcp` — see `_transition_status`'s
     own docstring."""
     _transition_status(
@@ -420,28 +442,46 @@ def _get_or_create_link_type(
 
 
 def _maybe_supersede(db: Session, *, new_decision: Decision, old_decision: Decision, actor_id: uuid.UUID) -> None:
-    """Flips `old_decision` to `SUPERSEDED` if both halves of the
+    """Withdraws `old_decision` with the reason Superseded if both halves of the
     supersession condition are already true at this exact moment: the
     supersession link exists (implied — this is only ever called once it
     does) and `new_decision` is already `APPROVED`. A no-op otherwise
     (including if `old_decision` isn't currently `APPROVED` — superseding
     only ever overwrites a previously-approved decision's status, never a
-    `DRAFT`/`REJECTED`/already-`SUPERSEDED` one)."""
+    `DRAFT`/`REJECTED`/already-`WITHDRAWN` one)."""
     if new_decision.status == DecisionStatus.APPROVED and old_decision.status == DecisionStatus.APPROVED:
-        old_decision.status = DecisionStatus.SUPERSEDED
-        log_event(
-            db, entity_type=DECISION_ARTEFACT_TYPE, entity_id=old_decision.id, action="superseded",
-            actor_id=actor_id, project_id=old_decision.project_id,
-            detail={"superseded_by_decision_id": str(new_decision.id)},
-        )
-        db.flush()
+        _withdraw_superseded(db, old_decision, new_decision, actor_id)
+
+
+def _withdraw_superseded(db: Session, old_decision: Decision, new_decision: Decision, actor_id: uuid.UUID) -> None:
+    """Moves `old_decision` to Withdrawn with the reason Superseded, naming `new_decision` as its successor (the overlay and
+    the audit event are `services.withdrawal.record_withdrawal`)."""
+    from app.services import withdrawal
+    from app.services.withdrawal_reasons import REASON_SUPERSEDED, resolve_reason
+
+    actor = db.get(User, actor_id)
+    if actor is None:
+        raise ValueError("The superseding user does not exist.")
+    previous = old_decision.status.value
+    old_decision.status = DecisionStatus.WITHDRAWN
+    db.flush()
+    project = db.get(Project, old_decision.project_id)
+    if project is None:
+        raise ValueError("The Decision's project does not exist.")
+    withdrawal.record_withdrawal(
+        db, actor, DECISION_ARTEFACT_TYPE, old_decision.id,
+        withdrawal.RecordOwner(organization_id=project.organization_id, project_id=project.id),
+        previous_state=previous, target_state=DecisionStatus.WITHDRAWN.value, previous_version_id=None,
+        reason=resolve_reason(db, None, REASON_SUPERSEDED), note=None,
+        successor=(DECISION_ARTEFACT_TYPE, new_decision.id),
+    )
 
 
 def _supersede_predecessors(db: Session, decision: Decision, actor_id: uuid.UUID) -> None:
     """Called once `decision` itself reaches `APPROVED` (from
-    `approve_decision`): flips every still-`APPROVED` Decision it already
+    `approve_decision`): withdraws every still-`APPROVED` Decision it already
     supersedes (an outgoing `"Supersedes"`-typed link created earlier, back
-    when this Decision wasn't approved yet) to `SUPERSEDED` — the other
+    when this Decision wasn't approved yet) with the reason Superseded — the other
     direction of the supersession condition than `_maybe_
     supersede` handles."""
     organization_id = _project_organization_id(db, decision.project_id)
@@ -465,19 +505,14 @@ def _supersede_predecessors(db: Session, decision: Decision, actor_id: uuid.UUID
         .order_by(Decision.unique_code, Decision.id)
     ).all()
     for predecessor in predecessors:
-        predecessor.status = DecisionStatus.SUPERSEDED
-        log_event(
-            db, entity_type=DECISION_ARTEFACT_TYPE, entity_id=predecessor.id, action="superseded",
-            actor_id=actor_id, project_id=predecessor.project_id,
-            detail={"superseded_by_decision_id": str(decision.id)},
-        )
+        _withdraw_superseded(db, predecessor, decision, actor_id)
     db.flush()
 
 
 def create_supersession(db: Session, *, new_decision: Decision, old_decision: Decision, actor_id: uuid.UUID):
     """Records that `new_decision` supersedes `old_decision`: creates the typed
     `"Supersedes"` `ArtefactLink` (§13/10.6), then flips `old_decision` to
-    `SUPERSEDED` at once if `new_decision` is already `APPROVED`
+    `WITHDRAWN` (Superseded) at once if `new_decision` is already `APPROVED`
     (`_maybe_supersede`), otherwise when it reaches `APPROVED`.
 
     Args:
@@ -491,18 +526,18 @@ def create_supersession(db: Session, *, new_decision: Decision, old_decision: De
 
     Raises:
         ValueError: if the Decisions are the same row or in different
-            projects, `old_decision` is already `SUPERSEDED`, `new_decision`
-            is `REJECTED`/`SUPERSEDED` (it can never reach `APPROVED`), or
+            projects, `old_decision` is already `WITHDRAWN`, `new_decision`
+            is `REJECTED`/`WITHDRAWN` (it can never reach `APPROVED`), or
             the supersession link already exists.
     """
     if new_decision.id == old_decision.id:
         raise ValueError("A Decision cannot supersede itself.")
     if new_decision.project_id != old_decision.project_id:
         raise ValueError("A Decision can only supersede another Decision in the same project.")
-    if old_decision.status == DecisionStatus.SUPERSEDED:
-        raise ValueError("This Decision has already been superseded.")
-    if new_decision.status in (DecisionStatus.REJECTED, DecisionStatus.SUPERSEDED):
-        # A supersession from a REJECTED/SUPERSEDED Decision (terminal, no
+    if old_decision.status == DecisionStatus.WITHDRAWN:
+        raise ValueError("This Decision has already been superseded or withdrawn.")
+    if new_decision.status in (DecisionStatus.REJECTED, DecisionStatus.WITHDRAWN):
+        # A supersession from a REJECTED/WITHDRAWN Decision (terminal, no
         # outgoing transitions) would never resolve into the status change its
         # name implies and would mislead the relationship graph.
         raise ValueError(

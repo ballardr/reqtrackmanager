@@ -49,11 +49,11 @@ def test_a_pending_revision_in_review_is_still_approved_and_the_export_reads_app
     _, project, token = setup(client, admin_token, "WF Served Export Co")
     base = project_base(project["id"])
     revising = revising_workflow(client, token, base, "Revised under review")
-    submitted = move_to(client, token, base, revising["id"], "in_review")
+    submitted = move_to(client, token, base, revising["id"], "under_review")
     assert submitted.status_code == 200, submitted.text
-    assert submitted.json()["status"] == "in_review"
+    assert submitted.json()["status"] == "under_review"
     assert "Revised under review" in _titles(client, token, base, status="approved")
-    assert "Revised under review" not in _titles(client, token, base, status="in_review")
+    assert "Revised under review" not in _titles(client, token, base, status="under_review")
 
     resp = client.get(
         f"/api/v1/projects/{project['id']}/records/workflow/export", headers=auth_headers(token),

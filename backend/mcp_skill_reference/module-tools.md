@@ -18,7 +18,7 @@ Configuration: `get_project_configuration` reads how a project is set up (stages
 
 Stages: a stage moves through the statuses of its workflow (`list_stage_workflows`). The kind of the status decides what a move does: entering a locked status approves the stage's draft requirements and writes a baseline, entering a closed status completes the stage. Moves that approve or complete (into a locked or closed status, or out of a locked one) are refused over this connection unless the organisation and the project have both enabled AI approval; ask the person to make that move in the application otherwise. Before deleting a stage read `get_stage_usage`: a delete moves its requirements and change request proposals to the stage named in `reassign_to` and is refused for a stage with a baseline. A create that names an existing stage answers 409, so a retry cannot add a second one. `move_stage` changes the order of the stages (prefer `position`, which a retry repeats safely); `set_stage_status` changes a status.
 
-Actions: an action is a task (a review, a test) with its own code, owned by the project and linked to the requirements it serves. Read the project's action types with `list_action_types`, create with `create_action` (or `create_and_link_action` to link it at once), and record the result by sending `outcome_status` to `update_action` (`pending`, `completed` or `failed`; completing stamps who and when). A link to a requirement that is approved is refused (409): such a change goes through a change request. Archiving hides an action without losing its history. `move_requirement` changes where a requirement sits in its list and is allowed only while the current stage is in an open status.
+Actions: an action is a task (a review, a test) with its own code, owned by the project and linked to the requirements it serves. Read the project's action types with `list_action_types`, create with `create_action` (or `create_and_link_action` to link it at once), and record the result for each requirement the action serves with `record_action_result` (Passed or Failed, with a note; `clear_action_result` removes one). An action has no outcome of its own, so the same action can pass for one requirement and fail for another. A link to a requirement that is approved is refused (409): such a change goes through a change request. Archiving hides an action without losing its history. `move_requirement` changes where a requirement sits in its list and is allowed only while the current stage is in an open status.
 
 ### Tool list
 
@@ -240,7 +240,7 @@ Parameters: `project_id*` (uuid, in path)
 
 #### `list_actions` (read)
 
-Lists the project's actions with their code, type, outcome, assignee, due date and comment count. Archived actions are left out unless `include_archived` is true.
+Lists the project's actions with their code, type, results (`result_summary`), assignee, due date and comment count. Archived actions are left out unless `include_archived` is true.
 
 Toolset: `actions`
 
@@ -248,7 +248,7 @@ Parameters: `project_id*` (uuid, in path), `outcome_status` (string, in query), 
 
 #### `get_action` (read)
 
-Reads one action: its code, type, title, description, outcome, assignee, due date and who completed it.
+Reads one action: its code, type, title, description, assignee, due date and its results per requirement.
 
 Toolset: `actions`
 
@@ -272,11 +272,27 @@ Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `descript
 
 #### `update_action` (write)
 
-Edits an action, or records its result with `outcome_status` (`pending`, `completed` or `failed`; a change away from pending stamps who completed it and when). Needs a stakeholder, manager or administrator role. An argument you leave out keeps its current value.
+Edits an action. Prefer `record_action_result` to record a result; the legacy `outcome_status` (`pending`, `completed` or `failed`) applies Passed, Failed or none to every requirement the action serves. Needs a stakeholder, manager or administrator role. An argument you leave out keeps its current value.
 
 Toolset: `actions`
 
 Parameters: `project_id*` (uuid, in path), `action_id*` (uuid, in path), `title` (string, in body), `description` (string, in body), `action_type_id` (uuid, in body), `assignee` (object, in body), `due_date` (date, in body), `outcome_status` (string, in body)
+
+#### `record_action_result` (write)
+
+Records (or replaces) the result of an action for one requirement it serves: `passed` or `failed`, with an optional note. Omit `requirement_id` only for an action that serves no requirement. Answers 400 when the action does not serve that requirement. Needs a stakeholder, manager or administrator role.
+
+Toolset: `actions`
+
+Parameters: `project_id*` (uuid, in path), `action_id*` (uuid, in path), `requirement_id` (uuid, in body), `result*` (string, in body), `note` (string, in body)
+
+#### `clear_action_result` (write)
+
+Clears the result of an action for one requirement (omit `requirement_id` for an action that serves none). Clearing a result that is not recorded changes nothing. Needs a stakeholder, manager or administrator role.
+
+Toolset: `actions`
+
+Parameters: `project_id*` (uuid, in path), `action_id*` (uuid, in path), `requirement_id` (uuid, in query)
 
 #### `archive_action` (write)
 
@@ -976,7 +992,7 @@ Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `decision
 
 #### `decisions_update_decision` (write)
 
-Edits a Decision's content. Refused once the Decision is Approved or Superseded; create a new Decision that supersedes it instead. An argument you leave out keeps its current value.
+Edits a Decision's content. Refused once the Decision is Approved or Withdrawn; create a new Decision that supersedes it instead. An argument you leave out keeps its current value.
 
 Parameters: `project_id*` (uuid, in path), `decision_id*` (uuid, in path), `title` (string, in body), `decision_statement` (string, in body), `decision_type_id` (uuid, in body), `decision_date` (date, in body), `decision_maker` (object, in body), `owner` (object, in body), `context` (string, in body), `options_considered` (string, in body), `chosen_option` (string, in body), `rationale` (string, in body), `consequences` (string, in body), `assumptions` (string, in body), `constraints` (string, in body), `document` (string, in body)
 
@@ -1025,11 +1041,11 @@ Record organisation and project Strategy — objective, current/desired future s
 Capture the "why" above requirements: strategies, future states, pain points, guiding principles and open questions.
 
 Five artefact types, each with its own lifecycle (read the current `status` before choosing a transition tool):
-- **Strategy**: `draft` -> `proposed` -> `under_review` -> `approved` -> `active` -> `superseded` / `retired`.
+- **Strategy**: `draft` -> `proposed` -> `under_review` -> `approved` -> `active` -> `withdrawn` (reason Superseded or Retired; `reinstate` brings it back).
 - **Future state**: same shape as strategy.
-- **Guiding principle**: `draft` -> `proposed` -> `approved` -> `active` -> `superseded` / `retired`.
-- **Pain point**: `submitted` -> `triaged` -> `accepted` -> `addressed` -> `closed`; also `rejected` or `duplicate`.
-- **Open question**: `open` -> `investigating` -> `ready_for_decision` -> `resolved`, or `withdrawn`.
+- **Guiding principle**: `draft` -> `proposed` -> `approved` -> `active` -> `withdrawn`.
+- **Pain point**: `submitted` -> `triaged` -> `accepted` -> `addressed` -> `completed`; also `rejected` (a duplicate is rejected with its original as successor) or `withdrawn`.
+- **Open question**: `open` -> `investigating` -> `ready_for_decision` -> `completed`, or `cancelled`.
 
 A person may skip steps of a record's lifecycle in the application (a project setting, with a reason); an MCP tool never does. A refused move names the allowed next states: choose one of those.
 
@@ -1396,7 +1412,7 @@ Parameters: `project_id*` (uuid, in path), `pain_point_id*` (uuid, in path), `co
 
 #### `context_strategy_close_pain_point` (write)
 
-Closes an addressed Pain Point.
+Completes an addressed Pain Point.
 
 Parameters: `project_id*` (uuid, in path), `pain_point_id*` (uuid, in path), `comment` (string, in body)
 
@@ -1412,9 +1428,9 @@ Moves an Open Question to Ready for decision.
 
 Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path), `comment` (string, in body)
 
-#### `context_strategy_withdraw_open_question` (write)
+#### `context_strategy_cancel_open_question` (write)
 
-Withdraws an Open Question.
+Cancels an Open Question.
 
 Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path), `comment*` (string, in body)
 
@@ -1438,13 +1454,13 @@ Parameters: `project_id*` (uuid, in path), `guiding_principle_id*` (uuid, in pat
 
 #### `context_strategy_retire_guiding_principle` (write)
 
-Retires a Guiding Principle.
+Withdraws a Guiding Principle with the reason Retired.
 
 Parameters: `project_id*` (uuid, in path), `guiding_principle_id*` (uuid, in path), `comment` (string, in body)
 
 #### `context_strategy_resolve_open_question` (write)
 
-Marks an Open Question Resolved (Ready for decision -> Resolved).
+Marks an Open Question Completed (Ready for decision -> Completed).
 
 Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path), `comment` (string, in body)
 
@@ -1924,13 +1940,13 @@ Parameters: `project_id*` (uuid, in path), `persona_id*` (uuid, in path), `name`
 
 #### `stakeholders_activate_persona` (write)
 
-Moves a Draft or Retired Persona to Active.
+Moves a Draft Persona to Active, or reinstates a Withdrawn one (send a comment; refused after the reinstate window).
 
 Parameters: `project_id*` (uuid, in path), `persona_id*` (uuid, in path), `comment` (string, in body)
 
 #### `stakeholders_retire_persona` (write)
 
-Moves a Draft or Active Persona to Retired.
+Withdraws an Active Persona with the reason Retired. Only an Active Persona can be withdrawn.
 
 Parameters: `project_id*` (uuid, in path), `persona_id*` (uuid, in path), `comment` (string, in body)
 
@@ -1972,13 +1988,13 @@ Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path), `n
 
 #### `stakeholders_activate_stakeholder` (write)
 
-Moves a Draft or Retired Stakeholder to Active.
+Moves a Draft Stakeholder to Active, or reinstates a Withdrawn one (send a comment; refused after the reinstate window).
 
 Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path), `comment` (string, in body)
 
 #### `stakeholders_retire_stakeholder` (write)
 
-Moves a Draft or Active Stakeholder to Retired.
+Withdraws an Active Stakeholder with the reason Retired. Only an Active Stakeholder can be withdrawn.
 
 Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path), `comment` (string, in body)
 
@@ -2008,13 +2024,13 @@ Parameters: `project_id*` (uuid, in path), `need_id*` (uuid, in path), `name` (s
 
 #### `stakeholders_activate_stakeholder_need` (write)
 
-Moves a Draft or Retired Stakeholder Need to Active.
+Moves a Draft Stakeholder Need to Active, or reinstates a Withdrawn one (send a comment; refused after the reinstate window).
 
 Parameters: `project_id*` (uuid, in path), `need_id*` (uuid, in path), `comment` (string, in body)
 
 #### `stakeholders_retire_stakeholder_need` (write)
 
-Moves a Draft or Active Stakeholder Need to Retired.
+Withdraws an Active Stakeholder Need with the reason Retired. Only an Active Need can be withdrawn.
 
 Parameters: `project_id*` (uuid, in path), `need_id*` (uuid, in path), `comment` (string, in body)
 
@@ -2173,7 +2189,7 @@ Capture enhancement requests (proposed solutions) from stakeholders, staff and s
 
 Capture, triage and track enhancement requests: proposed solutions asked for by stakeholders, staff or support.
 
-Model: a **request** is a *solution* someone wants; a Pain Point is the *problem* it addresses. A request has a lifecycle (`new` -> `under_review` -> `accepted` -> `delivered`, or `declined`; `duplicate` is set only by merging). It lives in a project or, where the organisation allows it, in the organisation's **inbox**. It carries an owner (a user or a group) and any number of **external references** to the same work in outside tools (a Jira epic, a ServiceNow ticket). Delivery tracking itself stays in those tools.
+Model: a **request** is a *solution* someone wants; a Pain Point is the *problem* it addresses. A request has a lifecycle (`new` -> `under_review` -> `accepted` -> `completed`, or `rejected`; an accepted request can be `withdrawn` with a reason; a request merged into another is `rejected` by the merge). It lives in a project or, where the organisation allows it, in the organisation's **inbox**. It carries an owner (a user or a group) and any number of **external references** to the same work in outside tools (a Jira epic, a ServiceNow ticket). Delivery tracking itself stays in those tools.
 
 A person may skip steps of a record's lifecycle in the application (a project setting, with a reason); an MCP tool never does. A refused move names the allowed next states: choose one of those.
 
@@ -2183,18 +2199,18 @@ Write workflow: `create_request` (only a title is needed) -> `update_request` (o
 
 Demand: record who asked by linking the request to a Stakeholder, a Persona or an Engagement with the core link tools (link type `Requested by`). `product_feedback_get_request_demand` returns the distinct requesters (heaviest first, 50 at a time: use `offset` to read on) (an Engagement counts its participants and covered personas; someone reached twice counts once), the count and the weighted demand (a Stakeholder's Influence level, a Persona's weight; unweighted counts 1). `get_request` and `list_requests` carry `requester_count` and `weighted_demand`. Duplicates: `merge_request` marks a request a duplicate of another (same project, still open) and adds its requesters to the canonical request's demand; `unmerge_request` restores it. A request in a merge cannot be moved out of the inbox.
 
-Problem and delivery: link a request to the Pain Point it answers (link type `Addresses`) and to the Requirement that delivers it (`Realised by`) with the core link tools; `get_request` carries `pain_point_count` and `requirement_count`, and a request with `pain_point_count` 0 is flagged as a solution with no stated problem (a warning, never a block). An Engagement that evidenced the request is a `Requested by` link to that Engagement. Closing the loop: when a request is `delivered` or `declined`, `product_feedback_get_request_close_the_loop` lists its requesters and whether each was told; `product_feedback_list_open_loops` lists every closed request with someone still to tell. Nothing is sent to anyone: tell the person by your usual means, then `mark_requesters_informed` (409 until the request is delivered or rejected; `informed=false` withdraws). `suggest_delivered` is only a prompt that an accepted request's Requirements are all complete; moving it to `delivered` stays a person's decision.
+Problem and delivery: link a request to the Pain Point it answers (link type `Addresses`) and to the Requirement that delivers it (`Realised by`) with the core link tools; `get_request` carries `pain_point_count` and `requirement_count`, and a request with `pain_point_count` 0 is flagged as a solution with no stated problem (a warning, never a block). An Engagement that evidenced the request is a `Requested by` link to that Engagement. Closing the loop: when a request is `completed` or `rejected`, `product_feedback_get_request_close_the_loop` lists its requesters and whether each was told; `product_feedback_list_open_loops` lists every closed request with someone still to tell. Nothing is sent to anyone: tell the person by your usual means, then `mark_requesters_informed` (409 until the request is completed or rejected; `informed=false` withdraws). `suggest_delivered` is only a prompt that an accepted request's Requirements are all complete; moving it to `completed` stays a person's decision.
 
 External references and channels: a reference names a **system** (`list_external_systems`, a core tool; the organisation's list shared by every record type, which a project extends and hides entries of; the system's link template turns a bare key into a `link`), a `key` and/or an http(s) `url`, and a `role`: `origin` (the request came from that ticket) or `delivery` (it is built there). Add them at creation (`references` on `create_request`) or later with `add_request_reference`, `update_request_reference` and `remove_request_reference`; they are not versions of the request. `get_request` carries them as `external_refs`. The old `external_ref_url`/`external_ref_key` pair is still accepted and is filed as a delivery reference on the "Other" system. Each requester also has a **channel** (how they asked: `list_request_channels`): `set_requester_channel` records or clears it for requesters returned by `get_request_demand`, which shows each one's `channel`; a requester reached through an Engagement shows as an Engagement and needs none. Inbox requests use the organisation's list (`list_organization_external_systems`, a core tool). External references are a sub-component an organisation or project can switch off; while it is off their tools answer not found.
 
 Scoring: a request holds an optional level per axis in `levels` (`{"impact": <level id>, "effort": null}`: an axis set to `null` is cleared, one not mentioned is kept). Axes: **Reach, Impact, Confidence, Ease** (higher is easier), **Effort** (a higher level lowers a RICE score) and **Demand** (derived from the requesters; set a level by hand only to override it, `derived_levels` shows what it resolved to). Find the ids with `product_feedback_get_request_scoring_scheme` (or `get_inbox_scoring_scheme`). Scores are derived, never written: **ICE** is Impact x Confidence x Ease, **RICE** is Reach x Impact x Confidence / Effort, **rice_demand** replaces Reach with Demand. `get_request` and `list_requests` return `scores` (model key to `raw`, `normalised`, band `label`) for the project's enabled models, or those named by `scoring_model` (comma-separated, the first is the primary shown as `score`); a score is null until every manual axis the model needs has a level. To find work to do, filter `list_requests` with `scored=unscored` (or `missing_axis=ease`). Reach is a manual level, separate from the derived demand; compare the two, do not substitute one for the other. Scores of different models are not comparable. The organisation and each project may add their own axes (keys `c_...`) and models (keys `m_...`: a product with divisors and exponents, or a weighted sum), and hide the built-in ones: the scheme tools return exactly what this project can use, with each criterion's `origin`, so read it before choosing an axis or model; a request cannot take a level on an axis its project cannot see. Defining or hiding criteria is done in the app by an administrator, not through these tools.
 
-Reports (`product_feedback_get_*_report`, project-level, read-only) answer cross-cutting questions in one call; prefer one to listing and fetching every request. **Demand ranking** (`demand-ranking`) ranks open requests by weighted demand (or `rank_by=score`), states the `scoring_model` it scored under and flags requests with no Pain Point; a request with a level missing for the model is "Not scored", never zero. **Unlinked requests** lists solutions with no stated problem, loudest first. **Close the loop** lists delivered or rejected requests with requesters not yet told (counts and channel mix only, it names no one: use `get_request_close_the_loop` for who). **Triage ageing** (`older_than_days`, default 14) lists requests that have waited in New or Under review, counted from when they entered that status. **Problem demand** ranks Pain Points by the requests and distinct requesters asking for a fix, and says whether a Requirement exists.
+Reports (`product_feedback_get_*_report`, project-level, read-only) answer cross-cutting questions in one call; prefer one to listing and fetching every request. **Demand ranking** (`demand-ranking`) ranks open requests by weighted demand (or `rank_by=score`), states the `scoring_model` it scored under and flags requests with no Pain Point; a request with a level missing for the model is "Not scored", never zero. **Unlinked requests** lists solutions with no stated problem, loudest first. **Close the loop** lists completed or rejected requests with requesters not yet told (counts and channel mix only, it names no one: use `get_request_close_the_loop` for who). **Triage ageing** (`older_than_days`, default 14) lists requests that have waited in New or Under review, counted from when they entered that status. **Problem demand** ranks Pain Points by the requests and distinct requesters asking for a fix, and says whether a Requirement exists.
 
 Rules and gotchas:
 - Submitting is open to project members unless the project restricted it to triagers; every other write needs the Feedback Triager role. A 403 means the caller lacks it.
-- `transition_request` to `declined` needs a `comment`: it is stored as the rejection reason. Moving to `delivered` is a person's judgement; do it only when asked.
-- A move to `duplicate` is refused; duplicates are merged (`merge_request`), not transitioned. A request cannot be merged into a duplicate, and a request with duplicates merged into it cannot itself be merged away.
+- `transition_request` to `rejected` needs a `comment`: it is stored as the rejection reason. Moving to `completed` is a person's judgement; do it only when asked. A request is withdrawn with `withdraw_record`, not `transition_request`.
+- A merged duplicate is `rejected` by the merge and has no moves of its own; duplicates are merged (`merge_request`) and restored with `unmerge_request`, not transitioned. A request cannot be merged into a duplicate, and a request with duplicates merged into it cannot itself be merged away.
 - A request's `owner` is `{"type": "user" | "org_group" | "project_group", "id": ...}`; `null` clears it.
 - Triage: `move_inbox_request_to_project` re-homes an inbox request into a project (same id, status and history; the code becomes the project's next `ENH-nnn`, so quote the new code afterwards). It needs the organisation triager role and is refused with 409 if the request has links. A moved request cannot go back to the inbox.
 - The organisation inbox tools answer 404 when an organisation administrator has switched the inbox off.
@@ -2247,7 +2263,7 @@ Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path)
 
 #### `product_feedback_list_open_loops` (read)
 
-Lists the project's delivered or rejected requests that still have requesters who have not been told the outcome, with those requesters.
+Lists the project's completed or rejected requests that still have requesters who have not been told the outcome, with those requesters.
 
 Parameters: `project_id*` (uuid, in path)
 
@@ -2307,7 +2323,7 @@ Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path)
 
 #### `product_feedback_mark_requesters_informed` (write)
 
-Records that requesters were told the outcome of a delivered or rejected request (informed=false withdraws the record). Nothing is sent to anyone: tell them first, then record it. Needs the Feedback Triager role; refused (409) unless the request is delivered or rejected and every party is one of its requesters (get_request_demand lists them). Replaces the stored values: an argument you leave out returns to its default.
+Records that requesters were told the outcome of a completed or rejected request (informed=false withdraws the record). Nothing is sent to anyone: tell them first, then record it. Needs the Feedback Triager role; refused (409) unless the request is completed or rejected and every party is one of its requesters (get_request_demand lists them). Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `parties*` (array, in body), `informed` (boolean, in body), `note` (string, in body)
 
@@ -2425,7 +2441,7 @@ Read and write tools (names start `architecture_`; the generated reference lists
 - **Diagram text** (both kinds): `get_diagram_text` / `get_state_machine_text` return the diagram as text with its `version`, `preview_*_text` checks an edited text and writes nothing, and `apply_*_text` applies it in one transaction through each record's own rules (a refused change applies nothing). Always start from the text just read and change it; a line states the whole record, so an optional attribute left out is emptied (layout attributes `via`, `bends` and `shape` are kept). Read the grammar in the preview tool's description. A preview answers the problems with a line and column, or the changes in order with removals flagged; show the person what it removes and pass `confirm_removals` only once they agree. On a block diagram, removing an element line only takes it off the diagram and removing a connection line changes nothing; on a state machine diagram removing a state, transition or note line deletes it. A `+` line creates a record and the answer's text carries the new codes. A 409 means the diagram changed first: read the text again and redo the edit.
 - **Links are core tools.** Allocate a requirement to an element, constrain a connection, or link a risk or decision with `create_artefact_link` (read the types with `list_artefact_link_types`); this module has no link tools of its own.
 - **Versions.** An update, a status change and every state or transition change quotes the `version` you last read (a state machine's change quotes the diagram's `version`, and the answer carries the new one). A 409 means someone else changed it first: read it again and retry.
-- **Status moves are server-defined** (`draft`, `proposed`, `active`, `retired`, `rejected`); there is no approval gate. A move the server does not allow is refused with the reason.
+- **Status moves are server-defined** (`draft`, `proposed`, `active`, `withdrawn`, `rejected`); there is no approval gate. An active record leaves use through `withdrawn` (with a reason), which can return to `active` or restart as `draft`. A move the server does not allow is refused with the reason.
 - **Prefer archive to delete.** `archive_*` is reversible; `delete_*` is permanent and removes the record's links, tags and places. An element with children or connections cannot be deleted.
 - **Shared elements** (owned by another project or the organisation) read only, through a grant. An end you may not read is a locked placeholder; do not try to infer its name.
 
@@ -2546,13 +2562,13 @@ Parameters: `project_id*` (uuid, in path), `element_id*` (uuid, in path), `versi
 
 #### `architecture_change_element_status` (write)
 
-Moves an element to another status. Retiring needs every child retired or archived. One of draft, proposed, active, retired, rejected; the server refuses a move it does not allow.
+Moves an element to another status. Withdrawing needs every child withdrawn or archived. One of draft, proposed, active, withdrawn, rejected; the server refuses a move it does not allow. A move to withdrawn records the reason Retired; use withdraw_record to choose another.
 
 Parameters: `project_id*` (uuid, in path), `element_id*` (uuid, in path), `version*` (integer, in body), `status*` (string, in body)
 
 #### `architecture_archive_element` (write)
 
-Archives an element (every child must be retired or archived); it can be restored.
+Archives an element (every child must be withdrawn or archived); it can be restored.
 
 Parameters: `project_id*` (uuid, in path), `element_id*` (uuid, in path)
 
@@ -2606,7 +2622,7 @@ Parameters: `project_id*` (uuid, in path), `connection_id*` (uuid, in path), `ve
 
 #### `architecture_change_connection_status` (write)
 
-Moves a connection to another status. One of draft, proposed, active, retired, rejected; the server refuses a move it does not allow.
+Moves a connection to another status. One of draft, proposed, active, withdrawn, rejected; the server refuses a move it does not allow. A move to withdrawn records the reason Retired; use withdraw_record to choose another.
 
 Parameters: `project_id*` (uuid, in path), `connection_id*` (uuid, in path), `version*` (integer, in body), `status*` (string, in body)
 
@@ -2648,7 +2664,7 @@ Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `versi
 
 #### `architecture_change_state_machine_status` (write)
 
-Moves a state machine diagram to another status; `active` is refused (409) while the validation finds an error. One of draft, proposed, active, retired, rejected; the server refuses a move it does not allow.
+Moves a state machine diagram to another status; `active` is refused (409) while the validation finds an error. One of draft, proposed, active, withdrawn, rejected; the server refuses a move it does not allow. A move to withdrawn records the reason Retired; use withdraw_record to choose another.
 
 Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `version*` (integer, in body), `status*` (string, in body)
 
@@ -2830,7 +2846,7 @@ Traceability:
 - A link requirement's target may also say who owns the record at the other end (`owner_scope`: `organisation` or `project`) and whether it has passed its approval (`approval`: `approved` or `not_approved`; a record type with no approval is counted by neither). "Every linked record is approved" is `approval: not_approved` with a maximum of 0. A rule's `enforce_at` limits where a Required rule refuses (`stage_baseline`, `manual_baseline`, `manual_approval`, `automated_approval`); left out, every point the baseline policy enables. A baseline or approval counts the records it holds as approved.
 - Orphan means no link at all; a missing required link is a rule status. An excepted record is not complete: report the two apart.
 - A matrix cell with `not_shown` links to records you may not open: do not report it as a gap.
-- `traceability_request_traceability_exception` only asks. There is no tool to approve, reject or revoke an exception, or to change or delete a rule or matrix: a person does that in the application. Do not create a Required rule without confirming with the user, because it can refuse baselines and approvals.
+- `traceability_request_traceability_exception` only asks. There is no tool to approve, reject or withdraw an exception, or to change or delete a rule or matrix: a person does that in the application. Do not create a Required rule without confirming with the user, because it can refuse baselines and approvals.
 - **Reports.** `traceability_get_traceability_matrices_report` (each matrix in effect as a table; `matrix_id`, `layout`, `gaps_only`), `traceability_get_traceability_coverage_report` (orphans, standing against the rules and matrix reach, for the record types the caller may read) and `traceability_get_traceability_exceptions_report` (each exception with its approval, expiry and whether it is in force; `status`, `open_only`, `include_archived`) return tables a report layout can embed. They are read-only. A matrix too large for a document is left out with a note; use `traceability_get_traceability_matrix` and its paging for it.
 
 ### Tool list
@@ -3223,7 +3239,7 @@ Capture how work is done: a workflow with its steps, lanes and flows, linked to 
 
 Two things to do with these tools: read workflows and the reports, and, when the person asks, write them (create a workflow, build its outline, move it between states). Writes need `MCP_WRITES_ENABLED` and the Workflow Author role; the server refuses what the person could not do on the screen.
 
-Model: a **workflow** (`WFL-001`) has a purpose, a description and a state (draft, under review, approved, archived). An **approved** workflow is read-only: every writing tool is refused (409, naming `start_revision`) until `start_revision` makes a draft revision, which is approved again by an approver; the approved version keeps being served meanwhile. `has_pending_revision` means an approved version is still served while a revision (a draft, or under review, as `status` says) is worked on; `get_workflow` fills `shown_version` only when it shows a kept version rather than the live content. A call that would change nothing (clearing a lane actor that is already empty) is accepted; any change is refused. It holds one set of **steps** (`STP-001`; tasks, events, gateways), nested under each other as an outline. The same steps are shown as an outline, a BPMN diagram and a service blueprint, so there is nothing to keep in step. A step's **lane** (who or what does the work, optionally in a **pool**), **area** (a band of the blueprint) and **stage** are set on the step or continue from the step before it. Consecutive steps are connected in order; **flows** state the rest (branches, loops, failure paths). A step is a record of its own, so it can be linked: requirements implement it, pain points occur at it.
+Model: a **workflow** (`WFL-001`) has a purpose, a description and a state (draft, under review, approved, withdrawn), and can carry an archive flag. An **approved** workflow is read-only: every writing tool is refused (409, naming `start_revision`) until `start_revision` makes a draft revision, which is approved again by an approver; the approved version keeps being served meanwhile. `has_pending_revision` means an approved version is still served while a revision (a draft, or under review, as `status` says) is worked on; `get_workflow` fills `shown_version` only when it shows a kept version rather than the live content. A call that would change nothing (clearing a lane actor that is already empty) is accepted; any change is refused. It holds one set of **steps** (`STP-001`; tasks, events, gateways), nested under each other as an outline. The same steps are shown as an outline, a BPMN diagram and a service blueprint, so there is nothing to keep in step. A step's **lane** (who or what does the work, optionally in a **pool**), **area** (a band of the blueprint) and **stage** are set on the step or continue from the step before it. Consecutive steps are connected in order; **flows** state the rest (branches, loops, failure paths). A step is a record of its own, so it can be linked: requirements implement it, pain points occur at it.
 
 Reports (read-only, one tool each; the generated reference lists the parameters):
 - **Workflow comparison**: `workflows` names two to four workflows (a code or title), and `WFL-001@2` reads version 2 of one. Details, lanes, steps and failure paths of each, then a matrix of the pain points linked to any of them with, for each workflow, where it records an Addresses link (a step code, "Whole workflow" or "No addressing link recorded"). It states what was recorded and does not say a pain point is solved.
@@ -3239,9 +3255,9 @@ Read and write tools (names start `workflow_capture_`):
 - **Move it.** `transition_workflow` quotes the `row_version`; `get_workflow` lists the moves allowed. A project may turn off the review step, so a draft can be approved directly; only an approver approves. A workflow under review stays editable: a change is accepted, flagged `changed_since_submission` and recorded against the person who made it, so do not edit a colleague's submission to test a tool. To change an approved workflow, `start_revision` first. Approving through MCP needs the project's and organisation's AI approval switches; if the server refuses, tell the person.
 - **Lane actors.** `get_actor_options` lists the Personas, Stakeholders, Stakeholder groups and architecture elements a lane may name; `set_lane_actor` names one. Naming an actor links the workflow to it.
 - **Links are core tools.** Link a pain point to the step where it occurs, or a requirement to the step it implements, with `create_artefact_link` (read the types with `list_artefact_link_types`); this module has no tool for those.
-- **Copy and replace.** `copy_workflow` makes a new draft from another workflow's content (fresh step codes; links and comments are not copied, tags and places are); with `replaces` the copy also replaces the source, and `supersede_workflow` records the same for two existing workflows of one project. Approving the replacing workflow archives the replaced one unless something calls it or the approver may not archive it; the response's `archive_outcomes` says which and why, so tell the person. `get_related_records` lists the records linked to the replaced workflow (or `source_workflow_id`) and its steps, each marked with where this workflow already addresses it; `link_addresses` records that this workflow, or one of its steps, addresses a Pain Point or Risk. Link only what it really addresses.
+- **Copy and replace.** `copy_workflow` makes a new draft from another workflow's content (fresh step codes; links and comments are not copied, tags and places are); with `replaces` the copy also replaces the source, and `supersede_workflow` records the same for two existing workflows of one project. Approving the replacing workflow withdraws the replaced one (reason Superseded) unless something calls it or the approver may not archive it; the response's `archive_outcomes` says which and why, so tell the person. `get_related_records` lists the records linked to the replaced workflow (or `source_workflow_id`) and its steps, each marked with where this workflow already addresses it; `link_addresses` records that this workflow, or one of its steps, addresses a Pain Point or Risk. Link only what it really addresses.
 - **Publish.** `preview_publish`, then `publish_workflow` copies a project workflow to the organisation as a draft; the preview lists the choices (calls to project workflows, project actors, an earlier copy).
-- **Prefer archive to delete.** `transition_workflow` to `archived` is reversible. `delete_*` is permanent; a record with links or comments is refused unless `delete_links` is set, and a deleted step's code is never reused.
+- **Prefer archive to delete.** `archive_workflow` is reversible with `unarchive_workflow`. `delete_*` is permanent; a record with links or comments is refused unless `delete_links` is set, and a deleted step's code is never reused.
 
 Rules and gotchas:
 - Codes (`WFL-001`, `STP-001`) name records in conversation; read them from a tool, never invent one.
@@ -3253,7 +3269,7 @@ Rules and gotchas:
 
 #### `workflow_capture_list_workflows` (read)
 
-Lists the project's workflows (code, title, status, owner, counts). Archived ones only on request.
+Lists the project's workflows (code, title, status, owner, counts). Archived and withdrawn ones only on request.
 
 Parameters: `project_id*` (uuid, in path), `include_archived` (boolean, in query), `search` (string, in query), `status` (string, in query), `type` (string, in query)
 
@@ -3337,7 +3353,7 @@ Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `row_
 
 #### `workflow_capture_delete_workflow` (write)
 
-Deletes a draft workflow with its steps. Archive an approved one with `workflow_capture_transition_workflow`.
+Deletes a draft workflow with its steps. Withdraw an approved one with `workflow_capture_transition_workflow`.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `delete_links` (boolean, in query)
 
@@ -3469,13 +3485,25 @@ Parameters: `project_id*` (uuid, in path), `xml*` (string, in body), `title` (st
 
 #### `workflow_capture_transition_workflow` (write)
 
-Moves a workflow to `draft`, `in_review`, `approved` or `archived`; `get_workflow` lists the moves you may make. Submitting and approving run the flow check and refuse errors. Only an approver may approve; a project may skip the review step, so a draft can be approved directly. Through MCP, approving also needs the project's and organisation's AI approval switches (otherwise ask a person to approve on screen). Approving also archives the workflows it replaces; `archive_outcomes` in the response says what happened to each. To change an approved workflow use `workflow_capture_start_revision`.
+Moves a workflow to `draft`, `under_review` or `approved`; `get_workflow` lists the moves you may make. To archive a workflow use `workflow_capture_archive_workflow`. Submitting and approving run the flow check and refuse errors. Only an approver may approve; a project may skip the review step, so a draft can be approved directly. Through MCP, approving also needs the project's and organisation's AI approval switches (otherwise ask a person to approve on screen). Approving also withdraws the workflows it replaces; `archive_outcomes` in the response says what happened to each. To change an approved workflow use `workflow_capture_start_revision`.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `to*` (string, in body), `row_version*` (integer, in body), `comment` (string, in body)
 
 #### `workflow_capture_start_revision` (write)
 
 Starts a draft revision of an approved workflow, which is read-only until then. The approved version keeps being served until the revision is approved. Refused (409) for a workflow that is not approved.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `row_version*` (integer, in body)
+
+#### `workflow_capture_archive_workflow` (write)
+
+Archives a workflow so the default lists, pickers and reports leave it out. An approved workflow is withdrawn with the reason Archived; any other only gets the archive flag. Refused (409) while another workflow calls it.
+
+Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `row_version*` (integer, in body)
+
+#### `workflow_capture_unarchive_workflow` (write)
+
+Restores an archived workflow. One withdrawn by archiving is reinstated, inside the reinstate window.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `row_version*` (integer, in body)
 
@@ -3493,7 +3521,7 @@ Parameters: `project_id*` (uuid, in path), `source_workflow_id*` (uuid, in body)
 
 #### `workflow_capture_supersede_workflow` (write)
 
-Records that this workflow replaces another workflow of the project. Approving this workflow then archives the replaced one; when this one is already approved the replaced one is archived at once. The response's `archive_outcomes` says whether it was archived and, if not, why (for example another workflow calls it).
+Records that this workflow replaces another workflow of the project. Approving this workflow then takes the replaced one out of use (an approved one is withdrawn with the reason Superseded, any other archived); when this one is already approved this happens at once. The response's `archive_outcomes` says whether it was archived and, if not, why (for example another workflow calls it).
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `replaced_workflow_id*` (uuid, in body)
 

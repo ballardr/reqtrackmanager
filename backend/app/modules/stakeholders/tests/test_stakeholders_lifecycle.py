@@ -3,7 +3,7 @@ Module: test_stakeholders_lifecycle
 
 The status path of a Persona, a Stakeholder and a Stakeholder Need on the lifecycle engine
 (`modules.stakeholders.lifecycles`): each type is registered with its `ALLOWED_TRANSITIONS` as the table, the path is Draft,
-Active, Retired with nothing optional or gated, the project's lifecycle view lists it, and a move outside the table is still
+Active (in force) and Withdrawn with nothing optional or gated, the project's lifecycle view lists it, and a move outside the table is still
 refused (the moves themselves are pinned by the type's own suites).
 """
 
@@ -33,7 +33,7 @@ def test_each_type_is_registered_with_its_own_transition_map(artefact_type):
     module_key, definition = get_lifecycles()[artefact_type]
     assert module_key == "stakeholders"
     assert validate_definition(definition) == []
-    assert definition.path == ("draft", "active", "retired")
+    assert definition.path == ("draft", "active")
     assert definition.optional == () and definition.gated == ()
     assert dict(definition.transitions) == {a.value: frozenset(b.value for b in moves) for a, moves in TABLES[artefact_type].items()}
 
@@ -46,5 +46,5 @@ def test_the_projects_lifecycle_view_lists_the_stakeholder_types(client, admin_t
     assert resp.status_code == 200, resp.text
     listed = {x["artefact_type"]: x for x in resp.json()["lifecycles"]}
     for artefact_type in TABLES:
-        assert [step["key"] for step in listed[artefact_type]["path"]] == ["draft", "active", "retired"]
-        assert listed[artefact_type]["transitions"]["retired"] == ["active"]
+        assert [step["key"] for step in listed[artefact_type]["path"]] == ["draft", "active"]
+        assert sorted(listed[artefact_type]["transitions"]["withdrawn"]) == ["active", "draft"]

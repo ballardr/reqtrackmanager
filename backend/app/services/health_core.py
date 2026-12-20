@@ -122,7 +122,7 @@ def _change_requests(db: Session, project_id: uuid.UUID) -> HealthMeasure:
     """Change requests put to a decision, of which the decided ones are done; drafts and withdrawn requests are not counted."""
     counts = status_counts(db, ChangeRequest.status, ChangeRequest.project_id == project_id)
     decided = {ChangeRequestStatus.APPROVED.value, ChangeRequestStatus.REJECTED.value}
-    asked = decided | {ChangeRequestStatus.SUBMITTED.value, ChangeRequestStatus.IN_REVIEW.value}
+    asked = decided | {ChangeRequestStatus.SUBMITTED.value, ChangeRequestStatus.UNDER_REVIEW.value}
     return measure_from_counts(counts, asked, decided)
 
 

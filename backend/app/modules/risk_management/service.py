@@ -168,25 +168,27 @@ def apply_new_version(
 # --- Lifecycle ------------------------------------------------------
 
 _S = RiskStatus
-# The alternative outcomes a risk can reach once assessed; each leads to CLOSED.
+# The alternative outcomes a risk can reach once assessed; each leads to COMPLETED.
 _OUTCOMES = frozenset({_S.ACCEPTED, _S.TRANSFERRED, _S.AVOIDED, _S.REALISED, _S.REJECTED})
 _ACTIVE = (_S.ASSESSED, _S.TREATMENT_PLANNED, _S.TREATMENT_IN_PROGRESS)
 
 # Legal moves: forward along the main line; outcomes from any assessed-or-later
 # state (`REJECTED` also from `IDENTIFIED`); `REALISED` from a settled risk;
-# reassessment back to an earlier working state; `CLOSED` reopens to `ASSESSED`.
+# reassessment back to an earlier working state; `COMPLETED` reopens to `ASSESSED`; an accepted risk can be withdrawn,
+# and a withdrawn one is reinstated or restarted.
 RISK_ALLOWED_TRANSITIONS: dict[RiskStatus, frozenset[RiskStatus]] = {
     _S.IDENTIFIED: frozenset({_S.ASSESSED, _S.REJECTED}),
     _S.ASSESSED: frozenset({_S.TREATMENT_PLANNED}) | _OUTCOMES,
     _S.TREATMENT_PLANNED: frozenset({_S.ASSESSED, _S.TREATMENT_IN_PROGRESS}) | _OUTCOMES,
     _S.TREATMENT_IN_PROGRESS: frozenset({_S.ASSESSED, _S.TREATMENT_PLANNED, _S.MITIGATED}) | _OUTCOMES,
-    _S.MITIGATED: frozenset({*_ACTIVE, _S.CLOSED, _S.REALISED}),
-    _S.ACCEPTED: frozenset({*_ACTIVE, _S.CLOSED, _S.REALISED}),
-    _S.TRANSFERRED: frozenset({*_ACTIVE, _S.CLOSED, _S.REALISED}),
-    _S.AVOIDED: frozenset({*_ACTIVE, _S.CLOSED}),
-    _S.REALISED: frozenset({*_ACTIVE, _S.CLOSED}),
-    _S.REJECTED: frozenset({_S.IDENTIFIED, _S.CLOSED}),
-    _S.CLOSED: frozenset({_S.ASSESSED}),
+    _S.MITIGATED: frozenset({*_ACTIVE, _S.COMPLETED, _S.REALISED}),
+    _S.ACCEPTED: frozenset({*_ACTIVE, _S.COMPLETED, _S.REALISED, _S.WITHDRAWN}),
+    _S.TRANSFERRED: frozenset({*_ACTIVE, _S.COMPLETED, _S.REALISED}),
+    _S.AVOIDED: frozenset({*_ACTIVE, _S.COMPLETED}),
+    _S.REALISED: frozenset({*_ACTIVE, _S.COMPLETED}),
+    _S.REJECTED: frozenset({_S.IDENTIFIED, _S.COMPLETED}),
+    _S.COMPLETED: frozenset({_S.ASSESSED}),
+    _S.WITHDRAWN: frozenset({_S.ACCEPTED, _S.IDENTIFIED}),
 }
 
 # Fields frozen while a risk is ACCEPTED (see the module docstring).
@@ -239,6 +241,8 @@ def check_accepted_content_unchanged(current: RiskVersion, changes: dict[str, An
     Raises:
         ValueError: If `current` is `ACCEPTED` and `changes` alters a locked field.
     """
+    if current.status == RiskStatus.WITHDRAWN:
+        raise ValueError("A withdrawn risk cannot be edited; reinstate it or start it again as a draft first.")
     if current.status != RiskStatus.ACCEPTED:
         return
     changed = [f for f in ACCEPTED_LOCKED_FIELDS if f in changes and changes[f] != getattr(current, f)]

@@ -106,7 +106,7 @@ export const PromotePostsTheTransition: Story = {
 export const OtherMovesAreMenuRows: Story = {
   beforeEach: () => {
     mockApis(buildRisk({ status: "treatment_planned", allowed_next_statuses: ["assessed", "treatment_in_progress", "accepted", "rejected"] }));
-    spyOn(api, "post").mockResolvedValue(buildRisk({ status: "rejected", allowed_next_statuses: ["identified", "closed"] }));
+    spyOn(api, "post").mockResolvedValue(buildRisk({ status: "rejected", allowed_next_statuses: ["identified", "completed"] }));
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -120,13 +120,13 @@ export const OtherMovesAreMenuRows: Story = {
     await waitFor(() => expect(api.post).toHaveBeenCalledWith(`${BASE}/transition`, { status: "rejected", comment: "" }));
     // The outcome is the one branch step while current, and offers Close as the next move.
     await waitFor(() => expect(canvas.getByRole("listitem", { current: "step" })).toHaveTextContent("Rejected"));
-    await expect(canvas.getByRole("button", { name: "Next step: Closed" })).toBeInTheDocument();
+    await expect(canvas.getByRole("button", { name: "Next step: Completed" })).toBeInTheDocument();
   },
 };
 
 /** An accepted risk shows the padlock on its step, with why. */
 export const AcceptedStepIsLocked: Story = {
-  beforeEach: () => mockApis(buildRisk({ status: "accepted", allowed_next_statuses: ["assessed", "closed"] })),
+  beforeEach: () => mockApis(buildRisk({ status: "accepted", allowed_next_statuses: ["assessed", "completed"] })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await expect(await canvas.findByRole("img", { name: /Locked: the rating, acceptance criteria/ })).toBeInTheDocument();

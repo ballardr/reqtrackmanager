@@ -15,7 +15,7 @@ from uuid import UUID
 
 from pydantic import BaseModel
 
-from app.models.enums import RequirementActionOutcome
+from app.models.enums import ActionResultValue, RequirementActionOutcome
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.project_scope import ProjectScopedRow
 
@@ -33,9 +33,8 @@ class RequirementActionCreate(BaseModel):
 
 
 class RequirementActionUpdate(BaseModel):
-    """Edit payload. Omitting `outcome_status` leaves it unchanged; setting
-    it away from PENDING stamps `completed_at`/`completed_by` (see
-    `services.actions.apply_outcome_transition`)."""
+    """Edit payload. `outcome_status` is the legacy way to record a result: it is applied to every requirement the
+    action serves (`services.action_results.apply_legacy_outcome`); omitting it changes no result."""
 
     title: str
     description: str = ""
@@ -43,6 +42,33 @@ class RequirementActionUpdate(BaseModel):
     assignee: PrincipalRef | None = None
     due_date: date | None = None
     outcome_status: RequirementActionOutcome | None = None
+
+
+class ActionResultIn(BaseModel):
+    """Records the result of an action for one requirement; `requirement_id` is `null` for an action that serves none."""
+
+    requirement_id: UUID | None = None
+    result: ActionResultValue
+    note: str | None = None
+
+
+class ActionResultOut(BaseModel):
+    """The recorded result of an action for one requirement (`null` for an action that serves none)."""
+
+    requirement_id: UUID | None = None
+    result: ActionResultValue
+    note: str | None = None
+    recorded_by: UUID | None = None
+    recorded_at: datetime
+
+
+class ActionResultSummaryOut(BaseModel):
+    """How many of the requirements an action serves have a result."""
+
+    uses: int
+    recorded: int
+    passed: int
+    failed: int
 
 
 class LinkedRequirementOut(BaseModel):
@@ -60,11 +86,10 @@ class RequirementActionOut(ProjectScopedRow):
     action_type_id: UUID
     title: str
     description: str
-    outcome_status: RequirementActionOutcome
     assignee: PrincipalOut | None = None
     due_date: date | None = None
-    completed_at: datetime | None = None
-    completed_by: UUID | None = None
+    results: list[ActionResultOut] = []
+    result_summary: ActionResultSummaryOut
     creator_id: UUID
     is_archived: bool
     archived_at: datetime | None = None
@@ -80,10 +105,12 @@ class LinkedRequirementActionOut(RequirementActionOut):
     Attributes:
         link_id: The link between the action and the requirement.
         link_note: Why the link exists when it was not authored directly (a carried-over link), else `null`.
+        result: The action's result for this requirement, or `null` when none is recorded.
     """
 
     link_id: UUID
     link_note: str | None = None
+    result: ActionResultOut | None = None
 
 
 class RequirementActionLinkCreate(BaseModel):

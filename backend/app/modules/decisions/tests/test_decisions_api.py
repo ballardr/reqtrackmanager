@@ -549,7 +549,7 @@ def test_supersession_via_api(client, admin_token):
     assert duplicate.status_code == 409
 
     old_after = client.get(f"{_base(project['id'])}/{old_decision['id']}", headers=auth_headers(token))
-    assert old_after.json()["status"] == "superseded"
+    assert old_after.json()["status"] == "withdrawn"
 
     relationships = client.get(
         f"{_base(project['id'])}/{old_decision['id']}/relationships", headers=auth_headers(token)

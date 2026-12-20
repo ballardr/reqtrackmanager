@@ -36,7 +36,7 @@ const STATES = [
   futureState({ id: "ok", title: "On track" }),
   futureState({ id: "missed", title: "Missed target", status: "draft", target_date: daysFromNow(-45), success_measures: "" }),
   futureState({ id: "active-past", title: "Active past its date", status: "active", target_date: daysFromNow(-10) }),
-  futureState({ id: "retired", title: "Retired vision", status: "retired", target_date: daysFromNow(-90), success_measures: "" }),
+  futureState({ id: "retired", title: "Retired vision", status: "withdrawn", target_date: daysFromNow(-90), success_measures: "" }),
 ];
 
 const meta: Meta<typeof ProjectFutureStatesPage> = {

@@ -47,12 +47,12 @@ Two requests that ask for the same thing should count once. A triager merges a r
 
 ```mermaid
 flowchart LR
-    D["ENH-004 (Duplicate)"] -- "merge" --> C["ENH-001 (canonical)"]
+    D["ENH-004 (duplicate)"] -- "merge" --> C["ENH-001 (canonical)"]
     D -. "its requesters, Pain Points and Requirements" .-> C
     C --> U["Demand = union of requesters"]
 ```
 
-The duplicate becomes **Duplicate**, shows "merged into ENH-001", and drops out of lists that show open work. The canonical request's demand is the **union** of its own and its duplicates' requesters, and its Pain Point and Requirement counts include theirs.
+The duplicate becomes **Rejected**, shows "merged into ENH-001", and drops out of lists that show open work. The canonical request's demand is the **union** of its own and its duplicates' requesters, and its Pain Point and Requirement counts include theirs.
 
 A merge is **reversible**: **Undo merge** on the duplicate restores its previous status and takes its requesters back out of the canonical request's demand. The canonical request lists its merged duplicates, and **Merge history** keeps the ended merges and their notes.
 

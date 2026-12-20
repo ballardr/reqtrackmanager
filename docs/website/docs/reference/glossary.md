@@ -174,6 +174,10 @@ A name that element types and connection types of the System Architecture module
 
 A part of the product: a service, a board, a datastore. It has a code (`ELM-001`), a type, an optional parent and any number of [ports](#port). Elements are drawn as boxes on block diagrams, each at least as large as its symbol, code and name need. See [Elements, ports and connections](../modules/system-architecture-module/elements-ports-and-connections.md).
 
+#### End state
+
+One of the five standard kinds a record's state can have when it is in force or has left it: Approved, Completed, Withdrawn, Cancelled or Rejected. Every record type declares which of its own states are which kind, so a list, a badge and a report say the same thing for every type. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-force).
+
 #### Enablement
 
 The org-tier switch turning a [module](#module) on for one specific organisation, among whichever modules it's entitled to. See [Modules → Overview](../modules/overview.md).
@@ -276,7 +280,7 @@ A built-in, read-only group on the Policies page, readable without signing in: t
 
 #### Lifecycle (requirement lifecycle)
 
-The fixed sequence a requirement moves through: Draft → Reviewed → Approved → Completed, with Archived available as an exit from Draft or Reviewed. See [Requirements, versions, and the lifecycle](../concepts/requirements-versions-and-lifecycle.md).
+The fixed sequence a requirement moves through: Draft → Reviewed → Approved → Completed, with Withdrawn available as an exit from Approved. See [Requirements, versions, and the lifecycle](../concepts/requirements-versions-and-lifecycle.md).
 
 #### Line hop
 
@@ -370,6 +374,10 @@ One JSON file holding an organisation's governance profiles, or a project's own 
 
 A lane is who or what does the work in a workflow, optionally named for a Persona, Stakeholder or element of the architecture; a pool groups lanes, usually one organisation or system. See [Steps and the outline](../modules/workflow-capture-module/steps-and-the-outline.md).
 
+#### Restart
+
+Returns a Withdrawn, Rejected or Cancelled record to Draft. The record keeps its history, links and tags, and the move is recorded in its history. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-force).
+
 #### Revision (workflow)
 
 A draft copy of an Approved workflow, started with **Start revision**. The approved version stays in use for callers and reports until the revision is approved. See [Approval, revisions and versions](../modules/workflow-capture-module/approval-and-versions.md).
@@ -450,9 +458,17 @@ The short name of a record, such as `REQ-001` (requirement), `PP-001` (pain poin
 
 The letters new records of a type are numbered with, such as `ADR` in `ADR-006`. An organisation or a project can choose it for each record type; records already issued keep their codes. See [Record code prefixes](../workflows/administering-an-organisation.md#record-code-prefixes).
 
+#### Reinstate
+
+Returns a Withdrawn record to Approved, with a comment, inside the [reinstate window](#reinstate-window). See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-force).
+
 #### Required group
 
 A group, with its roles, that a [governance profile](#governance-profile) requires of every project it applies to: an existing organisation group, or a project group the profile defines. See [Required groups](../modules/traceability-governance-module/required-groups.md).
+
+#### Reinstate window
+
+The number of days after a withdrawal in which **Reinstate** is offered. After it closes a record can only be restarted as a Draft. An organisation, a project or a governance profile sets it as a number of days, **Never** or **No limit**; the shortest window applies, and with none set the default is 7 days. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-force).
 
 #### Requirement hierarchy
 
@@ -540,7 +556,7 @@ A server role, granted by a server administrator, that permanently deletes an or
 
 #### Supersedes
 
-The link by which a workflow states that it replaces another of the same project. Approving the replacing workflow archives the replaced one, unless another workflow calls it. See [Reuse and replacement](../modules/workflow-capture-module/reuse-and-replacement.md#replacing-a-workflow).
+The link by which a workflow states that it replaces another of the same project. Approving the replacing workflow withdraws the replaced one (reason Archived), unless another workflow calls it. See [Reuse and replacement](../modules/workflow-capture-module/reuse-and-replacement.md#replacing-a-workflow).
 
 #### Symbol
 
@@ -625,6 +641,10 @@ Following a record to be told of its new comments. A person subscribes from the 
 #### Weighted demand
 
 The sum of the weights of the distinct people and Personas who asked for an [enhancement request](#enhancement-request) (a Stakeholder's Influence level, a Persona's weight), counting each only once. See [Product Feedback → Demand and merging](../modules/product-feedback-module/demand-and-merging.md).
+
+#### Withdrawal reason
+
+Why an Approved record left force: **Superseded** (a successor replaces it), **Retired** (nothing replaces it), **Archived** (it is also hidden from the default lists) or **Revoked** (an approval is taken back, with a required note). An organisation and a project can name their own reasons over these four kinds. See [Lifecycles](../core-features/lifecycles.md#end-states-how-a-record-leaves-force).
 
 #### Workflow
 

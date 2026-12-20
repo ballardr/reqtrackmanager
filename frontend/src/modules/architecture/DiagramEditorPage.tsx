@@ -968,6 +968,10 @@ export function DiagramEditorPage({ autoSaveDelayMs }: { autoSaveDelayMs?: numbe
         version={diagram.version}
         subtitle={diagram.purpose ? markdownPlainText(diagram.purpose) : undefined}
         onEdit={editable ? () => setEditingDiagram(true) : undefined}
+        endState={{
+          artefactType: "architecture_diagram", recordId: diagram.id, projectId, onChanged: () => void editor.reload(false),
+          stateLabels: ARCHITECTURE_STATUS_LABEL, refreshKey: diagram.status,
+        }}
         actions={[...menuRows, archive.item, remove.item]}
         lifecycle={lifecycle}
       />

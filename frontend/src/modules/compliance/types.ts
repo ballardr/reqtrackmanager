@@ -58,7 +58,7 @@ export const COMPLIANCE_APPLICABILITY_SOURCE_LABEL: Record<ComplianceApplicabili
   overridden: "Overridden",
 };
 export type ComplianceApprovalState =
-  | "not_assessed" | "assessed" | "pending_approval" | "approved" | "rejected" | "requires_reassessment";
+  | "not_assessed" | "assessed" | "pending_approval" | "approved" | "rejected" | "requires_reassessment" | "withdrawn";
 export const COMPLIANCE_APPROVAL_STATE_LABEL: Record<ComplianceApprovalState, string> = {
   not_assessed: "Not assessed",
   assessed: "Assessed",
@@ -66,6 +66,7 @@ export const COMPLIANCE_APPROVAL_STATE_LABEL: Record<ComplianceApprovalState, st
   approved: "Approved",
   rejected: "Rejected",
   requires_reassessment: "Requires reassessment",
+  withdrawn: "Withdrawn",
 };
 export type ComplianceEvidenceValidityState = "no_expiry" | "valid" | "expiring_soon" | "expired";
 export const COMPLIANCE_EVIDENCE_VALIDITY_STATE_LABEL: Record<ComplianceEvidenceValidityState, string> = {

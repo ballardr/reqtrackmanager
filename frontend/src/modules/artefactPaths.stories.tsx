@@ -69,13 +69,13 @@ export const InactiveStatusesAreRealLabelledStatuses: Story = {
 export const ResolvesInactiveRecords: Story = {
   render: () => <div>Inactive statuses</div>,
   play: async () => {
-    await expect(isArtefactInactive("decision", "superseded", false)).toBe(true);
+    await expect(isArtefactInactive("decision", "withdrawn", false)).toBe(true);
     await expect(isArtefactInactive("decision", "approved", false)).toBe(false);
     await expect(isArtefactInactive("decision", "approved", true)).toBe(true);
-    await expect(isArtefactInactive("requirement", "archived", false)).toBe(true);
+    await expect(isArtefactInactive("requirement", "withdrawn", false)).toBe(true);
     await expect(isArtefactInactive("requirement", "approved", false)).toBe(false);
-    await expect(isArtefactInactive("stakeholder", "retired", false)).toBe(true);
-    await expect(isArtefactInactive("not_a_type", "superseded", false)).toBe(false);
+    await expect(isArtefactInactive("stakeholder", "withdrawn", false)).toBe(true);
+    await expect(isArtefactInactive("not_a_type", "withdrawn", false)).toBe(false);
     await expect(isArtefactInactive("decision", null, false)).toBe(false);
   },
 };

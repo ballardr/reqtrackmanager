@@ -48,9 +48,9 @@ export function buildDecisionLifecycle(overrides: Partial<ProjectLifecycle> = {}
   return {
     artefact_type: "decision", label: "Decision", module_key: "decisions", module_name: "Decision Management",
     path: [state("draft", "Draft"), state("proposed", "Proposed", true), state("under_review", "Under review", true), state("approved", "Approved", false, true)],
-    off_path: [state("rejected", "Rejected"), state("superseded", "Superseded")],
+    off_path: [state("rejected", "Rejected"), state("withdrawn", "Withdrawn")],
     own_disabled: null, disabled: [], required: [], required_by_profiles: {}, exempt: false, source: "default",
-    transitions: { draft: ["proposed"], proposed: ["under_review", "rejected"], under_review: ["approved", "rejected"], approved: ["superseded"] },
+    transitions: { draft: ["proposed"], proposed: ["under_review", "rejected"], under_review: ["approved", "rejected"], approved: ["withdrawn"] },
     skip_transitions: {},
     ...overrides,
   };

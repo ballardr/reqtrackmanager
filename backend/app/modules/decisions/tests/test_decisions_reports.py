@@ -133,16 +133,16 @@ def test_d1_register_lists_decisions_with_labels_people_and_supersession(client,
     columns = _section(report, "register")["columns"]
     old_row, new_row = rows[old["unique_code"]], rows[new["unique_code"]]
 
-    assert old_row[columns.index("Status")] == "Superseded"  # the label, never `superseded`
+    assert old_row[columns.index("Status")] == "Withdrawn"  # the label, never `withdrawn`
     assert old_row[columns.index("Decision date")] == "2026-01-10"
     assert old_row[columns.index("Superseded by")] == new["unique_code"]
     assert new_row[columns.index("Supersedes")] == old["unique_code"]
     assert new_row[columns.index("Type")] == "Design"
     assert new_row[columns.index("Decision maker")] != ""
     assert new_row[columns.index("Owner")] != ""
-    assert dict(_section(report, "by_status")["rows"])["Superseded"] == "1"
+    assert dict(_section(report, "by_status")["rows"])["Withdrawn"] == "1"
     assert dict(_section(report, "by_type")["rows"]) == {"Architecture": "1", "Design": "1"}
-    assert _metric(report, "Decisions") == 2 and _metric(report, "Superseded") == 1
+    assert _metric(report, "Decisions") == 2 and _metric(report, "Withdrawn") == 1
     assert report["eligible_projects"] == 1
 
 

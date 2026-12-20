@@ -422,7 +422,7 @@ def _ports_from_cell(entries: list[str]) -> list[PortCreate]:
 
 def _create_element(ctx: RecordImportContext, values: Mapping[str, Any]) -> ArchitectureElement:
     status = values.get("status")
-    if status in (RecordStatus.RETIRED, RecordStatus.REJECTED):
+    if status in (RecordStatus.WITHDRAWN, RecordStatus.REJECTED):
         raise RecordCellError(f"A new element cannot be created {RECORD_STATUS_LABEL[status.value]}.")
     payload = _payload(ElementCreate, {
         "name": values.get("name", ""), "description": values.get("description", ""),
@@ -574,7 +574,7 @@ def _connection_columns(db: Session, project: Project) -> list[RecordColumn]:
 
 def _create_connection(ctx: RecordImportContext, values: Mapping[str, Any]) -> ArchitectureConnection:
     status = values.get("status")
-    if status in (RecordStatus.RETIRED, RecordStatus.REJECTED):
+    if status in (RecordStatus.WITHDRAWN, RecordStatus.REJECTED):
         raise RecordCellError(f"A new connection cannot be created {RECORD_STATUS_LABEL[status.value]}.")
     source, target = values.get("source"), values.get("target")
     payload = _payload(ConnectionCreate, {

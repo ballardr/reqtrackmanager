@@ -542,7 +542,7 @@ def import_org_data(
             name=entry["name"], description=entry.get("description", ""), display_note=_display_note(entry),
             element_type_id=element_type.id, parent_id=None,
             symbol_id=element_symbol_for(entry.get("symbol")), folder_id=folder_importer.ensure("element", entry.get("folder")),
-            status=entry.get("status", "draft"), version=1, creator_id=creator, is_archived=archived,
+            status=RecordStatus(entry.get("status", "draft")).value, version=1, creator_id=creator, is_archived=archived,
             archived_at=_instant(entry.get("archived_at")),
             archived_by=(users.resolve(entry.get("archived_by_email"), required=False, context=f"Element {code} archiver") or creator)
             if archived else None,
@@ -1246,7 +1246,7 @@ def _import_diagrams(
             connection_detail=bool(entry.get("connection_detail")), line_hops=bool(entry.get("line_hops")),
             show_connection_names=bool(entry.get("show_connection_names")), line_shape=bundle_default_shape(entry),
             folder_id=folder_importer.ensure("diagram", entry.get("folder")),
-            status=entry.get("status", "draft"), version=1,
+            status=RecordStatus(entry.get("status", "draft")).value, version=1,
             creator_id=creator, is_archived=archived, archived_at=_instant(entry.get("archived_at")),
             archived_by=(users.resolve(entry.get("archived_by_email"), required=False, context=f"Diagram {code} archiver") or creator)
             if archived else None,
@@ -1408,7 +1408,7 @@ def import_project_data(
             name=entry["name"], description=entry.get("description", ""), display_note=_display_note(entry),
             element_type_id=element_type.id, parent_id=None,
             symbol_id=element_symbol_for(entry.get("symbol")), folder_id=folder_importer.ensure("element", entry.get("folder")),
-            status=entry.get("status", "draft"), version=1, creator_id=creator, is_archived=archived,
+            status=RecordStatus(entry.get("status", "draft")).value, version=1, creator_id=creator, is_archived=archived,
             archived_at=_instant(entry.get("archived_at")),
             archived_by=(users.resolve(entry.get("archived_by_email"), required=False, context=f"Element {code} archiver") or creator)
             if archived else None,
@@ -1477,7 +1477,7 @@ def import_project_data(
             target_element_id=target, target_port_id=ports.get((entry.get("target_code") or "", entry.get("target_port") or "")),
             protocol=entry.get("protocol", ""), description=entry.get("description", ""),
             folder_id=folder_importer.ensure("connection", entry.get("folder")),
-            status=entry.get("status", "draft"), version=1, creator_id=creator, is_archived=archived,
+            status=RecordStatus(entry.get("status", "draft")).value, version=1, creator_id=creator, is_archived=archived,
             archived_at=_instant(entry.get("archived_at")),
             archived_by=(users.resolve(entry.get("archived_by_email"), required=False, context=f"Connection {code} archiver") or creator)
             if archived else None,

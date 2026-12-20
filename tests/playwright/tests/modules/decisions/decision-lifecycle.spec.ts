@@ -11,7 +11,7 @@ const API_BASE_URL = "http://localhost:8000";
 /**
  * Job to be done: e2e coverage for create -> propose -> approve -> supersede through the list and the full-page
  * detail (`frontend/src/modules/decisions/`) against a real backend. A second Decision supersedes the
- * first, which flips to Superseded once the second is Approved (§13/10.6, `service.py`'s `_maybe_supersede`).
+ * first, which is withdrawn with the reason Superseded once the second is Approved (§13/10.6, `service.py`'s `_maybe_supersede`).
  *
  * A row on the list is a link to the routed `DecisionDetailPage` (lifecycle actions, Links, comments,
  * attachments); there, locators are scoped to `page`. Uses a disposable org + admin + project created via the
@@ -125,7 +125,7 @@ test.describe("Decision Management: create -> propose -> approve -> supersede", 
 
     await page.getByRole("link", { name: /^(\w+-)?DEC-002$/ }).click();
     // Wait for the route change, not just page content, before querying the DOM: the list page (and its
-    // "Superseded"/status text in the table and FilterPanel) stays mounted for one render tick after the `Link`
+    // "Withdrawn"/status text in the table and FilterPanel) stays mounted for one render tick after the `Link`
     // click, and a bare `getByText` racing that window can hit a Playwright strict-mode violation.
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/decisions/[^/]+$`));
     await expect(page.locator(".record-header").getByText(recordCodeText("DEC-002"))).toBeVisible();
@@ -140,7 +140,7 @@ test.describe("Decision Management: create -> propose -> approve -> supersede", 
     await expectCurrentStep(page, "Approved");
 
     // From DEC-002's Links panel, record that it supersedes DEC-001. Both Decisions are already Approved, so the
-    // supersession flips DEC-001 to Superseded immediately (`_maybe_supersede`: link created after the new
+    // supersession withdraws DEC-001 with the reason Superseded immediately (`_maybe_supersede`: link created after the new
     // Decision is approved).
     await page.getByRole("button", { name: "Supersede another Decision" }).click();
     const supersedeDialog = page.getByRole("dialog", { name: "Supersede another Decision" });
@@ -153,11 +153,11 @@ test.describe("Decision Management: create -> propose -> approve -> supersede", 
     await expect(supersessionRow).toContainText("DEC-001");
     await expect(supersessionRow.getByRole("button")).toHaveCount(0);
 
-    // DEC-001 is now Superseded; check from its own detail page. `exact: true` and the arrow prefix
+    // DEC-001 is now Withdrawn (Superseded); check from its own detail page. `exact: true` and the arrow prefix
     // disambiguate this page's back link (`DecisionDetailPage.tsx`) from the nav-rail "Decisions" link, which
     // also matches a plain substring search.
     await page.getByRole("link", { name: "← Decisions", exact: true }).click();
-    // The list opens on Decisions still to be made; the approved and superseded ones need the filter cleared.
+    // The list opens on Decisions still to be made; the approved and withdrawn ones need the filter cleared.
     await expect(page.getByRole("checkbox", { name: "Open only" })).toBeChecked();
     await expect(page.getByRole("link", { name: /^(\w+-)?DEC-001$/ })).toHaveCount(0);
     await page.getByRole("checkbox", { name: "Open only" }).uncheck();
@@ -167,6 +167,6 @@ test.describe("Decision Management: create -> propose -> approve -> supersede", 
     // option also match. Wait for the list's own table to go first.
     await expect(page.getByRole("table")).toHaveCount(0);
     await expect(page.locator(".record-header").getByText(recordCodeText("DEC-001"))).toBeVisible();
-    await expectCurrentStep(page, "Superseded");
+    await expectCurrentStep(page, "Withdrawn");
   });
 });

@@ -80,7 +80,7 @@ flowchart TD
 
 ## Lifecycle
 
-Draft → Active → Retired (reactivatable), with no approval step, full version history, and a separate reversible **Archive**, exactly as for a [Persona](./persona.md#lifecycle).
+Draft → Active → Withdrawn (a reason such as Retired; reinstated within the reinstate window, or restarted as a Draft), with no approval step, full version history, and a separate reversible **Archive**, exactly as for a [Persona](./persona.md#lifecycle).
 
 ## Permanent deletion
 

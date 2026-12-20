@@ -246,10 +246,15 @@ def test_approving_the_replacement_archives_the_replaced_workflow(client, admin_
 
     assert [(o["workflow"]["id"], o["archived"], o["reason"]) for o in approved["archive_outcomes"]] == [(old["id"], True, "")]
     shown = detail(client, token, base, old["id"])
-    assert shown["status"] == "archived" and shown["replaced_by"][0]["id"] == new["id"]
+    assert shown["status"] == "withdrawn" and shown["replaced_by"][0]["id"] == new["id"]
+    end_state = client.get(
+        f"/api/v1/projects/{project['id']}/artefacts/workflow/{old['id']}/end-state", headers=auth_headers(token),
+    ).json()
+    assert end_state["outcome"]["reason_kind"] == "superseded"
+    assert (end_state["outcome"]["successor_type"], end_state["outcome"]["successor_id"]) == ("workflow", new["id"])
     assert detail(client, token, base, new["id"])["archive_outcomes"] == []
     assert "replaced_archived" in [e.action for e in audit_events(new["id"])]
-    assert "archived" in [e.action for e in audit_events(old["id"])]
+    assert "withdrawn" in [e.action for e in audit_events(old["id"])]
 
 
 def test_a_replaced_workflow_that_another_calls_stays_and_the_approval_stands(client, admin_token):
@@ -281,7 +286,7 @@ def test_an_approver_who_may_not_archive_leaves_the_replaced_workflow_as_it_was(
     make_valid(client, token, base, new["id"])
     submitted = client.post(
         f"{base}/workflows/{new['id']}/transition",
-        json={"to": "in_review", "row_version": detail(client, token, base, new["id"])["row_version"]},
+        json={"to": "under_review", "row_version": detail(client, token, base, new["id"])["row_version"]},
         headers=auth_headers(token),
     )
     assert submitted.status_code == 200, submitted.text
@@ -310,7 +315,7 @@ def test_replacing_from_an_approved_workflow_archives_at_once_and_an_archived_on
 
     assert done.status_code == 200, done.text
     assert [(o["archived"], o["workflow"]["id"]) for o in done.json()["archive_outcomes"]] == [(True, old["id"])]
-    assert detail(client, token, base, old["id"])["status"] == "archived"
+    assert detail(client, token, base, old["id"])["status"] == "withdrawn"
     # An approval later has nothing left to archive.
     start_revision(client, token, base, new["id"])
     again = approve(client, token, base, new["id"])
@@ -328,7 +333,7 @@ def test_an_unapproved_replacement_archives_nothing_until_it_is_approved(client,
     _ready(client, token, base, new["id"])
     approved = approve(client, token, base, new["id"])
     assert approved["archive_outcomes"][0]["archived"] is True
-    assert detail(client, token, base, old["id"])["status"] == "archived"
+    assert detail(client, token, base, old["id"])["status"] == "withdrawn"
 
 
 def test_a_copy_carries_the_tags_of_its_source_and_the_generic_copy_route_makes_the_same_copy(client, admin_token):

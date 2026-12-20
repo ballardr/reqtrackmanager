@@ -1,7 +1,7 @@
 """
 Module: modules.workflow_capture.lifecycles
 
-The state path of a workflow as a `LifecycleDefinition`: Draft, Under review, Approved, with Archived off the path.
+The state path of a workflow as a `LifecycleDefinition`: Draft, Under review, Approved, with Withdrawn off the path.
 
 Responsibilities:
 - Declare every move the type can make (`TRANSITIONS`), Under review optional and Approved gated.
@@ -23,23 +23,24 @@ import uuid
 
 from sqlalchemy.orm import Session
 
+from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
-from app.modules.registry import STATE_KIND_APPROVED, LifecycleDefinition
+from app.modules.registry import STATE_KIND_APPROVED, STATE_KIND_WITHDRAWN, LifecycleDefinition, StateAccess
 from app.modules.workflow_capture.constants import WORKFLOW_ARTEFACT_TYPE, WORKFLOW_MANAGE_PERMISSION
 from app.modules.workflow_capture.enums import WORKFLOW_STATUS_LABEL, WorkflowStatus
 from app.modules.workflow_capture.models import Workflow
 
 _DRAFT = WorkflowStatus.DRAFT.value
-_IN_REVIEW = WorkflowStatus.IN_REVIEW.value
+_UNDER_REVIEW = WorkflowStatus.UNDER_REVIEW.value
 _APPROVED = WorkflowStatus.APPROVED.value
-_ARCHIVED = WorkflowStatus.ARCHIVED.value
+_WITHDRAWN = WorkflowStatus.WITHDRAWN.value
 
 TRANSITIONS: dict[str, frozenset[str]] = {
-    _DRAFT: frozenset({_IN_REVIEW, _ARCHIVED}),
-    _IN_REVIEW: frozenset({_APPROVED, _DRAFT, _ARCHIVED}),
-    _APPROVED: frozenset({_DRAFT, _ARCHIVED}),
-    _ARCHIVED: frozenset({_DRAFT}),
+    _DRAFT: frozenset({_UNDER_REVIEW}),
+    _UNDER_REVIEW: frozenset({_APPROVED, _DRAFT}),
+    _APPROVED: frozenset({_DRAFT, _WITHDRAWN}),
+    _WITHDRAWN: frozenset({_APPROVED, _DRAFT}),
 }
 
 
@@ -60,10 +61,56 @@ def _entry_guard(db: Session, user: User, project: Project, record_id: uuid.UUID
         require_author(db, user, owner, WORKFLOW_MANAGE_PERMISSION)
 
 
+def _access() -> StateAccess:
+    """The `StateAccess` of a workflow: its status is a column on the record and moves through `transitions.transition` with
+    `via_withdrawal`, which leaves the reason and the audit event to `services.withdrawal`; the archive flag is cleared before
+    a restart."""
+
+    def current(db: Session, record_id: uuid.UUID) -> str | None:
+        workflow = db.get(Workflow, record_id)
+        return None if workflow is None else workflow.status
+
+    def move(db: Session, user: User, record_id: uuid.UUID, target: str, note: str | None) -> None:
+        from app.modules.workflow_capture import transitions
+        from app.modules.workflow_capture._shared import RecordOwner
+        from app.modules.workflow_capture.errors import RuleError
+
+        workflow = db.get(Workflow, record_id)
+        if workflow is None:
+            raise ValueError("The workflow does not exist.")
+        project = db.get(Project, workflow.project_id) if workflow.project_id else None
+        organization = db.get(Organization, workflow.organization_id) if project is None else None
+        if project is not None:
+            owner = RecordOwner.of_project(project)
+        elif organization is not None:
+            owner = RecordOwner.of_organization(organization)
+        else:
+            raise ValueError("The workflow has no owner.")
+        try:
+            transitions.transition(
+                db, owner, user, record_id, target, row_version=workflow.row_version, comment=note or "", via_withdrawal=True,
+            )
+        except RuleError as exc:
+            raise ValueError(str(exc)) from exc
+
+    def is_archived(db: Session, record_id: uuid.UUID) -> bool:
+        workflow = db.get(Workflow, record_id)
+        return workflow is not None and workflow.is_archived
+
+    def set_archived(db: Session, user: User, record_id: uuid.UUID, archived: bool) -> None:
+        from app.modules.workflow_capture import transitions
+
+        workflow = db.get(Workflow, record_id)
+        if workflow is not None:
+            transitions.set_archive_flag(workflow, user, archived)
+
+    return StateAccess(current=current, move=move, is_archived=is_archived, set_archived=set_archived)
+
+
 LIFECYCLES: dict[str, LifecycleDefinition] = {
     WORKFLOW_ARTEFACT_TYPE: LifecycleDefinition(
-        label="Workflow", path=(_DRAFT, _IN_REVIEW, _APPROVED), transitions=TRANSITIONS, labels=WORKFLOW_STATUS_LABEL,
-        optional=(_IN_REVIEW,), gated=(_APPROVED,), entry_guard=_entry_guard, record_model=Workflow,
-        state_kinds={_APPROVED: STATE_KIND_APPROVED},
+        label="Workflow", path=(_DRAFT, _UNDER_REVIEW, _APPROVED), transitions=TRANSITIONS, labels=WORKFLOW_STATUS_LABEL,
+        optional=(_UNDER_REVIEW,), gated=(_APPROVED,), entry_guard=_entry_guard, record_model=Workflow, access=_access(),
+        state_kinds={_APPROVED: STATE_KIND_APPROVED, _WITHDRAWN: STATE_KIND_WITHDRAWN},
     ),
 }

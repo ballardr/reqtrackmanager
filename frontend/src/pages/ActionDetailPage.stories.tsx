@@ -36,6 +36,7 @@ function mockActionDetailApis(action: RequirementAction) {
     if (path.includes("/action-types")) return actionTypes;
     if (path.endsWith(`/actions/${ACTION_ID}/comments`)) return [buildComment({ author_display_name: "Jamie Lee" })];
     if (path.endsWith(`/actions/${ACTION_ID}/files`)) return [];
+    if (path.endsWith(`/actions/${ACTION_ID}/requirements`)) return [{ id: requirement.id, unique_code: requirement.unique_code, name: requirement.name }];
     if (path.includes(`/artefacts/requirement_action/${ACTION_ID}/link-graph`)) {
       const node = buildGraphNode({
         type: "requirement", id: requirement.id, type_label: "Requirement", label: `${requirement.unique_code} ${requirement.name}`,
@@ -91,8 +92,8 @@ export const PendingActionWithLinkedRequirement: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: /Review password reset flow/ })).toBeInTheDocument());
-    await expect(canvas.getByText(/AUTH-LOG-001/)).toBeInTheDocument();
-    await expect(canvas.getByLabelText("Outcome")).toHaveValue("pending");
+    await expect((await canvas.findAllByText(/AUTH-LOG-001/)).length).toBeGreaterThan(0);
+    await expect(await canvas.findByLabelText(/^Result for /)).toHaveValue("none");
     // Linked requirements come from the Links panel's graph in one call, not one request per
     // requirement in the project; the membership link is structural, so it cannot be removed here.
     await expect(api.get).toHaveBeenCalledWith(
@@ -115,19 +116,20 @@ export const UnavailableActionShowsNotFound: Story = {
   },
 };
 
-export const TransitionOutcomeToFailed: Story = {
+/** Choosing Failed for a requirement records that result for it, through the results route. */
+export const RecordFailedResult: Story = {
   beforeEach: () => {
     mockActionDetailApis(buildRequirementAction({ id: ACTION_ID, title: "Test 2FA enrolment", action_type_id: "at2" }));
-    spyOn(api, "patch").mockResolvedValue(undefined);
+    spyOn(api, "put").mockResolvedValue(buildRequirementAction({ id: ACTION_ID, results: [], result_summary: { uses: 1, recorded: 1, passed: 0, failed: 1 } }));
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(canvas.getByLabelText("Outcome")).toBeInTheDocument());
-    await userEvent.selectOptions(canvas.getByLabelText("Outcome"), "failed");
+    const select = await canvas.findByLabelText(/^Result for /);
+    await userEvent.selectOptions(select, "failed");
     await waitFor(() =>
-      expect(api.patch).toHaveBeenCalledWith(
-        `/api/v1/projects/${PROJECT_ID}/actions/${ACTION_ID}`,
-        expect.objectContaining({ outcome_status: "failed" })
+      expect(api.put).toHaveBeenCalledWith(
+        `/api/v1/projects/${PROJECT_ID}/actions/${ACTION_ID}/results`,
+        { requirement_id: requirement.id, result: "failed", note: null },
       )
     );
   },

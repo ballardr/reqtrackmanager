@@ -57,7 +57,7 @@ import { ORG_STRATEGIES_SECTION_KEY } from "./orgResourceKeys";
 /** Every lifecycle action this page can offer, keyed by the action itself —
  * used to build the confirm-dialog copy generically instead of repeating it
  * per call site. */
-type TransitionAction = "approve" | "activate" | "supersede" | "retire";
+type TransitionAction = "approve" | "activate";
 
 const TRANSITION_COPY: Record<TransitionAction, { title: string; body: string; confirmLabel: string }> = {
   approve: {
@@ -69,16 +69,6 @@ const TRANSITION_COPY: Record<TransitionAction, { title: string; body: string; c
     title: "Activate this Strategy?",
     body: "This marks the Strategy as currently in force. A comment is optional.",
     confirmLabel: "Activate",
-  },
-  supersede: {
-    title: "Supersede this Strategy?",
-    body: "This Strategy will be marked Superseded. A comment is optional. To record which Strategy replaces it, use the Relationships section's \"Supersedes another Strategy\" option instead.",
-    confirmLabel: "Supersede",
-  },
-  retire: {
-    title: "Retire this Strategy?",
-    body: "This marks the Strategy's lifecycle as ended. A comment is optional.",
-    confirmLabel: "Retire",
   },
 };
 
@@ -121,6 +111,17 @@ export function StrategyDetailPage() {
     scopedApi.listVersions(scopeId, strategyId).then(setVersions).catch(() => setVersions([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopeId, strategyId]);
+
+  /** Reads the record and its versions again after a move made outside this page's own actions. */
+  async function reloadRecord() {
+    if (!scopeId || !strategyId) return;
+    try {
+      setStrategy(await scopedApi.get(scopeId, strategyId));
+      setVersions(await scopedApi.listVersions(scopeId, strategyId));
+    } catch (err) {
+      showToast(toErrorMessage(err, "Could not reload this Strategy."), "error");
+    }
+  }
 
   async function reloadCommentsAndFiles() {
     if (!scopeId || !strategyId) return;
@@ -213,14 +214,14 @@ export function StrategyDetailPage() {
   }
 
   // An ended Strategy sits after the last main step it reached: any retired one was approved, and was active if a version says so.
-  const offPath = strategy.status === "superseded" || strategy.status === "retired"
+  const offPath = strategy.status === "withdrawn"
     ? {
         key: strategy.status,
         label: STRATEGY_STATUS_LABEL[strategy.status],
         description: STRATEGY_STATUS_DESCRIPTION[strategy.status],
         locked: true,
         lockedReason: REVIEWED_LOCKED_REASON,
-        after: strategy.status === "superseded" || versions?.some((v) => v.status === "active") ? "active" : "approved",
+        after: versions?.some((v) => v.status === "active") ? "active" : "approved",
       }
     : undefined;
 
@@ -271,11 +272,13 @@ export function StrategyDetailPage() {
         version={strategy.version_number}
         subtitle={`${STRATEGY_PRIORITY_LABEL[strategy.priority]} priority · ${STRATEGY_TIME_HORIZON_LABEL[strategy.time_horizon]}`}
         onEdit={strategy.is_locked ? undefined : () => setEditing(true)}
+        endState={{
+          artefactType: "strategy", recordId: strategy.id, projectId, organizationId, onChanged: () => void reloadRecord(),
+          stateLabels: STRATEGY_STATUS_LABEL, refreshKey: strategy.status,
+        }}
         actions={[
           skipSteps.menuRow,
           lifecycle.canMove(strategy.status, "draft", strategy.status === "proposed" || strategy.status === "under_review") && { label: "Send back", onSelect: () => setSendingBack(true) },
-          strategy.status === "active" && { label: "Supersede", onSelect: () => setTransitionAction("supersede") },
-          strategy.status === "active" && { label: "Retire", danger: true, onSelect: () => setTransitionAction("retire") },
           archive.item,
         ]}
         lifecycle={{

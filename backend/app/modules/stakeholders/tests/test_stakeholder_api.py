@@ -177,7 +177,7 @@ def test_lifecycle_transitions_and_illegal_409(client, admin_token):
     h = auth_headers(token)
     assert client.post(base + "/activate", headers=h).json()["status"] == "active"
     assert client.post(base + "/activate", headers=h).status_code == 409
-    assert client.post(base + "/retire", json={"comment": "left"}, headers=h).json()["status"] == "retired"
+    assert client.post(base + "/retire", json={"comment": "left"}, headers=h).json()["status"] == "withdrawn"
     assert client.post(base + "/retire", headers=h).status_code == 409
     assert client.post(base + "/activate", headers=h).json()["status"] == "active"
     assert client.put(base, json={"priorities": "still editable"}, headers=h).status_code == 200
@@ -763,7 +763,7 @@ def test_every_mutating_action_is_audit_logged_without_personal_data(client, adm
             )
         }
     assert {e.action for e in events} >= {
-        "created", "updated", "activated", "retired", "archived", "unarchived", "represents_added",
+        "created", "updated", "activated", "withdrawn", "archived", "unarchived", "represents_added",
         "represents_removed", "comment_added", "comment_edited", "comment_file_attached", "comment_file_removed",
         "file_attached", "file_unlinked",
     }

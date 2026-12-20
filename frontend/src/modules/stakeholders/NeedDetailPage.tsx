@@ -38,7 +38,6 @@ import { DetailCard } from "../../components/DetailCard";
 
 const TRANSITION_DONE: Record<LifecycleAction, string> = {
   activate: "Stakeholder Need activated.",
-  retire: "Stakeholder Need retired.",
 };
 
 type Option = { value: string; label: string };
@@ -123,14 +122,13 @@ export function NeedDetailPage() {
     },
   });
 
-  const { lifecycle, menuRows, dialog: lifecycleDialog } = useLifecycleTransition({
+  const { lifecycle, dialog: lifecycleDialog } = useLifecycleTransition({
     noun: "Stakeholder Need",
     status: need?.status ?? "draft",
     labels: NEED_STATUS_LABEL,
     descriptions: NEED_STATUS_DESCRIPTION,
     hidden: !need,
     activateBody: "An Active need is part of the current set of stakeholder needs. A comment is optional.",
-    retireBody: "A Retired need is no longer current, but keeps its history and links and can be reactivated. A comment is optional.",
     onTransition: async (action, comment) => {
       if (!projectId || !need) return;
       await run(() => projectNeedApi[action](projectId, need.id, comment), TRANSITION_DONE[action]);
@@ -186,7 +184,12 @@ export function NeedDetailPage() {
         }
         version={need.version_number}
         onEdit={() => setEditing(true)}
-        actions={[...menuRows, archive.item]}
+        endState={{
+          artefactType: "stakeholder_need", recordId: need.id, projectId,
+          onChanged: () => void projectNeedApi.get(projectId, need.id).then(setNeed),
+          stateLabels: NEED_STATUS_LABEL, refreshKey: need.status,
+        }}
+        actions={[archive.item]}
         lifecycle={lifecycle}
       />
       {archive.dialog}

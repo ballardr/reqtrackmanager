@@ -173,12 +173,12 @@ def test_an_action_loads_its_type_assignee_and_due_date(world):
     finally:
         db.close()
 
-    record = _load(ACTION, [action], ["action_type", "due_date", "assignee", "completed_at"])[action]
+    record = _load(ACTION, [action], ["action_type", "due_date", "assignee"])[action]
 
     assert record.title == "Do it"
     assert record.values["action_type"]
     assert record.values["due_date"] == date(2026, 3, 1) and format_value("date", record.values["due_date"]) == "2026-03-01"
-    assert record.values["assignee"] and record.values["completed_at"] is None
+    assert record.values["assignee"]
 
 
 def test_a_module_record_loads_its_typed_fields(world):

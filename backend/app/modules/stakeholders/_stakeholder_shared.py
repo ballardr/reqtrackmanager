@@ -65,6 +65,7 @@ from app.modules.stakeholders.service import (
     validate_scoring_levels,
 )
 from app.services import module_attachments as att
+from app.services import withdrawal
 from app.services.audit import log_event
 from app.services.current_versions import current_versions
 from app.services.lookups import project_or_404
@@ -365,12 +366,20 @@ def transition_stakeholder_endpoint(
     db: Session, stakeholder: Stakeholder, new_status: StakeholderStatus, actor: User, *, action: str,
     comment: str | None,
 ) -> StakeholderOut:
-    """Runs a lifecycle transition (409 if illegal), commits and returns the API shape."""
+    """Runs a lifecycle transition (409 if illegal), commits and returns the API shape. Moving to Withdrawn is a withdrawal
+    with the reason Retired and moving a withdrawn stakeholder to Active is a reinstatement (`services.withdrawal`)."""
     lock_row_for_update(db, Stakeholder, stakeholder.id)
     current = get_current_stakeholder_version(db, stakeholder.id)
-    apply_value_error_as_conflict(
-        transition_stakeholder, db, stakeholder, current, new_status, actor, action=action, comment=comment
-    )
+    if new_status == StakeholderStatus.WITHDRAWN:
+        withdrawal.withdraw(
+            db, actor, "stakeholder", stakeholder.id, withdrawal.WithdrawalRequest(reason_kind="retired", note=comment),
+        )
+    elif current.status == StakeholderStatus.WITHDRAWN and new_status == StakeholderStatus.ACTIVE:
+        withdrawal.reinstate(db, actor, "stakeholder", stakeholder.id, comment or "Reinstated.")
+    else:
+        apply_value_error_as_conflict(
+            transition_stakeholder, db, stakeholder, current, new_status, actor, action=action, comment=comment
+        )
     db.commit()
     return stakeholder_to_out(db, stakeholder, get_current_stakeholder_version(db, stakeholder.id))
 

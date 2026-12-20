@@ -182,7 +182,7 @@ export function ProjectRequestsPage() {
             emptyState={
               <p className="text-muted">
                 {emptyBecauseOfOpenOnly
-                  ? "No open requests. Set Status to All statuses to include delivered, rejected and duplicate ones."
+                  ? "No open requests. Set Status to All statuses to include completed, rejected and withdrawn ones."
                   : requests.length > 0 ? "No requests match these filters." : "No enhancement requests in this project yet."}
               </p>
             }

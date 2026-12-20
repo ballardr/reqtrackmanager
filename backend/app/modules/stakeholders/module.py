@@ -783,12 +783,16 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
                     *_PERSONA_FIELD_PARAMS, _body("change_note", "string", "Reason for the change.")],
         ),
         McpToolDefinition(
-            name="activate_persona", description="Moves a Draft or Retired Persona to Active.", method="POST",
+            name="activate_persona",
+            description="Moves a Draft Persona to Active, or reinstates a Withdrawn one (send a comment; refused after the reinstate window).",
+            method="POST",
             path_template=f"{persona_path}/activate", params=[_PROJECT_ID_PARAM, _PERSONA_ID_PARAM,
                                                               _body("comment", "string", "Optional comment.")],
         ),
         McpToolDefinition(
-            name="retire_persona", description="Moves a Draft or Active Persona to Retired.", method="POST",
+            name="retire_persona",
+            description="Withdraws an Active Persona with the reason Retired. Only an Active Persona can be withdrawn.",
+            method="POST",
             path_template=f"{persona_path}/retire", params=[_PROJECT_ID_PARAM, _PERSONA_ID_PARAM,
                                                             _body("comment", "string", "Optional comment.")],
         ),
@@ -845,12 +849,14 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
                     *_STAKEHOLDER_FIELD_PARAMS, _body("change_note", "string", "Reason for the change.")],
         ),
         McpToolDefinition(
-            name="activate_stakeholder", description="Moves a Draft or Retired Stakeholder to Active.",
+            name="activate_stakeholder",
+            description="Moves a Draft Stakeholder to Active, or reinstates a Withdrawn one (send a comment; refused after the reinstate window).",
             method="POST", path_template=f"{stakeholder_path}/activate",
             params=[_PROJECT_ID_PARAM, _STAKEHOLDER_ID_PARAM, _body("comment", "string", "Optional comment.")],
         ),
         McpToolDefinition(
-            name="retire_stakeholder", description="Moves a Draft or Active Stakeholder to Retired.",
+            name="retire_stakeholder",
+            description="Withdraws an Active Stakeholder with the reason Retired. Only an Active Stakeholder can be withdrawn.",
             method="POST", path_template=f"{stakeholder_path}/retire",
             params=[_PROJECT_ID_PARAM, _STAKEHOLDER_ID_PARAM, _body("comment", "string", "Optional comment.")],
         ),
@@ -876,12 +882,17 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
                     *_NEED_FIELD_PARAMS, _body("change_note", "string", "Reason for the change.")],
         ),
         McpToolDefinition(
-            name="activate_stakeholder_need", description="Moves a Draft or Retired Stakeholder Need to Active.",
+            name="activate_stakeholder_need",
+            description=(
+                "Moves a Draft Stakeholder Need to Active, or reinstates a Withdrawn one "
+                "(send a comment; refused after the reinstate window)."
+            ),
             method="POST", path_template=f"{need_path}/activate",
             params=[_PROJECT_ID_PARAM, _NEED_ID_PARAM, _body("comment", "string", "Optional comment.")],
         ),
         McpToolDefinition(
-            name="retire_stakeholder_need", description="Moves a Draft or Active Stakeholder Need to Retired.",
+            name="retire_stakeholder_need",
+            description="Withdraws an Active Stakeholder Need with the reason Retired. Only an Active Need can be withdrawn.",
             method="POST", path_template=f"{need_path}/retire",
             params=[_PROJECT_ID_PARAM, _NEED_ID_PARAM, _body("comment", "string", "Optional comment.")],
         ),
@@ -930,6 +941,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     lifecycles=LIFECYCLES,
+    approved_change={"persona": "new_version", "stakeholder": "new_version", "stakeholder_need": "new_version"},
     no_lifecycle={
         "stakeholder_group": "A group is a named set of stakeholders with no status.",
         "engagement": "An engagement is a dated record of contact; it has no status path.",

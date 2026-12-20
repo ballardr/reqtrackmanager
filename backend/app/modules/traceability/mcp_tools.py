@@ -10,7 +10,7 @@ and exception requests.
 Design decisions:
 - Writes need `MCP_WRITES_ENABLED` and the caller's own right (`manage_project_governance` or `manage_org_governance`).
 - No tool can approve, reject or finalise a blocked transition or baseline: none of this module's routes does either.
-  Approving, rejecting and revoking an exception are marked as human decisions on their routes; a tool only requests one.
+  Approving, rejecting and withdrawing an exception are marked as human decisions on their routes; a tool only requests one.
 - Rules and matrices can be listed and created, not changed or deleted: each change to an existing rule can lift what it
   enforces, so it stays a person's act in the application.
 - Required groups are listed and never changed by a tool: requiring a group grants project access, which a personal

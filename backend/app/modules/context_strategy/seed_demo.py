@@ -333,9 +333,9 @@ def mark_open_question_ready_for_decision(headers: dict, project_id: str, open_q
     return r.json()
 
 
-def withdraw_open_question(headers: dict, project_id: str, open_question_id: str, *, comment: str) -> dict:
+def cancel_open_question(headers: dict, project_id: str, open_question_id: str, *, comment: str) -> dict:
     r = web.post(
-        f"{BASE}/projects/{project_id}/modules/context_strategy/open-questions/{open_question_id}/withdraw",
+        f"{BASE}/projects/{project_id}/modules/context_strategy/open-questions/{open_question_id}/cancel",
         json={"comment": comment}, headers=headers, timeout=30,
     )
     r.raise_for_status()
@@ -546,13 +546,13 @@ def seed_records(ctx: SeedContext) -> None:
         evidence="Support ticket #492.", priority="medium", date_identified="2026-08-18",
     )
     triage_pain_point(h_pm, drone["id"], pp_duplicate["id"])
+    create_project_pain_point_relationship(
+        h_pm, drone["id"], pp_duplicate["id"], kind="duplicate_of", target_id=pp_accepted["id"],
+    )
     mark_pain_point_duplicate(
         h_pm, drone["id"], pp_duplicate["id"],
         comment=f"Duplicate of {pp_accepted['title']!r} (id {pp_accepted['id']}) — same root cause, reported"
         " independently by a different operator team.",
-    )
-    create_project_pain_point_relationship(
-        h_pm, drone["id"], pp_duplicate["id"], kind="duplicate_of", target_id=pp_accepted["id"],
     )
     print(f"  Duplicate: {pp_duplicate['title']!r} (real 'Duplicate of' relationship to the canonical Pain Point,"
           " not just the mandatory comment's own prose)")
@@ -623,12 +623,12 @@ def seed_records(ctx: SeedContext) -> None:
         evidence="", priority="medium",
     )
     investigate_open_question(h_pm, drone["id"], oq_offline_ui["id"])
-    withdraw_open_question(
+    cancel_open_question(
         h_pm, drone["id"], oq_offline_ui["id"],
-        comment="Withdrawn — already settled as part of the platform-wide UX style guide's alert-tier"
+        comment="Cancelled — already settled as part of the platform-wide UX style guide's alert-tier"
         " patterns; no separate decision needed for this product.",
     )
-    print(f"  Withdrawn: {oq_offline_ui['question']!r}")
+    print(f"  Cancelled: {oq_offline_ui['question']!r}")
     # Still open, past its due date and unowned, so the register report (R4) demonstrates its Overdue and
     # Unowned gap lists.
     create_open_question(

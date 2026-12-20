@@ -115,11 +115,11 @@ export const moduleDefinition: TierAModuleDefinition = {
     open_question: OPEN_QUESTION_STATUS_LABEL,
   },
   artefactInactiveStatuses: {
-    strategy: ["superseded", "retired"],
-    future_state: ["superseded", "retired"],
-    guiding_principle: ["superseded", "retired"],
-    pain_point: ["rejected", "duplicate", "closed"],
-    open_question: ["withdrawn"],
+    strategy: ["withdrawn"],
+    future_state: ["withdrawn"],
+    guiding_principle: ["withdrawn"],
+    pain_point: ["rejected", "completed", "withdrawn"],
+    open_question: ["completed", "cancelled"],
   },
   routes: [
     { path: "/projects/:projectId/modules/context_strategy/strategies", element: createElement(ProjectStrategiesPage) },

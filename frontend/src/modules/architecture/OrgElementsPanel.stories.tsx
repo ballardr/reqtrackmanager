@@ -8,7 +8,7 @@ import { buildUser, withAuth, withRouter, withStatefulAuth, withToast } from "..
 import { buildElement, buildFolder, mockArchitectureReads, ORG_ID } from "./architectureFixtures";
 import { OrgElementsPanel } from "./OrgElementsPanel";
 
-const ORG_ELEMENT = buildElement({ id: "oel-1", project_id: null, organization_id: ORG_ID, unique_code: "ELM-001", name: "Identity service", ports: [] });
+const ORG_ELEMENT = buildElement({ id: "oel-1", project_id: null, organization_id: ORG_ID, unique_code: "ELM-001", name: "Identity service", ports: [], status: "proposed" });
 
 const meta: Meta<typeof OrgElementsPanel> = {
   title: "Modules/Architecture/OrgElementsPanel",
@@ -36,7 +36,7 @@ export const ListsTheOrganisationsOwnElements: Story = {
     await expect(menu.getByRole("menuitem", { name: "Edit" })).toBeVisible();
     await expect(menu.getByRole("menuitem", { name: "Archive" })).toBeVisible();
     // The first parent row ("Change status") starts open, listing the server's allowed moves.
-    await expect(await menu.findByRole("menuitem", { name: /^Move from / })).toBeVisible();
+    await expect((await menu.findAllByRole("menuitem", { name: /^Move from / })).length).toBeGreaterThan(0);
     await expectTextRows(within(document.body).getByRole("menu"));
   },
 };

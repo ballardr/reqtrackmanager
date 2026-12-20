@@ -4,7 +4,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 import type { OrgGroup, OrgUser, Principal, ProjectGroup } from "../../api/types";
 import { api } from "../../api/client";
 import { buildGraph, buildGraphNode } from "../../testing/artefactLinksFixtures";
-import { buildProject, buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
+import { buildEndState, buildProject, buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
 import { GuidingPrincipleDetailPage } from "./GuidingPrincipleDetailPage";
 import type { GuidingPrinciple } from "./types";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
@@ -47,6 +47,13 @@ const LINKED_DECISION = buildGraphNode({ type: "decision", id: "dec-1", type_lab
 
 function mockDetailApis(current: GuidingPrinciple, versions: unknown[] = []) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path.endsWith("/end-state")) {
+      return buildEndState({
+        state: current.status, kind: current.status === "withdrawn" ? "withdrawn" : "approved",
+        can_withdraw: current.status === "approved" || current.status === "active",
+        can_reinstate: current.status === "withdrawn", can_restart: current.status === "withdrawn",
+      });
+    }
     if (path === `/api/v1/projects/${PROJECT_ID}`) return buildProject({ id: PROJECT_ID, organization_id: "org-1" });
     if (path === `/api/v1/orgs/org-1/users`) return ORG_USERS;
     if (path.startsWith("/api/v1/orgs/org-1/users/search")) {
@@ -120,27 +127,28 @@ export const ApprovedOffersActivateAndIsLocked: Story = {
   },
 };
 
-export const ActiveOffersSupersedeAndRetire: Story = {
+export const ActiveOffersWithdraw: Story = {
   beforeEach: () => mockDetailApis(guidingPrinciple({ status: "active", is_locked: true })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Guiding Principle actions" })).toBeInTheDocument());
     const names = await recordActionNames(canvas, "Guiding Principle");
-    await expect(names).toEqual(expect.arrayContaining(["Supersede", "Retire"]));
+    await expect(names).toContain("Withdraw");
+    await expect(names).not.toContain("Retire");
     await expect(names.some((name) => name.startsWith("Promote to"))).toBe(false);
     await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
     await expect(canvas.getByText(/new attachments can no longer be added/)).toBeInTheDocument();
   },
 };
 
-export const RetiredIsTerminal: Story = {
-  beforeEach: () => mockDetailApis(guidingPrinciple({ status: "retired", is_locked: true })),
+export const WithdrawnOffersReinstateAndRestart: Story = {
+  beforeEach: () => mockDetailApis(guidingPrinciple({ status: "withdrawn", is_locked: true })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Retired"));
+    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Withdrawn"));
     const names = await recordActionNames(canvas, "Guiding Principle");
-    await expect(names).not.toContain("Supersede");
-    await expect(names).not.toContain("Retire");
+    await expect(names).toEqual(expect.arrayContaining(["Reinstate", "Restart"]));
+    await expect(names).not.toContain("Withdraw");
     await expect(canvas.queryByRole("button", { name: /^Next step/ })).not.toBeInTheDocument();
   },
 };

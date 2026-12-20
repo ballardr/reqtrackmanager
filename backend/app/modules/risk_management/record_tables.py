@@ -30,7 +30,7 @@ from app.modules.registry import (
     RecordTableProvider,
 )
 from app.modules.risk_management import _shared as sh
-from app.modules.risk_management.enums import RiskStatus, TreatmentStrategy
+from app.modules.risk_management.enums import ENDED_STATUSES, RiskStatus, TreatmentStrategy
 from app.modules.risk_management.labels import RISK_STATUS_LABEL, RISK_STATUS_TONE
 from app.modules.risk_management.models import Risk, RiskVersion
 from app.modules.risk_management.ratings import load_rating_context, rate_version
@@ -148,7 +148,7 @@ def _list_risks(db: Session, user: User, project_id: uuid.UUID, filters: RecordF
             continue
         if filters.flag("review_overdue") and not (
             version.review_date is not None and version.review_date < today
-            and version.status != RiskStatus.CLOSED and not risk.is_archived
+            and version.status not in ENDED_STATUSES and not risk.is_archived
         ):
             continue
         if filters.flag("untreated") and counts.get(risk.id, 0) > 0:

@@ -53,7 +53,7 @@ import { orgResourcesPath } from "../orgResources";
 import { ORG_FUTURE_STATES_SECTION_KEY } from "./orgResourceKeys";
 
 /** Every lifecycle action this page offers; keys the confirm-dialog copy, as `StrategyDetailPage.tsx`'s `TRANSITION_COPY` does. */
-type TransitionAction = "approve" | "activate" | "supersede" | "retire";
+type TransitionAction = "approve" | "activate";
 
 const TRANSITION_COPY: Record<TransitionAction, { title: string; body: string; confirmLabel: string }> = {
   approve: {
@@ -65,16 +65,6 @@ const TRANSITION_COPY: Record<TransitionAction, { title: string; body: string; c
     title: "Activate this Future State?",
     body: "This marks the Future State as currently in force. A comment is optional.",
     confirmLabel: "Activate",
-  },
-  supersede: {
-    title: "Supersede this Future State?",
-    body: "This Future State will be marked Superseded. A comment is optional. To record which Future State replaces it, use the Relationships section's \"Supersedes another Future State\" option instead.",
-    confirmLabel: "Supersede",
-  },
-  retire: {
-    title: "Retire this Future State?",
-    body: "This marks the Future State's lifecycle as ended. A comment is optional.",
-    confirmLabel: "Retire",
   },
 };
 
@@ -117,6 +107,17 @@ export function FutureStateDetailPage() {
     scopedApi.listVersions(scopeId, futureStateId).then(setVersions).catch(() => setVersions([]));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scopeId, futureStateId]);
+
+  /** Reads the record and its versions again after a move made outside this page's own actions. */
+  async function reloadRecord() {
+    if (!scopeId || !futureStateId) return;
+    try {
+      setFutureState(await scopedApi.get(scopeId, futureStateId));
+      setVersions(await scopedApi.listVersions(scopeId, futureStateId));
+    } catch (err) {
+      showToast(toErrorMessage(err, "Could not reload this Future State."), "error");
+    }
+  }
 
   async function reloadCommentsAndFiles() {
     if (!scopeId || !futureStateId) return;
@@ -209,14 +210,14 @@ export function FutureStateDetailPage() {
   }
 
   // An ended Future State sits after the last main step it reached: any retired one was approved, and was active if a version says so.
-  const offPath = futureState.status === "superseded" || futureState.status === "retired"
+  const offPath = futureState.status === "withdrawn"
     ? {
         key: futureState.status,
         label: FUTURE_STATE_STATUS_LABEL[futureState.status],
         description: FUTURE_STATE_STATUS_DESCRIPTION[futureState.status],
         locked: true,
         lockedReason: REVIEWED_LOCKED_REASON,
-        after: futureState.status === "superseded" || versions?.some((v) => v.status === "active") ? "active" : "approved",
+        after: versions?.some((v) => v.status === "active") ? "active" : "approved",
       }
     : undefined;
 
@@ -267,11 +268,13 @@ export function FutureStateDetailPage() {
         version={futureState.version_number}
         subtitle={futureState.target_date ? `Target date ${futureState.target_date}` : undefined}
         onEdit={futureState.is_locked ? undefined : () => setEditing(true)}
+        endState={{
+          artefactType: "future_state", recordId: futureState.id, projectId, organizationId, onChanged: () => void reloadRecord(),
+          stateLabels: FUTURE_STATE_STATUS_LABEL, refreshKey: futureState.status,
+        }}
         actions={[
           skipSteps.menuRow,
           lifecycle.canMove(futureState.status, "draft", futureState.status === "proposed" || futureState.status === "under_review") && { label: "Send back", onSelect: () => setSendingBack(true) },
-          futureState.status === "active" && { label: "Supersede", onSelect: () => setTransitionAction("supersede") },
-          futureState.status === "active" && { label: "Retire", danger: true, onSelect: () => setTransitionAction("retire") },
           archive.item,
         ]}
         lifecycle={{

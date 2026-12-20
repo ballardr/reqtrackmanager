@@ -169,7 +169,7 @@ def test_archived_and_closed_risks_are_not_reviewed(client, admin_token):
     closed = create_risk(client, token, project["id"])
     assert client.post(_url(project["id"], closed["id"]) + "/transition", json={"status": "rejected"},
                        headers=auth_headers(token)).status_code == 200
-    assert client.post(_url(project["id"], closed["id"]) + "/transition", json={"status": "closed"},
+    assert client.post(_url(project["id"], closed["id"]) + "/transition", json={"status": "completed"},
                        headers=auth_headers(token)).status_code == 200
     archived = create_risk(client, token, project["id"])
     assert client.post(_url(project["id"], archived["id"]) + "/archive", headers=auth_headers(token)).status_code == 200
@@ -293,7 +293,7 @@ def test_the_sweep_skips_closed_archived_and_module_disabled_risks(client, admin
     org, project, token = setup(client, admin_token, "Risk Rev Skip Co")
     owner_id, owner_token = _owner(client, token, org, project)
     closed = create_risk(client, token, project["id"], owner=user_ref(owner_id), review_date=_tomorrow_plus(-1))
-    for status in ("rejected", "closed"):
+    for status in ("rejected", "completed"):
         assert client.post(_url(project["id"], closed["id"]) + "/transition", json={"status": status},
                            headers=auth_headers(token)).status_code == 200
     archived = create_risk(client, token, project["id"], owner=user_ref(owner_id), review_date=_tomorrow_plus(-1))
@@ -412,7 +412,7 @@ def test_change_detection_leaves_closed_risks_alone_and_audits_the_flag(client, 
     assert resp.status_code == 201, resp.text
     closed_link = resp.json()["id"]
     assert assess(client, token, project["id"], closed["id"], closed_link).status_code == 200
-    for status in ("rejected", "closed"):
+    for status in ("rejected", "completed"):
         assert client.post(_url(project["id"], closed["id"]) + "/transition", json={"status": status},
                            headers=auth_headers(token)).status_code == 200
 

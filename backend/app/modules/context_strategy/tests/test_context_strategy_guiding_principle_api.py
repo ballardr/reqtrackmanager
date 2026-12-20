@@ -254,7 +254,7 @@ def test_full_lifecycle_project_guiding_principle_propose_through_active(client,
         json={"comment": "No longer applicable after platform redesign."}, headers=auth_headers(approver_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "retired"
+    assert resp.json()["status"] == "withdrawn"
 
 
 def test_active_guiding_principle_can_be_superseded(client, admin_token):
@@ -282,7 +282,7 @@ def test_active_guiding_principle_can_be_superseded(client, admin_token):
         json={"comment": "Replaced by a newer principle."}, headers=auth_headers(approver_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "superseded"
+    assert resp.json()["status"] == "withdrawn"
 
 
 def test_send_back_requires_a_comment_and_returns_to_draft(client, admin_token):

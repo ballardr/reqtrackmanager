@@ -38,7 +38,7 @@ def test_every_declared_tool_reaches_a_route():
     declared |= {f"workflow_capture_{t.name}" for t in report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PREFIX)}
     live = {t.name for t in build_mcp_tool_manifest() if t.name.startswith("workflow_capture_")}
     assert declared == live
-    assert len(live) == 48
+    assert len(live) == 50
 
 
 def test_the_tools_that_change_a_workflow_are_writes_and_the_reads_are_not():
@@ -83,7 +83,7 @@ def _submitted(client, org, project, token, name: str):
     approver = _person(client, token, org, project, f"{name}.approver@example.com", "workflow_approver")
     workflow, *_ = built_workflow(client, author, base)
     make_valid(client, author, base, workflow["id"])
-    moved = _move(client, auth_headers(author), base, workflow["id"], detail(client, author, base, workflow["id"])["row_version"], "in_review")
+    moved = _move(client, auth_headers(author), base, workflow["id"], detail(client, author, base, workflow["id"])["row_version"], "under_review")
     assert moved.status_code == 200, moved.text
     return base, workflow, author, approver
 
@@ -95,7 +95,7 @@ def test_approving_through_mcp_needs_both_ai_approval_switches_and_is_marked(cli
 
     refused = _move(client, _mcp(approver), base, workflow["id"], version, "approved")
     assert refused.status_code == 403 and "AI approval is not enabled" in refused.text
-    assert detail(client, approver, base, workflow["id"])["status"] == "in_review"
+    assert detail(client, approver, base, workflow["id"])["status"] == "under_review"
 
     resp = client.put(
         f"/api/v1/orgs/{org['id']}/advanced-settings", json={"allow_ai_approvals": True}, headers=auth_headers(token),

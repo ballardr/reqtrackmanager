@@ -133,13 +133,23 @@ class RecordTraceabilityStatus(str, Enum):
 
 
 class ExceptionStatus(str, Enum):
-    """Where a traceability exception is in its approval. Only an `APPROVED` one can cover a rule."""
+    """Where a traceability exception is in its approval. Only an `APPROVED` one can cover a rule.
+
+    `WITHDRAWN` is an approved exception that left force (with a reason such as Revoked, `services.withdrawal`);
+    `CANCELLED` is a request its requester ended before a decision. The value `revoked` is accepted on input as
+    `WITHDRAWN`.
+    """
 
     REQUESTED = "requested"
     APPROVED = "approved"
     REJECTED = "rejected"
     WITHDRAWN = "withdrawn"
-    REVOKED = "revoked"
+    CANCELLED = "cancelled"
+
+    @classmethod
+    def _missing_(cls, value: object) -> ExceptionStatus | None:
+        """Accepts the value an earlier release stored or exported."""
+        return cls.WITHDRAWN if value == "revoked" else None
 
 
 class ExceptionNoCoverReason(str, Enum):

@@ -53,7 +53,7 @@ export const ShowsAnApprovedException: Story = {
     await expect(canvas.getByText("Accepted for this release.")).toBeInTheDocument();
     await expect(canvas.getByText(/Sam Whitfield/)).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    await expect(canvas.queryByRole("button", { name: /Approve|Reject|Revoke|Next step/ })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: /Approve|Reject|Cancel request|Next step/ })).not.toBeInTheDocument();
     await expect(canvas.queryByRole("region", { name: "Links" })).not.toBeInTheDocument();
   },
 };
@@ -98,9 +98,9 @@ export const ApprovesAndRejectsARequest: Story = {
   beforeEach: () => {
     mockApis(buildException({
       status: "requested", covers: false, no_cover_reason: "not_approved", decided_at: null, decided_by_name: null,
-      actions: ["edit", "approve", "reject", "withdraw", "review"],
+      actions: ["edit", "approve", "reject", "cancel", "review"],
     }));
-    spyOn(api, "post").mockResolvedValue(buildException({ actions: ["revoke"] }));
+    spyOn(api, "post").mockResolvedValue(buildException({ actions: ["resubmit"] }));
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

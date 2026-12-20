@@ -25,7 +25,7 @@ from app.modules.risk_management.enums import RiskStatus
 from app.modules.risk_management.models import Risk, RiskReview, RiskVersion
 from app.modules.risk_management.ratings import load_rating_context
 from app.modules.risk_management.reports import REPORT_ROUTERS
-from app.modules.risk_management.reviews import count_stale_treatments, list_reviews, record_review
+from app.modules.risk_management.reviews import count_stale_treatments, list_reviews, record_risk_review
 from app.modules.risk_management.schemas import (
     RiskCommentCreate,
     RiskCommentOut,
@@ -70,7 +70,7 @@ from app.schemas.type_vocabulary import (
     RestoreTypesOut,
     RestoreTypesRequest,
 )
-from app.services import approval_separation, review_engine, scoring
+from app.services import approval_separation, review_engine, scoring, withdrawal
 from app.services.audit import log_event
 from app.services.comment_reaction_routes import add_reaction_routes
 from app.services.current_versions import current_versions
@@ -319,9 +319,12 @@ def archive(project_id: UUID, risk_id: UUID, current_user: User = Depends(_requi
     project = _project(db, project_id)
     risk = _get(db, project_id, risk_id)
     sh.require_risk_manage(db, current_user, project)
-    archive_risk(risk, current_user)
-    log_event(db, entity_type=RISK_ARTEFACT_TYPE, entity_id=risk.id, action="archived", actor_id=current_user.id,
-              project_id=project_id)
+    if sh.get_current_risk_version(db, risk.id).status == RiskStatus.ACCEPTED:
+        withdrawal.archive_record(db, current_user, RISK_ARTEFACT_TYPE, risk.id)
+    else:
+        archive_risk(risk, current_user)
+        log_event(db, entity_type=RISK_ARTEFACT_TYPE, entity_id=risk.id, action="archived", actor_id=current_user.id,
+                  project_id=project_id)
     db.commit()
     return sh.current_risk_out(db, risk, project)
 
@@ -332,7 +335,10 @@ def unarchive(project_id: UUID, risk_id: UUID, current_user: User = Depends(_req
     project = _project(db, project_id)
     risk = _get(db, project_id, risk_id)
     sh.require_risk_manage(db, current_user, project)
-    unarchive_risk(risk)
+    if sh.get_current_risk_version(db, risk.id).status == RiskStatus.WITHDRAWN:
+        withdrawal.unarchive_record(db, current_user, RISK_ARTEFACT_TYPE, risk.id)
+    else:
+        unarchive_risk(risk)
     log_event(db, entity_type=RISK_ARTEFACT_TYPE, entity_id=risk.id, action="unarchived", actor_id=current_user.id,
               project_id=project_id)
     db.commit()
@@ -437,7 +443,7 @@ def create_risk_review(
     db.refresh(risk)
     current = get_current_risk_version(db, risk.id)
     review = sh.apply_value_error_as_conflict(
-        record_review, db, risk, current, current_user, load_rating_context(db, project),
+        record_risk_review, db, risk, current, current_user, load_rating_context(db, project),
         outcome=payload.outcome, notes=payload.notes, next_review_date=payload.next_review_date,
     )
     log_event(

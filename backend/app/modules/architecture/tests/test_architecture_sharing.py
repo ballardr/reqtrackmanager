@@ -248,7 +248,7 @@ def test_the_owner_cannot_delete_an_element_another_project_connects_to_but_may_
     h = auth_headers(admin)
     assert client.delete(f"{base}/elements/{shared['id']}", headers=h).status_code == 409
 
-    retired = client.post(f"{base}/elements/{shared['id']}/status", json={"version": shared["version"], "status": "retired"}, headers=h)
+    retired = client.post(f"{base}/elements/{shared['id']}/status", json={"version": shared["version"], "status": "withdrawn"}, headers=h)
     assert retired.status_code == 200
     # Still visible to the project using it, but out of its pickers, and no new connection to it.
     architect = make_architect(client, admin, org["id"], consumer["id"], "arch.inuse@example.com")

@@ -240,6 +240,7 @@ MODULE_DEFINITION = ModuleDefinition(
         STEP_ARTEFACT_TYPE: "A step exists only inside a workflow, so it is created in it.",
     },
     lifecycles=LIFECYCLES,
+    approved_change={"workflow": "revision_draft"},
     no_lifecycle={STEP_ARTEFACT_TYPE: "A step has no status of its own; it follows its workflow."},
     health_providers=HEALTH_PROVIDERS,
     configuration_sections=CONFIGURATION_SECTIONS,

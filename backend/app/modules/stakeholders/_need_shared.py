@@ -66,6 +66,7 @@ from app.modules.stakeholders.service import (
     transition_need,
 )
 from app.services import module_attachments as att
+from app.services import withdrawal
 from app.services.audit import log_event
 from app.services.current_versions import current_versions
 from app.services.permissions import encode_permission
@@ -194,10 +195,16 @@ def update_need_from_payload(
 def transition_need_endpoint(
     db: Session, need: StakeholderNeed, new_status: NeedStatus, actor: User, *, action: str, comment: str | None
 ) -> NeedOut:
-    """Runs a lifecycle transition (409 if illegal), commits and returns the API shape."""
+    """Runs a lifecycle transition (409 if illegal), commits and returns the API shape. Moving to Withdrawn is a withdrawal
+    with the reason Retired and moving a withdrawn need to Active is a reinstatement (`services.withdrawal`)."""
     lock_row_for_update(db, StakeholderNeed, need.id)
     current = get_current_need_version(db, need.id)
-    apply_value_error_as_conflict(transition_need, db, need, current, new_status, actor, action=action, comment=comment)
+    if new_status == NeedStatus.WITHDRAWN:
+        withdrawal.withdraw(db, actor, "stakeholder_need", need.id, withdrawal.WithdrawalRequest(reason_kind="retired", note=comment))
+    elif current.status == NeedStatus.WITHDRAWN and new_status == NeedStatus.ACTIVE:
+        withdrawal.reinstate(db, actor, "stakeholder_need", need.id, comment or "Reinstated.")
+    else:
+        apply_value_error_as_conflict(transition_need, db, need, current, new_status, actor, action=action, comment=comment)
     db.commit()
     return need_to_out(db, need, get_current_need_version(db, need.id))
 

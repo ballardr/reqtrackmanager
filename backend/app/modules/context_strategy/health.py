@@ -8,8 +8,8 @@ outstanding.
 Responsibilities:
 - Count each type's project-scoped records in one grouped statement (the status of Strategy, Future State and Guiding
   Principle is on the current version row; an Open Question's is on the record). Organisation-scoped records belong to
-  no project and are not counted. Archived records, and superseded or retired ones, are left out of a completion total;
-  an Open Question that is resolved or withdrawn is done.
+  no project and are not counted. Archived records, and withdrawn ones, are left out of a completion total;
+  an Open Question that is completed or cancelled is done.
 
 Dependencies: `models`, `enums`, `services.health_core`.
 """
@@ -45,7 +45,7 @@ from app.services.health_core import measure_from_counts, status_counts, version
 _SETTLED = {"approved", "active"}
 _LIVE = _SETTLED | {"draft", "proposed", "under_review"}
 
-_OPEN_QUESTION_DONE = {OpenQuestionStatus.RESOLVED.value, OpenQuestionStatus.WITHDRAWN.value}
+_OPEN_QUESTION_DONE = {OpenQuestionStatus.COMPLETED.value, OpenQuestionStatus.CANCELLED.value}
 _OPEN_QUESTION_COUNTED = _OPEN_QUESTION_DONE | {
     OpenQuestionStatus.OPEN.value, OpenQuestionStatus.INVESTIGATING.value, OpenQuestionStatus.READY_FOR_DECISION.value,
 }
@@ -65,7 +65,7 @@ def _versioned(record_model: Any, version_model: Any, fk: str) -> Callable[[Sess
 
 
 def measure_open_questions(db: Session, project_id: uuid.UUID) -> HealthMeasure:
-    """The project's open questions, of which the resolved and withdrawn ones are done.
+    """The project's open questions, of which the completed and cancelled ones are done.
 
     Args:
         db: An active database session (read only).

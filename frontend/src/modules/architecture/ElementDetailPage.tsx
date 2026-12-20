@@ -193,6 +193,10 @@ export function ElementDetailPage() {
           <>{element.element_type_name} · Owner: <PrincipalBadge principal={element.owner} placeholder="None" /></>
         }
         onEdit={readOnly || element.is_archived ? undefined : () => setEditing(true)}
+        endState={readOnly ? undefined : {
+          artefactType: "architecture_element", recordId: element.id, projectId, onChanged: reload,
+          stateLabels: ARCHITECTURE_STATUS_LABEL, refreshKey: element.status,
+        }}
         actions={[...menuRows, archive.item, remove.item]}
         lifecycle={lifecycle}
       />

@@ -59,6 +59,7 @@ from app.services.rbac import (
 )
 from app.services.report_starters import add_starter_layouts
 from app.services.stage_workflows import seed_stage_workflow
+from app.services.withdrawal_reasons import seed_org_reasons
 
 router = APIRouter(tags=["organizations-core"])
 
@@ -98,6 +99,7 @@ def create_organization(
     seed_link_types(db, org.id)
     seed_stage_workflow(db, org.id)
     seed_custom_role_presets(db, org.id)
+    seed_org_reasons(db, org.id)
     # Generic module-contributed org-creation seeding (e.g. Compliance's `seed_compliance_action_types`, or a
     # module's opt-in `org_creation_choices` such as Decision Management's ADR template packs); this core
     # router never imports a specific module (see `ModuleDefinition.on_org_created` for why it runs at

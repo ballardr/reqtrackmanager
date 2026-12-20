@@ -8,7 +8,7 @@ import { StateMachineFormModal } from "./StateMachineFormModal";
 const ELEMENTS = [
   buildElement(),
   buildElement({ id: "el-2", unique_code: "ELM-002", name: "Orders", ports: [] }),
-  buildElement({ id: "el-8", unique_code: "ELM-008", name: "Old bus", status: "retired", ports: [] }),
+  buildElement({ id: "el-8", unique_code: "ELM-008", name: "Old bus", status: "withdrawn", ports: [] }),
 ];
 
 const meta: Meta<typeof StateMachineFormModal> = {

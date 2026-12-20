@@ -13,9 +13,10 @@ class RiskStatus(str, enum.Enum):
     """Lifecycle states of a `Risk` (overview §11.4).
 
     The main line is `IDENTIFIED -> ASSESSED -> TREATMENT_PLANNED ->
-    TREATMENT_IN_PROGRESS -> MITIGATED -> CLOSED`. `ACCEPTED`, `TRANSFERRED`,
+    TREATMENT_IN_PROGRESS -> MITIGATED -> COMPLETED`. `ACCEPTED`, `TRANSFERRED`,
     `AVOIDED`, `REALISED` and `REJECTED` are alternative outcomes that lead to
-    `CLOSED`. The legal moves are `service.RISK_ALLOWED_TRANSITIONS`.
+    `COMPLETED`; an accepted risk can also be `WITHDRAWN`. The legal moves are
+    `service.RISK_ALLOWED_TRANSITIONS`. The legacy value `closed` is read as `completed`.
     """
 
     IDENTIFIED = "identified"
@@ -28,7 +29,17 @@ class RiskStatus(str, enum.Enum):
     AVOIDED = "avoided"
     REALISED = "realised"
     REJECTED = "rejected"
-    CLOSED = "closed"
+    COMPLETED = "completed"
+    WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object) -> RiskStatus | None:
+        """Reads the legacy value `closed` as Completed."""
+        return cls.COMPLETED if value == "closed" else None
+
+
+#: Statuses in which a risk is no longer live: no review is due, no alert is sent and its rating is not edited.
+ENDED_STATUSES = frozenset({RiskStatus.COMPLETED, RiskStatus.WITHDRAWN})
 
 
 class TreatmentStrategy(str, enum.Enum):

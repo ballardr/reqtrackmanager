@@ -63,13 +63,14 @@ import { useUrlChoice, useUrlFlag, useUrlText } from "../hooks/useUrlFilter";
 import { addSharedListFilters } from "../utils/listFilterParams";
 import { InlineSelect } from "../components/LabeledSelect";
 import type { EffectiveTypeRow } from "../components/TypeVocabularyPanels";
+import { LEGACY_STATUS_PARAMS } from "../utils/legacyStatus";
 
 const PAGE_SIZE = 30;
 
 // C-G-11: "completed" is no longer a `RequirementStatus` value — it's an
 // independent overlay marker (`Requirement.is_completed`), filtered via its
 // own `FilterCheckbox` below rather than a status option.
-const STATUS_OPTIONS: RequirementStatus[] = ["draft", "reviewed", "approved", "archived"];
+const STATUS_OPTIONS: RequirementStatus[] = ["draft", "reviewed", "approved", "withdrawn"];
 /**
  * The sort keys of the list. `component` is the default order (C-G-04: component, then category, then the project's own
  * order); it has no direction and the server is sent no `sort` for it.
@@ -112,7 +113,7 @@ export function RequirementsPage() {
   // after a visit to a record, and a dashboard glance links here with the same `status`, `stage` and
   // `completed` parameters. Completion is a separate overlay marker, not a status value.
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice<RequirementStatus>("status", STATUS_OPTIONS);
+  const [statusFilter, setStatusFilter] = useUrlChoice<RequirementStatus>("status", STATUS_OPTIONS, LEGACY_STATUS_PARAMS);
   const [completedFilter, setCompletedFilter] = useUrlFlag("completed");
   // The target version is a range by the versions' order. `stage` is the single-version form older links and
   // bookmarks use: it is read as a range of one and dropped as soon as either end is changed.

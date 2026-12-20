@@ -16,7 +16,8 @@ Design decisions:
   `_forward_auth_header`), never a shared service account. The backend's RBAC does all access control, so a caller
   can never see or change more than through the UI/API, and a leaked server credential cannot widen access.
 - `update_requirement` has no `status` parameter, so a content edit cannot change status. The approval-type tools
-  (`approve_requirement`, `decide_change_request`, `complete_requirement`) exist in write mode only and are gated at
+  (`approve_requirement`, `decide_change_request`, `complete_requirement`, `withdraw_record`, `archive_record`,
+  `reinstate_record`) exist in write mode only and are gated at
   the backend by an explicit organisation and project opt-in (`allow_ai_approvals`); the gate only restricts what
   the account could already do (docs/decisions.md, "AI approval via MCP").
 
@@ -2071,6 +2072,28 @@ async def check_report_snippet(
     return response.json()
 
 
+@mcp.tool
+async def get_record_end_state(project_id: str | None = None, *, record_type: str, record_id: str) -> dict:
+    """Reads a record's end state: whether it is approved, Withdrawn, Completed, Cancelled or Rejected, why it left force
+    and which standard moves the caller may make now.
+
+    Args:
+        project_id: The project's UUID (from `list_projects`).
+        record_type: The registered record type, for example "requirement" or "risk".
+        record_id: The record's UUID (from `get_record_by_code` or the type's list).
+
+    Returns:
+        `state`, `kind` (approved, completed, withdrawn, cancelled, rejected or empty for a working state), `outcome` (the
+        reason, note, successor, `reinstate_until` and `can_reinstate` of a withdrawn record) and the caller's moves:
+        `can_withdraw`, `can_reinstate`, `can_restart` and `reopen_to`.
+    """
+    pid = _require_project_id(project_id)
+    _require_artefact_type(record_type, "record_type")
+    rid = _require_uuid(record_id, "record_id")
+    response = await _call_backend("GET", f"/api/v1/projects/{pid}/artefacts/{record_type}/{rid}/end-state")
+    return response.json()
+
+
 # --- Write mode (MCP_WRITES_ENABLED) ----------------------------------------
 #
 # Registered only when the operator opts in; with write mode off these tools are not listed at all. create_requirement
@@ -2641,6 +2664,161 @@ if MCP_WRITES_ENABLED:
         pid = _require_project_id(project_id)
         rid = _require_uuid(requirement_id, "requirement_id")
         response = await _call_backend("POST", f"/api/v1/projects/{pid}/requirements/{rid}/complete")
+        return response.json()
+
+    # The standard end-state moves (Withdraw, Reinstate, Restart, Reopen) of every record type through one set of routes
+    # (`routers/withdrawal.py`). Withdraw, Archive and Reinstate act as an approval for a type whose approved state is
+    # gated, so the backend applies the same organisation+project AI-approval opt-in to them when called through MCP.
+
+    @mcp.tool
+    async def withdraw_record(
+        project_id: str | None = None,
+        *,
+        record_type: str,
+        record_id: str,
+        reason_kind: str,
+        note: str = "",
+        successor_type: str | None = None,
+        successor_id: str | None = None,
+    ) -> dict:
+        """Withdraws an approved record of any record type, taking it out of force with a reason.
+
+        Same AI-approval gate as `approve_requirement`, and the caller needs the right the record's type requires to
+        retire or supersede it (the approval right for a type with an approval gate). Only a record in an approved state can
+        be withdrawn; a Withdrawn record is frozen until it is reinstated or restarted. `get_record_end_state` says
+        whether the caller may withdraw and which reasons the organisation offers.
+
+        Args:
+            project_id: The project's UUID (from `list_projects`).
+            record_type: The registered record type, for example "requirement" or "decision".
+            record_id: The record's UUID (from `get_record_by_code` or the type's list).
+            reason_kind: One of "superseded", "retired", "archived" or "revoked". Superseded names a successor; Revoked
+                needs a note.
+            note: Optional text saying why (required for "revoked").
+            successor_type: For "superseded", the type of the record that replaces it (usually the same type).
+            successor_id: For "superseded", the replacing record's UUID.
+
+        Returns:
+            The record's end state: `state`, `kind`, `outcome` (reason, note, successor, reinstate window) and the moves the
+            caller may make.
+        """
+        pid = _require_project_id(project_id)
+        _require_artefact_type(record_type, "record_type")
+        rid = _require_uuid(record_id, "record_id")
+        body: dict = {"reason_kind": reason_kind, "note": note or None}
+        if successor_type is not None or successor_id is not None:
+            body["successor_type"] = successor_type
+            body["successor_id"] = _require_uuid(successor_id, "successor_id")
+        response = await _call_backend(
+            "POST", f"/api/v1/projects/{pid}/artefacts/{record_type}/{rid}/withdraw", json=body,
+        )
+        return response.json()
+
+    @mcp.tool
+    async def archive_record(
+        project_id: str | None = None, *, record_type: str, record_id: str, note: str = "",
+    ) -> dict:
+        """Archives a record of any record type that has end states: an approved record is withdrawn with the reason
+        Archived, any other only gets the archive flag that hides it from the default lists.
+
+        Same AI-approval gate as `withdraw_record` when the record is approved. `unarchive` is Reinstate for an archived
+        withdrawal (`reinstate_record`).
+
+        Args:
+            project_id: The project's UUID (from `list_projects`).
+            record_type: The registered record type.
+            record_id: The record's UUID.
+            note: Optional text saying why.
+
+        Returns:
+            The record's end state, as `withdraw_record`.
+        """
+        pid = _require_project_id(project_id)
+        _require_artefact_type(record_type, "record_type")
+        rid = _require_uuid(record_id, "record_id")
+        response = await _call_backend(
+            "POST", f"/api/v1/projects/{pid}/artefacts/{record_type}/{rid}/archive", json={"note": note or None},
+        )
+        return response.json()
+
+    @mcp.tool
+    async def reinstate_record(
+        project_id: str | None = None, *, record_type: str, record_id: str, comment: str,
+    ) -> dict:
+        """Reinstates a Withdrawn record to the state it was in, inside the reinstate window.
+
+        Same AI-approval gate as `withdraw_record`. The window comes from the lifecycle policy (`get_record_end_state`
+        shows `reinstate_until`); after it, use `restart_record`, which returns the record to a draft instead.
+
+        Args:
+            project_id: The project's UUID (from `list_projects`).
+            record_type: The registered record type.
+            record_id: The record's UUID.
+            comment: Why it is being reinstated (required).
+
+        Returns:
+            The record's end state, as `withdraw_record`.
+        """
+        pid = _require_project_id(project_id)
+        _require_artefact_type(record_type, "record_type")
+        rid = _require_uuid(record_id, "record_id")
+        response = await _call_backend(
+            "POST", f"/api/v1/projects/{pid}/artefacts/{record_type}/{rid}/reinstate", json={"comment": comment},
+        )
+        return response.json()
+
+    @mcp.tool
+    async def restart_record(
+        project_id: str | None = None, *, record_type: str, record_id: str, comment: str = "",
+    ) -> dict:
+        """Returns a Withdrawn, Rejected or Cancelled record to the start of its path (a draft), whatever the window.
+
+        The move stays in the record's history; for a versioned type it opens a new version. It is not an approval, so the
+        AI-approval opt-in does not apply, but the caller needs the right to enter the first state.
+
+        Args:
+            project_id: The project's UUID (from `list_projects`).
+            record_type: The registered record type.
+            record_id: The record's UUID.
+            comment: Optional note.
+
+        Returns:
+            The record's end state, as `withdraw_record`.
+        """
+        pid = _require_project_id(project_id)
+        _require_artefact_type(record_type, "record_type")
+        rid = _require_uuid(record_id, "record_id")
+        response = await _call_backend(
+            "POST", f"/api/v1/projects/{pid}/artefacts/{record_type}/{rid}/restart", json={"comment": comment or None},
+        )
+        return response.json()
+
+    @mcp.tool
+    async def reopen_record(
+        project_id: str | None = None, *, record_type: str, record_id: str, comment: str = "", to: str | None = None,
+    ) -> dict:
+        """Reopens a Completed record to a state its type allows after completion (for example a Risk to open work).
+
+        `get_record_end_state` lists the states it may be reopened to in `reopen_to`; pass one as `to` when there is more
+        than one. Not an approval.
+
+        Args:
+            project_id: The project's UUID (from `list_projects`).
+            record_type: The registered record type.
+            record_id: The record's UUID.
+            comment: Optional note.
+            to: The state to reopen to, when the type allows several.
+
+        Returns:
+            The record's end state, as `withdraw_record`.
+        """
+        pid = _require_project_id(project_id)
+        _require_artefact_type(record_type, "record_type")
+        rid = _require_uuid(record_id, "record_id")
+        response = await _call_backend(
+            "POST", f"/api/v1/projects/{pid}/artefacts/{record_type}/{rid}/reopen",
+            json={"comment": comment or None, "to": to},
+        )
         return response.json()
 
     @mcp.tool

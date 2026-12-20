@@ -90,7 +90,7 @@ Lists unresolved Open Questions, with overdue and unowned ones flagged on the ro
 
 ## R5 Future State roadmap
 
-Lists Future States by target date. Superseded and Retired ones are omitted. Per project only.
+Lists Future States by target date. Withdrawn ones are omitted. Per project only.
 
 | R5 with a missed target |
 | --- |

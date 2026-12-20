@@ -30,10 +30,16 @@ from app.models.file import FileAsset, RequirementActionFile
 from app.models.project import Project
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.user import User
-from app.schemas.action import LinkedRequirementOut, RequirementActionCreate, RequirementActionOut, RequirementActionUpdate
+from app.schemas.action import (
+    ActionResultIn,
+    LinkedRequirementOut,
+    RequirementActionCreate,
+    RequirementActionOut,
+    RequirementActionUpdate,
+)
 from app.schemas.file import FileAssetOut
 from app.schemas.requirement import CommentCreate, CommentOut, CommentUpdate
-from app.services import engagement
+from app.services import action_results, engagement
 from app.services import module_attachments as att
 from app.services.actions import (
     action_to_out,
@@ -104,9 +110,11 @@ def list_actions(
             db, pid, outcome_status=outcome_status, action_type_id=action_type_id, include_archived=include_archived,
         )
         actions = tag_filter.keep(db, pid, "requirement_action", actions)
-        counts = engagement.get_comment_counts(db, ArtefactType.REQUIREMENT_ACTION.value, [a.id for a in actions])
+        ids = [a.id for a in actions]
+        counts = engagement.get_comment_counts(db, ArtefactType.REQUIREMENT_ACTION.value, ids)
         labels = assignee_labels(db, actions)
-        return [action_to_out(db, a, counts.get(a.id, 0), labels) for a in actions]
+        results, uses = action_results.results_of(db, ids), action_results.uses_of(db, ids)
+        return [action_to_out(db, a, counts.get(a.id, 0), labels, results, uses) for a in actions]
 
     return project_scope.collect(db, project_or_404(db, project_id), current_user.id, "requirement_action", rows_for)
 
@@ -159,11 +167,8 @@ def update_action(
     project_id: UUID, action_id: UUID, payload: RequirementActionUpdate,
     current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
 ):
-    """Edits an action's fields. Setting `outcome_status` to something other
-    than its current value stamps/clears `completed_at`/`completed_by` per
-    `services.actions.apply_outcome_transition` (leaving it unset in the
-    payload — `None` — makes this a no-op on outcome, editing only the
-    other fields)."""
+    """Edits an action's fields. A legacy `outcome_status` is applied as a result on every requirement the action
+    serves (`services.action_results.apply_legacy_outcome`); leaving it unset changes no result."""
     _require_edit_role(db, current_user, project_id)
     action = get_requirement_action_in_project(db, project_id, action_id)
     project = project_or_404(db, project_id)
@@ -172,6 +177,47 @@ def update_action(
         action_type_id=payload.action_type_id, assignee=payload.assignee, due_date=payload.due_date,
         outcome_status=payload.outcome_status,
     )
+    db.commit()
+    db.refresh(action)
+    return action_to_out(db, action)
+
+
+@router.put("/{action_id}/results", response_model=RequirementActionOut)
+def record_action_result(
+    project_id: UUID, action_id: UUID, payload: ActionResultIn,
+    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
+):
+    """Records (or replaces) the action's result for one requirement it serves; `requirement_id` is omitted for an
+    action that serves none.
+
+    Raises:
+        HTTPException: 400 for a requirement the action does not serve; 403 without an action-editing role.
+    """
+    _require_edit_role(db, current_user, project_id)
+    action = get_requirement_action_in_project(db, project_id, action_id)
+    action_results.record_result(
+        db, project_or_404(db, project_id), current_user, action, requirement_id=payload.requirement_id,
+        result=payload.result, note=payload.note,
+    )
+    db.commit()
+    db.refresh(action)
+    return action_to_out(db, action)
+
+
+@router.delete("/{action_id}/results", response_model=RequirementActionOut)
+def clear_action_result(
+    project_id: UUID, action_id: UUID, requirement_id: UUID | None = None,
+    current_user: User = Depends(require_project_view), db: Session = Depends(get_db),
+):
+    """Clears the action's result for one requirement (`requirement_id` omitted for the action's unlinked result).
+    Clearing a result that does not exist changes nothing.
+
+    Raises:
+        HTTPException: 403 without an action-editing role.
+    """
+    _require_edit_role(db, current_user, project_id)
+    action = get_requirement_action_in_project(db, project_id, action_id)
+    action_results.clear_result(db, project_or_404(db, project_id), current_user, action, requirement_id=requirement_id)
     db.commit()
     db.refresh(action)
     return action_to_out(db, action)

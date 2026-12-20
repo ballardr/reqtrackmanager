@@ -106,9 +106,9 @@ def test_partial_update_versions_history_and_clearing(client, admin_token):
 def test_status_is_not_editable_through_update(client, admin_token):
     _, project, token = setup(client, admin_token, "Risk Status Co")
     risk = create_risk(client, token, project["id"])
-    resp = client.put(f"{_risks(project['id'])}/{risk['id']}", json={"status": "closed", "title": "Renamed"}, headers=auth_headers(token))
+    resp = client.put(f"{_risks(project['id'])}/{risk['id']}", json={"status": "completed", "title": "Renamed"}, headers=auth_headers(token))
     assert resp.status_code == 200 and resp.json()["status"] == "identified" and resp.json()["title"] == "Renamed"
-    resp = client.post(_risks(project["id"]), json={**PAYLOAD, "status": "closed"}, headers=auth_headers(token))
+    resp = client.post(_risks(project["id"]), json={**PAYLOAD, "status": "completed"}, headers=auth_headers(token))
     assert resp.json()["status"] == "identified"
 
 

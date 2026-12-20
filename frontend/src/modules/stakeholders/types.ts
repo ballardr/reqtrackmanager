@@ -5,7 +5,7 @@
  * `backend/app/modules/stakeholders/schemas.py` plus the label and tone maps every rendered enum value must go
  * through (UX style guide principle 12).
  *
- * Neither artefact has an approval gate, so each lifecycle is the three-state `draft | active | retired`.
+ * Neither artefact has an approval gate, so each lifecycle is the three-state `draft | active | withdrawn`.
  * `PersonaFieldValues` / `StakeholderFieldValues` exclude the people fields (`owner`, `champion`, `user_id`): the
  * detail pages assign those through `RecordPrincipalField`, as Guiding Principle does for its owner. `owner` and
  * `champion` are principals (a user, an organisation group or a project group), returned resolved.
@@ -14,25 +14,25 @@ import type { BadgeTone, Principal } from "../../api/types";
 import type { ProjectScopedRow } from "../../api/projectScope";
 
 export type PersonaScope = "organization" | "project";
-export type PersonaStatus = "draft" | "active" | "retired";
+export type PersonaStatus = "draft" | "active" | "withdrawn";
 
 export const PERSONA_STATUS_LABEL: Record<PersonaStatus, string> = {
   draft: "Draft",
   active: "Active",
-  retired: "Retired",
+  withdrawn: "Withdrawn",
 };
 
 /** What each state means, the tooltip of its step in the lifecycle track. */
 export const PERSONA_STATUS_DESCRIPTION: Record<PersonaStatus, string> = {
   draft: "Being written. It is not yet offered as a target when scoring.",
   active: "Offered as a target when scoring.",
-  retired: "No longer offered when scoring. Its history is kept and it can be reactivated.",
+  withdrawn: "No longer offered when scoring. Its history is kept and it can be reinstated.",
 };
 
 export const PERSONA_STATUS_TONE: Record<PersonaStatus, BadgeTone> = {
   draft: "muted",
   active: "accent",
-  retired: "muted",
+  withdrawn: "muted",
 };
 
 export const PERSONA_SCOPE_LABEL: Record<PersonaScope, string> = {
@@ -168,25 +168,25 @@ export interface EffectivePersonaType {
 // --- Stakeholder --------------------------------------------------
 
 export type StakeholderScope = "organization" | "project";
-export type StakeholderStatus = "draft" | "active" | "retired";
+export type StakeholderStatus = "draft" | "active" | "withdrawn";
 
 export const STAKEHOLDER_STATUS_LABEL: Record<StakeholderStatus, string> = {
   draft: "Draft",
   active: "Active",
-  retired: "Retired",
+  withdrawn: "Withdrawn",
 };
 
 /** What each state means, the tooltip of its step in the lifecycle track. */
 export const STAKEHOLDER_STATUS_DESCRIPTION: Record<StakeholderStatus, string> = {
   draft: "Being written. It is not yet part of the current stakeholder register.",
   active: "Part of the current stakeholder register.",
-  retired: "No longer part of the current register. Its history is kept and it can be reactivated.",
+  withdrawn: "No longer part of the current register. Its history is kept and it can be reinstated.",
 };
 
 export const STAKEHOLDER_STATUS_TONE: Record<StakeholderStatus, BadgeTone> = {
   draft: "muted",
   active: "accent",
-  retired: "muted",
+  withdrawn: "muted",
 };
 
 export const STAKEHOLDER_SCOPE_LABEL: Record<StakeholderScope, string> = {
@@ -376,25 +376,25 @@ export interface RepresentedLink {
 
 // --- Stakeholder Need -----------------------------------------------
 
-export type NeedStatus = "draft" | "active" | "retired";
+export type NeedStatus = "draft" | "active" | "withdrawn";
 
 export const NEED_STATUS_LABEL: Record<NeedStatus, string> = {
   draft: "Draft",
   active: "Active",
-  retired: "Retired",
+  withdrawn: "Withdrawn",
 };
 
 /** What each state means, the tooltip of its step in the lifecycle track. */
 export const NEED_STATUS_DESCRIPTION: Record<NeedStatus, string> = {
   draft: "Being written. It is not yet part of the current set of stakeholder needs.",
   active: "Part of the current set of stakeholder needs.",
-  retired: "No longer current. Its history and links are kept and it can be reactivated.",
+  withdrawn: "No longer current. Its history and links are kept and it can be reinstated.",
 };
 
 export const NEED_STATUS_TONE: Record<NeedStatus, BadgeTone> = {
   draft: "muted",
   active: "accent",
-  retired: "muted",
+  withdrawn: "muted",
 };
 
 /** A Stakeholder Need merged with its current version. Always project-scoped. */

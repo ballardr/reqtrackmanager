@@ -17,7 +17,7 @@ from collections.abc import Iterable, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime
 
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.orm import Session
 
 from app.models.project import Project
@@ -26,15 +26,26 @@ from app.models.user import User
 from app.modules.product_feedback.demand import Demand, compute_demand
 from app.modules.product_feedback.enums import EnhancementRequestStatus
 from app.modules.product_feedback.labels import request_status_label
-from app.modules.product_feedback.models import EnhancementRequest, EnhancementRequestInformed, EnhancementRequestVersion
-from app.modules.product_feedback.service import get_current_version
+from app.modules.product_feedback.models import (
+    EnhancementRequest,
+    EnhancementRequestInformed,
+    EnhancementRequestMerge,
+    EnhancementRequestVersion,
+)
+from app.modules.product_feedback.service import get_current_version, has_active_merge
 
 _S = EnhancementRequestStatus
 
 #: Statuses with an outcome to tell requesters about.
-CLOSED_STATUSES = frozenset({_S.DELIVERED, _S.DECLINED})
+CLOSED_STATUSES = frozenset({_S.COMPLETED, _S.REJECTED})
 
 PartyKey = tuple[str, uuid.UUID]
+
+
+def merged_duplicate_ids() -> Select[tuple[uuid.UUID]]:
+    """The ids of requests Rejected by an active merge: they have no outcome of their own to tell requesters about (the
+    canonical request carries their demand)."""
+    return select(EnhancementRequestMerge.duplicate_id).where(EnhancementRequestMerge.unmerged_at.is_(None))
 
 
 def informed_by_request(db: Session, request_ids: Sequence[uuid.UUID]) -> dict[uuid.UUID, dict[PartyKey, EnhancementRequestInformed]]:
@@ -82,10 +93,10 @@ def set_informed(
     if request.is_archived:
         raise ValueError("An archived request cannot be changed; unarchive it first.")
     version = get_current_version(db, request.id)
-    if informed and version.status not in CLOSED_STATUSES:
+    if informed and (version.status not in CLOSED_STATUSES or has_active_merge(db, request.id)):
         raise ValueError(
             f"A request that is {request_status_label(version.status.value).lower()} has no outcome to tell "
-            "requesters about yet; deliver or reject it first."
+            "requesters about yet; complete or reject it first."
         )
     requesters = {(r.artefact_type, r.id) for r in compute_demand(db, project, [request.id])[request.id].requesters}
     wanted = list(dict.fromkeys(parties))
@@ -147,6 +158,7 @@ def open_loop_requests(db: Session, project: Project) -> list[OpenLoop]:
         .where(
             EnhancementRequest.project_id == project.id, EnhancementRequest.is_archived.is_(False),
             EnhancementRequestVersion.valid_to.is_(None), EnhancementRequestVersion.status.in_(CLOSED_STATUSES),
+            EnhancementRequest.id.not_in(merged_duplicate_ids()),
         ).order_by(EnhancementRequest.unique_code)
     ).all()
     if not rows:

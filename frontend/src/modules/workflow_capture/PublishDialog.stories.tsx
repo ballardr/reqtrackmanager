@@ -60,7 +60,7 @@ export const BesideAnArchivedCopy: Story = {
       publishPreview: fn(async () => buildPublishPreview({
         calls: [],
         target: {
-          id: "org-workflow-1", organization_id: ORG_ID, unique_code: "WFL-100", title: "Inspect a turbine", status: "archived", row_version: 7,
+          id: "org-workflow-1", organization_id: ORG_ID, unique_code: "WFL-100", title: "Inspect a turbine", status: "withdrawn", row_version: 7,
           changed_since_publish: false, versions_since_publish: 0, removed_linked_steps: [],
         },
       })),

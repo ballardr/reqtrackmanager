@@ -29,8 +29,8 @@ from app.services.perf_dataset.context import PerfProjectContext
 from app.services.perf_dataset.records import RecordBatch, add_record_comments, add_tags, created_at, link_types_between, pick_weighted
 
 _STATUS_MIX = (
-    (ChangeRequestStatus.DRAFT, 0.2), (ChangeRequestStatus.SUBMITTED, 0.15), (ChangeRequestStatus.IN_REVIEW, 0.1),
-    (ChangeRequestStatus.APPROVED, 0.35), (ChangeRequestStatus.REJECTED, 0.1), (ChangeRequestStatus.WITHDRAWN, 0.1),
+    (ChangeRequestStatus.DRAFT, 0.2), (ChangeRequestStatus.SUBMITTED, 0.15), (ChangeRequestStatus.UNDER_REVIEW, 0.1),
+    (ChangeRequestStatus.APPROVED, 0.35), (ChangeRequestStatus.REJECTED, 0.1), (ChangeRequestStatus.CANCELLED, 0.1),
 )
 
 
@@ -42,7 +42,7 @@ def _outcome(status: ChangeRequestStatus) -> ProposedLinkOutcome:
     """What became of a proposed link given its request's status (pending until decided)."""
     if status is ChangeRequestStatus.APPROVED:
         return ProposedLinkOutcome.MERGED
-    if status in (ChangeRequestStatus.REJECTED, ChangeRequestStatus.WITHDRAWN):
+    if status in (ChangeRequestStatus.REJECTED, ChangeRequestStatus.CANCELLED):
         return ProposedLinkOutcome.DECLINED
     return ProposedLinkOutcome.PENDING
 

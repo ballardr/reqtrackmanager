@@ -368,7 +368,7 @@ def test_a_person_must_be_able_to_enter_every_step_they_pass_over(client, admin_
     _grant_module_role(client, token, project["id"], user_id, "open_question_owner")
     allowed = _resolve(client, member, project["id"], open_question, "Decided in the meeting")
     assert allowed.status_code == 200, allowed.text
-    assert allowed.json()["status"] == "resolved"
+    assert allowed.json()["status"] == "completed"
     (event,) = _events(open_question, "steps_skipped")
     assert event.detail["skipped"] == ["investigating", "ready_for_decision"]
     assert event.actor_id == uuid.UUID(user_id)

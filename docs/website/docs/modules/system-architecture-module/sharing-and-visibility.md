@@ -44,7 +44,7 @@ An organisation element in no granted collection is visible to organisation admi
 
 ## What a recipient may do
 
-A project that is given an element may read it, place it in a diagram, connect to it, allocate requirements to it and link to it. It may never edit, retire, move or add to the owner's tree; only the owner's Architect (project) or Architecture Organisation Admin (organisation) can.
+A project that is given an element may read it, place it in a diagram, connect to it, allocate requirements to it and link to it. It may never edit, withdraw, move or add to the owner's tree; only the owner's Architect (project) or Architecture Organisation Admin (organisation) can.
 
 ## Managing sharing
 

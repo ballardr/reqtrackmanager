@@ -59,6 +59,7 @@ import {
   ARCHITECTURE_STATUS_LABEL, ARCHITECTURE_STATUS_TONE, DIAGRAM_KIND_LABEL, isOutOfUse, type ArchitectureDiagram, type ArchitectureElement,
   type ArchitectureRecordStatus, type DiagramKind, type StateMachineDiagram,
 } from "./types";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 
 const STATUSES = Object.keys(ARCHITECTURE_STATUS_LABEL) as ArchitectureRecordStatus[];
 const KINDS = Object.keys(DIAGRAM_KIND_LABEL) as DiagramKind[];
@@ -83,7 +84,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
   const initial = useInitialSearchParams();
 
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", STATUSES);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", STATUSES, LEGACY_STATUS_PARAMS);
   const [kindFilter, setKindFilter] = useUrlChoice("type", KINDS);
   const [openOnly, setOpenOnly] = useOpenOnly(initial, STATUSES);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
@@ -263,7 +264,7 @@ function DiagramsList({ chrome, viewTabs }: { chrome?: ArchitectureListChrome; v
           emptyState={
             <p className="text-muted">
               {emptyBecauseOfOpenOnly
-                ? "No open diagrams. Untick Open only to include retired ones."
+                ? "No open diagrams. Untick Open only to include withdrawn ones."
                 : rows.length === 0 ? "No diagrams drawn for this project yet." : "No diagrams match these filters."}
             </p>
           }

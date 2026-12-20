@@ -253,7 +253,7 @@ function elementCalls(base: string) {
 /** A project's elements and ports, plus the read-only elements other owners share with it. */
 export const projectElementApi = (projectId: string) => ({
   ...elementCalls(projectBase(projectId)),
-  /** Elements other owners share with the project; `open_only` leaves out retired ones (the picker's view). */
+  /** Elements other owners share with the project; `open_only` leaves out withdrawn ones (the picker's view). */
   listShared: (filters: { open_only?: boolean; search?: string } = {}) =>
     api.get<ArchitectureElement[]>(`${projectBase(projectId)}/elements/shared${listQuery(filters)}`),
   /** The block diagrams that draw the element and the state machine diagrams that describe it (the Diagrams card). */

@@ -47,6 +47,7 @@ import {
 import { TextAreaField } from "../../components/FormFields";
 import { InlineSelect, LabeledSelect } from "../../components/LabeledSelect";
 import { useResetOnChange } from "../../hooks/useResetOnChange";
+import { useEndStateActions } from "../../hooks/useEndStateActions";
 import { useLoadOnChange } from "../../hooks/useLoadOnChange";
 import { COMPLIANCE_HELP } from "./help";
 import { MarkdownView } from "../../components/MarkdownView";
@@ -81,6 +82,10 @@ export function RequirementAssessmentPanel({
   onChanged: () => void;
 }) {
   const { showToast } = useToast();
+  const endActions = useEndStateActions({
+    artefactType: "project_compliance_requirement", recordId: pcr.id, projectId, onChanged,
+    stateLabels: COMPLIANCE_APPROVAL_STATE_LABEL, refreshKey: pcr.approval_state,
+  }, "Assessment");
 
   const [applicability, setApplicability] = useState<ComplianceApplicability>(pcr.explicit_applicability ?? "applicable");
   const [applicabilityJustification, setApplicabilityJustification] = useState(pcr.justification);
@@ -486,6 +491,14 @@ export function RequirementAssessmentPanel({
               </div>
             </div>
           )}
+          {endActions.items.length > 0 && (
+            <div className="row">
+              {endActions.items.map((item) => (
+                <button key={item.key} className={item.danger ? "btn btn-danger" : "btn"} onClick={item.onSelect}>{item.label}</button>
+              ))}
+            </div>
+          )}
+          {endActions.dialog}
           {pcr.approval_decided_at && (
             <p className="text-muted" style={{ margin: 0, fontSize: "0.85rem" }}>
               Decided {new Date(pcr.approval_decided_at).toLocaleString()} by {userDisplayName(orgUsers, pcr.approval_decided_by)}

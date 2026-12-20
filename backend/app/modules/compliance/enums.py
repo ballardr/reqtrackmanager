@@ -90,6 +90,7 @@ class ComplianceApprovalState(str, enum.Enum):
     APPROVED = "approved"
     REJECTED = "rejected"
     REQUIRES_REASSESSMENT = "requires_reassessment"
+    WITHDRAWN = "withdrawn"
 
 
 class ComplianceApplicabilitySource(str, enum.Enum):

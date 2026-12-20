@@ -36,7 +36,7 @@ from app.services.perf_dataset.records import (
 
 _STATUS_MIX = (
     (ExceptionStatus.APPROVED, 0.7), (ExceptionStatus.REQUESTED, 0.2), (ExceptionStatus.REJECTED, 0.04),
-    (ExceptionStatus.WITHDRAWN, 0.03), (ExceptionStatus.REVOKED, 0.03),
+    (ExceptionStatus.CANCELLED, 0.03), (ExceptionStatus.WITHDRAWN, 0.03),
 )
 _REQUIRES = {"op": "link", "targets": [{"artefact_type": "requirement"}]}
 
@@ -77,7 +77,7 @@ def generate_exceptions(ctx: PerfProjectContext) -> dict[str, int]:
         creator, created = rng.choice(ctx.user_ids), created_at(rng)
         status = pick_weighted(rng, _STATUS_MIX)
         approved = status is ExceptionStatus.APPROVED
-        decided = status in (ExceptionStatus.APPROVED, ExceptionStatus.REJECTED, ExceptionStatus.REVOKED)
+        decided = status in (ExceptionStatus.APPROVED, ExceptionStatus.REJECTED, ExceptionStatus.WITHDRAWN)
         title = textgen.title(rng)
         batch.add(
             {

@@ -148,7 +148,7 @@ export const SubmittingForReview: Story = {
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
-      get: async () => buildDetail({ allowed_next_statuses: ["in_review", "archived"] }),
+      get: async () => buildDetail({ allowed_next_statuses: ["under_review"] }),
     }),
   },
   play: async ({ args, canvasElement }) => {
@@ -159,7 +159,7 @@ export const SubmittingForReview: Story = {
     await userEvent.type(dialog.getByRole("textbox", { name: "Comment" }), "Ready to be read");
     await userEvent.click(dialog.getByRole("button", { name: "Submit" }));
     await waitFor(() => expect(args.client?.transition).toHaveBeenCalledWith(
-      expect.anything(), WORKFLOW_ID, "in_review", 1, "Ready to be read",
+      expect.anything(), WORKFLOW_ID, "under_review", 1, "Ready to be read",
     ));
   },
 };
@@ -170,7 +170,7 @@ export const InReviewCanBeChanged: Story = {
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
-      get: async () => buildDetail({ status: "in_review", allowed_next_statuses: ["approved", "draft"] }),
+      get: async () => buildDetail({ status: "under_review", allowed_next_statuses: ["approved", "draft"] }),
     }),
   },
   play: async ({ canvasElement }) => {
@@ -188,7 +188,7 @@ export const GuardedReviewShowsAChange: Story = {
   args: {
     client: fakeWorkflowApi({
       get: async () => buildDetail({
-        status: "in_review", allowed_next_statuses: ["approved", "draft"],
+        status: "under_review", allowed_next_statuses: ["approved", "draft"],
         review_guarded: true, changed_since_submission: true,
       }),
     }),
@@ -228,7 +228,7 @@ export const ApprovalSaysWhatItArchives: Story = {
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
-      get: async () => buildDetail({ status: "in_review", allowed_next_statuses: ["approved", "draft"], replaces: [buildWorkflowRef()] }),
+      get: async () => buildDetail({ status: "under_review", allowed_next_statuses: ["approved", "draft"], replaces: [buildWorkflowRef()] }),
       transition: fn(async () => buildDetail({
         status: "approved", replaces: [buildWorkflowRef()],
         archive_outcomes: [{ workflow: buildWorkflowRef(), archived: false, reason: "WFL-004 calls it." }],
@@ -253,7 +253,7 @@ export const ReturningNeedsAComment: Story = {
   args: {
     client: fakeWorkflowApi({
       get: async () => buildDetail({
-        status: "in_review", allowed_next_statuses: ["approved", "draft"], return_needs_comment: true,
+        status: "under_review", allowed_next_statuses: ["approved", "draft"], return_needs_comment: true,
       }),
     }),
   },
@@ -452,7 +452,7 @@ export const ApprovedVersionIsNotEdited: Story = {
 export const ApprovedWorkflowIsReadOnly: Story = {
   decorators: [OUTLINE_ROUTE],
   beforeEach: mockSharedReads,
-  args: { client: fakeWorkflowApi({ get: async () => buildDetail({ status: "approved", allowed_next_statuses: ["draft", "archived"] }) }) },
+  args: { client: fakeWorkflowApi({ get: async () => buildDetail({ status: "approved", allowed_next_statuses: ["draft"] }) }) },
   play: async ({ args, canvasElement }) => {
     const canvas = within(canvasElement);
     const notice = await canvas.findByRole("note", { name: "Approved workflow" });
@@ -472,7 +472,7 @@ export const ApprovedWorkflowForAReader: Story = {
   beforeEach: mockSharedReads,
   args: {
     client: fakeWorkflowApi({
-      get: async () => buildDetail({ status: "approved", allowed_next_statuses: ["draft", "archived"] }),
+      get: async () => buildDetail({ status: "approved", allowed_next_statuses: ["draft"] }),
       capabilities: async () => ({ manage_workflows: false, manage_steps: false, approve_workflows: false, publish_workflows: false }),
     }),
   },

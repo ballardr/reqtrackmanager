@@ -771,6 +771,7 @@ _REVIEWED_LINK_READERS = {
         "reads the actor links a workflow itself keeps (its source), only to make them agree with its lanes; it names "
         "no far-end data"
     ),
+    "services/action_results.py": "same-project action-to-requirement links only (source_project_id is null); names no far-end data",
     "services/bundle_links.py": "same-project links only (source_project_id is null); a cross-level link is not exported",
     "services/link_graph.py": "authorises every end in its own project",
     "services/link_nesting.py": "counts links a type's scope would flag",

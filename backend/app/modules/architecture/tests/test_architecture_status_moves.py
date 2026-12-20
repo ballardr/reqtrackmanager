@@ -28,8 +28,8 @@ def _ids(pairs):
 
 def test_the_map_is_the_agreed_one_and_every_state_has_a_label():
     assert {a.value: [b.value for b in moves] for a, moves in STATUS_MOVES.items()} == {
-        "draft": ["proposed", "active", "rejected"], "proposed": ["active", "draft", "rejected"], "active": ["retired"],
-        "retired": ["active"], "rejected": ["draft"],
+        "draft": ["proposed", "active", "rejected"], "proposed": ["active", "draft", "rejected"], "active": ["withdrawn"],
+        "withdrawn": ["active", "draft"], "rejected": ["draft"],
     }
     assert set(RECORD_STATUS_LABEL) == {s.value for s in RecordStatus}
     assert RECORD_STATUS_LABEL["proposed"] == "Proposed"
@@ -49,7 +49,7 @@ def _get_to(client, token, project_id, kind, status):
         a, b = make_element(client, token, project_id, f"A{n}"), make_element(client, token, project_id, f"B{n}")
         record = make_connection(client, token, project_id, a["id"], b["id"])
     path = {RecordStatus.DRAFT: [], RecordStatus.PROPOSED: ["proposed"], RecordStatus.ACTIVE: ["active"],
-            RecordStatus.RETIRED: ["active", "retired"], RecordStatus.REJECTED: ["rejected"]}[status]
+            RecordStatus.WITHDRAWN: ["active", "withdrawn"], RecordStatus.REJECTED: ["rejected"]}[status]
     for step in path:
         resp = client.post(f"{base}/{kind}/{record['id']}/status", json={"version": record["version"], "status": step},
                            headers=auth_headers(token))
@@ -65,7 +65,7 @@ def test_every_record_returns_the_moves_the_server_accepts(client, admin_token, 
     base = project_base(project["id"])
     for current in RecordStatus:
         record = _get_to(client, token, project["id"], kind, current)
-        assert record["allowed_status_moves"] == [m.value for m in STATUS_MOVES[current]]
+        assert record["allowed_status_moves"] == allowed_moves(current.value)
         listed = {r["id"]: r for r in client.get(f"{base}/{kind}", headers=auth_headers(token)).json()}
         assert listed[record["id"]]["allowed_status_moves"] == record["allowed_status_moves"]
 
@@ -100,7 +100,7 @@ def test_a_proposed_child_still_blocks_retiring_its_parent(client, admin_token):
     parent = make_element(client, token, project["id"], "Parent", activate=True)
     child = make_element(client, token, project["id"], "Child", parent_id=parent["id"])
     client.post(f"{base}/elements/{child['id']}/status", json={"version": child["version"], "status": "proposed"}, headers=h)
-    blocked = client.post(f"{base}/elements/{parent['id']}/status", json={"version": parent["version"], "status": "retired"}, headers=h)
+    blocked = client.post(f"{base}/elements/{parent['id']}/status", json={"version": parent["version"], "status": "withdrawn"}, headers=h)
     assert blocked.status_code == 409
 
 
@@ -130,7 +130,7 @@ def test_a_rejected_element_is_out_of_use_like_a_retired_one(client, admin_token
     names = lambda **p: {e["name"] for e in client.get(f"{base}/elements", params=p, headers=h).json()}  # noqa: E731
     assert names(open_only="true") == {"Parent", "Other"} and names(status="rejected") == {"Child"}
     # A rejected child no longer blocks retiring its parent.
-    retire = {"version": parent["version"], "status": "retired"}
+    retire = {"version": parent["version"], "status": "withdrawn"}
     assert client.post(f"{base}/elements/{parent['id']}/status", json=retire, headers=h).status_code == 200
     reopened = client.post(f"{base}/elements/{child['id']}/status", json={"version": rejected.json()["version"], "status": "draft"}, headers=h)
     assert reopened.status_code == 200 and reopened.json()["status"] == "draft"
@@ -159,3 +159,17 @@ def test_a_new_record_cannot_be_imported_as_rejected(client, admin_token):
     )
     assert resp.status_code == 200, resp.text
     assert client.get(f"{project_base(project['id'])}/elements", headers=h).json() == []
+
+
+def test_the_withdraw_route_keeps_the_children_guard_of_an_element(client, admin_token):
+    _org, project, token = setup(client, admin_token, "Arch withdraw guard")
+    h, base = auth_headers(token), project_base(project["id"])
+    parent = make_element(client, token, project["id"], "Parent", activate=True)
+    make_element(client, token, project["id"], "Child", parent_id=parent["id"])
+    reasons = client.get(f"/api/v1/projects/{project['id']}/withdrawal-reasons", headers=h).json()
+    retired = next(r for r in reasons if r["kind"] == "retired")
+    route = f"/api/v1/projects/{project['id']}/artefacts/architecture_element/{parent['id']}/withdraw"
+    refused = client.post(route, json={"reason_id": retired["id"]}, headers=h)
+    assert refused.status_code == 409, refused.text
+    assert "child element(s) in use" in refused.json()["detail"]
+    assert client.get(f"{base}/elements/{parent['id']}", headers=h).json()["status"] == "active"

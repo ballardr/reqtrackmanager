@@ -99,7 +99,10 @@ def test_org_export_import_round_trips_types_and_org_personas(client, admin_toke
     created = client.post(f"/api/v1/orgs/{org['id']}/modules/stakeholders/persona-types", json={"name": "Edge case"}, headers=h)
     assert created.status_code == 201, created.text
     persona = _create_org_persona(client, token, org["id"], name="Org shared", persona_type_id=created.json()["id"], weight=4.0)
-    client.post(f"/api/v1/orgs/{org['id']}/modules/stakeholders/personas/{persona['id']}/retire", headers=h)
+    base = f"/api/v1/orgs/{org['id']}/modules/stakeholders/personas/{persona['id']}"
+    assert client.post(f"{base}/activate", headers=h).status_code == 200
+    retired = client.post(f"{base}/retire", headers=h)
+    assert retired.status_code == 200, retired.text
 
     export = client.get(f"/api/v1/orgs/{org['id']}/export", headers=h)
     assert export.status_code == 200
@@ -123,5 +126,5 @@ def test_org_export_import_round_trips_types_and_org_personas(client, admin_toke
         personas = db.scalars(select(Persona).where(Persona.organization_id == new_org_id)).all()
         assert len(personas) == 1
         version = get_current_persona_version(db, personas[0].id)
-        assert version.name == "Org shared" and version.weight == 4.0 and version.status == PersonaStatus.RETIRED
+        assert version.name == "Org shared" and version.weight == 4.0 and version.status == PersonaStatus.WITHDRAWN
         assert version.org_type_id is not None

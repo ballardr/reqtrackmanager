@@ -76,7 +76,7 @@ def _open_change_request_versions() -> ColumnElement[bool]:
     decided with (shown as a deleted group), because rewriting a decided proposal would rewrite history."""
     return ChangeRequestVersion.change_request_id.in_(
         select(ChangeRequest.id).where(ChangeRequest.status.in_(
-            [ChangeRequestStatus.DRAFT, ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.IN_REVIEW]
+            [ChangeRequestStatus.DRAFT, ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.UNDER_REVIEW]
         ))
     )
 

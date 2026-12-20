@@ -14,11 +14,11 @@ const API_BASE_URL = "http://localhost:8000";
  * Mirrors `pain-point-lifecycle.spec.ts` for setup: a disposable org + admin + project created via the API
  * (Context & Strategy is `default_enabled=False`), `Date.now()`-suffixed names, no `seed_e2e_dataset.py`
  * fixtures. Open Question has no organisation scope (§9), so the project-scoped flow is its only flow. Covers
- * both branch points: a happy path (`Open -> Investigating -> Ready for decision -> Resolved`) and a second
- * question showing `Investigating -> Withdraw` is blocked until a comment is entered.
+ * both branch points: a happy path (`Open -> Investigating -> Ready for decision -> Completed`) and a second
+ * question showing `Investigating -> Cancel` is blocked until a comment is entered.
  */
 test.describe("Context & Strategy: create -> investigate -> mark ready -> resolve an Open Question", () => {
-  test("moves an Open Question through its lifecycle to Resolved, and blocks an uncommented Withdraw", async ({ page }) => {
+  test("moves an Open Question through its lifecycle to Completed, and blocks an uncommented Cancel", async ({ page }) => {
     const suffix = Date.now();
     const orgName = `E2E Open Question Org ${suffix}`;
     const adminEmail = `e2e-open-question-admin-${suffix}@example.com`;
@@ -87,7 +87,7 @@ test.describe("Context & Strategy: create -> investigate -> mark ready -> resolv
     await expect(page.getByRole("heading", { name: questionText })).toBeVisible();
     await expectCurrentStep(page, "Open");
 
-    // --- Happy path: Open -> Investigating -> Ready for decision -> Resolved.
+    // --- Happy path: Open -> Investigating -> Ready for decision -> Completed.
     await promoteTo(page, "Investigating");
     await expectCurrentStep(page, "Investigating");
 
@@ -96,10 +96,10 @@ test.describe("Context & Strategy: create -> investigate -> mark ready -> resolv
     await markReadyDialog.getByRole("button", { name: "Mark ready for decision" }).click();
     await expectCurrentStep(page, "Ready for decision");
 
-    await promoteTo(page, "Resolved");
-    const resolveDialog = page.getByRole("dialog", { name: "Resolve this Open Question?" });
-    await resolveDialog.getByRole("button", { name: "Resolve" }).click();
-    await expectCurrentStep(page, "Resolved");
+    await promoteTo(page, "Completed");
+    const resolveDialog = page.getByRole("dialog", { name: "Complete this Open Question?" });
+    await resolveDialog.getByRole("button", { name: "Complete" }).click();
+    await expectCurrentStep(page, "Completed");
     await expectRecordLocked(page);
 
     // --- Back on the list, the first Open Question shows its final status.
@@ -110,9 +110,9 @@ test.describe("Context & Strategy: create -> investigate -> mark ready -> resolv
     await expect(page.locator("tr", { hasText: questionText })).toHaveCount(0);
     await page.getByRole("checkbox", { name: "Open only" }).uncheck();
     const firstRow = page.locator("tr", { hasText: questionText });
-    await expect(firstRow.getByText("Resolved", { exact: true })).toBeVisible();
+    await expect(firstRow.getByText("Completed", { exact: true })).toBeVisible();
 
-    // Second Open Question: `Investigating -> Withdraw` is blocked until a comment is entered (a mandatory
+    // Second Open Question: `Investigating -> Cancel` is blocked until a comment is entered (a mandatory
     // comment on a negative outcome, matching backend enforcement).
     await page.getByRole("button", { name: "New Open Question" }).click();
     const secondDialog = page.getByRole("dialog", { name: "New Open Question" });
@@ -125,12 +125,12 @@ test.describe("Context & Strategy: create -> investigate -> mark ready -> resolv
     await promoteTo(page, "Investigating");
     await expectCurrentStep(page, "Investigating");
 
-    await chooseRecordMenuAction(page, "Withdraw");
-    const withdrawDialog = page.getByRole("dialog", { name: "Withdraw this Open Question?" });
-    await expect(withdrawDialog.getByRole("button", { name: "Withdraw" })).toBeDisabled();
-    await withdrawDialog.getByLabel("Withdrawal comment").fill("Already answered by the field ops team directly.");
-    await expect(withdrawDialog.getByRole("button", { name: "Withdraw" })).toBeEnabled();
-    await withdrawDialog.getByRole("button", { name: "Withdraw" }).click();
-    await expectCurrentStep(page, "Withdrawn");
+    await chooseRecordMenuAction(page, "Cancel question");
+    const withdrawDialog = page.getByRole("dialog", { name: "Cancel this Open Question?" });
+    await expect(withdrawDialog.getByRole("button", { name: "Cancel question" })).toBeDisabled();
+    await withdrawDialog.getByLabel("Cancellation comment").fill("Already answered by the field ops team directly.");
+    await expect(withdrawDialog.getByRole("button", { name: "Cancel question" })).toBeEnabled();
+    await withdrawDialog.getByRole("button", { name: "Cancel question" }).click();
+    await expectCurrentStep(page, "Cancelled");
   });
 });

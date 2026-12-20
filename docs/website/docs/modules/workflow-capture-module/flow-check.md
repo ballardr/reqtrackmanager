@@ -15,7 +15,7 @@ An **error** stops the workflow being submitted for review or approved. A **warn
 | An activity (a task, a transaction, a step that calls a workflow or a step with child steps) has no failure path and the workflow has no default failure mode | Error |
 | A step other than an end event has no outgoing connection | Error |
 | A step cannot be reached from the start | Error |
-| A step calls a workflow that cannot be followed: it no longer exists, cannot be used from here, is archived, has not been approved, or leads back to this workflow; or a step with child steps calls a workflow | Error |
+| A step calls a workflow that cannot be followed: it no longer exists, cannot be used from here, is withdrawn, has not been approved, or leads back to this workflow; or a step with child steps calls a workflow | Error |
 | The workflow has no type, where the [type rule](./workflow-types-and-settings.md#the-type-rule) requires one to submit or approve | Error |
 | The workflow has no steps | Error where the **Approval** card says *Steps required*, otherwise a warning |
 | A gateway has several outgoing connections and one has no label | Warning |
@@ -42,7 +42,7 @@ flowchart TD
 
 - The **Flow check** button in the page toolbar opens the list. Before a check has run it reads *Not checked*; **Check workflow** in the list runs one on demand, and the button then shows a count of the errors, else the warnings. Choosing a problem opens its step.
 - A refused submission or approval opens the list.
-- The button is offered only while the content can change (Draft, Under review, Archived, or a revision). An Approved workflow and a kept version show none, because they cannot be changed.
+- The button is offered only while the content can change (Draft, Under review, Withdrawn, or a revision). An Approved workflow and a kept version show none, because they cannot be changed.
 - It checks the stored content, so the outline, the BPMN view and the blueprint share one result. A message names records by name and code only and never repeats a step's description.
 
 The caller is not re-checked when a workflow it calls changes: the called workflow's own state governs, and its **Used by** list tells its owner who relies on it. An Approved workflow that a later change makes invalid stays Approved and is marked **No longer valid**.

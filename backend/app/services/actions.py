@@ -2,8 +2,7 @@
 Module: services.actions
 
 Core business logic for requirement actions: unique code generation (a per-project monotonic counter,
-`Project.next_action_seq`, as for requirements), the outcome-transition stamping rule (`completed_at` and
-`completed_by` are set when `outcome_status` first leaves PENDING), the `get_requirement_action_in_project`
+`Project.next_action_seq`, as for requirements), the `get_requirement_action_in_project`
 IDOR-guard helper (as `routers.requirements._get_requirement_in_project`) and `action_to_out`, the response
 builder. They live here because two routers need them: `routers.actions` (the action's CRUD) and
 `routers.requirements` (the requirement-to-action linking endpoints).
@@ -12,7 +11,7 @@ builder. They live here because two routers need them: `routers.actions` (the ac
 from __future__ import annotations
 
 from collections.abc import Sequence
-from datetime import UTC, date, datetime
+from datetime import date
 from typing import Any
 from uuid import UUID
 
@@ -20,13 +19,13 @@ from fastapi import HTTPException, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session, object_session
 
-from app.models.enums import ArtefactType, RequirementActionOutcome
+from app.models.enums import ActionResultValue, ArtefactType, RequirementActionOutcome
 from app.models.project import Project
-from app.models.requirement_action import RequirementAction
+from app.models.requirement_action import RequirementAction, RequirementActionResult
 from app.models.user import User
-from app.schemas.action import RequirementActionOut
+from app.schemas.action import ActionResultOut, ActionResultSummaryOut, RequirementActionOut
 from app.schemas.principal import PrincipalOut, PrincipalRef
-from app.services import engagement
+from app.services import action_results, engagement
 from app.services.audit import log_event
 from app.services.code_prefixes import effective_prefix
 from app.services.principals import label_of, principal_columns, principal_labels, principal_ref, validate_principal
@@ -63,30 +62,6 @@ def generate_unique_code(project: Project) -> str:
     return f"{effective_prefix(db, project, 'requirement_action', ACTION_CODE_PREFIX)}-{seq:03d}"
 
 
-def apply_outcome_transition(action: RequirementAction, new_outcome: RequirementActionOutcome, actor: User) -> None:
-    """Applies an outcome status change to `action`, stamping
-    `completed_at`/`completed_by` the moment the outcome first moves away
-    from PENDING (to COMPLETED or FAILED) — capturing "when was this
-    action's outcome actually recorded" regardless of which of the two
-    terminal outcomes it landed on. Moving back to PENDING (a correction)
-    clears both stamps again, mirroring `uncomplete_requirement`'s "revert a
-    mistake" pattern.
-
-    Args:
-        action: The action being updated (mutated in place; not committed).
-        new_outcome: The outcome status to transition to.
-        actor: The user performing the transition (recorded as
-            `completed_by` when leaving PENDING).
-    """
-    action.outcome_status = new_outcome
-    if new_outcome == RequirementActionOutcome.PENDING:
-        action.completed_at = None
-        action.completed_by = None
-    else:
-        action.completed_at = datetime.now(UTC)
-        action.completed_by = actor.id
-
-
 def get_requirement_action_in_project(db: Session, project_id: UUID, action_id: UUID) -> RequirementAction:
     """Loads a requirement action and 404s unless it belongs to `project_id`.
 
@@ -112,9 +87,18 @@ def assignee_labels(db: Session, actions: Sequence[RequirementAction]) -> dict[t
     return principal_labels(db, [principal_ref(a.assignee_type, a.assignee_id) for a in actions])
 
 
+def result_out(row: RequirementActionResult) -> ActionResultOut:
+    """The response shape of one stored result."""
+    return ActionResultOut(
+        requirement_id=row.requirement_id, result=ActionResultValue(row.result), note=row.note,
+        recorded_by=row.recorded_by, recorded_at=row.recorded_at,
+    )
+
+
 def action_to_out(
     db: Session, action: RequirementAction, comment_count: int | None = None,
     labels: dict[tuple[str, UUID], PrincipalOut] | None = None,
+    results: dict[UUID, list[RequirementActionResult]] | None = None, uses: dict[UUID, list[UUID]] | None = None,
 ) -> RequirementActionOut:
     """Builds the API response shape for an action, including its
     discussion thread's comment count (not a column on `RequirementAction`
@@ -126,14 +110,23 @@ def action_to_out(
         comment_count: Precomputed by list callers (`engagement.
             get_comment_counts`); queried when omitted.
         labels: Pre-resolved assignee labels (`assignee_labels`) when building many; resolved here when omitted.
+        results: Pre-read results (`action_results.results_of`) when building many; read here when omitted.
+        uses: Pre-read uses (`action_results.uses_of`) when building many; read here when omitted.
     """
     labels = labels if labels is not None else assignee_labels(db, [action])
+    results = results if results is not None else action_results.results_of(db, [action.id])
+    uses = uses if uses is not None else action_results.uses_of(db, [action.id])
+    mine = results.get(action.id, [])
+    summary = action_results.summarise(uses.get(action.id, []), mine)
     return RequirementActionOut(
         id=action.id, project_id=action.project_id, unique_code=action.unique_code,
         action_type_id=action.action_type_id, title=action.title, description=action.description,
-        outcome_status=action.outcome_status, due_date=action.due_date,
-        assignee=label_of(labels, action.assignee_type, action.assignee_id),
-        completed_at=action.completed_at, completed_by=action.completed_by, creator_id=action.creator_id,
+        due_date=action.due_date, assignee=label_of(labels, action.assignee_type, action.assignee_id),
+        results=[result_out(r) for r in mine],
+        result_summary=ActionResultSummaryOut(
+            uses=summary.uses, recorded=summary.recorded, passed=summary.passed, failed=summary.failed
+        ),
+        creator_id=action.creator_id,
         is_archived=action.is_archived, archived_at=action.archived_at, archived_by=action.archived_by,
         created_at=action.created_at, updated_at=action.updated_at,
         comment_count=(
@@ -212,11 +205,11 @@ def edit_action(
         action.description = description
     if due_date is not UNSET:
         action.due_date = due_date
-    if outcome_status is not None and outcome_status != action.outcome_status:
-        apply_outcome_transition(action, outcome_status, actor)
+    if outcome_status is not None:
+        action_results.apply_legacy_outcome(db, project, actor, action, outcome_status)
     log_event(db, entity_type="requirement_action", entity_id=action.id, action="updated",
               actor_id=actor.id, project_id=project.id, organization_id=project.organization_id,
-              detail={"outcome_status": action.outcome_status.value})
+              detail={"title": action.title})
     return action
 
 
@@ -230,15 +223,27 @@ def list_actions_filtered(
     Args:
         db: Active session (read only).
         project_id: The project.
-        outcome_status: Only actions with this outcome.
+        outcome_status: Legacy filter: `failed` keeps actions with a Failed result, `completed` those whose every use has
+            a Passed result, `pending` those with a use that has no result.
         action_type_id: Only actions of this type.
         include_archived: Include archived actions.
     """
     query = select(RequirementAction).where(RequirementAction.project_id == project_id)
     if not include_archived:
         query = query.where(RequirementAction.is_archived.is_(False))
-    if outcome_status is not None:
-        query = query.where(RequirementAction.outcome_status == outcome_status)
     if action_type_id is not None:
         query = query.where(RequirementAction.action_type_id == action_type_id)
-    return list(db.scalars(query.order_by(RequirementAction.unique_code)).all())
+    actions = list(db.scalars(query.order_by(RequirementAction.unique_code)).all())
+    if outcome_status is None or not actions:
+        return actions
+    ids = [a.id for a in actions]
+    uses, results = action_results.uses_of(db, ids), action_results.results_of(db, ids)
+    keep = {
+        a.id: action_results.summarise(uses.get(a.id, []), results.get(a.id, []))
+        for a in actions
+    }
+    if outcome_status == RequirementActionOutcome.FAILED:
+        return [a for a in actions if keep[a.id].failed]
+    if outcome_status == RequirementActionOutcome.COMPLETED:
+        return [a for a in actions if keep[a.id].passed and not keep[a.id].unrecorded and not keep[a.id].failed]
+    return [a for a in actions if keep[a.id].unrecorded]

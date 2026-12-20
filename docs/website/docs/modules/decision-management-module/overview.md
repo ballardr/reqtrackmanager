@@ -10,10 +10,10 @@ For example, a project team choosing between two authentication approaches recor
 
 | The Decisions list |
 | --- |
-| A project's Decisions, filterable by status and type — a mix of Superseded, Approved, and Draft in this example (clear **Open only** to see the Approved and Superseded ones) |
+| A project's Decisions, filterable by status and type — a mix of Withdrawn, Approved, and Draft in this example (clear **Open only** to see the Approved and Withdrawn ones) |
 | ![Decisions list for a project with Open only cleared, showing five Decisions in Superseded, Approved, Draft, Under review and Proposed status, with type and owner columns](../../../static/img/screenshots/decision-list.png) |
 
-The list opens on Decisions still to be made (Draft, Proposed and Under review): **Open only** is ticked, and clearing it adds the Approved, Rejected and Superseded ones. A link that names a status opens the list with that status and **Open only** off.
+The list opens on Decisions still to be made (Draft, Proposed and Under review): **Open only** is ticked, and clearing it adds the Approved, Rejected and Withdrawn ones. A link that names a status opens the list with that status and **Open only** off.
 
 ## When to use a Decision Record
 
@@ -35,14 +35,16 @@ stateDiagram-v2
     Proposed --> Rejected: reject
     UnderReview --> Approved: approve
     UnderReview --> Rejected: reject
-    Approved --> Superseded: a new Decision that supersedes this one is itself Approved
+    Approved --> Withdrawn: withdraw (a reason; Superseded when a new Decision that supersedes this one is itself Approved)
+    Withdrawn --> Approved: reinstate
+    Rejected --> Draft: restart
 ```
 
 A project can turn **Proposed** and **Under review** off, so a Decision goes from Draft to Approved through the same approval, still needing the approver's permission and comment; an organisation can require them. See [Lifecycles](../../core-features/lifecycles.md).
 
-**Rejected** and **Superseded** are both real, queryable statuses in their own right — a rejected or superseded Decision stays fully visible for historical purposes, filterable and reportable by its own status, rather than only recoverable from the audit log. A Decision's content fields (statement, options considered, chosen option, rationale, consequences, assumptions, constraints) become locked — no further edits — the moment it reaches **Approved** or **Superseded**; see [Data model and lifecycle](./data-model-and-lifecycle.md) for the full field list and supersession mechanics.
+**Rejected** and **Withdrawn** are both real, queryable statuses in their own right — a rejected or withdrawn (for example Superseded) Decision stays fully visible for historical purposes, filterable and reportable by its own status, rather than only recoverable from the audit log. A Decision's content fields (statement, options considered, chosen option, rationale, consequences, assumptions, constraints) become locked — no further edits — the moment it reaches **Approved** or **Superseded**; see [Data model and lifecycle](./data-model-and-lifecycle.md) for the full field list and supersession mechanics.
 
-An ordinary project member can create a Decision and move it through **Draft → Proposed → Under Review** for a Decision they own (or one owned by a group they belong to), with no special grant needed. Approving, rejecting, or superseding a Decision requires the **Decision Approver** role — see [Roles](#roles) below.
+An ordinary project member can create a Decision and move it through **Draft → Proposed → Under Review** for a Decision they own (or one owned by a group they belong to), with no special grant needed. Approving, rejecting, withdrawing or superseding a Decision requires the **Decision Approver** role — see [Roles](#roles) below.
 
 ## Roles
 

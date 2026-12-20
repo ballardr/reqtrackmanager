@@ -15,7 +15,7 @@ import type { ProjectScopedRow } from "../../api/projectScope";
 
 // --- Decision lifecycle ------------------------------------------------------
 
-export type DecisionStatus = "draft" | "proposed" | "under_review" | "approved" | "rejected" | "superseded";
+export type DecisionStatus = "draft" | "proposed" | "under_review" | "approved" | "rejected" | "withdrawn";
 
 export const DECISION_STATUS_LABEL: Record<DecisionStatus, string> = {
   draft: "Draft",
@@ -23,7 +23,7 @@ export const DECISION_STATUS_LABEL: Record<DecisionStatus, string> = {
   under_review: "Under review",
   approved: "Approved",
   rejected: "Rejected",
-  superseded: "Superseded",
+  withdrawn: "Withdrawn",
 };
 
 /** What each status means, the tooltip of its step in the lifecycle track. */
@@ -33,10 +33,10 @@ export const DECISION_STATUS_DESCRIPTION: Record<DecisionStatus, string> = {
   under_review: "Being reviewed by the decision maker, who approves or rejects it.",
   approved: "Formally approved. The content is locked.",
   rejected: "Declined by the decision maker. The reason is recorded in the comment.",
-  superseded: "Replaced by a later Decision. The content is locked.",
+  withdrawn: "Taken out of force, with a reason, or replaced by a later Decision. The content is locked. It can be reinstated.",
 };
 
-/** Decisions still to be made (not yet approved, rejected or superseded); the Decisions list opens on these. */
+/** Decisions still to be made (not yet approved, rejected or withdrawn); the Decisions list opens on these. */
 export const DECISION_OPEN_STATUSES: readonly DecisionStatus[] = ["draft", "proposed", "under_review"];
 
 // Tone convention as `CHANGE_REQUEST_STATUS_TONE` (frontend/src/api/types.ts): a Decision's lifecycle has the same
@@ -48,7 +48,7 @@ export const DECISION_STATUS_TONE: Record<DecisionStatus, import("../../api/type
   under_review: "info",
   approved: "accent",
   rejected: "danger",
-  superseded: "muted",
+  withdrawn: "muted",
 };
 
 // --- Relationship kinds -------------------------------------------------------

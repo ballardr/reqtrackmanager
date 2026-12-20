@@ -126,7 +126,7 @@ export function PublishDialog({
   }, [client, projectId, workflow.id, source, refresh]);
 
   const target = preview?.target ?? null;
-  const replaceable = target !== null && target.status !== "archived";
+  const replaceable = target !== null && target.status !== "withdrawn";
   const effectiveMode: PublishMode = replaceable ? mode : "new";
   const updating = effectiveMode === "update";
   const losing = updating ? target?.removed_linked_steps ?? [] : [];

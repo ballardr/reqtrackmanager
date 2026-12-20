@@ -43,7 +43,7 @@ async function setUp(page: Page) {
   await createRequest(page, base, adminHeaders, { title: titles.unscored });
   const rejected = await createRequest(page, base, adminHeaders, { title: titles.rejected });
   const moved = await page.request.post(`${base}/requests/${rejected.id}/transition`, {
-    headers: adminHeaders, data: { status: "declined", comment: "Out of scope" },
+    headers: adminHeaders, data: { status: "rejected", comment: "Out of scope" },
   });
   expect(moved.ok(), await moved.text()).toBeTruthy();
   return { project, adminHeaders, titles, scored };

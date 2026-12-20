@@ -20,11 +20,11 @@ from app.modules.workflow_capture.constants import (
     STEP_ARTEFACT_TYPE,
     WORKFLOW_ARTEFACT_TYPE,
 )
-from app.modules.workflow_capture.enums import WORKFLOW_STATUS_LABEL, WorkflowStatus
+from app.modules.workflow_capture.enums import WORKFLOW_STATUS_LABEL
 from app.modules.workflow_capture.models import Workflow, WorkflowStep
 from app.services.search_core import record_comments_of
 
-_IS_ARCHIVED = Workflow.status == WorkflowStatus.ARCHIVED.value
+_IS_ARCHIVED = Workflow.in_use.is_(False)
 
 
 SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {

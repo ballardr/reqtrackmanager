@@ -133,7 +133,7 @@ def test_type_strategy_review_date_and_owner_round_trip_and_clear(client, admin_
 def test_status_is_exported_by_label_and_never_written_by_a_file(client, admin_token):
     _, project, token = setup(client, admin_token, "Risk Tables Status Co")
     risk = create_risk(client, token, project["id"])
-    result = _import(client, token, project, _csv(["code", "status"], [risk["unique_code"], "Closed"]), apply=True).json()
+    result = _import(client, token, project, _csv(["code", "status"], [risk["unique_code"], "Completed"]), apply=True).json()
     assert result["updated"] == 0 and "status" in result["ignored_columns"]
     assert _get(client, token, project, risk["id"])["status"] == "identified"
 
@@ -173,7 +173,7 @@ def test_the_registers_filters_reach_the_export(client, admin_token):
     assert [r["code"] for r in _rows(_export(client, token, project, review_overdue="true"))] == [kept["unique_code"]]
     assert [r["code"] for r in _rows(_export(client, token, project, search="kept"))] == [kept["unique_code"]]
     assert len(_rows(_export(client, token, project, untreated="true"))) == 2
-    assert _rows(_export(client, token, project, status="closed")) == []
+    assert _rows(_export(client, token, project, status="completed")) == []
     assert _export(client, token, project, nonsense="1").status_code == 422
     client.post(f"{project_base(project['id'])}/risks/{kept['id']}/archive", headers=auth_headers(token))
     assert len(_rows(_export(client, token, project))) == 1

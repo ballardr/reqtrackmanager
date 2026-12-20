@@ -93,13 +93,13 @@ export function getArtefactStatusLabel(artefactType: string, status: string | nu
 /** Core statuses that mean a record is no longer live (modules declare theirs on
  * `TierAModuleDefinition.artefactInactiveStatuses`). */
 const CORE_INACTIVE_STATUSES: Record<string, string[]> = {
-  requirement: ["archived"],
-  change_request: ["rejected", "withdrawn"],
+  requirement: ["withdrawn"],
+  change_request: ["rejected", "cancelled"],
 };
 
 /**
  * Whether a record is no longer live: archived, or in a status its owning module (or core)
- * declares inactive (superseded, retired, rejected, withdrawn…).
+ * declares inactive (withdrawn, rejected, cancelled…).
  *
  * @param artefactType The record's registered artefact type.
  * @param status The record's status, if it has one.

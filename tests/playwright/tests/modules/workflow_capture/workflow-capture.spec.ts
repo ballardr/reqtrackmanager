@@ -3,7 +3,7 @@ import { type APIRequestContext, expect, type Locator, type Page, test } from "@
 import { openAddLinkDialog } from "../linksPanel";
 import {
   apiHeaders, deleteOrgOnCleanup, ensureExpanded, expectCurrentStep, installCleanupHook, loginAs, logout, PASSWORD, recordCodeText,
-  SERVER_ADMIN_LOGIN,
+  SERVER_ADMIN_LOGIN, withdrawRecord,
 } from "../../e2e-workflows/helpers";
 
 /**
@@ -200,7 +200,7 @@ async function moveTo(request: APIRequestContext, world: World, workflowId: stri
   // A draft is approved by way of Under review, which a project may turn off.
   if (to === "approved" && !found.allowed_next_statuses.includes("approved")) {
     const submitted = await request.post(`${base}/transition`, {
-      headers, data: { to: "in_review", row_version: found.row_version, comment: "" },
+      headers, data: { to: "under_review", row_version: found.row_version, comment: "" },
     });
     expect(submitted.ok(), `POST transition: ${submitted.status()}`).toBeTruthy();
     found = await read();
@@ -968,7 +968,7 @@ test.describe("Workflow Capture", () => {
     expect(separate.ok(), "PUT approval-separation").toBeTruthy();
 
     // The author submits; a second person approves, so the approval is not a self-approval.
-    await moveTo(request, world, world.workflowId, "in_review");
+    await moveTo(request, world, world.workflowId, "under_review");
     const approver = await apiHeaders(request, colleagueEmail);
     const submitted = await (await request.get(`${API}${base}/workflows/${world.workflowId}`, { headers: approver })).json() as Found;
     await post(request, approver, `${base}/workflows/${world.workflowId}/transition`, {
@@ -2943,10 +2943,9 @@ test.describe("Workflow Capture", () => {
     await page.getByRole("tab", { name: "Outline" }).click();
     await expect(page.getByRole("list", { name: "Callers of this workflow" })).toContainText("Run the checks");
 
-    await page.getByRole("button", { name: "Workflow actions" }).click();
-    await page.getByRole("menuitem", { name: "Archive" }).click();
-    await page.getByRole("dialog", { name: "Archive this workflow?" }).getByRole("button", { name: "Archive" }).click();
-    await expect(page.getByText(/1 step calls a workflow this would remove/)).toBeVisible();
+    const refused = await withdrawRecord(page, "Workflow", "Archived");
+    await expect(refused.getByText(/1 step calls a workflow this would remove/)).toBeVisible();
+    await refused.getByRole("button", { name: "Close" }).click();
 
     await page.getByRole("link", { name: /^Return to .*Inspect a turbine/ }).click();
     await expect(page.getByRole("heading", { level: 1, name: /Inspect a turbine/ })).toBeVisible();
@@ -3169,7 +3168,7 @@ test.describe("Workflow Capture", () => {
     await expect(page.getByText("Workflow approved.")).toBeVisible();
 
     await page.goto(`${base}/${world.workflowId}`);
-    await expectCurrentStep(page, "Archived");
+    await expectCurrentStep(page, "Withdrawn");
     await expect(page.getByText("Replaced by", { exact: true })).toBeVisible();
 
     // Compare reads the two side by side.

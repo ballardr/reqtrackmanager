@@ -12,7 +12,7 @@ RECORD_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft",
     "proposed": "Proposed",
     "active": "Active",
-    "retired": "Retired",
+    "withdrawn": "Withdrawn",
     "rejected": "Rejected",
 }
 
@@ -49,7 +49,7 @@ NOTE_SIZE_MODE_LABEL: dict[str, str] = {
 }
 
 #: Statuses that mean a record is no longer in force, for "Open only" filters and the inactive style.
-INACTIVE_STATUSES: tuple[str, ...] = ("retired", "rejected")
+INACTIVE_STATUSES: tuple[str, ...] = ("withdrawn", "rejected")
 
 
 def record_status_label(value: str) -> str:

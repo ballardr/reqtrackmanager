@@ -9,15 +9,15 @@
 import type { BadgeTone, FileAsset, Principal, PrincipalRef } from "../../api/types";
 import type { ProjectScopedRow } from "../../api/projectScope";
 
-export type RequestStatus = "new" | "under_review" | "accepted" | "delivered" | "declined" | "duplicate";
+export type RequestStatus = "new" | "under_review" | "accepted" | "completed" | "rejected" | "withdrawn";
 
 export const REQUEST_STATUS_LABEL: Record<RequestStatus, string> = {
   new: "New",
   under_review: "Under review",
   accepted: "Accepted",
-  delivered: "Delivered",
-  declined: "Rejected",
-  duplicate: "Duplicate",
+  completed: "Completed",
+  rejected: "Rejected",
+  withdrawn: "Withdrawn",
 };
 
 /** What each status means, the tooltip of its step in the lifecycle track. */
@@ -25,22 +25,22 @@ export const REQUEST_STATUS_DESCRIPTION: Record<RequestStatus, string> = {
   new: "Submitted and awaiting triage.",
   under_review: "Being assessed by a triager.",
   accepted: "Accepted for delivery and awaiting delivery.",
-  delivered: "Delivered; the requesters can be informed.",
-  declined: "Not taken forward. The reason is recorded with the request.",
-  duplicate: "Merged into another request, whose demand now includes this one.",
+  completed: "Delivered; the requesters can be informed.",
+  rejected: "Not taken forward, or merged into another request whose demand now includes this one. The reason is recorded with the request.",
+  withdrawn: "Taken out of force with a reason after it was accepted.",
 };
 
 /** The statuses of a request's main path, in order. */
-export const REQUEST_MAIN_PATH: readonly RequestStatus[] = ["new", "under_review", "accepted", "delivered"];
+export const REQUEST_MAIN_PATH: readonly RequestStatus[] = ["new", "under_review", "accepted", "completed"];
 
 /** Tone of a status badge: working states informational, the favourable outcomes green, the closed-out rest muted. */
 export const REQUEST_STATUS_TONE: Record<RequestStatus, BadgeTone> = {
   new: "info",
   under_review: "info",
   accepted: "accent",
-  delivered: "accent",
-  declined: "muted",
-  duplicate: "muted",
+  completed: "accent",
+  rejected: "muted",
+  withdrawn: "muted",
 };
 
 /** Statuses the list's "Open only" view keeps (mirrors `REQUEST_OPEN_STATUSES` in the backend `service.py`). */

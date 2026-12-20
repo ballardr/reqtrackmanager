@@ -108,7 +108,6 @@ export interface RecordApi<Rec, Version, Comment, Create, Update> {
   archive(id: string, recordId: string): Promise<Rec>;
   unarchive(id: string, recordId: string): Promise<Rec>;
   activate(id: string, recordId: string, comment?: string): Promise<Rec>;
-  retire(id: string, recordId: string, comment?: string): Promise<Rec>;
   listComments(id: string, recordId: string): Promise<Comment[]>;
   addComment(id: string, recordId: string, body: string): Promise<Comment>;
   editComment(id: string, recordId: string, commentId: string, body: string): Promise<Comment>;
@@ -145,7 +144,6 @@ function buildRecordApi<Rec, Version, Comment, Create, Update>(
     archive: (id, recordId) => api.post<Rec>(`${url(id, recordId)}/archive`),
     unarchive: (id, recordId) => api.post<Rec>(`${url(id, recordId)}/unarchive`),
     activate: (id, recordId, comment) => api.post<Rec>(`${url(id, recordId)}/activate`, { comment: comment || null }),
-    retire: (id, recordId, comment) => api.post<Rec>(`${url(id, recordId)}/retire`, { comment: comment || null }),
     listComments: (id, recordId) => api.get<Comment[]>(`${url(id, recordId)}/comments`),
     addComment: (id, recordId, body) => api.post<Comment>(`${url(id, recordId)}/comments`, { body }),
     editComment: (id, recordId, commentId, body) =>

@@ -66,10 +66,10 @@ def test_an_inbox_request_runs_the_same_lifecycle_and_versioning(client, admin_t
     org, _, token = setup(client, admin_token, "Inbox Lifecycle Co")
     base = org_base(org["id"])
     request = create_inbox_request(client, token, org["id"])
-    assert transition(client, token, base, request["id"], "declined").status_code == 409
-    assert transition(client, token, base, request["id"], "declined", "Not for us.").json()["decline_reason"] == "Not for us."
+    assert transition(client, token, base, request["id"], "rejected").status_code == 409
+    assert transition(client, token, base, request["id"], "rejected", "Not for us.").json()["decline_reason"] == "Not for us."
     versions = client.get(f"{base}/requests/{request['id']}/versions", headers=auth_headers(token)).json()
-    assert [v["status"] for v in versions] == ["new", "declined"]
+    assert [v["status"] for v in versions] == ["new", "rejected"]
     archived = client.post(f"{base}/requests/{request['id']}/archive", headers=auth_headers(token))
     assert archived.status_code == 200 and archived.json()["is_archived"] is True
     assert client.get(base + "/requests", headers=auth_headers(token)).json() == []

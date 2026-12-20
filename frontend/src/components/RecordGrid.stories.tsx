@@ -201,7 +201,7 @@ export const EveryRowStatesWhetherItCanBeEdited: Story = {
     await canvas.findByRole("table");
     const editing = async (code: string) => within(canvas.getByText(code).closest("tr")!);
     const closed = await editing("PNP-004");
-    await expect(closed.getByText("Closed")).toBeInTheDocument();
+    await expect(closed.getByText("Completed")).toBeInTheDocument();
     await expect(closed.getByText("Read-only")).toBeInTheDocument();
     await expect(closed.getAllByText(/terminal outcome/).length).toBeGreaterThan(0);
     const perPersona = await editing("PNP-003");

@@ -70,13 +70,12 @@ export default meta;
 
 type Story = StoryObj<typeof PersonaDetailPage>;
 
-export const ActiveOffersRetire: Story = {
+export const ActiveHasNoPromote: Story = {
   beforeEach: () => mockDetailApis(buildPersona()),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("heading", { name: "Field Technician" })).toBeInTheDocument());
     const names = await recordActionNames(canvas, "Persona");
-    await expect(names).toContain("Retire");
     await expect(names).not.toContain("Promote to Active");
     await expect(canvas.queryByRole("button", { name: "Next step: Active" })).not.toBeInTheDocument();
     await expect(currentLifecycleStep(canvasElement)).toBe("Active");
@@ -84,48 +83,25 @@ export const ActiveOffersRetire: Story = {
   },
 };
 
-export const DraftOffersActivateAndRetire: Story = {
+export const DraftOffersActivateAndWithdraw: Story = {
   beforeEach: () => mockDetailApis(buildPersona({ status: "draft" })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Next step: Active" })).toBeInTheDocument());
     const names = await recordActionNames(canvas, "Persona");
     await expect(names[0]).toBe("Promote to Active");
-    await expect(names).toContain("Retire");
     await expect(currentLifecycleStep(canvasElement)).toBe("Draft");
   },
 };
 
-export const RetiredOffersReactivateAndStaysEditable: Story = {
-  beforeEach: () => mockDetailApis(buildPersona({ status: "retired" })),
+export const WithdrawnStaysEditable: Story = {
+  beforeEach: () => mockDetailApis(buildPersona({ status: "withdrawn" })),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByRole("button", { name: "Persona actions" })).toBeInTheDocument());
-    const names = await recordActionNames(canvas, "Persona");
-    await expect(names).toContain("Reactivate");
-    await expect(names).not.toContain("Retire");
-    await expect(currentLifecycleStep(canvasElement)).toBe("Retired");
+    await expect(currentLifecycleStep(canvasElement)).toBe("Withdrawn");
     // No approval gate, so no content lock.
     await expect(canvas.getByRole("button", { name: "Edit" })).toBeInTheDocument();
-  },
-};
-
-export const RetireAsksForConfirmation: Story = {
-  beforeEach: () => {
-    mockDetailApis(buildPersona());
-    spyOn(api, "post").mockResolvedValue(buildPersona({ status: "retired" }));
-  },
-  play: async ({ canvasElement }) => {
-    const canvas = within(canvasElement);
-    await waitFor(() => canvas.getByRole("button", { name: "Persona actions" }));
-    await chooseRecordAction(canvas, "Persona", "Retire");
-    const dialog = within(within(document.body).getByRole("dialog", { name: "Retire this Persona?" }));
-    await userEvent.type(dialog.getByLabelText("Transition comment"), "Replaced by a newer persona");
-    await userEvent.click(dialog.getByRole("button", { name: "Retire" }));
-    await waitFor(() =>
-      expect(api.post).toHaveBeenCalledWith(`${PROJECT_BASE}/personas/${PERSONA_ID}/retire`, { comment: "Replaced by a newer persona" }),
-    );
-    await waitFor(() => expect(currentLifecycleStep(canvasElement)).toBe("Retired"));
   },
 };
 
@@ -222,7 +198,7 @@ export const OrgPersonaInProjectIsReadOnlyApartFromWeight: Story = {
     await waitFor(() => expect(canvas.getByText(/organisation-wide Persona/)).toBeInTheDocument());
     await expect(canvas.getByRole("link", { name: "organisation view" })).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    await expect(canvas.queryByRole("button", { name: "Retire" })).not.toBeInTheDocument();
+    await expect(canvas.queryByRole("button", { name: "Withdraw" })).not.toBeInTheDocument();
     await expect(await recordActionNames(canvas, "Persona")).not.toContain("Archive");
     await expect(canvas.getByLabelText("Project weight override")).toBeInTheDocument();
   },
@@ -388,8 +364,8 @@ export const ShowsEngagementsThatCoveredThePersona: Story = {
   },
 };
 
-export const LightTheme: Story = { ...ActiveOffersRetire };
-export const DarkTheme: Story = { ...ActiveOffersRetire, globals: { theme: "dark" } };
+export const LightTheme: Story = { ...ActiveHasNoPromote };
+export const DarkTheme: Story = { ...ActiveHasNoPromote, globals: { theme: "dark" } };
 
 /** Links live in the shared Links panel beside the page. */
 export const LinksPanelShowsLinks: Story = {

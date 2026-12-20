@@ -12,7 +12,7 @@ from tests.conftest import auth_headers, create_component_and_category, create_p
 ACTION_TOOLS = {
     "list_action_types", "list_actions", "get_action", "list_action_requirements", "create_action", "update_action",
     "archive_action", "unarchive_action", "list_requirement_actions", "link_action_to_requirement",
-    "unlink_action_from_requirement", "create_and_link_action",
+    "unlink_action_from_requirement", "create_and_link_action", "record_action_result", "clear_action_result",
 }
 
 
@@ -56,7 +56,7 @@ def test_the_action_tools_resolve_in_the_actions_toolset_and_move_requirement_in
 
 def test_update_action_merges_so_an_omitted_argument_keeps_its_value():
     update = next(tool for tool in build_core_mcp_tool_manifest() if tool.name == "update_action")
-    assert set(update.merge_fields) == {"title", "description", "action_type_id", "assignee", "due_date", "outcome_status"}
+    assert set(update.merge_fields) == {"title", "description", "action_type_id", "assignee", "due_date"}
     required = {p["name"] for p in update.params if p["required"]}
     assert required == {"project_id", "action_id"}
     nullable = {p["name"] for p in update.params if p["nullable"]}
@@ -74,7 +74,7 @@ def test_move_tools_publish_the_direction_values():
 def test_an_action_is_created_edited_completed_archived_and_restored(client, admin_token, org_id):
     project, _, _, action_type = _world(client, admin_token, org_id, "Action lifecycle")
     action = _action(client, admin_token, project["id"], action_type["id"], due_date="2026-12-31")
-    assert action["outcome_status"] == "pending"
+    assert action["results"] == []
 
     edited = client.patch(
         _url(project["id"], f"actions/{action['id']}"),
@@ -83,7 +83,21 @@ def test_an_action_is_created_edited_completed_archived_and_restored(client, adm
         headers=auth_headers(admin_token),
     )
     assert edited.status_code == 200, edited.text
-    assert edited.json()["outcome_status"] == "completed" and edited.json()["completed_at"] is not None
+    assert [r["result"] for r in edited.json()["results"]] == ["passed"]
+    recorded = client.put(
+        _url(project["id"], f"actions/{action['id']}/results"), json={"result": "failed", "note": "Re-run"},
+        headers=auth_headers(admin_token),
+    )
+    assert recorded.status_code == 200 and recorded.json()["result_summary"]["failed"] == 1
+    assert client.delete(
+        _url(project["id"], f"actions/{action['id']}/results"), headers=auth_headers(admin_token)
+    ).json()["results"] == []
+    assert client.patch(
+        _url(project["id"], f"actions/{action['id']}"),
+        json={"title": "Review it again", "description": "", "action_type_id": action_type["id"], "due_date": "2026-12-31",
+              "outcome_status": "completed"},
+        headers=auth_headers(admin_token),
+    ).status_code == 200
 
     listed = client.get(_url(project["id"], "actions?outcome_status=completed"), headers=auth_headers(admin_token)).json()
     assert [a["id"] for a in listed] == [action["id"]]

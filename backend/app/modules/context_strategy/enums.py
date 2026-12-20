@@ -77,8 +77,12 @@ class StrategyStatus(str, enum.Enum):
     UNDER_REVIEW = "under_review"
     APPROVED = "approved"
     ACTIVE = "active"
-    SUPERSEDED = "superseded"
-    RETIRED = "retired"
+    WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object) -> StrategyStatus | None:
+        """Reads the legacy values `superseded` and `retired` as Withdrawn."""
+        return cls.WITHDRAWN if value in ("superseded", "retired") else None
 
 
 class PainPointPriority(str, enum.Enum):
@@ -104,9 +108,10 @@ class PainPointSubmissionPolicy(str, enum.Enum):
 
 
 class PainPointStatus(str, enum.Enum):
-    """Lifecycle states for a `PainPoint` (§6.4): a branching lifecycle, `Submitted -> Triaged -> {Rejected | Duplicate |
-    Accepted -> Addressed -> Closed}`. `TRIAGED` has three legal next states (`service._PP_ALLOWED_TRANSITIONS`), unlike
-    the linear chain plus terminal branch of `StrategyStatus` and `FutureStateStatus`.
+    """Lifecycle states for a `PainPoint` (§6.4): a branching lifecycle, `Submitted -> Triaged -> {Rejected |
+    Accepted -> Addressed -> Completed}`; an Accepted or Addressed Pain Point can also be Withdrawn.
+    `TRIAGED` has two legal next states (`service._PP_ALLOWED_TRANSITIONS`), unlike the linear chain plus
+    terminal branch of `StrategyStatus` and `FutureStateStatus`.
 
     No version-history table backs it: a `PainPoint` row is mutated in place and every transition is recorded with
     `services.audit.log_event` (**Decided by: Agent**); a full version table exists only for Strategy, Future State and
@@ -116,10 +121,15 @@ class PainPointStatus(str, enum.Enum):
     SUBMITTED = "submitted"
     TRIAGED = "triaged"
     REJECTED = "rejected"
-    DUPLICATE = "duplicate"
     ACCEPTED = "accepted"
     ADDRESSED = "addressed"
-    CLOSED = "closed"
+    COMPLETED = "completed"
+    WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object) -> PainPointStatus | None:
+        """Reads the legacy value `closed` as Completed and `duplicate` as Rejected (the original is its successor)."""
+        return {"closed": cls.COMPLETED, "duplicate": cls.REJECTED}.get(str(value))
 
 
 class FutureStateScope(str, enum.Enum):
@@ -147,8 +157,12 @@ class FutureStateStatus(str, enum.Enum):
     UNDER_REVIEW = "under_review"
     APPROVED = "approved"
     ACTIVE = "active"
-    SUPERSEDED = "superseded"
-    RETIRED = "retired"
+    WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object) -> FutureStateStatus | None:
+        """Reads the legacy values `superseded` and `retired` as Withdrawn."""
+        return cls.WITHDRAWN if value in ("superseded", "retired") else None
 
 
 class GuidingPrincipleScope(str, enum.Enum):
@@ -190,8 +204,12 @@ class GuidingPrincipleStatus(str, enum.Enum):
     PROPOSED = "proposed"
     APPROVED = "approved"
     ACTIVE = "active"
-    SUPERSEDED = "superseded"
-    RETIRED = "retired"
+    WITHDRAWN = "withdrawn"
+
+    @classmethod
+    def _missing_(cls, value: object) -> GuidingPrincipleStatus | None:
+        """Reads the legacy values `superseded` and `retired` as Withdrawn."""
+        return cls.WITHDRAWN if value in ("superseded", "retired") else None
 
 
 class OpenQuestionPriority(str, enum.Enum):
@@ -207,8 +225,8 @@ class OpenQuestionStatus(str, enum.Enum):
     """Lifecycle states for an `OpenQuestion` (§9.3): a branching lifecycle, as `PainPointStatus`, not the linear chain of
     Strategy, Future State and Guiding Principle.
 
-    §9.3 reads `Open -> Investigating -> Ready for decision -> Resolved / Withdrawn`; the final position is two
-    separate members, `RESOLVED` and `WITHDRAWN` (five in total). `WITHDRAWN` is reachable from `INVESTIGATING` as well
+    §9.3 reads `Open -> Investigating -> Ready for decision -> Completed / Cancelled`; the final position is two
+    separate members, `COMPLETED` and `CANCELLED` (five in total). `CANCELLED` is reachable from `INVESTIGATING` as well
     as `READY_FOR_DECISION`, because a question can become moot or answered elsewhere while under investigation
     (**Decided by: Agent**). `OPEN` advances only to `INVESTIGATING`, as `SUBMITTED` goes only to `TRIAGED`. There is no
     rework transition: the lifecycle is investigatory, not a review-and-approval gate. Transition enforcement is in
@@ -218,5 +236,10 @@ class OpenQuestionStatus(str, enum.Enum):
     OPEN = "open"
     INVESTIGATING = "investigating"
     READY_FOR_DECISION = "ready_for_decision"
-    RESOLVED = "resolved"
-    WITHDRAWN = "withdrawn"
+    COMPLETED = "completed"
+    CANCELLED = "cancelled"
+
+    @classmethod
+    def _missing_(cls, value: object) -> OpenQuestionStatus | None:
+        """Reads the legacy value `resolved` as Completed and `withdrawn` as Cancelled."""
+        return {"resolved": cls.COMPLETED, "withdrawn": cls.CANCELLED}.get(str(value))

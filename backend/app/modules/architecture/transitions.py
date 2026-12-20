@@ -18,24 +18,30 @@ from app.modules.architecture.enums import RecordStatus
 STATUS_MOVES: dict[RecordStatus, tuple[RecordStatus, ...]] = {
     RecordStatus.DRAFT: (RecordStatus.PROPOSED, RecordStatus.ACTIVE, RecordStatus.REJECTED),
     RecordStatus.PROPOSED: (RecordStatus.ACTIVE, RecordStatus.DRAFT, RecordStatus.REJECTED),
-    RecordStatus.ACTIVE: (RecordStatus.RETIRED,),
-    RecordStatus.RETIRED: (RecordStatus.ACTIVE,),
+    RecordStatus.ACTIVE: (RecordStatus.WITHDRAWN,),
+    RecordStatus.WITHDRAWN: (RecordStatus.ACTIVE, RecordStatus.DRAFT),
     RecordStatus.REJECTED: (RecordStatus.DRAFT,),
 }
 
 
-def allowed_moves(status: str) -> list[str]:
-    """The status values a record in `status` may move to (empty for a value the map does not know)."""
+def _moves(status: str) -> list[str]:
+    """Every status a record in `status` may move to (empty for a value the map does not know)."""
     try:
         return [m.value for m in STATUS_MOVES[RecordStatus(status)]]
     except (ValueError, KeyError):
         return []
 
 
+def allowed_moves(status: str) -> list[str]:
+    """The status values the "Change status" menu offers for a record in `status`: every legal move except Withdrawn, which
+    the Withdraw action makes with a reason."""
+    return [m for m in _moves(status) if m != RecordStatus.WITHDRAWN.value]
+
+
 def move_refusal(current: str, target: RecordStatus) -> str | None:
     """Why a record in `current` may not move to `target`, or `None` when it may."""
     if current == target.value:
         return "The record already has this status."
-    if target.value not in allowed_moves(current):
+    if target.value not in _moves(current):
         return f"A record cannot move from {current.capitalize()} to {target.value.capitalize()}."
     return None

@@ -154,7 +154,7 @@ def test_full_branch_ready_for_decision_through_resolved(client, admin_token):
         headers=auth_headers(org_admin_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "resolved"
+    assert resp.json()["status"] == "completed"
     assert resp.json()["is_locked"] is True
 
 
@@ -164,18 +164,18 @@ def test_branch_withdrawn_from_ready_for_decision_requires_a_comment(client, adm
     _advance_to_ready_for_decision(client, org_admin_token, project["id"], open_question["id"])
 
     resp = client.post(
-        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/withdraw", json={},
+        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/cancel", json={},
         headers=auth_headers(org_admin_token),
     )
     assert resp.status_code == 400, resp.text
 
     resp = client.post(
-        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/withdraw",
+        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/cancel",
         json={"comment": "Superseded by a broader fleet-standardisation decision."},
         headers=auth_headers(org_admin_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "withdrawn"
+    assert resp.json()["status"] == "cancelled"
     assert resp.json()["is_locked"] is True
 
 
@@ -193,18 +193,18 @@ def test_branch_withdrawn_directly_from_investigating(client, admin_token):
     assert resp.json()["status"] == "investigating"
 
     resp = client.post(
-        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/withdraw",
+        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/cancel",
         json={"comment": "Already answered in an unrelated design review."}, headers=auth_headers(org_admin_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "withdrawn"
+    assert resp.json()["status"] == "cancelled"
 
 
 def test_open_cannot_skip_directly_to_withdrawn(client, admin_token):
     _, project, org_admin_token = _setup(client, admin_token, "OpenQuestion No Skip Co")
     open_question = _create_open_question(client, org_admin_token, project["id"])
     resp = client.post(
-        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/withdraw",
+        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/cancel",
         json={"comment": "Not relevant."}, headers=auth_headers(org_admin_token),
     )
     assert resp.status_code == 409, resp.text
@@ -283,7 +283,7 @@ def test_open_question_resolver_role_can_resolve(client, admin_token):
         headers=auth_headers(resolver_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "resolved"
+    assert resp.json()["status"] == "completed"
 
 
 def test_resolve_reachable_via_custom_role_grant_of_approve_baseline_permission(client, admin_token):
@@ -328,7 +328,7 @@ def test_resolve_reachable_via_custom_role_grant_of_approve_baseline_permission(
         headers=auth_headers(member_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "resolved"
+    assert resp.json()["status"] == "completed"
 
 
 # --- Disabled module / cross-tenant isolation -------------------------------
@@ -426,7 +426,7 @@ def test_evidence_file_upload_locked_once_terminal(client, admin_token):
     _, project, org_admin_token = _setup(client, admin_token, "OpenQuestion Evidence Locked Co")
     open_question = _create_open_question(client, org_admin_token, project["id"])
     resp = client.post(
-        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/withdraw",
+        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/cancel",
         json={"comment": "Not relevant."}, headers=auth_headers(org_admin_token),
     )
     assert resp.status_code == 409, resp.text  # OPEN cannot skip directly to WITHDRAWN (comment mandatory-check passes first)
@@ -437,7 +437,7 @@ def test_evidence_file_upload_locked_once_terminal(client, admin_token):
     )
     assert resp.status_code == 200, resp.text
     resp = client.post(
-        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/withdraw",
+        f"{_project_base(project['id'])}/open-questions/{open_question['id']}/cancel",
         json={"comment": "No longer relevant."}, headers=auth_headers(org_admin_token),
     )
     assert resp.status_code == 200, resp.text

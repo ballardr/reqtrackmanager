@@ -8,8 +8,8 @@ A requirement action is a required task — a review, a test, or any other proje
 
 | Action detail |
 | --- |
-| An action's outcome, assignee, due date and discussion, with its linked requirements in the Links panel |
-| ![Action detail page showing outcome, assignee, and discussion, with a Links panel listing two linked requirements](../../static/img/screenshots/action-detail.png) |
+| An action's results, assignee, due date and discussion, with its linked requirements in the Links panel |
+| ![Action detail page showing results, assignee, and discussion, with a Links panel listing two linked requirements](../../static/img/screenshots/action-detail.png) |
 
 ## Creating and linking actions
 
@@ -17,13 +17,13 @@ Go to a project's **Actions** page and click **New action**. Give it a title, pi
 
 The **Actions** list and the action's page show a group assignee with its icon and name; hover to see its kind and member count. Deleting a group that still has actions assigned asks you to hand them to someone else or leave them unassigned.
 
-## Outcomes
+## Results
 
-An action's outcome is Pending, Completed, or Failed — recorded from its detail page, stamping who recorded it and when. Unlike a requirement, an action has no versioned content of its own: it's a task with a lifecycle state, not something that goes through draft/review/approval.
+An action has no outcome state of its own. Its **Results** card on the detail page lists each requirement the action serves with a **Result**, **Passed**, **Failed** or **Not recorded**, and a note, stamping who recorded it and when. An action that serves no requirement records one result of its own. A result for one requirement never changes another's, so one test run can pass one requirement and fail another. Unlike a requirement, an action has no versioned content of its own and does not go through draft, review or approval; it is active until archived.
 
 ## Filtering and archiving
 
-The Actions list filters by type and outcome, and **Include archived** brings back actions that have been archived rather than deleted — actions, like requirements, are never hard-deleted, only archived, so the record of what was done is preserved.
+The Actions list filters by type and result (**Not recorded**, **All passed** or **Has a failed result**), and **Include archived** brings back actions that have been archived rather than deleted — actions, like requirements, are never hard-deleted, only archived, so the record of what was done is preserved.
 
 ## Where this fits
 

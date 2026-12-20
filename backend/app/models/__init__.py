@@ -75,6 +75,13 @@ from app.models.project_definition import ProjectDefinitionWithheld
 from app.models.project_status import ProjectStatusDefinition
 from app.models.rate_limit import RateLimitBucket
 from app.models.record_comment import RecordComment, RecordCommentFile, RecordCommentPin, RecordCommentReaction
+from app.models.record_outcome import (
+    OrganizationReinstateWindow,
+    ProjectReinstateWindow,
+    ProjectWithdrawalReason,
+    RecordOutcome,
+    WithdrawalReasonDefinition,
+)
 from app.models.record_policy import OrganizationRecordSensitivityOverride, ServerRecordSensitivityDefault
 from app.models.record_review import RecordReview
 from app.models.relationship import ArtefactLink
@@ -91,7 +98,7 @@ from app.models.requirement import (
     RequirementReview,
     RequirementVersion,
 )
-from app.models.requirement_action import RequirementAction
+from app.models.requirement_action import RequirementAction, RequirementActionResult
 from app.models.requirement_alias import RequirementAlias
 from app.models.requirement_link_type import (
     ArtefactTypeLinkRule,
@@ -137,6 +144,12 @@ __all__ = [
     "RecordCommentReaction",
     "RecordCommentPin",
     "RecordReview",
+    "RecordOutcome",
+    "OrganizationReinstateWindow",
+    "ProjectReinstateWindow",
+    "ProjectWithdrawalReason",
+    "WithdrawalReasonDefinition",
+    "RequirementActionResult",
     "ArtefactTag",
     "Tag",
     "Announcement",

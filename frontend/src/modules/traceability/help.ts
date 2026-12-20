@@ -174,12 +174,12 @@ export const EXCEPTION_HELP = {
   cover: [
     "Whether the record is excepted from the rule today.",
     "Covering: approved and in force.",
-    "Not approved: requested, rejected, withdrawn or revoked.",
+    "Not approved: requested, rejected, cancelled or withdrawn.",
     "Expired: the expiry date has passed.",
     "Rule no longer applies: the rule was removed, hidden or switched off.",
     "Needs organisation approval: the organisation enforces the rule and the approval was not given at that level.",
   ].join("\n"),
-  expiresOn: "The last day the exception covers. Without a date it covers until revoked.",
+  expiresOn: "The last day the exception covers. Without a date it covers until withdrawn.",
   reviewDate: "When the exception is next to be reviewed. It sends a reminder and does not end the cover.",
   requester: [
     "The user or group asking for the exception.",

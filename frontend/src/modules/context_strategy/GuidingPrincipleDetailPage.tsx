@@ -67,7 +67,7 @@ import { orgResourcesPath } from "../orgResources";
 import { ORG_GUIDING_PRINCIPLES_SECTION_KEY } from "./orgResourceKeys";
 
 /** Every lifecycle action this page offers; keys the confirm-dialog copy as in `StrategyDetailPage.tsx`, with `approve` going straight from Proposed to Approved. */
-type TransitionAction = "approve" | "activate" | "supersede" | "retire";
+type TransitionAction = "approve" | "activate";
 
 const TRANSITION_COPY: Record<TransitionAction, { title: string; body: string; confirmLabel: string }> = {
   approve: {
@@ -79,16 +79,6 @@ const TRANSITION_COPY: Record<TransitionAction, { title: string; body: string; c
     title: "Activate this Guiding Principle?",
     body: "This marks the Guiding Principle as currently in force. A comment is optional.",
     confirmLabel: "Activate",
-  },
-  supersede: {
-    title: "Supersede this Guiding Principle?",
-    body: "This Guiding Principle will be marked Superseded. A comment is optional. To record which Guiding Principle replaces it, use the Relationships section's \"Supersedes another Guiding Principle\" option instead.",
-    confirmLabel: "Supersede",
-  },
-  retire: {
-    title: "Retire this Guiding Principle?",
-    body: "This marks the Guiding Principle's lifecycle as ended. A comment is optional.",
-    confirmLabel: "Retire",
   },
 };
 
@@ -146,6 +136,17 @@ export function GuidingPrincipleDetailPage() {
     if (!ownerOrgId) return;
     void api.get<OrgUser[]>(`/api/v1/orgs/${ownerOrgId}/users`).then(setOrgUsers).catch(() => setOrgUsers([]));
   }, [ownerOrgId]);
+
+  /** Reads the record and its versions again after a move made outside this page's own actions. */
+  async function reloadRecord() {
+    if (!scopeId || !guidingPrincipleId) return;
+    try {
+      setGuidingPrinciple(await scopedApi.get(scopeId, guidingPrincipleId));
+      setVersions(await scopedApi.listVersions(scopeId, guidingPrincipleId));
+    } catch (err) {
+      showToast(toErrorMessage(err, "Could not reload this Guiding Principle."), "error");
+    }
+  }
 
   async function reloadCommentsAndFiles() {
     if (!scopeId || !guidingPrincipleId) return;
@@ -250,14 +251,14 @@ export function GuidingPrincipleDetailPage() {
   }
 
   // An ended Guiding Principle sits after the last main step it reached: any retired one was approved, and was active if a version says so.
-  const offPath = guidingPrinciple.status === "superseded" || guidingPrinciple.status === "retired"
+  const offPath = guidingPrinciple.status === "withdrawn"
     ? {
         key: guidingPrinciple.status,
         label: GUIDING_PRINCIPLE_STATUS_LABEL[guidingPrinciple.status],
         description: GUIDING_PRINCIPLE_STATUS_DESCRIPTION[guidingPrinciple.status],
         locked: true,
         lockedReason: REVIEWED_LOCKED_REASON,
-        after: guidingPrinciple.status === "superseded" || versions?.some((v) => v.status === "active") ? "active" : "approved",
+        after: versions?.some((v) => v.status === "active") ? "active" : "approved",
       }
     : undefined;
 
@@ -308,11 +309,13 @@ export function GuidingPrincipleDetailPage() {
         version={guidingPrinciple.version_number}
         subtitle={`${GUIDING_PRINCIPLE_PRIORITY_LABEL[guidingPrinciple.priority]} priority`}
         onEdit={guidingPrinciple.is_locked ? undefined : () => setEditing(true)}
+        endState={{
+          artefactType: "guiding_principle", recordId: guidingPrinciple.id, projectId, organizationId, onChanged: () => void reloadRecord(),
+          stateLabels: GUIDING_PRINCIPLE_STATUS_LABEL, refreshKey: guidingPrinciple.status,
+        }}
         actions={[
           skipSteps.menuRow,
           lifecycle.canMove(guidingPrinciple.status, "draft", guidingPrinciple.status === "proposed") && { label: "Send back", onSelect: () => setSendingBack(true) },
-          guidingPrinciple.status === "active" && { label: "Supersede", onSelect: () => setTransitionAction("supersede") },
-          guidingPrinciple.status === "active" && { label: "Retire", danger: true, onSelect: () => setTransitionAction("retire") },
           archive.item,
         ]}
         lifecycle={{

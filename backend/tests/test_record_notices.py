@@ -79,10 +79,10 @@ def test_a_type_that_sends_its_own_notices_is_gated_and_gives_a_reason():
             assert definition.gated, f"{artefact_type} has no approval gate to notify about"
 
 
-def test_organisation_owned_types_with_an_approval_can_name_their_approvers():
+def test_organisation_owned_types_with_an_entry_guard_can_name_their_approvers():
     for artefact_type, (_module, definition) in get_lifecycles().items():
         if definition.organization_entry_guard is not None:
-            assert definition.gated and definition.record_model is not None, artefact_type
+            assert definition.record_model is not None, artefact_type
             assert hasattr(definition.record_model, "organization_id"), artefact_type
 
 

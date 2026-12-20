@@ -10,7 +10,7 @@ import { clickThatCloses } from "../../testing/clickThatCloses";
 const DIAGRAMS = [
   buildDiagram(),
   buildDiagram({ id: "dgm-2", unique_code: "DGM-002", name: "Gateway internals", scope_element_id: "el-1", scope_element_code: "ELM-001", scope_element_name: "Gateway" }),
-  buildDiagram({ id: "dgm-3", unique_code: "DGM-003", name: "Old layout", status: "retired" }),
+  buildDiagram({ id: "dgm-3", unique_code: "DGM-003", name: "Old layout", status: "withdrawn" }),
 ];
 
 const meta: Meta<typeof ProjectDiagramsPage> = {

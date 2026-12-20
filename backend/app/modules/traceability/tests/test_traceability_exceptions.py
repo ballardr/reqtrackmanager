@@ -364,7 +364,7 @@ def test_the_state_path_needs_comments_and_locks_what_was_approved(client, admin
     assert s.act(made, "reject", comment="Not justified.")["decision_comment"] == "Not justified."
     again = s.act(made, "resubmit", token=s.member.token)
     assert again["status"] == "requested" and again["decided_by_id"] is None
-    assert s.act(made, "withdraw", token=s.member.token)["status"] == "withdrawn"
+    assert s.act(made, "cancel", token=s.member.token)["status"] == "cancelled"
     s.act(made, "resubmit", token=s.member.token)
     approved = s.act(made, "approve")
     assert approved["decided_by_id"] == s.manager.id
@@ -377,7 +377,9 @@ def test_the_state_path_needs_comments_and_locks_what_was_approved(client, admin
     assert s.act(made, "archive", token=s.member.token)["is_archived"] is True
     assert client.get(s.url(), headers=auth_headers(s.world.token)).json() == []
     moves = [e.detail or {} for e in _events(made["id"]) if e.action == "status_changed"]
-    assert [m["to"] for m in moves] == ["rejected", "requested", "withdrawn", "requested", "approved", "revoked"]
+    assert [m["to"] for m in moves] == ["rejected", "requested", "cancelled", "requested", "approved"]
+    withdrawn = [e for e in _events(made["id"]) if e.action == "withdrawn"]
+    assert len(withdrawn) == 1 and (withdrawn[0].detail or {})["to"] == "withdrawn"
 
 
 def test_another_member_cannot_change_someone_elses_request(client, admin_token):
@@ -385,7 +387,7 @@ def test_another_member_cannot_change_someone_elses_request(client, admin_token)
     made = s.request()
     other = s.person("stakeholder")
     s.patch(made, {"title": "Mine now"}, token=other.token, status=403)
-    s.act(made, "withdraw", token=other.token, status=403)
+    s.act(made, "cancel", token=other.token, status=403)
     s.act(made, "archive", token=other.token, status=403)
 
 

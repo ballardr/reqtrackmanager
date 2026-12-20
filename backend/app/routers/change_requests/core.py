@@ -74,7 +74,7 @@ def _require_can_create_change_request(db: Session, user: User, project: Project
         raise HTTPException(status.HTTP_403_FORBIDDEN, "You do not have permission to submit change requests on this project.")
 
 
-OPEN_CR_STATUSES = (ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.IN_REVIEW)
+OPEN_CR_STATUSES = (ChangeRequestStatus.SUBMITTED, ChangeRequestStatus.UNDER_REVIEW)
 
 
 @dataclass
@@ -556,7 +556,7 @@ def list_change_requests(
     """Lists change requests, with optional status/target-version filters. `tag`/`tag_mode` narrow to
     change requests carrying those tags. `limit`/`offset` (U-P-06) paginate, as `list_requirements`.
 
-    `active_only` filters to the non-terminal statuses (`draft`/`submitted`/`in_review`) server-side, so a
+    `active_only` filters to the non-terminal statuses (`draft`/`submitted`/`under_review`) server-side, so a
     paginated page is not filtered client-side. Ignored when `cr_status` is given (a single status is more
     specific).
 

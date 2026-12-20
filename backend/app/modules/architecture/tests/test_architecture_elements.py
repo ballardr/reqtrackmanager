@@ -212,16 +212,16 @@ def test_retiring_or_archiving_needs_the_children_finished_first(client, admin_t
     parent = make_element(client, token, project["id"], "Parent", activate=True)
     child = make_element(client, token, project["id"], "Child", parent_id=parent["id"], activate=True)
 
-    blocked = client.post(f"{base}/elements/{parent['id']}/status", json={"version": parent["version"], "status": "retired"}, headers=h)
+    blocked = client.post(f"{base}/elements/{parent['id']}/status", json={"version": parent["version"], "status": "withdrawn"}, headers=h)
     assert blocked.status_code == 409
     assert client.post(f"{base}/elements/{parent['id']}/archive", headers=h).status_code == 409
 
-    retired_child = client.post(f"{base}/elements/{child['id']}/status", json={"version": child["version"], "status": "retired"}, headers=h)
-    assert retired_child.status_code == 200 and retired_child.json()["status"] == "retired"
+    retired_child = client.post(f"{base}/elements/{child['id']}/status", json={"version": child["version"], "status": "withdrawn"}, headers=h)
+    assert retired_child.status_code == 200 and retired_child.json()["status"] == "withdrawn"
     parent_now = client.get(f"{base}/elements/{parent['id']}", headers=h).json()
-    ok = client.post(f"{base}/elements/{parent['id']}/status", json={"version": parent_now["version"], "status": "retired"}, headers=h)
+    ok = client.post(f"{base}/elements/{parent['id']}/status", json={"version": parent_now["version"], "status": "withdrawn"}, headers=h)
     assert ok.status_code == 200
-    same = client.post(f"{base}/elements/{parent['id']}/status", json={"version": ok.json()["version"], "status": "retired"}, headers=h)
+    same = client.post(f"{base}/elements/{parent['id']}/status", json={"version": ok.json()["version"], "status": "withdrawn"}, headers=h)
     assert same.status_code == 409
     reactivated = client.post(f"{base}/elements/{parent['id']}/status", json={"version": ok.json()["version"], "status": "active"}, headers=h)
     assert reactivated.status_code == 200 and reactivated.json()["status"] == "active"
@@ -265,7 +265,7 @@ def test_list_filters_narrow_the_elements(client, admin_token):
     board = make_element(client, token, project["id"], "Main board", type_name="Board", activate=True, description="Holds the MCU.")
     sensor = make_element(client, token, project["id"], "Temperature sensor", type_name="Sensor", parent_id=board["id"])
     retired = make_element(client, token, project["id"], "Old radio", type_name="Board", activate=True)
-    client.post(f"{base}/elements/{retired['id']}/status", json={"version": 1, "status": "retired"}, headers=h)
+    client.post(f"{base}/elements/{retired['id']}/status", json={"version": 1, "status": "withdrawn"}, headers=h)
 
     def ids(**params) -> set[str]:
         resp = client.get(f"{base}/elements", params=params, headers=h)

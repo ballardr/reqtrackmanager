@@ -21,7 +21,7 @@ from app.models.enums import PermissionLevel
 from app.models.file import FileAsset
 from app.models.project import Project
 from app.models.user import User
-from app.modules.risk_management.enums import RiskStatus
+from app.modules.risk_management.enums import ENDED_STATUSES, RiskStatus
 from app.modules.risk_management.models import (
     Risk,
     RiskFile,
@@ -155,7 +155,7 @@ def risk_to_out(
         effective_treatment_count=effective_treatments, is_effectively_treated=effective_treatments > 0,
         is_review_overdue=(
             version.review_date is not None and version.review_date < effective_today()
-            and version.status != RiskStatus.CLOSED and not risk.is_archived
+            and version.status not in ENDED_STATUSES and not risk.is_archived
         ),
         created_at=risk.created_at, updated_at=risk.updated_at,
     )

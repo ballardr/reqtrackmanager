@@ -69,7 +69,9 @@ def test_core_tool_kinds(core_tools):
     assert kinds["list_requirements"] == "read"
     assert kinds["create_requirement"] == "write"
     assert kinds["approve_requirement"] == "approval"
-    assert sum(k == "approval" for k in kinds.values()) == 3
+    assert {name for name, kind in kinds.items() if kind == "approval"} == {
+        "approve_requirement", "decide_change_request", "complete_requirement", "withdraw_record", "archive_record", "reinstate_record",
+    }
 
 
 def test_skill_frontmatter_is_valid():

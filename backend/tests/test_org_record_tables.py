@@ -261,7 +261,7 @@ def test_a_filter_the_organisation_list_cannot_honour_is_refused(world):
 def test_an_organisation_filter_narrows_the_file(world):
     _create_org_persona(world["client"], world["token"], world["org"]["id"], name="Zebra")
     assert [r["name"] for r in _rows(_export(world, PERSONA, search="zebra"))] == ["Zebra"]
-    assert _rows(_export(world, PERSONA, status="retired")) == []
+    assert _rows(_export(world, PERSONA, status="withdrawn")) == []
 
 
 # --- personal data ----------------------------------------------------------------------------------------------

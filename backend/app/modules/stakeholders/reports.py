@@ -183,7 +183,7 @@ def _current_stakeholders(db: Session, project: Project) -> list[tuple[Stakehold
     }
     return [
         (s, versions[s.id]) for s in stakeholders
-        if s.id in versions and versions[s.id].status != StakeholderStatus.RETIRED
+        if s.id in versions and versions[s.id].status != StakeholderStatus.WITHDRAWN
     ]
 
 
@@ -197,7 +197,7 @@ def _current_personas(db: Session, project: Project) -> list[tuple[Persona, Pers
             PersonaVersion.persona_id.in_([p.id for p in personas]), PersonaVersion.valid_to.is_(None),
         ))
     }
-    return [(p, versions[p.id]) for p in personas if p.id in versions and versions[p.id].status != PersonaStatus.RETIRED]
+    return [(p, versions[p.id]) for p in personas if p.id in versions and versions[p.id].status != PersonaStatus.WITHDRAWN]
 
 
 def _links(
@@ -670,7 +670,7 @@ def collect_need_coverage(db: Session, req: ReportContext) -> ReportResult:
             if sid in names[st]:
                 holders[need_id].append(names[st][sid])
         active = [pair[0] for pair in req.order_records(
-            [(n, versions[n.id].name) for n in needs if n.id in versions and versions[n.id].status != NeedStatus.RETIRED],
+            [(n, versions[n.id].name) for n in needs if n.id in versions and versions[n.id].status != NeedStatus.WITHDRAWN],
             code=lambda pair: pair[0].unique_code, title=lambda pair: pair[1],
         )]
         need_tags = req.tag_text(db, NEED_ARTEFACT_TYPE, [n.id for n in active])

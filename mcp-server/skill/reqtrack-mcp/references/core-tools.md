@@ -41,6 +41,14 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string), `requirement_id*` (string), `comment` (string)
 
+## `archive_record` (approval)
+
+Archives a record of any record type that has end states: an approved record is withdrawn with the reason Archived, any other only gets the archive flag that hides it from the default lists.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `note` (string)
+
 ## `check_report_snippet` (read)
 
 Checks what saving a run of blocks of a layout tree you hold as a snippet would store, or why it cannot be saved. Stores nothing. Needs the layout-management permission.
@@ -264,6 +272,14 @@ Finds the record a qualified code names, such as `ACME-REQ-001`.
 Toolset: `requirements`
 
 Parameters: `qualified_code*` (string), `organization_id` (string)
+
+## `get_record_end_state` (read)
+
+Reads a record's end state: whether it is approved, Withdrawn, Completed, Cancelled or Rejected, why it left force and which standard moves the caller may make now.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string)
 
 ## `get_record_list_report` (read)
 
@@ -621,6 +637,14 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string), `requirement_id*` (string), `alias_id*` (string)
 
+## `reinstate_record` (approval)
+
+Reinstates a Withdrawn record to the state it was in, inside the reinstate window.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `comment*` (string)
+
 ## `remove_artefact_external_reference` (write)
 
 Removes one external reference from a record. Confirm with the user first: the key is not kept anywhere else.
@@ -644,6 +668,22 @@ Takes a requirement out of one of its further places. The alias code is retired:
 Toolset: `requirements`
 
 Parameters: `project_id` (string), `requirement_id*` (string), `alias_id*` (string)
+
+## `reopen_record` (write)
+
+Reopens a Completed record to a state its type allows after completion (for example a Risk to open work).
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `comment` (string), `to` (string)
+
+## `restart_record` (write)
+
+Returns a Withdrawn, Rejected or Cancelled record to the start of its path (a draft), whatever the window.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `comment` (string)
 
 ## `run_custom_report` (read)
 
@@ -756,3 +796,11 @@ Renames or re-describes a saved snippet the scope owns (its blocks do not change
 Toolset: `reports`
 
 Parameters: `snippet_id*` (string), `name` (string), `description` (string), `category` (string), `project_id` (string), `organization_id` (string)
+
+## `withdraw_record` (approval)
+
+Withdraws an approved record of any record type, taking it out of force with a reason.
+
+Toolset: `requirements`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `reason_kind*` (string), `note` (string), `successor_type` (string), `successor_id` (string)

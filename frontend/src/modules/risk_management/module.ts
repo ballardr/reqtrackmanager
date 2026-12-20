@@ -47,7 +47,7 @@ export const moduleDefinition: TierAModuleDefinition = {
     risk: (projectId) => `/projects/${projectId}/modules/risk_management/risks`,
   },
   artefactStatusLabels: { risk: RISK_STATUS_LABEL },
-  artefactInactiveStatuses: { risk: ["closed", "rejected"] },
+  artefactInactiveStatuses: { risk: ["completed", "withdrawn", "rejected"] },
   routes: [
     { path: "/projects/:projectId/modules/risk_management/risks", element: createElement(ProjectRisksPage) },
     { path: "/projects/:projectId/modules/risk_management/risks/:riskId", element: createElement(RiskDetailPage) },

@@ -34,8 +34,10 @@ import { LifecycleTrack, type LifecycleTrackProps } from "./LifecycleTrack";
 import { SelfApprovedBadge } from "./SelfApprovedBadge";
 import { useStrings } from "../context/TerminologyContext";
 import { withDetailRank } from "./detailCardOrder";
+import { RecordOutcomeNote } from "./RecordOutcomeNote";
 import type { RecordTablesApi } from "../api/recordTables";
 import { useCopyAction, type CopyTarget } from "../hooks/useCopyRecord";
+import { useEndStateActions, type EndStateTarget } from "../hooks/useEndStateActions";
 
 /**
  * @param recordLabel Singular record name; the menu is named "{recordLabel} actions".
@@ -56,6 +58,7 @@ import { useCopyAction, type CopyTarget } from "../hooks/useCopyRecord";
  * @param lifecycle The record's states and its next forward move (`LifecycleTrack`), drawn under the title; omit for a record with no states. The move is also the first row of the actions menu.
  * @param copy The record to offer **Copy** for (`useCopyAction`): its registered type, code and owner. The row is the menu's second entry (after Promote) and is absent when the server says the type cannot be copied or the person may not create it; omit it for a record that is not a registered type with a code.
  * @param copyTables Injectable calls for the copy (stories); the real API by default.
+ * @param endState The record to offer **Withdraw**, **Reinstate**, **Restart** and **Reopen** for (`useEndStateActions`): its type, id and owner, the reload to run after a move and the labels of its states. Each row is present only when the server says the caller may make that move; omit it for a record with no end states.
  * @param actions Object actions for the menu; falsy entries are dropped.
  */
 export function RecordHeader({
@@ -77,6 +80,7 @@ export function RecordHeader({
   lifecycle,
   copy,
   copyTables,
+  endState,
   actions = [],
 }: {
   recordLabel: string;
@@ -97,6 +101,7 @@ export function RecordHeader({
   lifecycle?: LifecycleTrackProps;
   copy?: CopyTarget;
   copyTables?: RecordTablesApi;
+  endState?: EndStateTarget;
   actions?: Array<ActionMenuItem | null | false | undefined>;
 }) {
   const strings = useStrings();
@@ -105,7 +110,8 @@ export function RecordHeader({
     ? { label: strings.lifecycle.promoteTo(promoteTarget.label), onSelect: lifecycle.promote.onPromote }
     : null;
   const copyAction = useCopyAction(copy, recordLabel, copyTables);
-  const items = [promoteRow, copyAction.item, ...actions].filter((a): a is ActionMenuItem => !!a);
+  const endActions = useEndStateActions(endState, recordLabel);
+  const items = [promoteRow, copyAction.item, ...endActions.items, ...actions].filter((a): a is ActionMenuItem => !!a);
   const Heading = headingLevel;
   const hasControls = onEdit || items.length > 0;
   return (
@@ -152,8 +158,10 @@ export function RecordHeader({
         </div>
       )}
       {subtitle && <p className="text-muted" style={{ margin: 0 }}>{subtitle}</p>}
+      <RecordOutcomeNote outcome={endActions.endState?.outcome ?? null} />
       {lifecycle && <LifecycleTrack {...lifecycle} />}
       {copyAction.dialog}
+      {endActions.dialog}
     </header>
   );
 }

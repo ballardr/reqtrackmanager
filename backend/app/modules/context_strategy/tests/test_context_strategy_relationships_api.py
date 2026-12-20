@@ -345,7 +345,7 @@ def test_strategy_supersession_creates_link_and_supersedes_old_strategy(client, 
         f"{_project_base(project['id'])}/strategies/{old_strategy['id']}", headers=auth_headers(token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "superseded"
+    assert resp.json()["status"] == "withdrawn"
 
 
 def test_strategy_supersession_of_non_active_strategy_is_409(client, admin_token):

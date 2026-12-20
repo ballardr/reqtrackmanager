@@ -8,7 +8,7 @@ import { MergeRequestDialog } from "./MergeRequestDialog";
 const duplicate = buildRequest({ id: "request-9", unique_code: "ENH-009", title: "Excel please" });
 const all = [
   buildRequest(), buildUnscoredRequest(), duplicate,
-  buildRequest({ id: "request-4", unique_code: "ENH-004", title: "Old", status: "delivered" }),
+  buildRequest({ id: "request-4", unique_code: "ENH-004", title: "Old", status: "completed" }),
   buildRequest({ id: "request-5", unique_code: "ENH-005", title: "Archived", is_archived: true }),
 ];
 

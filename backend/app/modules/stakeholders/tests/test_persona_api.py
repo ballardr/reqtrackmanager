@@ -183,13 +183,13 @@ def test_lifecycle_transitions_and_illegal_409(client, admin_token):
 
     assert client.post(base + "/activate", headers=h).json()["status"] == "active"
     assert client.post(base + "/activate", headers=h).status_code == 409  # already active
-    assert client.post(base + "/retire", json={"comment": "obsolete"}, headers=h).json()["status"] == "retired"
+    assert client.post(base + "/retire", json={"comment": "obsolete"}, headers=h).json()["status"] == "withdrawn"
     assert client.post(base + "/retire", headers=h).status_code == 409
     assert client.post(base + "/activate", headers=h).json()["status"] == "active"  # reactivation
     # Content stays editable in every status (no approval gate / lock).
     assert client.put(base, json={"goals": "still editable"}, headers=h).status_code == 200
     versions = client.get(base + "/versions", headers=h).json()
-    assert [v["status"] for v in versions] == ["draft", "active", "retired", "active", "active"]
+    assert [v["status"] for v in versions] == ["draft", "active", "withdrawn", "active", "active"]
 
 
 # --- Types -------------------------------------------------------------------
@@ -545,7 +545,7 @@ def test_every_mutating_action_is_audit_logged(client, admin_token):
             for e in db.scalars(select(AuditEvent).where(AuditEvent.entity_type.in_(["project_persona_type", "persona_type_definition"])))
         }
     assert persona_actions >= {
-        "created", "updated", "activated", "retired", "archived", "unarchived", "weight_override_set",
+        "created", "updated", "activated", "withdrawn", "archived", "unarchived", "weight_override_set",
         "weight_override_cleared", "comment_added", "comment_edited", "comment_file_attached", "comment_file_removed",
         "file_attached", "file_unlinked",
     }

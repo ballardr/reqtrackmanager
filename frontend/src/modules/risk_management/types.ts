@@ -21,7 +21,8 @@ export type RiskStatus =
   | "avoided"
   | "realised"
   | "rejected"
-  | "closed";
+  | "completed"
+  | "withdrawn";
 
 export const RISK_STATUS_LABEL: Record<RiskStatus, string> = {
   identified: "Identified",
@@ -34,7 +35,8 @@ export const RISK_STATUS_LABEL: Record<RiskStatus, string> = {
   avoided: "Avoided",
   realised: "Realised",
   rejected: "Rejected",
-  closed: "Closed",
+  completed: "Completed",
+  withdrawn: "Withdrawn",
 };
 
 /** What each status means, the tooltip of its step in the lifecycle track. */
@@ -49,12 +51,13 @@ export const RISK_STATUS_DESCRIPTION: Record<RiskStatus, string> = {
   avoided: "The activity that gave rise to the risk has been removed.",
   realised: "The risk has occurred.",
   rejected: "The risk has been judged not to be a valid risk.",
-  closed: "The risk is no longer managed. It can be reopened for reassessment.",
+  completed: "The risk is no longer managed. It can be reopened for reassessment.",
+  withdrawn: "An accepted risk taken out of force, with a reason. It can be reinstated.",
 };
 
 /** The statuses of a risk's main path, in order. */
 export const RISK_MAIN_PATH: readonly RiskStatus[] = [
-  "identified", "assessed", "treatment_planned", "treatment_in_progress", "mitigated", "closed",
+  "identified", "assessed", "treatment_planned", "treatment_in_progress", "mitigated", "completed",
 ];
 
 export type TreatmentStrategy = "mitigate" | "transfer" | "avoid" | "accept";
@@ -79,7 +82,8 @@ export const RISK_STATUS_TONE: Record<RiskStatus, BadgeTone> = {
   avoided: "accent",
   realised: "danger",
   rejected: "muted",
-  closed: "muted",
+  completed: "muted",
+  withdrawn: "muted",
 };
 
 /** The backend scoring-scheme key and its two models (`scoring.py`). */

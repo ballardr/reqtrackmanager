@@ -228,7 +228,7 @@ def test_full_lifecycle_project_strategy_propose_through_active(client, admin_to
         headers=auth_headers(approver_token),
     )
     assert resp.status_code == 200, resp.text
-    assert resp.json()["status"] == "retired"
+    assert resp.json()["status"] == "withdrawn"
 
 
 def test_send_back_requires_a_comment_and_returns_to_draft(client, admin_token):

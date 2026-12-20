@@ -55,6 +55,7 @@ import { TagFilterField } from "../../components/TagFilterField";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 
 const DECISION_SORT_KEYS = ["unique_code", "title", "type", "status", "owner", ...TIME_SORT_KEYS] as const;
 
@@ -75,7 +76,7 @@ export function ProjectDecisionsPage() {
 
   // Filters live in the URL so the list comes back as it was left after a visit to a record.
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(DECISION_STATUS_LABEL) as DecisionStatus[]);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(DECISION_STATUS_LABEL) as DecisionStatus[], LEGACY_STATUS_PARAMS);
   const [openOnly, setOpenOnly] = useOpenOnly(initial, Object.keys(DECISION_STATUS_LABEL));
   const [decisionTypeFilter, setDecisionTypeFilter] = useUrlText("type");
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
@@ -218,7 +219,7 @@ export function ProjectDecisionsPage() {
           emptyState={
             <p className="text-muted">
               {emptyBecauseOfOpenOnly
-                ? "No open Decisions. Untick Open only to include approved, rejected and superseded ones."
+                ? "No open Decisions. Untick Open only to include approved, rejected and withdrawn ones."
                 : decisions.length > 0
                   ? "No Decisions match these filters."
                   : "No Decisions recorded for this project yet."}

@@ -663,8 +663,8 @@ export const projectOpenQuestionApi = {
       `${projectBase(projectId)}/open-questions/${openQuestionId}/mark-ready-for-decision`, { comment: comment || null }
     );
   },
-  withdraw(projectId: string, openQuestionId: string, comment: string) {
-    return api.post<OpenQuestion>(`${projectBase(projectId)}/open-questions/${openQuestionId}/withdraw`, { comment });
+  cancel(projectId: string, openQuestionId: string, comment: string) {
+    return api.post<OpenQuestion>(`${projectBase(projectId)}/open-questions/${openQuestionId}/cancel`, { comment });
   },
   resolve(projectId: string, openQuestionId: string, comment?: string) {
     return api.post<OpenQuestion>(`${projectBase(projectId)}/open-questions/${openQuestionId}/resolve`, { comment: comment || null });

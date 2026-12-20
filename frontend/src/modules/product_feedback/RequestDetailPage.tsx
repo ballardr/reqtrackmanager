@@ -86,11 +86,11 @@ const REQUESTER_PAGE = 25;
 
 /** What a lifecycle button is called, by where the request is and where it goes. */
 function transitionLabel(from: RequestStatus, to: RequestStatus): string {
-  if (to === "declined") return "Reject";
-  if (to === "delivered") return "Mark delivered";
+  if (to === "rejected") return "Reject";
+  if (to === "completed") return "Mark delivered";
   if (to === "under_review") return from === "new" ? "Mark under review" : "Return to review";
-  if (to === "accepted") return from === "delivered" ? "Reopen" : "Accept";
-  return from === "declined" ? "Reopen" : "Back to new";
+  if (to === "accepted") return from === "completed" ? "Reopen" : "Accept";
+  return "Back to new";
 }
 
 
@@ -356,22 +356,22 @@ export function RequestDetailPage() {
   if (request === null) return <Spinner />;
 
   const canTriage = access?.can_triage === true;
-  const isDuplicate = request.status === "duplicate";
+  const isDuplicate = request.status === "rejected" && request.merged_into != null;
   const listPath = projectId
     ? `/projects/${projectId}/modules/product_feedback/requests`
     : organizationId ? orgResourcesPath(organizationId, ORG_REQUEST_INBOX_SECTION_KEY) : "/org-resources";
-  const moves = request.allowed_next_statuses.filter((to) => !request.is_archived && canTriage && to !== "duplicate");
+  const moves = request.allowed_next_statuses.filter((to) => !request.is_archived && canTriage && to !== "withdrawn" && request.status !== "rejected" && request.status !== "withdrawn");
   // The next forward step; a person who may not triage sees it padlocked. Every other move is a row of the actions menu.
   const position = REQUEST_MAIN_PATH.indexOf(request.status);
   const nextStep = position === -1 ? undefined : lifecycle.nextOnPath(REQUEST_MAIN_PATH, request.status) as RequestStatus | undefined;
   const promote: LifecyclePromote | undefined = !nextStep || request.is_archived || !request.allowed_next_statuses.includes(nextStep) ? undefined
     : canTriage ? { to: nextStep, onPromote: () => setPending({ to: nextStep }) }
     : { to: nextStep, blockedReason: strings.lifecycle.notPermitted(REQUEST_STATUS_LABEL[nextStep]) };
-  const offPathStep = request.status === "declined" || request.status === "duplicate" ? {
-    key: request.status, label: REQUEST_STATUS_LABEL[request.status], description: REQUEST_STATUS_DESCRIPTION[request.status], after: "new",
+  const offPathStep = request.status === "rejected" || request.status === "withdrawn" ? {
+    key: request.status, label: REQUEST_STATUS_LABEL[request.status], description: REQUEST_STATUS_DESCRIPTION[request.status], after: request.status === "withdrawn" ? "accepted" : "new",
   } : undefined;
-  const delivering = pending?.to === "delivered";
-  const showLoop = Boolean(projectId) && loop !== null && (request.status === "delivered" || request.status === "declined");
+  const delivering = pending?.to === "completed";
+  const showLoop = Boolean(projectId) && loop !== null && (request.status === "completed" || request.status === "rejected");
   const readyToDeliver = Boolean(loop?.suggest_delivered) && request.status === "accepted" && canTriage;
   // The card is offered only where there is something to show: references already recorded, or an enabled external system to add one for.
   const referencesShown = referencesEnabled && (request.external_refs.length > 0 || (systemsLoaded && systems.length > 0));
@@ -382,7 +382,7 @@ export function RequestDetailPage() {
       <>
           <DetailCard>
             {request.description ? <RecordField markdown math label="Description" value={request.description} /> : <p className="text-muted">No description.</p>}
-            {request.status === "declined" && request.decline_reason && <RecordField markdown label="Rejection reason" value={request.decline_reason} />}
+            {request.status === "rejected" && request.decline_reason && <RecordField markdown label="Rejection reason" value={request.decline_reason} />}
             <RecordPrincipalField
               label="Owner" ariaLabel="Request owner" principal={request.owner} orgUsers={orgUsers}
               organizationId={organization} projectId={projectId} readOnly={!canTriage} onChange={(o) => void setOwner(o)}
@@ -534,7 +534,7 @@ export function RequestDetailPage() {
         badges={
           <>
             {request.is_archived && <Badge tone="muted">Archived</Badge>}
-            {painPointsAvailable && request.pain_point_count === 0 && !isDuplicate && request.status !== "declined" && (
+            {painPointsAvailable && request.pain_point_count === 0 && !isDuplicate && request.status !== "rejected" && (
               <Badge tone="warning" title="This is a solution with no stated problem. Link the Pain Point it addresses with “Addresses” in the Links panel.">
                 No Pain Point linked
               </Badge>
@@ -547,11 +547,15 @@ export function RequestDetailPage() {
           </Link></>
         ) : undefined}
         onEdit={canTriage ? () => setEditing(true) : undefined}
+        endState={canTriage && !isDuplicate ? {
+          artefactType: "enhancement_request", recordId: request.id, projectId, organizationId, onChanged: () => void refresh(),
+          stateLabels: REQUEST_STATUS_LABEL, refreshKey: request.status,
+        } : undefined}
         actions={[
           skipSteps.menuRow,
           { label: "Arrange sections…", onSelect: () => setArranging(true) },
           ...moves.filter((to) => to !== promote?.to).map((to) => ({
-            label: transitionLabel(request.status, to), danger: to === "declined", onSelect: () => setPending({ to }),
+            label: transitionLabel(request.status, to), danger: to === "rejected", onSelect: () => setPending({ to }),
           })),
           isDuplicate && canTriage && { label: "Undo merge", onSelect: () => setUnmerging(true) },
           canTriage && !isDuplicate && !request.is_archived && { label: "Merge into another request…", onSelect: () => void openMerge() },
@@ -574,7 +578,7 @@ export function RequestDetailPage() {
             <p style={{ margin: 0 }}>
               Every requirement that realises this request is complete. Mark the request delivered when it has shipped.
             </p>
-            <div><button className="btn btn-primary" onClick={() => setPending({ to: "delivered" })}>Mark delivered</button></div>
+            <div><button className="btn btn-primary" onClick={() => setPending({ to: "completed" })}>Mark delivered</button></div>
           </DetailCard>
         )}
 
@@ -648,14 +652,14 @@ export function RequestDetailPage() {
 
       {pending && (
         <CommentConfirmDialog
-          title={pending.to === "declined" ? "Reject this request?" : `${transitionLabel(request.status, pending.to)}?`}
+          title={pending.to === "rejected" ? "Reject this request?" : `${transitionLabel(request.status, pending.to)}?`}
           intro={
-            pending.to === "declined" ? "A reason is required. It is kept with the request and shown to anyone told the outcome."
+            pending.to === "rejected" ? "A reason is required. It is kept with the request and shown to anyone told the outcome."
               : delivering ? "This records that the request has shipped, so the requesters can be informed. A comment is optional."
               : "A comment is optional."
           }
-          commentLabel={pending.to === "declined" ? "Rejection reason" : "Comment"}
-          commentRequired={pending.to === "declined"}
+          commentLabel={pending.to === "rejected" ? "Rejection reason" : "Comment"}
+          commentRequired={pending.to === "rejected"}
           confirmLabel={transitionLabel(request.status, pending.to)}
           onConfirm={async (comment) => {
             const { to } = pending;

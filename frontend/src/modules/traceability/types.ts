@@ -650,22 +650,22 @@ export function healthIntervalLabel(hours: number): string {
 
 // --- Traceability exceptions ------------------------------------------------------------------------------------
 
-export type ExceptionStatus = "requested" | "approved" | "rejected" | "withdrawn" | "revoked";
+export type ExceptionStatus = "requested" | "approved" | "rejected" | "withdrawn" | "cancelled";
 
 export const EXCEPTION_STATUS_LABEL: Record<ExceptionStatus, string> = {
   requested: "Requested",
   approved: "Approved",
   rejected: "Rejected",
   withdrawn: "Withdrawn",
-  revoked: "Revoked",
+  cancelled: "Cancelled",
 };
 
 export const EXCEPTION_STATUS_DESCRIPTION: Record<ExceptionStatus, string> = {
   requested: "Awaiting a decision. The record is not yet excepted.",
-  approved: "Approved. The record is excepted from the rule until the exception expires or is revoked.",
+  approved: "Approved. The record is excepted from the rule until the exception expires or is withdrawn.",
   rejected: "Refused. It can be requested again.",
-  withdrawn: "Withdrawn by the requester. It can be requested again.",
-  revoked: "The approval was withdrawn. It can be requested again.",
+  withdrawn: "The approval was withdrawn, with a reason. It can be reinstated or requested again.",
+  cancelled: "Ended by the requester before a decision. It can be requested again.",
 };
 
 export const EXCEPTION_STATUS_TONE: Record<ExceptionStatus, BadgeTone> = {
@@ -673,7 +673,7 @@ export const EXCEPTION_STATUS_TONE: Record<ExceptionStatus, BadgeTone> = {
   approved: "accent",
   rejected: "danger",
   withdrawn: "muted",
-  revoked: "danger",
+  cancelled: "muted",
 };
 
 /** Why an exception does not cover its rule for its record. */
@@ -727,7 +727,7 @@ export interface TraceabilityException extends ProjectScopedRow {
 
 /** What a person may do to an exception now. */
 export type ExceptionPermittedAction =
-  | "edit" | "approve" | "reject" | "revoke" | "withdraw" | "resubmit" | "review" | "archive" | "unarchive";
+  | "edit" | "approve" | "reject" | "cancel" | "withdraw" | "reinstate" | "resubmit" | "review" | "archive" | "unarchive";
 
 export interface ExceptionDetail extends TraceabilityException {
   actions: ExceptionPermittedAction[];

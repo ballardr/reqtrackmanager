@@ -133,15 +133,15 @@ def test_change_request_full_lifecycle_create_get_submit_withdraw(client, admin_
     assert submitted.status_code == 200
     assert submitted.json()["status"] == "submitted"
 
-    # Withdrawing is the closest thing to "delete" a change request has —
-    # there is no hard-delete endpoint, since the record must stay for audit.
+    # Withdrawing a change request that is not approved cancels it: it has no hard-delete endpoint, since the record
+    # must stay for audit.
     withdrawn = client.post(
         f"/api/v1/projects/{project['id']}/change-requests/{cr_id}/withdraw", headers=auth_headers(admin_token)
     )
     assert withdrawn.status_code == 200
-    assert withdrawn.json()["status"] == "withdrawn"
+    assert withdrawn.json()["status"] == "cancelled"
 
-    # A withdrawn change request cannot be submitted again.
+    # A cancelled change request cannot be submitted again.
     resubmit = client.post(
         f"/api/v1/projects/{project['id']}/change-requests/{cr_id}/submit", headers=auth_headers(admin_token)
     )

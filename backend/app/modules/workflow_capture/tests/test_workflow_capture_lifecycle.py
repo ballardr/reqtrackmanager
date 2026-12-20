@@ -72,6 +72,13 @@ def _person(client, token, org, project, email: str, *roles: str) -> str:
     return member
 
 
+def _end_move(client, token, project_id: str, workflow_id: str, move: str, body: dict | None = None):
+    """A standard end-state move (`withdraw`, `reinstate`, `restart`) of the project's workflow through the generic route."""
+    return client.post(
+        f"/api/v1/projects/{project_id}/artefacts/workflow/{workflow_id}/{move}", json=body or {}, headers=auth_headers(token),
+    )
+
+
 def _actions(workflow_id: str) -> list[str]:
     return [e.action for e in audit_events(workflow_id)]
 
@@ -85,9 +92,9 @@ def test_with_the_review_step_off_an_approver_approves_a_draft_directly(client, 
     skip_review(client, token, project["id"])
     workflow, *_ = built_workflow(client, token, base)
     shown = detail(client, token, base, workflow["id"])
-    assert shown["allowed_next_statuses"] == ["approved", "archived"]
+    assert shown["allowed_next_statuses"] == ["approved"]
     assert shown["review_step"] is False
-    assert _move(client, token, base, workflow["id"], "in_review").status_code == 409
+    assert _move(client, token, base, workflow["id"], "under_review").status_code == 409
     member = _person(client, token, org, project, "wf.direct@example.com", "workflow_author")
     # An author who is not an approver may not approve, even with the review step off.
     assert _move(client, member, base, workflow["id"], "approved").status_code == 403
@@ -103,7 +110,7 @@ def test_the_review_step_is_on_by_default_and_approval_cannot_be_switched_off(cl
     base = project_base(project["id"])
     workflow, *_ = built_workflow(client, token, base)
     shown = detail(client, token, base, workflow["id"])
-    assert (shown["review_step"], shown["allowed_next_statuses"]) == (True, ["in_review", "archived"])
+    assert (shown["review_step"], shown["allowed_next_statuses"]) == (True, ["under_review"])
     assert _move(client, token, base, workflow["id"], "approved").status_code == 409
     # The approval setting and Save and activate no longer exist: a workflow is always approved by an approver.
     assert client.get(f"{base}/approval-settings", headers=auth_headers(token)).status_code == 404
@@ -121,19 +128,19 @@ def test_with_approval_an_approver_activates_what_an_author_submitted(client, ad
     workflow, *_ = built_workflow(client, author, base)
 
     assert _move(client, author, base, workflow["id"], "approved").status_code == 409
-    submitted = _moved(client, author, base, workflow["id"], "in_review")
-    assert submitted["allowed_next_statuses"] == ["draft", "archived"]
+    submitted = _moved(client, author, base, workflow["id"], "under_review")
+    assert submitted["allowed_next_statuses"] == ["draft"]
     assert _move(client, author, base, workflow["id"], "approved").status_code == 403
-    assert _move(client, approver, base, workflow["id"], "in_review").status_code == 409
+    assert _move(client, approver, base, workflow["id"], "under_review").status_code == 409
 
     assert detail(client, approver, base, workflow["id"])["return_needs_comment"] is True
     assert detail(client, author, base, workflow["id"])["return_needs_comment"] is False
     # Returning someone else's submission needs a comment.
     assert _move(client, approver, base, workflow["id"], "draft").status_code == 400
     _moved(client, approver, base, workflow["id"], "draft", "Name the second step")
-    _moved(client, author, base, workflow["id"], "in_review")
+    _moved(client, author, base, workflow["id"], "under_review")
     _moved(client, author, base, workflow["id"], "draft")
-    _moved(client, author, base, workflow["id"], "in_review")
+    _moved(client, author, base, workflow["id"], "under_review")
     assert _moved(client, approver, base, workflow["id"], "approved")["status"] == "approved"
 
     events = [v["event"] for v in reversed(_versions(client, token, base, workflow["id"]))]
@@ -147,7 +154,7 @@ def test_an_approval_keeps_an_approved_version_that_a_revision_serves(client, ad
     org, project, token = setup(client, admin_token, "WF Approved Version Co")
     base = project_base(project["id"])
     workflow, first, _ = built_workflow(client, token, base)
-    _moved(client, token, base, workflow["id"], "in_review")
+    _moved(client, token, base, workflow["id"], "under_review")
     _moved(client, token, base, workflow["id"], "approved")
     kept = _versions(client, token, base, workflow["id"])
     assert [(v["version_no"], v["event"]) for v in kept] == [(2, "approved"), (1, "submitted")]
@@ -165,7 +172,7 @@ def test_the_list_carries_each_workflows_kept_version_count(client, admin_token)
     base = project_base(project["id"])
     kept, *_ = built_workflow(client, token, base)
     untouched = create_workflow(client, token, base, "Never submitted")
-    _moved(client, token, base, kept["id"], "in_review")
+    _moved(client, token, base, kept["id"], "under_review")
     _moved(client, token, base, kept["id"], "approved")
 
     def counts() -> dict[str, int]:
@@ -185,7 +192,7 @@ def test_the_creator_approves_unless_separation_is_turned_on(client, admin_token
     base = project_base(project["id"])
     both = _person(client, token, org, project, "wf.both@example.com", "workflow_author", "workflow_approver")
     own = create_workflow(client, both, base, "Own work")
-    _moved(client, both, base, own["id"], "in_review")
+    _moved(client, both, base, own["id"], "under_review")
     _moved(client, both, base, own["id"], "approved")
     assert "self_approved" in _actions(own["id"])
 
@@ -195,10 +202,10 @@ def test_the_creator_approves_unless_separation_is_turned_on(client, admin_token
     )
     assert turned_on.status_code == 200, turned_on.text
     second = create_workflow(client, both, base, "More work")
-    _moved(client, both, base, second["id"], "in_review")
+    _moved(client, both, base, second["id"], "under_review")
     refused = _move(client, both, base, second["id"], "approved")
     assert refused.status_code == 403, refused.text
-    assert detail(client, both, base, second["id"])["status"] == "in_review"
+    assert detail(client, both, base, second["id"])["status"] == "under_review"
 
 
 def _review_settings(client, token, base: str, **body):
@@ -223,12 +230,12 @@ def test_a_change_during_review_keeps_the_workflow_in_review(client, admin_token
     org, project, token = setup(client, admin_token, "WF Review Edit Co")
     base = project_base(project["id"])
     workflow, first, second = built_workflow(client, token, base)
-    submitted = _moved(client, token, base, workflow["id"], "in_review")
+    submitted = _moved(client, token, base, workflow["id"], "under_review")
 
     _rename_step(client, token, base, first["id"], "Raise a purchase order")
     _rename_step(client, token, base, second["id"], "Approve the order")
     shown = detail(client, token, base, workflow["id"])
-    assert shown["status"] == "in_review"
+    assert shown["status"] == "under_review"
     assert (shown["review_guarded"], shown["changed_since_submission"]) == (False, False)
     # An approval of the page read before the change is refused.
     stale = _move(client, token, base, workflow["id"], "approved", row_version=submitted["row_version"])
@@ -245,7 +252,7 @@ def test_an_unguarded_review_lets_a_person_approve_what_they_changed(client, adm
     approver = _person(client, token, org, project, "wf.editing.approver@example.com", "workflow_author",
                        "workflow_approver")
     workflow, first, _ = built_workflow(client, token, base)
-    _moved(client, token, base, workflow["id"], "in_review")
+    _moved(client, token, base, workflow["id"], "under_review")
     _rename_step(client, approver, base, first["id"], "Raise a purchase order")
     assert _moved(client, approver, base, workflow["id"], "approved")["status"] == "approved"
 
@@ -258,7 +265,7 @@ def test_a_guarded_review_flags_changes_and_holds_their_editor_to_approval_separ
                      "workflow_approver")
     other = _person(client, token, org, project, "wf.guard.other@example.com", "workflow_approver")
     workflow, first, _ = built_workflow(client, token, base)
-    _moved(client, token, base, workflow["id"], "in_review")
+    _moved(client, token, base, workflow["id"], "under_review")
     _rename_step(client, editor, base, first["id"], "Raise a purchase order")
 
     # Turning the guard on covers a review already open.
@@ -277,10 +284,10 @@ def test_a_new_submission_forgets_who_changed_the_last_review(client, admin_toke
     assert _review_settings(client, token, base, review_guard=True).status_code == 200
     editor = _person(client, token, org, project, "wf.resubmit@example.com", "workflow_author", "workflow_approver")
     workflow, first, _ = built_workflow(client, token, base)
-    _moved(client, token, base, workflow["id"], "in_review")
+    _moved(client, token, base, workflow["id"], "under_review")
     _rename_step(client, editor, base, first["id"], "Raise a purchase order")
     _moved(client, token, base, workflow["id"], "draft")
-    assert _moved(client, token, base, workflow["id"], "in_review")["changed_since_submission"] is False
+    assert _moved(client, token, base, workflow["id"], "under_review")["changed_since_submission"] is False
     assert _moved(client, editor, base, workflow["id"], "approved")["status"] == "approved"
 
 
@@ -459,11 +466,13 @@ def test_archiving_ends_a_revision_and_reinstating_gives_a_draft(client, admin_t
     assert started["has_pending_revision"] is True
     _rename_step(client, token, base, first["id"], "Changed")
     archived = _moved(client, token, base, workflow["id"], "archived")
-    assert (archived["status"], archived["has_pending_revision"]) == ("archived", False)
-    reinstated = _moved(client, token, base, workflow["id"], "draft")
-    assert (reinstated["status"], reinstated["has_pending_revision"]) == ("draft", False)
-    assert [a for a in _actions(workflow["id"]) if a in ("revision_started", "archived", "reinstated")] == [
-        "revision_started", "archived", "reinstated",
+    assert (archived["status"], archived["has_pending_revision"], archived["is_archived"]) == ("withdrawn", False, True)
+    restarted = _end_move(client, token, project["id"], workflow["id"], "restart")
+    assert restarted.status_code == 200, restarted.text
+    reinstated = detail(client, token, base, workflow["id"])
+    assert (reinstated["status"], reinstated["has_pending_revision"], reinstated["is_archived"]) == ("draft", False, False)
+    assert [a for a in _actions(workflow["id"]) if a in ("revision_started", "revision_discarded", "withdrawn", "restarted")] == [
+        "revision_started", "revision_discarded", "withdrawn", "restarted",
     ]
 
 

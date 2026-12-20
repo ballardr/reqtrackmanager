@@ -2178,9 +2178,52 @@ class ScalingProbe:
     writes: WriteCeilings | None = None
 
 
+@dataclass(frozen=True)
+class StateAccess:
+    """How the withdrawal service (`services.withdrawal`) reads and moves one record of a type, so Withdraw, Reinstate,
+    Restart and Reopen run through the type's own transition code and never a second one.
+
+    Attributes:
+        current: `current(db, record_id)` is the record's current state, or `None` when the record does not exist.
+        move: `move(db, user, record_id, target, note)` moves the record to `target` through the type's transition
+            function (version, audit event, side effects, `services.lifecycles.check_move`), without checking who may. `note`
+            is the withdrawal or comment text the type's own transition records. Raises `ValueError` for a move the type
+            refuses.
+        version_id: `version_id(db, record_id)` is the id of the record's current version before a move (a versioned type),
+            or `None`; Reinstate restores that content.
+        is_archived: `is_archived(db, record_id)` is whether the record carries the archive flag, for Archive on an
+            approved record, or `None` for a type that has no flag.
+        set_archived: `set_archived(db, user, record_id, archived)` sets or clears the archive flag; with `is_archived`.
+    """
+
+    current: Callable[[Session, uuid.UUID], str | None]
+    move: Callable[[Session, User, uuid.UUID, str, str | None], None]
+    version_id: Callable[[Session, uuid.UUID], uuid.UUID | None] | None = None
+    is_archived: Callable[[Session, uuid.UUID], bool] | None = None
+    set_archived: Callable[[Session, User, uuid.UUID, bool], None] | None = None
+
+
 STATE_KIND_APPROVED = "approved"
-#: The closed vocabulary of kinds a lifecycle state may carry (`LifecycleDefinition.state_kinds`).
-STATE_KINDS: tuple[str, ...] = (STATE_KIND_APPROVED,)
+STATE_KIND_COMPLETED = "completed"
+STATE_KIND_WITHDRAWN = "withdrawn"
+STATE_KIND_CANCELLED = "cancelled"
+STATE_KIND_REJECTED = "rejected"
+#: The closed vocabulary of kinds a lifecycle state may carry (`LifecycleDefinition.state_kinds`): `approved` (in force),
+#: then the four end kinds. A state has at most one kind; a state with none is a working state.
+STATE_KINDS: tuple[str, ...] = (
+    STATE_KIND_APPROVED, STATE_KIND_COMPLETED, STATE_KIND_WITHDRAWN, STATE_KIND_CANCELLED, STATE_KIND_REJECTED,
+)
+#: The kinds a record may not be edited in: it has left force or was never accepted.
+END_STATE_KINDS: tuple[str, ...] = (STATE_KIND_COMPLETED, STATE_KIND_WITHDRAWN, STATE_KIND_CANCELLED, STATE_KIND_REJECTED)
+
+#: How a type changes an approved record (`ModuleDefinition.approved_change`): content locked and replaced by a
+#: superseding record (`lock_and_supersede`), content locked and changed only by a change request
+#: (`locked_change_request`), a new version of the same record (`new_version`), a revision draft that replaces the approved
+#: version (`revision_draft`), an edit in place (`in_place`), a state the system resets when what it rests on changes
+#: (`reassessment`), or no change at all once decided (`immutable`).
+APPROVED_CHANGE_KINDS: tuple[str, ...] = (
+    "lock_and_supersede", "locked_change_request", "new_version", "revision_draft", "in_place", "reassessment", "immutable",
+)
 
 
 @dataclass(frozen=True)
@@ -2214,9 +2257,13 @@ class LifecycleDefinition:
             as for an approval (`services.record_notices`). Never a state on `path`.
         notifies_itself: Why the type sends its own approval and decision notices, so the generic ones
             (`services.record_notices`) are not sent as well; empty for a type that uses the generic ones.
-        state_kinds: `{state: kind}` for the states that carry behaviour a rule can read, kinds from `STATE_KINDS`.
-            `approved` marks a state in which the record has passed its approval gate and is in force. Every gated state is
-            mapped to `approved`; a type with no gated state maps none and is not judged (`approved_states`).
+        state_kinds: `{state: kind}` for the states that carry behaviour a rule or the withdrawal service can read, kinds from
+            `STATE_KINDS`. `approved` marks a state in which the record is in force: it has passed its approval gate, or the
+            type has no approval step and the state is the one a record is live in. Every gated state is mapped to
+            `approved`. Every state a record leaves force by (Withdrawn, Completed, Cancelled, Rejected) is mapped to its end
+            kind (`validate_definition`); a type that has no `approved` state has no Withdraw.
+        access: How the withdrawal service reads and moves one record (`StateAccess`); required for a type that has an
+            `approved` state or any end kind, and unset for a type whose records have no such moves.
     """
 
     label: str
@@ -2232,6 +2279,7 @@ class LifecycleDefinition:
     refusal_states: tuple[str, ...] = ()
     notifies_itself: str = ""
     state_kinds: Mapping[str, str] = field(default_factory=dict)
+    access: StateAccess | None = None
 
 
 @dataclass(frozen=True)
@@ -2462,7 +2510,8 @@ class ArtefactChange:
         artefact_id: Its id.
         project_id: The project that owns it.
         kind: What happened: `"content_changed"` (a new version altered what the
-            artefact says) or `"archived"`.
+            artefact says), `"archived"`, `"withdrawn"` (it left force) or `"reinstated"` (it is back in force, or a draft
+            again).
         summary: One line for a human, e.g. the artefact's code and what changed.
         actor_id: Who made the change, or `None` for a system change.
     """
@@ -2470,7 +2519,7 @@ class ArtefactChange:
     artefact_type: str
     artefact_id: uuid.UUID
     project_id: uuid.UUID
-    kind: Literal["content_changed", "archived"]
+    kind: Literal["content_changed", "archived", "withdrawn", "reinstated"]
     summary: str
     actor_id: uuid.UUID | None
 
@@ -2946,6 +2995,10 @@ class ModuleDefinition:
         lifecycles: Maps an artefact type to its `LifecycleDefinition`; the type's transition functions call
             `services.lifecycles.check_move`, so a project's turned-off states and an organisation's required states
             apply on the server. A type with none keeps its fixed path.
+        approved_change: `{artefact type: kind}` (from `APPROVED_CHANGE_KINDS`) for each type of this module that has an
+            `approved` state: how an approved record is changed (`lock_and_supersede`, `new_version`, `revision_draft`,
+            `in_place`). The Withdraw guard and the consistency matrix read it; a test fails for a type that has an
+            approved state and no entry.
         overview_metrics / overview_widgets: `OverviewMetric`s (served as
             `<module_key>:<key>`) and `OverviewWidgetType`s for project overviews;
             evaluated only where the module is enabled.
@@ -3126,6 +3179,7 @@ class ModuleDefinition:
     perf_generators: dict[str, PerfDatasetGenerator] = field(default_factory=dict)
     scaling_probes: dict[str, ScalingProbe] = field(default_factory=dict)
     lifecycles: dict[str, LifecycleDefinition] = field(default_factory=dict)
+    approved_change: dict[str, str] = field(default_factory=dict)
     no_scaling_probe: dict[str, str] = field(default_factory=dict)
     no_perf_generator: dict[str, str] = field(default_factory=dict)
     overview_metrics: dict[str, OverviewMetric] = field(default_factory=dict)
@@ -5191,14 +5245,52 @@ def get_lifecycles() -> dict[str, tuple[str, LifecycleDefinition]]:
 
 
 def approved_states(artefact_type: str) -> frozenset[str] | None:
-    """The states of `artefact_type` in which a record has passed its approval gate and is in force
-    (`LifecycleDefinition.state_kinds`), or `None` for a type with no approval concept, which a rule never judges as
-    approved or not approved."""
+    """The states of `artefact_type` that count as passed approval (`LifecycleDefinition.state_kinds`): the `approved`
+    states, and the `completed` ones of a type that has an approved state. `None` for a type with no approved state, which a
+    rule never judges as approved or not approved."""
     entry = get_lifecycles().get(artefact_type)
     if entry is None:
         return None
-    states = frozenset(state for state, kind in entry[1].state_kinds.items() if kind == STATE_KIND_APPROVED)
-    return states or None
+    kinds = entry[1].state_kinds
+    states = frozenset(state for state, kind in kinds.items() if kind == STATE_KIND_APPROVED)
+    if not states:
+        return None
+    # A Completed record has passed approval too (it finished while in force); a Withdrawn, Cancelled or Rejected one has not.
+    return states | frozenset(state for state, kind in kinds.items() if kind == STATE_KIND_COMPLETED)
+
+
+def states_of_kind(artefact_type: str, kind: str) -> frozenset[str]:
+    """The states of `artefact_type` that carry `kind` (`LifecycleDefinition.state_kinds`); empty for a type with no
+    lifecycle or no such state."""
+    entry = get_lifecycles().get(artefact_type)
+    if entry is None:
+        return frozenset()
+    return frozenset(state for state, k in entry[1].state_kinds.items() if k == kind)
+
+
+def end_states(artefact_type: str) -> frozenset[str]:
+    """The states of `artefact_type` that are an end (Completed, Withdrawn, Cancelled or Rejected), read from its lifecycle's
+    state kinds; empty for a type with no lifecycle."""
+    entry = get_lifecycles().get(artefact_type)
+    if entry is None:
+        return frozenset()
+    return frozenset(state for state, k in entry[1].state_kinds.items() if k in END_STATE_KINDS)
+
+
+def state_kind(artefact_type: str, state: str) -> str | None:
+    """The kind `state` carries in `artefact_type`'s lifecycle, or `None` for a working state or an unregistered type."""
+    entry = get_lifecycles().get(artefact_type)
+    return None if entry is None else entry[1].state_kinds.get(state)
+
+
+def get_approved_change() -> dict[str, str]:
+    """`{artefact type: how an approved record is changed}` over core and every module (`ModuleDefinition.approved_change`)."""
+    from app.services.lifecycles_core import CORE_APPROVED_CHANGE
+
+    merged: dict[str, str] = dict(CORE_APPROVED_CHANGE)
+    for definition in get_module_registry().values():
+        merged.update(definition.approved_change)
+    return merged
 
 
 def get_no_lifecycle_types() -> dict[str, str]:

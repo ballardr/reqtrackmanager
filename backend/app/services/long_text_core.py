@@ -37,6 +37,7 @@ from app.models.change_request import (
 )
 from app.models.project import StageReviewResponse
 from app.models.record_comment import RecordComment
+from app.models.record_outcome import OUTCOME_NOTE_LIMIT, RecordOutcome
 from app.models.requirement import RequirementReview, RequirementVersion
 from app.models.requirement_action import RequirementAction
 from app.modules.registry import MarkdownField, MarkdownImages, markdown_columns
@@ -84,6 +85,7 @@ CORE_MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
     *markdown_columns(ChangeRequest, "decision_note", limit=NOTE_LIMIT),
     *markdown_columns(StageReviewResponse, "comment", limit=NOTE_LIMIT),
     *markdown_columns(RecordComment, "body", limit=NOTE_LIMIT),
+    *markdown_columns(RecordOutcome, "note", limit=OUTCOME_NOTE_LIMIT),
 )
 
 _CHANGE_NOTE = "A version's one-line change note, listed in version histories, audit events and notifications."
@@ -94,6 +96,7 @@ CORE_PLAIN_TEXT_FIELDS: dict[str, str] = {
     "organizations.report_footer_text": "A line printed in a report's page footer, which is fixed plain text.",
     "organizations.email_footer_address": "The address block printed in the footer of every email, which is plain text.",
     "server_settings.email_footer_address": "The address block printed in the footer of every email, which is plain text.",
+    "requirement_action_results.note": "A one-line note typed in a table cell beside the result, which is a single-line plain-text input.",
     "policy_document_versions.change_note": _CHANGE_NOTE,
     "requirement_versions.change_note": _CHANGE_NOTE,
     "projects.summary": (

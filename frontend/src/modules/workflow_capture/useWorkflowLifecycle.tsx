@@ -29,7 +29,7 @@ import {
   WORKFLOW_STATUS_DESCRIPTION, WORKFLOW_STATUS_LABEL, type FlowProblem, type WorkflowDetail, type WorkflowStatus,
 } from "./types";
 
-type Move = "submit" | "approve" | "return" | "withdraw" | "revise" | "reinstate" | "archive" | "save";
+type Move = "submit" | "approve" | "return" | "withdraw" | "revise" | "save";
 
 interface MoveCopy {
   title: string;
@@ -42,7 +42,7 @@ interface MoveCopy {
 
 const MOVES: Record<Move, MoveCopy> = {
   submit: {
-    title: "Submit this workflow for review?", confirmLabel: "Submit", done: "Workflow submitted for review.", to: "in_review",
+    title: "Submit this workflow for review?", confirmLabel: "Submit", done: "Workflow submitted for review.", to: "under_review",
     intro: "An approver is asked to approve it. It stays under review if it is changed meanwhile.",
   },
   approve: {
@@ -54,20 +54,12 @@ const MOVES: Record<Move, MoveCopy> = {
     intro: "Say what has to change before it is submitted again.",
   },
   withdraw: {
-    title: "Withdraw this workflow from review?", confirmLabel: "Withdraw", done: "Workflow withdrawn.", to: "draft",
+    title: "Withdraw this submission?", confirmLabel: "Withdraw submission", done: "Submission withdrawn.", to: "draft",
     intro: "It returns to draft.",
   },
   revise: {
     title: "Start a revision?", confirmLabel: "Start revision", done: "Revision started.", to: "draft",
     intro: "The workflow returns to draft so it can be changed. The approved version stays in use until the revision is approved.",
-  },
-  reinstate: {
-    title: "Reinstate this workflow?", confirmLabel: "Reinstate", done: "Workflow reinstated.", to: "draft",
-    intro: "It returns to draft.",
-  },
-  archive: {
-    title: "Archive this workflow?", confirmLabel: "Archive", done: "Workflow archived.", to: "archived",
-    intro: "It is kept for the record and no longer in use. A pending revision ends.",
   },
   save: {
     title: "Save a version?", confirmLabel: "Save version", done: "Version saved.",
@@ -112,43 +104,41 @@ export function useWorkflowLifecycle({
   const { status } = workflow;
   const allowed = new Set(workflow.allowed_next_statuses);
   const next: WorkflowStatus | null = status === "draft"
-    ? (workflow.review_step ? "in_review" : "approved")
-    : status === "in_review" ? "approved" : null;
+    ? (workflow.review_step ? "under_review" : "approved")
+    : status === "under_review" ? "approved" : null;
 
   let promote: LifecyclePromote | undefined;
   if (next && allowed.has(next)) {
-    const chosen: Move = next === "in_review" ? "submit" : "approve";
+    const chosen: Move = next === "under_review" ? "submit" : "approve";
     const open = () => setMove(chosen);
     promote = chosen === "approve" ? approval.approve(next, open) : { to: next, onPromote: open };
-  } else if (own && status === "in_review") {
+  } else if (own && status === "under_review") {
     promote = { to: "approved", blockedReason: "Only a Workflow Approver may approve this workflow." };
   }
 
-  const review = workflow.review_step || status === "in_review";
+  const review = workflow.review_step || status === "under_review";
   const lifecycle: LifecycleTrackProps = {
     steps: lifecycleSteps<WorkflowStatus>(
-      review ? ["draft", "in_review", "approved"] : ["draft", "approved"], WORKFLOW_STATUS_LABEL,
+      review ? ["draft", "under_review", "approved"] : ["draft", "approved"], WORKFLOW_STATUS_LABEL,
       { descriptions: WORKFLOW_STATUS_DESCRIPTION },
     ),
     current: status,
-    offPath: { key: "archived", label: WORKFLOW_STATUS_LABEL.archived, description: WORKFLOW_STATUS_DESCRIPTION.archived },
+    offPath: { key: "withdrawn", label: WORKFLOW_STATUS_LABEL.withdrawn, description: WORKFLOW_STATUS_DESCRIPTION.withdrawn, after: "approved" },
     promote,
   };
 
   const menuRows: ActionMenuItem[] = [];
   const offer = (label: string, chosen: Move, danger = false) => menuRows.push({ label, danger, onSelect: () => setMove(chosen) });
   if (allowed.has("draft")) {
-    if (status === "in_review") {
+    if (status === "under_review") {
       if (workflow.return_needs_comment) offer("Return to draft", "return");
-      else offer("Withdraw", "withdraw");
+      else offer("Withdraw submission", "withdraw");
     }
-    if (status === "archived") offer("Reinstate", "reinstate");
   }
   if (own && canManage) offer("Save version", "save");
   const startRevision = own && canManage && status === "approved" ? () => setMove("revise") : undefined;
   const discardRevision = own && canManage && workflow.revision ? () => setDiscarding({ steps: null }) : undefined;
   if (discardRevision) menuRows.push({ label: "Discard revision", danger: true, onSelect: discardRevision });
-  if (allowed.has("archived")) offer("Archive", "archive", true);
 
   async function run(chosen: Move, comment: string, current: WorkflowDetail) {
     const copy = MOVES[chosen];

@@ -155,10 +155,10 @@ def test_the_type_rule_decides_when_a_workflow_needs_a_type(client, admin_token)
     check = client.get(f"{base}/workflows/{workflow['id']}/check", headers=auth_headers(token))
     assert check.status_code == 200, check.text
     assert "The workflow has no type." in [p["message"] for p in check.json()["problems"]]
-    assert move_to(client, token, base, workflow["id"], "in_review").status_code != 200
+    assert move_to(client, token, base, workflow["id"], "under_review").status_code != 200
     typed = _update(client, token, base, workflow["id"], workflow_type_id=_types(client, token, base)["Data flow"]["id"])
     assert typed.status_code == 200, typed.text
-    assert move_to(client, token, base, workflow["id"], "in_review").status_code == 200
+    assert move_to(client, token, base, workflow["id"], "under_review").status_code == 200
 
     _set_rule(client, token, base, "optional")
     assert create_workflow(client, token, base, "Optional again")["workflow_type_name"] is None

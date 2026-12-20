@@ -82,7 +82,7 @@ from app.services.perf_dataset.records import (
 )
 from app.services.scoring import list_levels
 
-_LIFECYCLE_MIX = (("draft", 0.2), ("active", 0.7), ("retired", 0.1))
+_LIFECYCLE_MIX = (("draft", 0.2), ("active", 0.7), ("withdrawn", 0.1))
 
 
 def _delta(ctx: PerfProjectContext, start: dict[str, int]) -> dict[str, int]:

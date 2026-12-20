@@ -220,7 +220,7 @@ def unarchive_org_persona(
 ):
     persona = _get(db, organization_id, persona_id)
     _require_manage(db, current_user, organization_id)
-    unarchive_persona(db, persona)
+    unarchive_persona(db, persona, current_user)
     log_event(db, entity_type=PERSONA_ARTEFACT_TYPE, entity_id=persona.id, action="unarchived",
               actor_id=current_user.id, organization_id=organization_id)
     db.commit()
@@ -232,7 +232,7 @@ def activate_org_persona(
     organization_id: UUID, persona_id: UUID, payload: PersonaTransitionRequest | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """`DRAFT`/`RETIRED` -> `ACTIVE`."""
+    """`DRAFT` -> `ACTIVE`, or Reinstate for a withdrawn record."""
     persona = _get(db, organization_id, persona_id)
     _require_manage(db, current_user, organization_id)
     return sh.transition_persona_endpoint(
@@ -246,11 +246,11 @@ def retire_org_persona(
     organization_id: UUID, persona_id: UUID, payload: PersonaTransitionRequest | None = None,
     current_user: User = Depends(_require_view), db: Session = Depends(get_db),
 ):
-    """`DRAFT`/`ACTIVE` -> `RETIRED`."""
+    """`ACTIVE` -> `WITHDRAWN` with the reason Retired."""
     persona = _get(db, organization_id, persona_id)
     _require_manage(db, current_user, organization_id)
     return sh.transition_persona_endpoint(
-        db, persona, PersonaStatus.RETIRED, current_user, action="retired",
+        db, persona, PersonaStatus.WITHDRAWN, current_user, action="withdrawn",
         comment=payload.comment if payload else None, project_id=None,
     )
 

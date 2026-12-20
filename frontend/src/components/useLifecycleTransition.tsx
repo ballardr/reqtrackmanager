@@ -1,11 +1,11 @@
 /**
  * Module: components/useLifecycleTransition
  *
- * The lifecycle of every record kind with the approval-free `draft -> active -> retired` states (Persona,
+ * The lifecycle of every record kind with the approval-free `draft -> active -> withdrawn` states (Persona,
  * Stakeholder, Stakeholder Need), as the pieces `RecordHeader` draws: the lifecycle track (Draft and Active on the
- * main path, Retired as the branch end state), Activate as its Promote move, and Retire / Reactivate as rows of the
- * record's actions menu. Activate and Retire open a comment confirmation (`CommentConfirmDialog`); the comment is
- * optional. Archive and Delete are object actions (`useArchiveAction`).
+ * main path, Withdrawn as the branch end state) and Activate as its Promote move, which opens a comment confirmation
+ * (`CommentConfirmDialog`; the comment is optional). Withdraw and Reinstate are the shared end-state moves
+ * (`RecordHeader`'s `endState`). Archive and Delete are object actions (`useArchiveAction`).
  *
  * Design decisions: the moves always offer themselves whatever the role, because the backend enforces the owner role
  * and a 403 surfaces as a toast through the caller's handlers; `hidden` removes the moves for a record that cannot be
@@ -15,13 +15,12 @@
  */
 import { useState, type ReactNode } from "react";
 
-import type { ActionMenuItem } from "./ActionMenu";
 import { CommentConfirmDialog } from "./CommentConfirmDialog";
 import type { LifecycleTrackProps } from "./LifecycleTrack";
 import { lifecycleSteps } from "./lifecycleSteps";
 
-export type LifecycleAction = "activate" | "retire";
-export type ApprovalFreeStatus = "draft" | "active" | "retired";
+export type LifecycleAction = "activate";
+export type ApprovalFreeStatus = "draft" | "active" | "withdrawn";
 
 /**
  * @param noun Singular noun for dialog titles, e.g. "Persona".
@@ -29,41 +28,33 @@ export type ApprovalFreeStatus = "draft" | "active" | "retired";
  * @param labels The type's `*_STATUS_LABEL` map.
  * @param descriptions The type's `*_STATUS_DESCRIPTION` map.
  * @param activateBody Explains what activating does.
- * @param retireBody Explains what retiring does.
  * @param onTransition Performs the transition with the optional comment.
  * @param hidden True when the record cannot be changed from this page: the track shows its state with no move.
- * @returns `lifecycle` for `RecordHeader`, `menuRows` for its `actions` and `dialog`, which the page renders anywhere
- *   inside its tree.
+ * @returns `lifecycle` for `RecordHeader` and `dialog`, which the page renders anywhere inside its tree.
  */
 export function useLifecycleTransition({
-  noun, status, labels, descriptions, activateBody, retireBody, onTransition, hidden = false,
+  noun, status, labels, descriptions, activateBody, onTransition, hidden = false,
 }: {
   noun: string;
   status: ApprovalFreeStatus;
   labels: Record<ApprovalFreeStatus, string>;
   descriptions: Record<ApprovalFreeStatus, string>;
   activateBody: string;
-  retireBody: string;
   onTransition: (action: LifecycleAction, comment: string) => Promise<void>;
   hidden?: boolean;
-}): { lifecycle: LifecycleTrackProps; menuRows: ActionMenuItem[]; dialog: ReactNode } {
+}): { lifecycle: LifecycleTrackProps; dialog: ReactNode } {
   const [action, setAction] = useState<LifecycleAction | null>(null);
 
   const copy: Record<LifecycleAction, { title: string; body: string; confirmLabel: string }> = {
     activate: { title: `Activate this ${noun}?`, body: activateBody, confirmLabel: "Activate" },
-    retire: { title: `Retire this ${noun}?`, body: retireBody, confirmLabel: "Retire" },
   };
 
   const lifecycle: LifecycleTrackProps = {
     steps: lifecycleSteps(["draft", "active"], labels, { descriptions }),
     current: status,
-    offPath: { key: "retired", label: labels.retired, description: descriptions.retired },
+    offPath: { key: "withdrawn", label: labels.withdrawn, description: descriptions.withdrawn, after: "active" },
     promote: !hidden && status === "draft" ? { to: "active", onPromote: () => setAction("activate") } : undefined,
   };
-
-  const menuRows: ActionMenuItem[] = [];
-  if (!hidden && status === "retired") menuRows.push({ label: "Reactivate", onSelect: () => setAction("activate") });
-  if (!hidden && status !== "retired") menuRows.push({ label: "Retire", danger: true, onSelect: () => setAction("retire") });
 
   const dialog = action ? (
     <CommentConfirmDialog
@@ -79,5 +70,5 @@ export function useLifecycleTransition({
     />
   ) : null;
 
-  return { lifecycle, menuRows, dialog };
+  return { lifecycle, dialog };
 }

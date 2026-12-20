@@ -265,8 +265,8 @@ def check_call(
         raise RuleError(CALL_REFUSED, 400)
     if called.id == workflow.id:
         raise RuleError("A workflow cannot call itself.", 400)
-    if called.status == WorkflowStatus.ARCHIVED.value:
-        raise RuleError("An archived workflow cannot be called.", 400)
+    if not called.in_use:
+        raise RuleError("An archived or withdrawn workflow cannot be called.", 400)
     if not _was_approved(called):
         raise RuleError("Only an approved workflow can be called.", 400)
     if reaches(db, called.id, workflow.id):
@@ -294,7 +294,7 @@ def states(
         if not in_reach(db, owner, called):
             problems[step["id"]] = OUT_OF_REACH
             continue
-        if called.status == WorkflowStatus.ARCHIVED.value:
+        if not called.in_use:
             problems[step["id"]] = ARCHIVED
             continue
         if not _was_approved(called):
@@ -393,7 +393,7 @@ def targets(db: Session, owner: RecordOwner, actor: User, workflow: Workflow) ->
         leading |= frontier
     candidates = [
         w for w in db.scalars(select(Workflow).where(or_(*held)).order_by(Workflow.unique_code, Workflow.id))
-        if w.id not in leading and w.status != WorkflowStatus.ARCHIVED.value and _was_approved(w)
+        if w.id not in leading and w.in_use and _was_approved(w)
     ]
     codes = _project_codes(db, candidates)
     return [

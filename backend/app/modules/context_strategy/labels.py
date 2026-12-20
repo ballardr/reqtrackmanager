@@ -20,8 +20,7 @@ LIFECYCLE_STATUS_LABEL: dict[str, str] = {
     "under_review": "Under review",
     "approved": "Approved",
     "active": "Active",
-    "superseded": "Superseded",
-    "retired": "Retired",
+    "withdrawn": "Withdrawn",
 }
 
 # Badge tones, mirroring the `*_STATUS_TONE` maps in `frontend/src/modules/context_strategy/types.ts` by hand (a test
@@ -32,44 +31,43 @@ LIFECYCLE_STATUS_TONE: dict[str, str] = {
     "under_review": "info",
     "approved": "accent",
     "active": "accent",
-    "superseded": "muted",
-    "retired": "muted",
+    "withdrawn": "muted",
 }
 
 PAIN_POINT_STATUS_LABEL: dict[str, str] = {
     "submitted": "Submitted",
     "triaged": "Triaged",
     "rejected": "Rejected",
-    "duplicate": "Duplicate",
     "accepted": "Accepted",
     "addressed": "Addressed",
-    "closed": "Closed",
+    "completed": "Completed",
+    "withdrawn": "Withdrawn",
 }
 
 PAIN_POINT_STATUS_TONE: dict[str, str] = {
     "submitted": "muted",
     "triaged": "info",
     "rejected": "danger",
-    "duplicate": "muted",
     "accepted": "info",
     "addressed": "info",
-    "closed": "accent",
+    "completed": "accent",
+    "withdrawn": "muted",
 }
 
 OPEN_QUESTION_STATUS_LABEL: dict[str, str] = {
     "open": "Open",
     "investigating": "Investigating",
     "ready_for_decision": "Ready for decision",
-    "resolved": "Resolved",
-    "withdrawn": "Withdrawn",
+    "completed": "Completed",
+    "cancelled": "Cancelled",
 }
 
 OPEN_QUESTION_STATUS_TONE: dict[str, str] = {
     "open": "muted",
     "investigating": "info",
     "ready_for_decision": "info",
-    "resolved": "accent",
-    "withdrawn": "muted",
+    "completed": "accent",
+    "cancelled": "muted",
 }
 
 SCOPE_LABEL: dict[str, str] = {"organization": "Organisation", "project": "Project"}

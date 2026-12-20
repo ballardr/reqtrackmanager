@@ -34,7 +34,7 @@ const QUESTIONS = [
   question({ id: "overdue-unowned", question: "Overdue and unowned", due_date: daysFromNow(-12) }),
   question({ id: "overdue-owned", question: "Overdue but owned", due_date: daysFromNow(-3), owner: { type: "user", id: "user-2", label: "Jamie Lee", member_count: null, exists: true } }),
   question({ id: "future-unowned", question: "Due later, unowned", due_date: daysFromNow(20) }),
-  question({ id: "resolved-overdue", question: "Resolved long ago", due_date: daysFromNow(-30), status: "resolved" }),
+  question({ id: "resolved-overdue", question: "Resolved long ago", due_date: daysFromNow(-30), status: "completed" }),
 ];
 
 const meta: Meta<typeof ProjectOpenQuestionsPage> = {
@@ -95,10 +95,10 @@ export const OpensOnOpenQuestionsByDefault: Story = {
   },
 };
 
-/** Open, investigating and ready for decision are open; resolved and withdrawn are not. */
+/** Open, investigating and ready for decision are open; completed and cancelled are not. */
 export const OpenStatusesAreTheUnresolvedOnes: Story = {
   beforeEach: () => mockPageApis(
-    (["open", "investigating", "ready_for_decision", "resolved", "withdrawn"] as const)
+    (["open", "investigating", "ready_for_decision", "completed", "cancelled"] as const)
       .map((status, i) => question({ id: `q-${i}`, unique_code: `OQ-00${i + 1}`, question: `Question ${status}`, status })),
   ),
   play: async ({ canvasElement }) => {
@@ -106,14 +106,14 @@ export const OpenStatusesAreTheUnresolvedOnes: Story = {
     await waitFor(() => expect(canvas.getByText("Question open")).toBeInTheDocument());
     await expect(canvas.getByText("Question investigating")).toBeInTheDocument();
     await expect(canvas.getByText("Question ready_for_decision")).toBeInTheDocument();
-    await expect(canvas.queryByText("Question resolved")).not.toBeInTheDocument();
-    await expect(canvas.queryByText("Question withdrawn")).not.toBeInTheDocument();
+    await expect(canvas.queryByText("Question completed")).not.toBeInTheDocument();
+    await expect(canvas.queryByText("Question cancelled")).not.toBeInTheDocument();
   },
 };
 
 /** A link that names a status shows that slice, so the default never produces an empty list. */
 export const AStatusLinkStartsWithOpenOnlyOff: Story = {
-  parameters: { query: "?status=resolved" },
+  parameters: { query: "?status=completed" },
   beforeEach: () => mockPageApis(QUESTIONS),
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -125,7 +125,7 @@ export const AStatusLinkStartsWithOpenOnlyOff: Story = {
 
 /** When only the default hides everything, the empty state says why. */
 export const EmptyBecauseOfOpenOnlySaysSo: Story = {
-  beforeEach: () => mockPageApis([question({ status: "resolved" })]),
+  beforeEach: () => mockPageApis([question({ status: "completed" })]),
   play: async ({ canvasElement }) => {
     await waitFor(() => expect(within(canvasElement).getByText(/^No open Open Questions\. Untick Open only/)).toBeInTheDocument());
   },

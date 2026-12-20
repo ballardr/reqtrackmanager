@@ -310,7 +310,7 @@ def test_a_retired_or_archived_connection_is_left_out_unless_asked_for(client, a
     b = make_element(client, token, project["id"], "B")
     link = make_connection(client, token, project["id"], a["id"], b["id"], activate=True)
     client.post(
-        f"{project_base(project['id'])}/connections/{link['id']}/status", json={"version": 1, "status": "retired"},
+        f"{project_base(project['id'])}/connections/{link['id']}/status", json={"version": 1, "status": "withdrawn"},
         headers=auth_headers(token),
     )
     diagram = place_all(client, token, project["id"], make_diagram(client, token, project["id"], "Context"), a["id"], b["id"])
@@ -481,7 +481,7 @@ def test_a_shared_element_cannot_be_newly_placed_after_the_grant_is_gone_or_when
     architect = make_architect(client, token, org["id"], consumer["id"], "arch.diagram.sharedrules@example.com")
     diagram = make_diagram(client, architect, consumer["id"], "Context")
     client.post(
-        f"{base}/elements/{shared['id']}/status", json={"version": shared["version"], "status": "retired"}, headers=auth_headers(token),
+        f"{base}/elements/{shared['id']}/status", json={"version": shared["version"], "status": "withdrawn"}, headers=auth_headers(token),
     )
     place(client, architect, consumer["id"], diagram, shared["id"], expect=400)  # retired shared element
     client.delete(f"{base}/collections/{collection['id']}/grants/{given['id']}", headers=auth_headers(token))
@@ -580,9 +580,9 @@ def test_the_diagram_list_filters_and_exports(client, admin_token):
     base = project_base(project["id"])
     make_diagram(client, token, project["id"], "Context", activate=True)
     retired = make_diagram(client, token, project["id"], "Legacy", activate=True)
-    client.post(f"{base}/diagrams/{retired['id']}/status", json={"version": 1, "status": "retired"}, headers=h)
+    client.post(f"{base}/diagrams/{retired['id']}/status", json={"version": 1, "status": "withdrawn"}, headers=h)
     assert [d["name"] for d in client.get(f"{base}/diagrams", params={"open_only": "true"}, headers=h).json()] == ["Context"]
-    assert [d["name"] for d in client.get(f"{base}/diagrams", params={"status": "retired"}, headers=h).json()] == ["Legacy"]
+    assert [d["name"] for d in client.get(f"{base}/diagrams", params={"status": "withdrawn"}, headers=h).json()] == ["Legacy"]
     assert [d["name"] for d in client.get(f"{base}/diagrams", params={"search": "dgm-001"}, headers=h).json()] == ["Context"]
     exported = client.get(f"/api/v1/projects/{project['id']}/records/architecture_diagram/export", headers=h)
     assert exported.status_code == 200, exported.text

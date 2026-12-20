@@ -26,6 +26,7 @@ from app.modules.product_feedback.enums import EnhancementRequestScope, Enhancem
 from app.modules.product_feedback.labels import request_status_label
 from app.modules.product_feedback.models import (
     EnhancementRequest,
+    EnhancementRequestMerge,
     EnhancementRequestVersion,
     EnhancementRequestVersionScore,
     ProjectFeedbackSettings,
@@ -55,15 +56,15 @@ REQUEST_CONTENT_FIELDS = (
 
 _S = EnhancementRequestStatus
 
-#: Legal status moves. `DUPLICATE` is reached only by a merge, and a request leaves it only by unmerging, so
-#: neither direction is a direct transition.
+#: Legal status moves. A request merged into another is Rejected by the merge and returns by unmerging, so a merged
+#: duplicate has no direct move; Withdrawn is reached only through `services.withdrawal`.
 ALLOWED_TRANSITIONS: dict[EnhancementRequestStatus, frozenset[EnhancementRequestStatus]] = {
-    _S.NEW: frozenset({_S.UNDER_REVIEW, _S.DECLINED}),
-    _S.UNDER_REVIEW: frozenset({_S.NEW, _S.ACCEPTED, _S.DECLINED}),
-    _S.ACCEPTED: frozenset({_S.UNDER_REVIEW, _S.DELIVERED, _S.DECLINED}),
-    _S.DELIVERED: frozenset({_S.ACCEPTED}),
-    _S.DECLINED: frozenset({_S.NEW}),
-    _S.DUPLICATE: frozenset(),
+    _S.NEW: frozenset({_S.UNDER_REVIEW, _S.REJECTED}),
+    _S.UNDER_REVIEW: frozenset({_S.NEW, _S.ACCEPTED, _S.REJECTED}),
+    _S.ACCEPTED: frozenset({_S.UNDER_REVIEW, _S.COMPLETED, _S.REJECTED, _S.WITHDRAWN}),
+    _S.COMPLETED: frozenset({_S.ACCEPTED}),
+    _S.REJECTED: frozenset({_S.NEW}),
+    _S.WITHDRAWN: frozenset({_S.ACCEPTED, _S.NEW}),
 }
 
 
@@ -238,29 +239,40 @@ def apply_new_version(
 
 def transition_request(
     db: Session, request: EnhancementRequest, current: EnhancementRequestVersion, target: EnhancementRequestStatus,
-    actor: User, *, comment: str = "",
+    actor: User, *, comment: str = "", via_withdrawal: bool = False,
 ) -> EnhancementRequestVersion:
     """Moves a request to `target` as a new version.
 
-    Rejecting stores `comment` as the rejection reason; a request moved out of `DECLINED` clears it.
+    Rejecting stores `comment` as the rejection reason; a request moved out of `REJECTED` clears it.
+
+    Args:
+        db: Active session.
+        request: The request.
+        current: Its current version (locked by the caller).
+        target: The state to move to.
+        actor: The acting user.
+        comment: The reason or note.
+        via_withdrawal: True for the move `services.withdrawal` makes (Withdraw, Reinstate, Restart).
 
     Raises:
-        ValueError: For an illegal move, a direct move to `DUPLICATE`, an archived request, or rejecting
-            without a reason.
+        ValueError: For an illegal move, a direct move to `WITHDRAWN`, a merged duplicate (unmerge it), an archived
+            request, or rejecting without a reason.
     """
     if request.is_archived:
         raise ValueError("An archived request cannot change status; unarchive it first.")
-    if target == _S.DUPLICATE:
-        raise ValueError("A request becomes a duplicate by being merged into another request.")
+    if target == _S.WITHDRAWN and not via_withdrawal:
+        raise ValueError("A request is withdrawn with Withdraw, which records the reason.")
+    if current.status == _S.REJECTED and has_active_merge(db, request.id):
+        raise ValueError("A request merged into another is restored by unmerging it.")
     check_move(
         db, request.project_id, REQUEST_ARTEFACT_TYPE, current.status.value, target.value, record_id=request.id,
     )
     changes: dict[str, Any] = {"status": target}
-    if target == _S.DECLINED:
+    if target == _S.REJECTED:
         if not comment.strip():
             raise ValueError("A reason is required to reject a request.")
         changes["decline_reason"] = comment.strip()
-    elif current.status == _S.DECLINED:
+    elif current.status == _S.REJECTED:
         changes["decline_reason"] = ""
     note = comment.strip() or (
         f"Status: {request_status_label(current.status.value)} -> {request_status_label(target.value)}."
@@ -268,18 +280,41 @@ def transition_request(
     return apply_new_version(db, request, current, actor, changes=changes, change_note=note)
 
 
-def archive_request(request: EnhancementRequest, actor: User) -> None:
-    """Soft-archives a request."""
-    request.is_archived = True
-    request.archived_at = datetime.now(UTC)
-    request.archived_by = actor.id
+def has_active_merge(db: Session, duplicate_id: uuid.UUID) -> bool:
+    """Whether `duplicate_id` is the duplicate of an active merge (a request Rejected by merging)."""
+    return db.scalar(select(EnhancementRequestMerge.id).where(
+        EnhancementRequestMerge.duplicate_id == duplicate_id, EnhancementRequestMerge.unmerged_at.is_(None),
+    ).limit(1)) is not None
 
 
-def unarchive_request(request: EnhancementRequest) -> None:
-    """Reverses `archive_request`."""
-    request.is_archived = False
-    request.archived_at = None
-    request.archived_by = None
+def set_request_archive_flag(request: EnhancementRequest, actor: User | None, archived: bool) -> None:
+    """Sets or clears the archive flag on a request (no state change)."""
+    request.is_archived = archived
+    request.archived_at = datetime.now(UTC) if archived else None
+    request.archived_by = actor.id if archived and actor is not None else None
+
+
+def archive_request(db: Session, request: EnhancementRequest, actor: User) -> None:
+    """Soft-archives a request: an Accepted one is withdrawn with the reason Archived (`services.withdrawal`), any other
+    only gets the flag.
+
+    Raises:
+        HTTPException: From the withdrawal when the person may not withdraw the request.
+    """
+    from app.services import withdrawal
+
+    if get_current_version(db, request.id).status == _S.ACCEPTED:
+        withdrawal.archive_record(db, actor, REQUEST_ARTEFACT_TYPE, request.id)
+    else:
+        set_request_archive_flag(request, actor, True)
+
+
+def unarchive_request(db: Session, request: EnhancementRequest, actor: User) -> None:
+    """Reverses `archive_request`: a request withdrawn by archiving is reinstated inside the window, any other only loses
+    the flag."""
+    from app.services import withdrawal
+
+    withdrawal.unarchive_record(db, actor, REQUEST_ARTEFACT_TYPE, request.id)
 
 
 def list_project_requests(db: Session, project_id: uuid.UUID, *, include_archived: bool = False) -> list[EnhancementRequest]:

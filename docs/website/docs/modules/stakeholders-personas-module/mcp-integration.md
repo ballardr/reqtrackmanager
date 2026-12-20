@@ -14,7 +14,7 @@ Writes follow the usual MCP write mode: the server must have writes enabled, and
 | --- | --- | --- |
 | List / get | 6 | Listing and fetching Personas, Stakeholders and Stakeholder Needs. |
 | Create / update | 6 | Creating a record (always as Draft) or changing some of its fields. |
-| Activate / retire | 6 | Moving a record between Draft, Active and Retired. |
+| Activate / withdraw | 6 | Moving a record between Draft, Active and Withdrawn. |
 | Relationship reads | 8 | The relationship kinds, the records a relationship can point at, a Stakeholder's or Persona's relationships, who is related to a given Pain Point, Requirement or Decision, who a Stakeholder represents and who has a Need. |
 | Relationship changes | 10 | Adding and removing relationships, "represents" links, "has need" links and "gives rise to" links. |
 | Visibility | 4 | Hiding an organisation Stakeholder or Persona from the project (or showing it again) and reverting to the inherited setting. |

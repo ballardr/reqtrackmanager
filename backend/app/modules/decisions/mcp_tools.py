@@ -62,7 +62,7 @@ AUTHORING_TOOLS: tuple[McpToolDefinition, ...] = (
     McpToolDefinition(
         name="update_decision",
         description=(
-            "Edits a Decision's content. Refused once the Decision is Approved or Superseded; create a new Decision "
+            "Edits a Decision's content. Refused once the Decision is Approved or Withdrawn; create a new Decision "
             "that supersedes it instead."
         ),
         method="PUT", merge=True, path_template=f"{_PREFIX}/{{decision_id}}", params=[_PROJECT, _DECISION, *_CONTENT],

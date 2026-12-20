@@ -69,7 +69,7 @@ export function buildRequest(overrides: Partial<EnhancementRequest> = {}): Enhan
     id: REQUEST_ID, scope: "project", organization_id: ORG_ID, project_id: PROJECT_ID, unique_code: "ENH-001",
     creator_id: "user-1", is_archived: false, archived_at: null, archived_by: null,
     title: "Export the list to Excel", description: "Support asked for a one-click export.",
-    status: "new", allowed_next_statuses: ["under_review", "declined"], owner: null,
+    status: "new", allowed_next_statuses: ["under_review", "rejected"], owner: null,
     external_refs: [], decline_reason: "",
     levels: { impact: "impact-4", confidence: "conf-4", ease: "ease-4", reach: "reach-3", effort: "effort-2" },
     derived_levels: { demand: "demand-2" },
@@ -135,7 +135,7 @@ export function buildLoopRequester(overrides: Partial<LoopRequester> = {}): Loop
 
 export function buildLoop(overrides: Partial<CloseTheLoop> = {}): CloseTheLoop {
   return {
-    request_id: REQUEST_ID, status: "delivered", decline_reason: "", can_record: true,
+    request_id: REQUEST_ID, status: "completed", decline_reason: "", can_record: true,
     requesters: [buildLoopRequester(), buildLoopRequester({ id: "stakeholder-2", label: "Sam Rivera", informed: true, informed_at: "2026-11-03T10:00:00Z", note: "Emailed on release" })],
     informed_count: 1, open_count: 1, pain_points: [], realising_requirements: [], all_requirements_complete: null,
     suggest_delivered: false, ...overrides,

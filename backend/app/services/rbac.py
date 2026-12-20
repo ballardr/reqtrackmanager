@@ -59,6 +59,7 @@ from typing import TypeVar
 from uuid import UUID
 
 from fastapi import Depends, HTTPException, Request, status
+from sqlalchemy import event
 from sqlalchemy import inspect as sa_inspect
 from sqlalchemy import select
 from sqlalchemy.orm import DeclarativeBase, Session, aliased
@@ -1682,10 +1683,27 @@ def lock_row_for_update(db: Session, model: type[DeclarativeBase], row_id: UUID)
     after the lock is taken.
 
     `tests/test_versioned_update_locks.py` fails when a path that writes a next
-    version does not take it first, so a new versioned type cannot skip it.
+    version does not take it first, so a new versioned type cannot skip it. A row this transaction has already locked
+    is not locked again.
     """
+    held: set[tuple[type, UUID]] = db.info.setdefault(_HELD_ROW_LOCKS, set())
+    if (model, row_id) in held:
+        return
     primary_key = sa_inspect(model).primary_key[0]
     db.execute(select(primary_key).where(primary_key == row_id).with_for_update(key_share=True))
+    held.add((model, row_id))
+
+
+#: `Session.info` key of the row locks the open transaction already holds, so a path that locks a row its caller locked
+#: does not repeat the statement (a repeat also discards the request's kept lookups).
+_HELD_ROW_LOCKS = "held_row_locks"
+
+
+@event.listens_for(Session, "after_transaction_end")
+def _forget_held_row_locks(session: Session, _transaction: object) -> None:
+    """Clears the recorded row locks when any transaction or savepoint ends, because a rolled-back savepoint releases the
+    locks taken inside it; a lock requested afterwards is taken again."""
+    session.info.pop(_HELD_ROW_LOCKS, None)
 
 
 def get_project_users_by_role(db: Session, project_id: UUID, role: ProjectRole) -> set[UUID]:

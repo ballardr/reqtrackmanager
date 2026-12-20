@@ -55,6 +55,7 @@ import { useCreatedToast } from "../../hooks/useCreatedToast";
 import { addSharedListFilters } from "../../utils/listFilterParams";
 import { useStrings } from "../../context/TerminologyContext";
 import { labelOptions } from "../../utils/labelOptions";
+import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 
 export function ProjectOpenQuestionsPage() {
   const strings = useStrings();
@@ -70,7 +71,7 @@ export function ProjectOpenQuestionsPage() {
 
   // Filters live in the URL so the list comes back as it was left after a visit to a record.
   const [search, setSearch] = useUrlText("q");
-  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(OPEN_QUESTION_STATUS_LABEL) as OpenQuestionStatus[]);
+  const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(OPEN_QUESTION_STATUS_LABEL) as OpenQuestionStatus[], LEGACY_STATUS_PARAMS);
   const [priorityFilter, setPriorityFilter] = useUrlChoice("priority", Object.keys(OPEN_QUESTION_PRIORITY_LABEL) as OpenQuestionPriority[]);
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const listSort = useListSort("open_questions", OPEN_QUESTION_SORT_KEYS, "code");
@@ -198,7 +199,7 @@ export function ProjectOpenQuestionsPage() {
           emptyState={
             <p className="text-muted">
               {emptyBecauseOfOpenOnly
-                ? "No open Open Questions. Untick Open only to include resolved and withdrawn ones."
+                ? "No open Open Questions. Untick Open only to include completed and cancelled ones."
                 : openQuestions.length > 0
                   ? "No Open Questions match these filters."
                   : "No Open Questions recorded for this project yet."}

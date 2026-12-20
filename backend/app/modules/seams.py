@@ -151,10 +151,13 @@ class LifecyclePolicy:
             like an organisation's requirement: it cannot be turned off. Policies of several profiles are merged by
             union, so one profile never relaxes another.
         skip_forbidden_by: Names of the profiles that forbid skipping steps; any one forbids it for the project.
+        reinstate_window_days: The shortest reinstate window any applicable profile sets (`0` means never), or `None` when
+            none sets one; the shortest wins, so a profile can only shorten what another source allows.
     """
 
     required: Mapping[str, Mapping[str, tuple[str, ...]]] = field(default_factory=dict)
     skip_forbidden_by: tuple[str, ...] = ()
+    reinstate_window_days: int | None = None
 
 
 @dataclass(frozen=True)
@@ -552,8 +555,8 @@ class ReviewDateSchedule:
     (`services.record_reviews`), with the review engine's adapter built for it.
 
     Attributes:
-        closed_statuses: The record's statuses in which no review is due and no reminder is sent (an end state); an
-            archived record is never reminded either.
+        closed_statuses: Further statuses (a working state) in which no review is due and no reminder is sent. A state of
+            an end kind (`LifecycleDefinition.state_kinds`) is always closed; an archived record is never reminded either.
 
     The sub-component that serves the type (`registry.subcomponent_serving`) must also be effective in a project for the
     review date to apply.

@@ -154,7 +154,7 @@ def test_status_archive_and_delete_rules(client, admin_token):
 
     active = client.post(f"{base}/connections/{made['id']}/status", json={"version": 1, "status": "active"}, headers=h)
     assert active.status_code == 200 and active.json()["status"] == "active"
-    assert client.post(f"{base}/connections/{made['id']}/status", json={"version": 1, "status": "retired"}, headers=h).status_code == 409
+    assert client.post(f"{base}/connections/{made['id']}/status", json={"version": 1, "status": "withdrawn"}, headers=h).status_code == 409
     assert client.post(f"{base}/connections/{made['id']}/status", json={"version": 2, "status": "active"}, headers=h).status_code == 409
 
     assert client.post(f"{base}/connections/{made['id']}/archive", headers=h).json()["is_archived"] is True

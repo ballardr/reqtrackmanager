@@ -3,7 +3,7 @@ import { expect, spyOn, userEvent, waitFor, within } from "storybook/test";
 
 import { api } from "../api/client";
 import type { ArtefactLinkCandidate, ArtefactLinkTypeOption, LinkGraph } from "../api/artefactLinks";
-import type { ActionTypeDefinition, ChangeEntry, FileAsset, LinkTypeDefinition, ModuleNavEntry, OrgUser, ProjectRole, RequirementAction, RequirementVersionEntry } from "../api/types";
+import type { ActionResult, ActionTypeDefinition, ChangeEntry, FileAsset, LinkTypeDefinition, ModuleNavEntry, OrgUser, ProjectRole, RequirementAction, RequirementVersionEntry } from "../api/types";
 import {
   buildCandidate, buildGraph, buildGraphNode, buildOption,
 } from "../testing/artefactLinksFixtures";
@@ -51,7 +51,7 @@ function mockRequirementDetailApis(
     linkGraph?: LinkGraph;
     linkOptions?: ArtefactLinkTypeOption[];
     linkCandidates?: ArtefactLinkCandidate[];
-    linkedActions?: RequirementAction[];
+    linkedActions?: (RequirementAction & { result?: ActionResult | null })[];
     projectActions?: RequirementAction[];
     history?: RequirementVersionEntry[];
     // The record's activity timeline (the aside's Activity tab).
@@ -674,13 +674,13 @@ export const RemoveLinkRoutesThroughChangeRequestOnceLinksLocked: Story = {
 export const ActionsCardPopulated: Story = {
   beforeEach: () => {
     mockRequirementDetailApis(["stakeholder"], {}, {
-      linkedActions: [buildRequirementAction({ id: "action-1", unique_code: "ACT-001", title: "Review password reset flow", outcome_status: "completed" })],
+      linkedActions: [{ ...buildRequirementAction({ id: "action-1", unique_code: "ACT-001", title: "Review password reset flow" }), result: { requirement_id: "req-1", result: "passed" as const, note: null, recorded_by: "user-1", recorded_at: "2026-02-01T09:00:00Z" } }],
     });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText(/ACT-001/)).toBeInTheDocument());
-    await expect(canvas.getByText("Completed", { selector: ".badge" })).toBeInTheDocument();
+    await expect(canvas.getByText("Passed", { selector: ".badge" })).toBeInTheDocument();
   },
 };
 
@@ -814,7 +814,7 @@ export const CreateAndLinkActionRoutesThroughChangeRequestOnceLocked: Story = {
 export const UnlinkActionConfirms: Story = {
   beforeEach: () => {
     mockRequirementDetailApis(["stakeholder"], {}, {
-      linkedActions: [buildRequirementAction({ id: "action-1", unique_code: "ACT-001", title: "Review password reset flow", outcome_status: "completed" })],
+      linkedActions: [{ ...buildRequirementAction({ id: "action-1", unique_code: "ACT-001", title: "Review password reset flow" }), result: { requirement_id: "req-1", result: "passed" as const, note: null, recorded_by: "user-1", recorded_at: "2026-02-01T09:00:00Z" } }],
     });
     spyOn(api, "delete").mockResolvedValue(undefined);
   },
@@ -839,7 +839,7 @@ export const UnlinkActionConfirms: Story = {
 export const UnlinkActionRoutesThroughChangeRequestOnceLocked: Story = {
   beforeEach: () => {
     mockRequirementDetailApis(["stakeholder"], { is_locked: true, status: "approved" }, {
-      linkedActions: [buildRequirementAction({ id: "action-1", unique_code: "ACT-001", title: "Review password reset flow", outcome_status: "completed" })],
+      linkedActions: [{ ...buildRequirementAction({ id: "action-1", unique_code: "ACT-001", title: "Review password reset flow" }), result: { requirement_id: "req-1", result: "passed" as const, note: null, recorded_by: "user-1", recorded_at: "2026-02-01T09:00:00Z" } }],
     });
     spyOn(api, "post").mockResolvedValue({});
     spyOn(api, "delete").mockResolvedValue(undefined);

@@ -41,12 +41,12 @@ def test_compliance_module_is_registered_with_org_and_project_roles():
     assert definition.get_router() is not None, "the Standards Management API router is registered"
     assert definition.get_project_router is not None, "the project-scoped assessment router is registered"
     assert definition.get_project_router() is not None
-    assert len(definition.mcp_tools) == 85, (
+    assert len(definition.mcp_tools) == 87, (
         "Twenty-one read-only tools (ten reports and lookups, eleven lists of the records other tools take the "
         "identifiers of) plus the write tools declared by docs/decisions.md's 'Compliance MCP write tools + "
         "generalized AI approval gate' entry, excluding the review-outcome tools (complete_project_review/"
         "complete_standard_review) and the requirement traceability-link tools (the generic artefact-link "
-        "tools cover links) — see module.py's docstring"
+        "tools cover links), plus the two report tools (the assessment report and the roll-up report) — see module.py's docstring"
     )
     assert {tool.name for tool in definition.mcp_tools} >= {
         "submit_requirement_for_approval", "approve_requirement", "reject_requirement",

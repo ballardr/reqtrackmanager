@@ -120,7 +120,7 @@ export const ReviewStepsTurnedOffPromoteDraftToApproved: Story = {
     decision({ status: "draft" }),
     buildDecisionLifecycle({
       disabled: ["proposed", "under_review"], own_disabled: ["proposed", "under_review"], source: "project",
-      transitions: { draft: ["approved", "rejected"], approved: ["superseded"] },
+      transitions: { draft: ["approved", "rejected"], approved: ["withdrawn"] },
     }),
   ),
   play: async ({ canvasElement }) => {
@@ -186,7 +186,7 @@ export const ApprovedIsLockedAndUnEditable: Story = {
     const canvas = within(canvasElement);
     await waitFor(() => expect(canvas.getByText("Adopt PostgreSQL for the new service")).toBeInTheDocument());
     await expect(canvas.queryByRole("button", { name: "Edit" })).not.toBeInTheDocument();
-    await expect(canvas.getByRole("img", { name: /Locked: approved and superseded/ })).toBeInTheDocument();
+    await expect(canvas.getByRole("img", { name: /Locked: approved and withdrawn/ })).toBeInTheDocument();
     await expect(canvas.queryByRole("button", { name: /Next step/ })).not.toBeInTheDocument();
     await expect(canvas.getByText(/new attachments can no longer be added/)).toBeInTheDocument();
   },
