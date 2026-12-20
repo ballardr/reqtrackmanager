@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6 and 7 are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7 and 8 are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-23 / 37 phases complete. Next: Phase 8 (Future State into Strategy: design and sign-off).
+24 / 37 phases complete. Next: Phase 9 (Future State into Strategy: build and migration).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -33,7 +33,7 @@
 | 5 | Traceability: refuse a link that breaks a rule when it is made (option per rule, strict by default) | 12 | [x] |
 | 6 | Project creation: optional modules step | 2 | [x] |
 | 7 | Page groups: Decisions with Open Questions; Strategy with Future States and Guiding Principles | 10, 11 | [x] |
-| 8 | Future State into Strategy: design and sign-off | 13 | [ ] |
+| 8 | Future State into Strategy: design and sign-off | 13 | [x] |
 | 9 | Future State into Strategy: build and migration (after the Phase 8 sign-off and Phase 3c) | 13 | [ ] |
 | 10 | Service user tokens are findable | 8 | [ ] |
 | 11 | MCP tool budget: generic record tools modules register into, presets | 14 | [ ] |
@@ -380,14 +380,15 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 The design assumes the standard Withdrawn state of Phase 3c: the merged type has no `superseded` or `retired` state of its own.
 
 - **Why:** C2: a released type, several mechanisms and a decision of the user are affected.
-- **Risk:** data loss on migration, broken citations of `FST-nnn`, links and reports that name `future_state`.
-- **Outcome:** a signed-off design in `docs/decisions.md` that answers: the union of fields and which are optional; the kind vocabulary (a Strategy type with organisation and project tiers, hiding and restoring as for every vocabulary) and its default rows; code handling (existing `FST-nnn` rows keep their code as a stored code with the counter moved past them, or are renumbered with the old code kept as an alias, as requirements do); how links, tags, placements, comments, files, versions, review dates and baselines move; bundle and template compatibility for files exported before the change; the MCP tool consolidation (75 tools in the module); and the one migration that does it. Released data is migrated, never abandoned.
+- **Risk:** data loss on migration, broken citations of `FUT-nnn`, links and reports that name `future_state`.
+- **Outcome:** a signed-off design in `docs/decisions.md` that answers: the union of fields and which are optional; the kind vocabulary (a Strategy type with organisation and project tiers, hiding and restoring as for every vocabulary) and its default rows; code handling (existing `FUT-nnn` rows keep their code as a stored code with the counter moved past them, or are renumbered with the old code kept as an alias, as requirements do); how links, tags, placements, comments, files, versions, review dates and baselines move; bundle and template compatibility for files exported before the change; the MCP tool consolidation (75 tools in the module); and the one migration that does it. Released data is migrated, never abandoned.
 - **Tests:** none (design); the design lists the tests of Phase 9.
+- **Done 2026-12-21:** see `docs/decisions.md` ("Phase 8, Future State into Strategy: design"). **Decided (User):** a prefix per Strategy type (`FUT-nnn` kept and continued, a generic `code_prefix` on type lists), the Future State roles merge into the Strategy roles with the widening reported, the Future State REST routes and MCP tools are retired with page addresses redirecting, and the Objective becomes optional (required per type by policy). The existing prefix is `FUT`, not `FST`.
 
 ### Phase 9. Future State into Strategy: build and migration
 
 - **Why and risk:** as Phase 8.
-- **Outcome:** as designed, after Phase 3c so Future State rows are migrated once, directly to the final shape. One migration creates the final shape and moves rows, versions, comments, files, links, placements and tags; `future_state` is removed from the registered types, search, record tables, scaling probes, perf generators, summaries, reports, MCP tools (skill and module reference regenerated), the e2e and demo seeds, the docs and the glossary.
+- **Outcome:** as designed in `docs/decisions.md` ("Phase 8, Future State into Strategy: design"), after Phase 3c so Future State rows are migrated once, directly to the final shape. Also built: the generic `services/record_type_merge.py` with its completeness test, `ModuleDefinition.retired_artefact_types`, and the `code_prefix` extra column on type lists with counters per prefix. One migration creates the final shape and moves rows, versions, comments, files, links, placements and tags; `future_state` is removed from the registered types, search, record tables, scaling probes, perf generators, summaries, reports, MCP tools (skill and module reference regenerated), the e2e and demo seeds, the docs and the glossary.
 - **Tests:** migration up and down on a populated database (counts, codes, links, versions); round trip of a project and an organisation bundle exported before the change; every registry completeness test (`test_search`, record tables, probes, generators, long text, bundles) passes with the type gone; Playwright of creating and linking a Strategy of the former kind.
 
 ### Phase 10. Service user tokens are findable (item 8)

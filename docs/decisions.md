@@ -26535,3 +26535,177 @@ No table, column or enum is added; a group is registration data, so there is no 
 ### Verification
 
 Backend: `tests/test_nav_groups.py` (consistency of declarations, the declared groups and their order, the wire shape, the names catalogue while members are on and off) beside `test_nav_labels.py`, `test_module_names.py`, `test_module_frontend_integration.py` and the Context & Strategy navigation test. Frontend: Storybook stories for `navGroups`, the rail (`Layout`) and the Strategies and Open questions lists. Browser: `e2e-workflows/page-groups.spec.ts` (rail entries, tabs across two modules, deep link and back link, rename and fallback); the four specifications that opened a list from its former rail entry (Strategies, Future states, Guiding principles, and the navigation sub-component specification) now go through the group.
+
+## Platform review, December 2026 (second review): Phase 8, Future State into Strategy: design (2026-12-21)
+
+Design only; no code changed. **Sign-off:** the four open questions were answered by the User on 2026-12-21 (rows tagged User below); every other row is an Agent choice that Phase 9 builds unless the User changes it at the [R] Review. Corrects the plan: the Future State code prefix is `FUT` (`FUT-001`), not `FST`.
+
+### What changes
+
+A Future State becomes a **Strategy of the type "Future state"**. One record type (`strategy`), one table pair, one route set, one lifecycle; a **Strategy type** list (an organisation list a project can hide from and add to, as Decision Types) says which kind a record is and carries its code prefix.
+
+```mermaid
+flowchart LR
+    subgraph BEFORE["Before"]
+        S1["strategy: Strategy, StrategyVersion, StrategyFile"]
+        F1["future_state: FutureState, FutureStateVersion, FutureStateFile"]
+    end
+    subgraph AFTER["After"]
+        S2["strategy: Strategy, StrategyVersion, StrategyFile"]
+        T["Strategy types: organisation list, project hide and add"]
+        S2 -->|"version.strategy_type"| T
+    end
+    S1 --> S2
+    F1 -->|"same ids, type string retyped"| S2
+    T --> D1["Strategy (no prefix: STR)"]
+    T --> D2["Future state (prefix FUT)"]
+```
+
+### Fields: the union
+
+Every field is on every Strategy; nothing is hidden by type (**Prefer the flexible reading**). Column names are Strategy's (released); Future State's names are accepted on input as aliases.
+
+| Strategy type | Future State | Merged field | Notes |
+| --- | --- | --- | --- |
+| `objective` (required) | none | `objective` | Optional (User, see below). Existing Future States migrate with an empty objective. |
+| `current_state` | `current_state` | `current_state` | Same text. |
+| `desired_future_state` | `desired_state` | `desired_future_state` | Alias `desired_state`. |
+| `expected_outcomes` | `outcomes` | `expected_outcomes` | Alias `outcomes`. |
+| `measures_of_success` | `success_measures` | `measures_of_success` | Alias `success_measures`. |
+| `constraints` | `constraints` | `constraints` | Same text. |
+| `rationale`, `priority`, `time_horizon` | none | same | Future States migrate with `priority` Medium and `time_horizon` Medium term, as a Strategy created without them. |
+| none | `target_date` | `target_date` | New nullable column. **A person's calendar date** (a plain `date`, their own day). |
+| none | `assumptions` | `assumptions` | New nullable Markdown column; declared in `long_text.py`. |
+| none | none | `strategy_type` (new) | On the **version**, see "Where the type is held". |
+
+### The Strategy type list
+
+- A `TypeVocabulary` (`services/type_vocabulary.py`) with `subtype_of="strategy"`, `inherit_from_ancestors=True` and the extra column `code_prefix`. Tables `strategy_type_definitions` (organisation) and `project_strategy_types` (override, local row, passthrough row), shaped as `decision_type_definitions` and `project_decision_types`; routes and panels are the shared registrar and `ProjectTypeVocabularyPanel`, so hide and restore, bundles and templates follow with no per-module code.
+- **Default rows** seeded for every organisation: **Strategy** (no prefix) and **Future state** (prefix `FUT`). A migration creates them for existing organisations; a new organisation is seeded as every vocabulary is. An organisation may add, rename, reorder, disable or remove types; a type referenced by a record or named by an approval policy cannot be removed or renamed (the existing `SubtypeInUse` guard).
+- **Nested projects (Decided by: Agent):** fallback on, as Decision Types. A child project with no types of its own shows its nearest ancestor's, then the organisation's; the list is not seeded per project.
+- **Where the type is held (Decided by: Agent):** on `StrategyVersion` (`org_strategy_type_id` for an organisation-scoped record, `project_strategy_type_id` for a project-scoped one, a CHECK that exactly the column matching the record's scope is set). A reclassification is then an ordinary versioned edit: an approved record that changes type makes a new version that goes through the approval of the **new** type, so a type change can never sidestep a type-specific approval policy. The record's sub-type for approval, required-field and rule checks is the current version's type name (`ModuleDefinition.record_subtypes["strategy"]`). A stored code never changes with a type change (`FUT-003` stays `FUT-003` if retyped).
+
+### Codes: a prefix per type (User)
+
+The User chose a prefix per type over keeping `FUT` as a stored code. Built as a generic mechanism, not a Strategy special case:
+
+- A vocabulary with `code_prefix` as an extra column gives each type an optional prefix (2 to 5 upper-case letters, `code_rules.record_prefix_error`). A record of a type **with** a prefix is numbered `PREFIX-nnn` from a counter keyed `strategy:PREFIX`; a type **without** one uses the record type's own prefix and counter (`STR`, key `strategy`). `generate_unique_code` gains `subtype_prefix`; a counter is per prefix, so changing a type's prefix never reuses a number of that prefix, and numbers of one prefix are shared by every type using it.
+- The type's explicit prefix is **not** subject to the organisation or project code-prefix overrides of the record type (the type list is where it is set). The prefixes of types join the uniqueness check of `services.code_prefixes` (a type prefix may not equal another type's effective prefix or a project or organisation code in the same scope).
+- **Migration:** the counter rows `future_state` become `strategy:FUT` (taking the higher value if one exists); an organisation or project override of the `future_state` prefix (`ADR`-style) becomes the `code_prefix` of the **Future state** type (organisation row, or the project's override row); every stored `FUT-nnn` is kept. The unique code constraint per project and organisation is unchanged.
+- Other vocabularies can adopt `code_prefix` later (a Decision Type "ADR"); none is built now.
+
+### Roles and permissions (User: merge, report the widening)
+
+| Today | After | Handling |
+| --- | --- | --- |
+| `future_state_owner`, `future_state_approver` (project) | `strategy_owner`, `strategy_approver` | Holders (users, groups, project groups, managed grants, approval-policy role lists) move to the Strategy role; a duplicate of the same principal and scope is dropped. |
+| `org_future_state_owner`, `org_future_state_approver` | `org_strategy_owner`, `org_strategy_approver` | As above. |
+| Custom role permission `future_state:<level>:` | `strategy:<level>:` | Duplicates within a role dropped. |
+
+**Widening:** a principal that held a Future State role and not the matching Strategy role at the same scope and entity gains it. Before the roles are moved, the migration writes **one audit event per organisation** (no actor, the system) listing those principals by id and role, and the count goes to the migration log; `docs/decisions.md` for Phase 9 records the number found on the demonstration and test data. This is an access-control change: Phase 9 re-reads `docs/soc2/policies/access-control-policy.md` (least privilege, item 1) and records the identify, verify, remediate result.
+
+### Configuration of the two types, merged: never looser
+
+Per-type configuration rows keyed by `future_state` and by `strategy` meet in one type. One rule for every table (**Decided by: Agent**): **the merge never loosens a setting for either kind; where both types had a row and the table cannot hold them apart, the stricter value applies to the merged type, and the migration writes one audit event per owner naming each setting it tightened.**
+
+| Table family | Merge |
+| --- | --- |
+| Approval policy (`governance_approval_policies` and its group and role rows), baseline required fields (`governance_baseline_required_fields`) | These tables hold a `subtype`. The Future State row becomes a row with `subtype = "Future state"`; the Strategy row stays whole-type. The type-specific row wins for its type (the existing rule), so a Future State keeps exactly its own policy; a Future State that had none now falls under the Strategy whole-type row (stricter or equal, listed as tightened). |
+| Lifecycle settings and requirements, skip settings and policies, approval separation, review policy, self approvals | One row per type: both exist, the stricter applies (a state required by either stays required, the shorter review interval, separation required by either); one exists, it applies to both. |
+| Governance link review policy, traceability rules (`source_type`, far-end target types, `artefact_type_link_rules`), traceability exceptions, baseline items, saved report and search definitions | Retyped to `strategy`; a rule or filter that named `future_state` carries `subtype "Future state"` (rules have a source and target sub-type). A saved definition that cannot hold a sub-type keeps the type and is listed. |
+| Module sub-component switches (`future_state`, `strategy`) in project and organisation default tables | One switch `strategy`: on if either was on. Where only `future_state` was on, the project's **Strategy** type is hidden (the organisation default hide mechanism), where only `strategy` was on the **Future state** type is hidden, so a project never gains the ability to create a kind it had off; existing records stay visible. |
+
+### Retyping the shared tables: one generic helper
+
+`services/record_type_merge.py` (plain SQL against table names, as `end_state_migration.py`) moves a record type into another and is the only place that knows the list. It copies rows into the target tables **with their ids and version ids**, so every table keyed by the pair `(artefact type, id)` needs only its type string changed and no id is remapped. Each table is a `RetypeSpec(table, columns, conflict)` with a conflict rule (`move`, `max` for counters, `stricter` for settings, `drop` for a duplicate subscription).
+
+| Group | Tables and columns retyped |
+| --- | --- |
+| Links | `artefact_links.source_type`, `target_type`; `artefact_type_link_rules`; `change_request_proposed_links.other_type`; `baseline_items.item_type` (and its snapshot, read through the legacy aliases) |
+| Shared record tables | `artefact_tags`, `artefact_placements`, `record_comments` (files and reactions follow by comment id), `record_comment_pins`, `record_outcomes` (`artefact_type`, `successor_type`), `record_reviews`, `record_self_approvals`, `subscriptions.entity_type`, `external_references`, `traceability_exceptions.artefact_type` |
+| History and notices | `audit_events.entity_type`, `notifications.entity_type` |
+| Numbering and prefixes | `project_sequence_counters`, `organization_sequence_counters` (to `strategy:FUT`), `project_code_prefixes`, `organization_code_prefixes` (to the type's `code_prefix`) |
+| Configuration | The families of the table above |
+
+- **A test makes the list complete:** it reads every column of every table whose name ends `artefact_type`, `entity_type`, `item_type`, `other_type`, `source_type`, `target_type` or `successor_type` and fails for one that is neither in the helper's list nor named with a reason, so a merge cannot silently leave rows pointing at a type that no longer exists.
+- **Registry extension (generic):** `ModuleDefinition.retired_artefact_types: dict[str, RetiredArtefactType(into, subtype)]` (`future_state` into `strategy` with sub-type "Future state"). Every place that reads a record type string **from input** resolves a retired name through `registry.resolve_retired_type`: an API filter, a bundle, an import file, a saved report or rule, a link written by an older client. No core file names `future_state`.
+
+### Bundles, files and templates exported before the change
+
+| Input | Handling |
+| --- | --- |
+| Project and organisation bundles with a `future_states` section | Imported as Strategies of the type "Future state" through `import_late` hooks of the module (the section key is a retired name). The target's type list gets the type if it has none (a project-local row with prefix `FUT`); an import numbers records afresh (existing rule), so a bundle code is information only. |
+| Bundle links, tags and placements naming `future_state` | Resolved through `resolve_retired_type`. |
+| Bundles written after the change | Section `strategies` with each record's `strategy_type` (a name) and a `strategy_types` section (the vocabulary with the project's hidden defaults). Template classification: `strategy_types` is a configuration key; Strategy records are record keys with a reset, as today. |
+| CSV and spreadsheet files of Future States | The Strategy import accepts the Future State column names as aliases and a `type` column; a blank type means "Strategy". Export adds the `type` column (header key `type`). |
+| Baseline snapshots (JSON) of Future States | Read by the Strategy snapshot provider through the same aliases; stored snapshots are never rewritten. |
+
+### Released interfaces retired (User)
+
+Recorded as deliberate retirements with this reason: one record type has one surface.
+
+| Interface | After |
+| --- | --- |
+| REST `/projects/{id}/modules/context_strategy/future-states` (14 routes) and the organisation twins | Removed. The Strategy routes take `strategy_type_id` on create and update, a `type` filter on lists, and return `strategy_type_id`, `strategy_type_name`, `target_date` and `assumptions`. |
+| MCP: 14 Future State tools (`list/get/create/update/propose/submit/send_back/approve/activate/retire/supersede` and relationship and supersession) | Removed. The Strategy tools take the type; tools for the type list are added with the vocabulary (the module reference and skill are regenerated). The module's tool count falls by about 12. |
+| Page addresses `/…/future-states` and `/…/future-states/:id` | Redirect to the Strategy list filtered to the type and to `/…/strategies/:id` (the id is the same). |
+| Role keys, permission atoms, notification type keys | Mapped as the roles section says; no key is accepted on input after the move except where a saved definition or bundle carries it (above). |
+
+### What is built, listed for Phase 9
+
+- **Registry:** remove `future_state` from artefact types, sub-components (merged), roles, search, record tables, scaling probes, perf generators and `profiles.yaml` (bump the profile version, fold the ratio into `strategy` with a type mix), summaries, review dates, copiers, lifecycles, bundle hooks, report fields, nav entries (the Strategy group has two tabs), `registeredArtefactTypes.json`, `creatableRecordTypes.json`.
+- **Backend:** models and one migration (create the type tables and seed defaults, add the columns, copy the Future State rows, versions and files, retype every table, merge the configuration, move the roles, seed hidden types, drop the Future State tables; the downgrade restores Future State rows from records of the type "Future state" and loses `target_date` and `assumptions` on any other record, stated in its docstring); `record_type_merge.py`; `retired_artefact_types`; vocabulary `code_prefix`; counters by prefix; edits and service functions of the Future State removed or folded; `_shared`, `edits`, `schemas`, `health`, `export`, `activity_links` (one supersession).
+- **Frontend:** `StrategyFormModal` and the detail page show the type field (first, with `help`) and every union field; `ProjectFutureStatesPage`, `FutureStateDetailPage`, `FutureStateFormModal`, `OrgFutureStatesPanel` and their stories removed; Strategy lists gain the Type filter, an optional Type column and sort; type administration panels for the organisation and a project (the shared vocabulary panels); redirects for the old addresses; `QuickLinkField`, `TagField` and `help` per the standing rules.
+- **Seeds and docs:** demonstration and e2e seeds create Future states as Strategies of the type; `docs/modules.md`, the docs website pages of the module, the glossary, the architecture document, the style guide's page-group example and `perf` documentation.
+
+### Tests Phase 9 adds
+
+| Area | Test |
+| --- | --- |
+| Migration | Up and down on a populated database: row, version, file, comment and link counts, ids kept, `FUT-nnn` codes kept, counters continue, a link between a Strategy and a Future State intact, a baseline item and an audit event retyped, a hidden type per the sub-component rule. |
+| Configuration | For each table family: a Future State only row, a Strategy only row, both with a stricter and a looser side; the result never loosens and is listed. |
+| Roles | A Future State approver who was not a Strategy approver is reported and then holds the role; no duplicate rows; custom role atoms renamed. |
+| Helper | The completeness test (every type-string column covered), the conflict rules, idempotence. |
+| Codes | A prefixed type numbers from its own counter, a change of prefix never reuses a number, prefix uniqueness against other types and project codes, the migrated override of the old prefix. |
+| Input | A bundle exported before the change round-trips (project and organisation); a CSV of Future States imports; a filter, a saved rule and a link naming `future_state` resolve; the removed routes are 404 and the MCP tool list has none. |
+| Registry | Every completeness test passes with the type gone: search, record tables, probes and write ceilings, generators, long text, bundles, copy, placement, record codes, module names, nav groups. |
+| Interface | Storybook for the form, detail page, list and type panels (with `LongText`); Playwright: create a Strategy of each type, retype it, hide a type in a project, follow an old address, link a Future state to a Requirement. |
+
+### Decisions
+
+| Decision | Choice and reason | Tag |
+| --- | --- | --- |
+| Merge Future State into Strategy as a type | As D2; this design is the sign-off it required. | User |
+| Code handling | **A prefix per type** (`code_prefix` on the type list, a counter per prefix), stored `FUT-nnn` codes kept. Chosen over keeping `FUT` as a stored code only (recommended: cheaper) because the User wants new Future states to read `FUT-nnn`; the cost is the generic prefix mechanism above. | User |
+| Roles | Merge into the Strategy roles and report who gains rights. Recommended and chosen over pinning by type (extra generated policy rows) and over keeping both role pairs. | User |
+| Released API | Retire the REST routes and MCP tools; redirect page addresses. Recommended and chosen over filtered aliases. | User |
+| Objective | Optional for every type, required per type by the existing required-fields policy. Recommended and chosen. A Strategy created without an objective is allowed after the change unless a policy requires it (a loosening of a form rule, not of an approval or access control). | User |
+| Type held on the version, not the record | A reclassification is a versioned, approved change; policies read the current version's type. | Agent |
+| Ids and version ids kept | Retyping needs no id remap in any shared table; a baseline's version reference stays valid. | Agent |
+| Union of fields, none hidden by type | Prefer the flexible reading; a type that wants fewer fields is served by required-field policy, not by hiding. | Agent |
+| Configuration merge rule | Never looser; stricter applies where a table cannot hold both; audited per owner. A tightening is safe to ship; a loosening would be an unreviewed access or approval change. | Agent |
+| Sub-component merge | One switch; the kind a project had off is hidden, so no project gains a capability. | Agent |
+| Legacy names | Accepted on input through `retired_artefact_types` and column aliases; never produced on output. | Agent |
+| Downgrade | Restores records of the type "Future state"; loses the two new columns on others; stated in the migration. | Agent |
+| Nested projects | Fallback on for Strategy types, no per-project seeding (the Decision Types reading). | Agent |
+| Bundle classification | `strategy_types` is configuration, Strategy rows are records with a reset, as today. | Agent |
+
+### Challenges to the request
+
+- **Cost.** The merge removes a second route set, ~14 tools, one page set and one lifecycle, and gives the organisation one list to extend (a "Vision", "Roadmap" kind needs no code). It costs a released-data migration across about 30 shared tables and the generic prefix mechanism the User chose; the helper and the completeness test are what make that safe and reusable (Phase 13 renames a state kind the same way).
+- **Per-kind prefix is the most expensive of the three code options.** Chosen with the cost stated; it is built generically, so it is not paid again by another vocabulary.
+- **Rights widen for some holders.** Reported, not hidden; a project that needs the old separation can use an approval policy limited to the type "Future state".
+
+### Nested projects, bundles and module boundary
+
+Checked: the new project-scoped table (`project_strategy_types`) decides fallback above; every new table and column has its bundle and template classification above and a round-trip test; no core file imports the module (`retired_artefact_types`, `code_prefix` and `record_type_merge` are generic registry and service extension points); no core enum gains a value.
+
+### Security review (identify, verify, remediate)
+
+| Area | Check | Result |
+| --- | --- | --- |
+| Access control | The role merge widens approval for some holders. | Reported per organisation in an audit event; the User chose it; re-read against the access control policy in Phase 9. |
+| Approval gate | A type change could sidestep a type-specific approval policy. | Type on the version; a changed type on an approved record is a new version that needs approval under the new type's policy. |
+| Tenant isolation | A type list or prefix could leak across organisations. | Types are organisation-owned; a prefix is checked only within its scope; a successor and a link target stay in the same organisation (existing check). |
+| Input | A bundle or file carrying the retired name or a hostile prefix. | The retired name resolves only through the registry; a prefix passes `record_prefix_error` and the uniqueness check; unknown types are skipped with the existing warning. |
+| Data loss | The migration copies rows into another table. | Same ids, counts compared before the old tables drop, one transaction, tested up and down. |
