@@ -2575,6 +2575,14 @@ export interface OrgAdvancedSettings {
  * to avoid colliding with this file's own pre-existing `ModuleNavEntry`
  * interface below (a different concept: "one currently-enabled module", as
  * returned by `GET /projects/{id}/enabled-modules`). */
+/** The page group a navigation entry belongs to (backend `app.modules.registry.NavGroup`): entries that share a `key`
+ * are one rail entry labelled `label`, and their pages share a tab strip in `order`. */
+export interface ManifestNavGroup {
+  key: string;
+  label: string;
+  order: number;
+}
+
 export interface ManifestNavEntry {
   nav_label: string;
   nav_path: string;
@@ -2589,6 +2597,8 @@ export interface ManifestNavEntry {
   /** For one page serving several sub-components: the entry is hidden only while every key listed
    * here is disabled. Absent/empty: no such condition. */
   sub_components_any?: string[];
+  /** The page group the entry belongs to; absent or `null` for an entry of its own. */
+  group?: ManifestNavGroup | null;
 }
 
 export interface ModuleFrontendManifest {
@@ -2615,6 +2625,8 @@ export interface ModuleFrontendManifest {
   nav_sub_component?: string | null;
   /** `ManifestNavEntry.sub_components_any` for this manifest's own primary entry. */
   nav_sub_components_any?: string[];
+  /** `ManifestNavEntry.group` for this manifest's own primary entry. */
+  nav_group?: ManifestNavGroup | null;
 }
 
 /** `enabled` is the hard floor: `false` means no project of this organisation may use this module, and no

@@ -339,6 +339,15 @@ What doesn't change: `SidePanel` keeps its one remaining job — the one the rea
 
 **A module adds a tab to an existing page, not a navigation entry, when it answers the same question** (Governance health beside Stages on Project status; registration in `docs/modules.md`, `projectPageTabs`). The page keeps the tab in its address (`?view=`), draws no strip while only its own view applies, and its navigation entry carries a tooltip listing every tab with one line each, so a person looking for the added view can find it. A link that means one view names it in the address (a stage notification opens `?view=stages`). A setting whose results appear on the tab says so in its `help`.
 
+## Pattern: page groups
+
+**Lists of related record types share one navigation entry and one tab strip** when a person moves between them as one working area (Decisions with Open questions; Strategies with Future states and Guiding principles). A module declares the group on its navigation entry (`NavGroup`), never in a core file; each list page passes `useNavGroupTabs(projectId)`'s `tabs` and `contentProps` to `ListPageLayout`, as People and Needs do with `PeopleTabs`.
+
+- **One rail entry, named for the group**, opening the first member in effect; it stays marked on every member's page. A group with one member in effect is that member's own entry, with no strip (a single tab says nothing).
+- **Each tab is its own route** (the page keeps its title, filters, columns and actions), so a deep link, a record's back link and the kept list position belong to the member, not the group.
+- **Tab names are the members' navigation names**, so a project's rename of a member shows on its tab; the group itself is renamed under Navigation names.
+- **Not a mixed list.** A tab is never an All view across record types: that needs its own list shape with paging, sort, filter and export.
+
 ## Pattern: status colour
 
 *(New 2026-09-13 — Platform review 2026-09, Phase 4.)*

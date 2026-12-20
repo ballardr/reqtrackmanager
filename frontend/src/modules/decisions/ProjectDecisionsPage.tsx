@@ -25,6 +25,7 @@ import { api } from "../../api/client";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
+import { useNavGroupTabs } from "../../hooks/useNavGroupTabs";
 import { ListPageLayout } from "../../components/ListPageLayout";
 import { PrincipalBadge } from "../../components/PrincipalBadge";
 import { Spinner } from "../../components/Spinner";
@@ -62,6 +63,7 @@ const DECISION_SORT_KEYS = ["unique_code", "title", "type", "status", "owner", .
 export function ProjectDecisionsPage() {
   const strings = useStrings();
   const { projectId } = useParams<{ projectId: string }>();
+  const groupTabs = useNavGroupTabs(projectId ?? "");
   const { user } = useAuth();
   const commitQuickLinks = useCommitQuickLinks(projectId ?? "", "decision");
   const commitTags = useCommitTags(projectId ?? "", "decision");
@@ -173,6 +175,8 @@ export function ProjectDecisionsPage() {
       <ListPageLayout
         title="Decisions"
         columnChooser={shown.chooser}
+        tabs={groupTabs.tabs}
+        contentProps={groupTabs.contentProps}
         records={{ projectId, recordType: "decision", filters: filterParams().toString(), onImported: reloadDecisions }}
         actions={
           <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>

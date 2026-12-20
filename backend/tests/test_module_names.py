@@ -25,7 +25,7 @@ from app.modules.registry import get_lifecycles, get_module_registry
 PROPER = frozenset({"Structurizr", "Mermaid", "Jira", "ServiceNow", "Gitea", "OpenID", "Markdown"})
 
 #: A navigation entry that is not a plural list: it names an area, or a group of people.
-NAV_NOT_PLURAL = frozenset({"People", "Traceability"})
+NAV_NOT_PLURAL = frozenset({"People", "Traceability", "Strategy"})
 
 #: A sub-component that is a view or an area rather than a list of records.
 SUBCOMPONENT_NOT_PLURAL = frozenset({"Governance health", "Cross-project traceability", "Organisation-level request inbox"})
@@ -73,6 +73,9 @@ def test_navigation_entries_are_plural_sentence_case_or_the_module_name() -> Non
                 bad.append(f"{key}: '{label}' is not sentence case")
             elif label not in names and label not in NAV_NOT_PLURAL and not label.endswith("s"):
                 bad.append(f"{key}: '{label}' is not plural")
+            group = entry.group
+            if group is not None and label not in {group.label} | NAV_NOT_PLURAL and not is_sentence_case(group.label, allowed=names):
+                bad.append(f"{key}: group '{group.label}' is not sentence case")
     assert not bad, bad
 
 

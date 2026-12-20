@@ -67,7 +67,9 @@ test.describe("Context & Strategy: create -> propose -> approve -> activate a Fu
     // Navigate into the project's "Future State" nav entry. `exact: true` disambiguates from the header's user-menu
     // link, whose display name ("E2E Context Strategy FS Admin") contains the same substring.
     await page.goto(`/projects/${project.id}`);
-    await page.getByRole("link", { name: "Future states", exact: true }).click();
+    // The rail entry "Strategy" is the group of Strategies, Future states and Guiding principles; Future states is its tab.
+    await page.getByRole("link", { name: "Strategy", exact: true }).click();
+    await page.getByRole("tab", { name: "Future states", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/future-states(?:\\?.*)?$`));
 
     // --- Create the Future State and open its detail page.

@@ -13,6 +13,7 @@ import { api } from "../../api/client";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
+import { useNavGroupTabs } from "../../hooks/useNavGroupTabs";
 import { ListPageLayout } from "../../components/ListPageLayout";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import { Spinner } from "../../components/Spinner";
@@ -46,6 +47,7 @@ import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 export function ProjectStrategiesPage() {
   const strings = useStrings();
   const { projectId } = useParams<{ projectId: string }>();
+  const groupTabs = useNavGroupTabs(projectId ?? "");
   const navigate = useNavigate();
   const commitQuickLinks = useCommitQuickLinks(projectId ?? "", "strategy");
   const commitTags = useCommitTags(projectId ?? "", "strategy");
@@ -124,6 +126,8 @@ export function ProjectStrategiesPage() {
       <ListPageLayout
         title="Strategies"
         columnChooser={shown.chooser}
+        tabs={groupTabs.tabs}
+        contentProps={groupTabs.contentProps}
         records={{ projectId, recordType: "strategy", filters: filterParams().toString(), onImported: reloadStrategies }}
         actions={
           <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>

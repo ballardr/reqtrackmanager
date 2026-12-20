@@ -6,6 +6,8 @@ import { buildRecordColumns } from "../../testing/recordTablesFixtures";
 import { expectHeaderOrdersText } from "../../testing/sortHelpers";
 import { buildProject, buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { ProjectOpenQuestionsPage } from "./ProjectOpenQuestionsPage";
+import type { ModuleNavEntry } from "../../api/types";
+import { groupedModules } from "../../testing/navGroupFixtures";
 import type { OpenQuestion } from "./types";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
 
@@ -21,8 +23,9 @@ function question(overrides: Partial<OpenQuestion> = {}): OpenQuestion {
   };
 }
 
-function mockPageApis(questions: OpenQuestion[]) {
+function mockPageApis(questions: OpenQuestion[], modules: ModuleNavEntry[] = []) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === `/api/v1/projects/${PROJECT_ID}/enabled-modules`) return modules;
     if (path.endsWith("/records/open_question/columns")) return buildRecordColumns({ label: "Open questions" });
     if (path === `/api/v1/projects/${PROJECT_ID}`) return buildProject({ id: PROJECT_ID, organization_id: "org-1" });
     if (path.startsWith(`/api/v1/projects/${PROJECT_ID}/modules/context_strategy/open-questions`)) return questions;
@@ -201,5 +204,18 @@ export const DueColumnIsOptionalAndOnByDefault: Story = {
     await expect(within(table).queryByRole("columnheader", { name: "Due" })).not.toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Show the default columns" }));
     await expect(within(table).getByRole("columnheader", { name: "Due" })).toBeInTheDocument();
+  },
+};
+
+/** Open questions share a tab strip with Decisions (a page of another module), its own tab selected. */
+export const ShowsTheDecisionsGroupTabs: Story = {
+  parameters: { query: "?open=0" },
+  beforeEach: () => mockPageApis(QUESTIONS, groupedModules(PROJECT_ID)),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const tabs = await canvas.findAllByRole("tab");
+    await expect(tabs.map((tab) => tab.textContent)).toEqual(["Decisions", "Open questions"]);
+    await expect(canvas.getByRole("tab", { name: "Open questions" })).toHaveAttribute("aria-selected", "true");
+    await expect(canvas.getByRole("heading", { level: 1, name: "Open questions" })).toBeInTheDocument();
   },
 };

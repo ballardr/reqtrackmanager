@@ -14,6 +14,7 @@ import { api } from "../../api/client";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
+import { useNavGroupTabs } from "../../hooks/useNavGroupTabs";
 import { ListPageLayout } from "../../components/ListPageLayout";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import { Spinner } from "../../components/Spinner";
@@ -47,6 +48,7 @@ import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 export function ProjectGuidingPrinciplesPage() {
   const strings = useStrings();
   const { projectId } = useParams<{ projectId: string }>();
+  const groupTabs = useNavGroupTabs(projectId ?? "");
   const navigate = useNavigate();
   const commitQuickLinks = useCommitQuickLinks(projectId ?? "", "guiding_principle");
   const commitTags = useCommitTags(projectId ?? "", "guiding_principle");
@@ -125,6 +127,8 @@ export function ProjectGuidingPrinciplesPage() {
       <ListPageLayout
         title="Guiding principles"
         columnChooser={shown.chooser}
+        tabs={groupTabs.tabs}
+        contentProps={groupTabs.contentProps}
         records={{ projectId, recordType: "guiding_principle", filters: filterParams().toString(), onImported: reloadGuidingPrinciples }}
         actions={
           <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>

@@ -83,7 +83,7 @@ test.describe("project nav: sub-components, order and scrolling", () => {
     await painPoints.click();
     await expect(painPoints).toHaveAttribute("aria-checked", "false");
     await expect(navLink(page, "Pain points")).toHaveCount(0);
-    await expect(navLink(page, "Strategies")).toBeVisible();
+    await expect(navLink(page, "Strategy")).toBeVisible();
 
     await painPoints.click();
     await expect(painPoints).toHaveAttribute("aria-checked", "true");
@@ -97,7 +97,7 @@ test.describe("project nav: sub-components, order and scrolling", () => {
     const names = await navLinkNames(page);
     expect(names.slice(-2)).toEqual(["Project history", "Project admin"]);
     expect(names.indexOf("Open questions")).toBeLessThan(names.indexOf("Project history"));
-    expect(names.indexOf("Requirements due for review")).toBeLessThan(names.indexOf("Strategies"));
+    expect(names.indexOf("Requirements due for review")).toBeLessThan(names.indexOf("Strategy"));
   });
 
   test("the rail list scrolls on its own and keeps clear of the collapse toggle, expanded and collapsed", async ({ page }) => {

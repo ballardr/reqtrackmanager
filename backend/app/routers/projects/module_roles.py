@@ -38,6 +38,7 @@ from app.schemas.org import (
     ModuleNavEntryOut,
     ModuleRoleAssign,
     ModuleRoleDefinitionOut,
+    NavGroupOut,
     ProjectModuleEnablementOut,
     ProjectModuleEnablementUpdate,
     ProjectModuleSubComponentEnablementUpdate,
@@ -139,12 +140,14 @@ def list_project_enabled_modules(
                         nav_icon=entry.nav_icon,
                         sub_component=entry.sub_component,
                         sub_components_any=list(entry.sub_components_any),
+                        group=NavGroupOut.model_validate(entry.group) if entry.group else None,
                     )
                     for entry in manifest.additional_nav_entries
                 ],
                 nav_icon=manifest.nav_icon,
                 nav_sub_component=manifest.nav_sub_component,
                 nav_sub_components_any=list(manifest.nav_sub_components_any),
+                nav_group=NavGroupOut.model_validate(manifest.nav_group) if manifest.nav_group else None,
             )
         disabled_sub_components = [
             sub.key for sub in definition.sub_components

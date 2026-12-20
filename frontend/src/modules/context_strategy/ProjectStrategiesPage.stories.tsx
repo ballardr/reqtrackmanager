@@ -6,6 +6,8 @@ import { buildRecordColumns } from "../../testing/recordTablesFixtures";
 import { expectHeaderOrdersText } from "../../testing/sortHelpers";
 import { buildProject, buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { ProjectStrategiesPage } from "./ProjectStrategiesPage";
+import type { ModuleNavEntry } from "../../api/types";
+import { groupedModules } from "../../testing/navGroupFixtures";
 import type { Strategy } from "./types";
 import { openListMenu, chooseExport } from "../../testing/listActionsMenu";
 
@@ -23,8 +25,9 @@ function strategy(overrides: Partial<Strategy> = {}): Strategy {
   };
 }
 
-function mockPageApis(strategies: Strategy[]) {
+function mockPageApis(strategies: Strategy[], modules: ModuleNavEntry[] = []) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
+    if (path === `/api/v1/projects/${PROJECT_ID}/enabled-modules`) return modules;
     if (path.endsWith("/records/strategy/columns")) return buildRecordColumns({ label: "Strategies" });
     if (path === `/api/v1/projects/${PROJECT_ID}`) return buildProject({ id: PROJECT_ID, organization_id: "org-1" });
     if (path.startsWith(`/api/v1/projects/${PROJECT_ID}/modules/context_strategy/strategies`)) return strategies;
@@ -70,6 +73,29 @@ export const OpenCreateModal: Story = {
     await userEvent.click(canvas.getByRole("button", { name: "New Strategy" }));
     // `StrategyFormModal` portals to `document.body`.
     await expect(within(document.body).getByRole("heading", { name: "New Strategy (project)" })).toBeInTheDocument();
+  },
+};
+
+/** The page shares a tab strip with Future states and Guiding principles, its own tab selected, and the list is the active tab's panel. */
+export const ShowsTheStrategyGroupTabs: Story = {
+  beforeEach: () => mockPageApis([strategy()], groupedModules(PROJECT_ID)),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const tabs = await canvas.findAllByRole("tab");
+    await expect(tabs.map((tab) => tab.textContent)).toEqual(["Strategies", "Future states", "Guiding principles"]);
+    await expect(canvas.getByRole("tab", { name: "Strategies" })).toHaveAttribute("aria-selected", "true");
+    const panel = canvas.getByRole("tabpanel");
+    await expect(within(panel).getByText("Lead the regional market")).toBeInTheDocument();
+  },
+};
+
+/** Without the other members there is no strip. */
+export const ShowsNoTabsForALoneMember: Story = {
+  beforeEach: () => mockPageApis([strategy()], groupedModules(PROJECT_ID, ["future_state", "guiding_principle"])),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByText("Lead the regional market");
+    await expect(canvas.queryByRole("tablist")).not.toBeInTheDocument();
   },
 };
 

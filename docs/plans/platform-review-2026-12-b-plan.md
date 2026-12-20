@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5 and 6 are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6 and 7 are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-22 / 37 phases complete. Next: Phase 7 (page groups: Decisions with Open Questions; Strategy with Future States and Guiding Principles).
+23 / 37 phases complete. Next: Phase 8 (Future State into Strategy: design and sign-off).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -32,7 +32,7 @@
 | 4b | Governance profiles force and set project configuration (apply and lock on the Phase 4 registry) | 17 | [x] |
 | 5 | Traceability: refuse a link that breaks a rule when it is made (option per rule, strict by default) | 12 | [x] |
 | 6 | Project creation: optional modules step | 2 | [x] |
-| 7 | Page groups: Decisions with Open Questions; Strategy with Future States and Guiding Principles | 10, 11 | [ ] |
+| 7 | Page groups: Decisions with Open Questions; Strategy with Future States and Guiding Principles | 10, 11 | [x] |
 | 8 | Future State into Strategy: design and sign-off | 13 | [ ] |
 | 9 | Future State into Strategy: build and migration (after the Phase 8 sign-off and Phase 3c) | 13 | [ ] |
 | 10 | Service user tokens are findable | 8 | [ ] |
@@ -373,6 +373,7 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Risk:** a cross-module import, or a mixed list that reads every record type (a new query shape that grows with the project).
 - **Outcome:** a generic `group` (key, label, order) on a module's navigation entries, on the backend manifest and `TierAModuleDefinition`. The rail draws one entry per group, linking to the first member whose module and part are on; the pages of a group share a tab strip (the style guide's `Tabs`), so a group with one member in effect looks as before. Groups: **Decisions** (Decisions, Open Questions) and **Strategy** (Strategy, Future States, Guiding Principles; Future States becomes a filter of Strategy if Phase 9 is built). Routes, detail pages, codes and links are unchanged. An **All** tab is built from the record summary provider only if it adds no new per-type query (D6).
 - **Tests:** rail entries with each module and part on and off; deep links and back links (`RecordHeader back`); Storybook; Playwright; list position kept per tab.
+- **Done 2026-12-20:** see `docs/decisions.md` ("Phase 7, page groups") and `docs/modules.md` section 4l42. **Reading (Agent):** no **All** tab (D6's condition is not met: a mixed list needs its own cross-module list mechanism); a group has its own Navigation names row (`group:<key>`); the rail item keeps the key of the group's first declared member.
 
 ### Phase 8. Future State into Strategy: design (item 13)
 

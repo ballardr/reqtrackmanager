@@ -74,6 +74,7 @@ from app.modules.registry import (
     ModuleProjectBundleHooks,
     ModuleRoleDefinition,
     ModuleSubComponentDefinition,
+    NavGroup,
     PerfDatasetGenerator,
     PrincipalReference,
     SeedHook,
@@ -97,6 +98,10 @@ def _id_param(artefact_name: str, description: str) -> dict:
 
 def _comment_param(description: str, *, required: bool = False) -> dict:
     return {"name": "comment", "type": "string", "required": required, "in": "body", "description": description}
+
+
+# Strategies, Future states and Guiding principles share one rail entry and one tab strip.
+_STRATEGY_GROUP = NavGroup(key="strategy", label="Strategy", order=0)
 
 
 def _principal_references() -> tuple[PrincipalReference, ...]:
@@ -768,12 +773,14 @@ MODULE_DEFINITION = ModuleDefinition(
         nav_path=f"/projects/{{project_id}}/modules/{CONTEXT_STRATEGY_MODULE_KEY}/strategies",
         nav_icon="compass",
         nav_sub_component="strategy",
+        nav_group=_STRATEGY_GROUP,
         additional_nav_entries=(
             ModuleNavEntry(
                 nav_label="Future states",
                 nav_path=f"/projects/{{project_id}}/modules/{CONTEXT_STRATEGY_MODULE_KEY}/future-states",
                 nav_icon="telescope",
                 sub_component="future_state",
+                group=NavGroup(key="strategy", label="Strategy", order=1),
             ),
             ModuleNavEntry(
                 nav_label="Pain points",
@@ -786,12 +793,14 @@ MODULE_DEFINITION = ModuleDefinition(
                 nav_path=f"/projects/{{project_id}}/modules/{CONTEXT_STRATEGY_MODULE_KEY}/guiding-principles",
                 nav_icon="anchor",
                 sub_component="guiding_principle",
+                group=NavGroup(key="strategy", label="Strategy", order=2),
             ),
             ModuleNavEntry(
                 nav_label="Open questions",
                 nav_path=f"/projects/{{project_id}}/modules/{CONTEXT_STRATEGY_MODULE_KEY}/open-questions",
                 nav_icon="circle-help",
                 sub_component="open_question",
+                group=NavGroup(key="decisions", label="Decisions", order=1),
             ),
         ),
     ),

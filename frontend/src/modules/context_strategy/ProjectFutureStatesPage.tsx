@@ -18,6 +18,7 @@ import { api } from "../../api/client";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
+import { useNavGroupTabs } from "../../hooks/useNavGroupTabs";
 import { ListPageLayout } from "../../components/ListPageLayout";
 import { ScopedRecordCode } from "../../components/ScopedRecordCode";
 import { Spinner } from "../../components/Spinner";
@@ -52,6 +53,7 @@ import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 export function ProjectFutureStatesPage() {
   const strings = useStrings();
   const { projectId } = useParams<{ projectId: string }>();
+  const groupTabs = useNavGroupTabs(projectId ?? "");
   const navigate = useNavigate();
   const commitQuickLinks = useCommitQuickLinks(projectId ?? "", "future_state");
   const commitTags = useCommitTags(projectId ?? "", "future_state");
@@ -137,6 +139,8 @@ export function ProjectFutureStatesPage() {
       <ListPageLayout
         title="Future states"
         columnChooser={shown.chooser}
+        tabs={groupTabs.tabs}
+        contentProps={groupTabs.contentProps}
         records={{ projectId, recordType: "future_state", filters: filterParams().toString(), onImported: reloadFutureStates }}
         actions={
           <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>

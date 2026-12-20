@@ -293,6 +293,26 @@ class ModuleSubComponentDefinition:
 
 
 @dataclass(frozen=True)
+class NavGroup:
+    """A page group: nav-rail entries that share one rail entry and one tab strip.
+
+    Entries of the same `key` (from one module or several) are drawn as a single rail entry labelled `label`, which
+    opens the first member whose module and sub-component are in effect; the pages of the members share a tab strip
+    in `order`. A group with one member in effect looks like an ungrouped entry. Entries naming the same `key` must
+    carry the same `label` (`nav_group_problems`).
+
+    Attributes:
+        key: Stable group key, unique across modules (`"decisions"`, `"strategy"`).
+        label: The rail entry's name, in sentence case.
+        order: This entry's place among the group's members, lowest first; breaks ties by registration order.
+    """
+
+    key: str
+    label: str
+    order: int = 0
+
+
+@dataclass(frozen=True)
 class ModuleNavEntry:
     """One additional nav-rail entry a Tier A ("installed") module contributes
     beyond the manifest's primary `nav_label`/`nav_path` pair, so a module
@@ -316,6 +336,8 @@ class ModuleNavEntry:
         sub_components_any: For one page serving several sub-components: the
             entry is hidden only while every listed key is disabled. Combined
             with `sub_component` it needs both conditions.
+        group: The page group this entry belongs to (`NavGroup`), or `None` for an entry of its own. The rail draws
+            one entry per group and the pages of its members share a tab strip.
     """
 
     nav_label: str
@@ -323,6 +345,7 @@ class ModuleNavEntry:
     nav_icon: str = "puzzle"
     sub_component: str | None = None
     sub_components_any: tuple[str, ...] = ()
+    group: NavGroup | None = None
 
 
 @dataclass(frozen=True)
@@ -368,6 +391,7 @@ class ModuleFrontendManifest:
             defaults to `"puzzle"`.
         nav_sub_component: `ModuleNavEntry.sub_component` for the primary entry.
         nav_sub_components_any: `ModuleNavEntry.sub_components_any` for the primary entry.
+        nav_group: `ModuleNavEntry.group` for the primary entry.
     """
 
     tier: Literal["installed", "remote", "federated"]
@@ -380,6 +404,7 @@ class ModuleFrontendManifest:
     nav_icon: str = "puzzle"
     nav_sub_component: str | None = None
     nav_sub_components_any: tuple[str, ...] = ()
+    nav_group: NavGroup | None = None
 
     def __post_init__(self) -> None:
         if self.tier == "remote":
@@ -428,6 +453,7 @@ class ModuleFrontendManifest:
             ModuleNavEntry(
                 nav_label=self.nav_label, nav_path=self.nav_path, nav_icon=self.nav_icon,
                 sub_component=self.nav_sub_component, sub_components_any=self.nav_sub_components_any,
+                group=self.nav_group,
             ),
             *self.additional_nav_entries,
         )
@@ -3462,6 +3488,38 @@ def build_registry(*, force: bool = False) -> dict[str, ModuleDefinition]:
 
     _registry_cache = registry
     return registry
+
+
+def nav_group_problems(registry: Mapping[str, ModuleDefinition] | None = None) -> list[str]:
+    """Describes every inconsistency between the page groups the modules declare.
+
+    Entries that share a group key must agree on its label, and the entries of one group must not share an `order`,
+    so the tab strip and the rail entry read the same wherever the members come from.
+
+    Args:
+        registry: The modules to check; the merged registry when omitted.
+
+    Returns:
+        One sentence per problem; empty when the groups are consistent.
+    """
+    modules = registry if registry is not None else get_module_registry()
+    labels: dict[str, str] = {}
+    orders: dict[tuple[str, int], str] = {}
+    problems: list[str] = []
+    for module_key, definition in modules.items():
+        manifest = definition.frontend_manifest
+        if manifest is None:
+            continue
+        for entry in manifest.all_nav_entries():
+            group = entry.group
+            if group is None:
+                continue
+            if labels.setdefault(group.key, group.label) != group.label:
+                problems.append(f"Page group {group.key!r} has two labels: {labels[group.key]!r} and {group.label!r}.")
+            holder = orders.setdefault((group.key, group.order), f"{module_key}:{entry.nav_path}")
+            if holder != f"{module_key}:{entry.nav_path}":
+                problems.append(f"Page group {group.key!r} gives order {group.order} to {holder!r} and {module_key}:{entry.nav_path!r}.")
+    return problems
 
 
 def get_module_registry() -> dict[str, ModuleDefinition]:

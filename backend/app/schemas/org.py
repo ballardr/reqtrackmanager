@@ -376,6 +376,16 @@ class OrgAdvancedSettingsUpdate(BaseModel):
     allow_imported_approval_state: bool = True
 
 
+class NavGroupOut(BaseModel):
+    """Wire shape of `app.modules.registry.NavGroup`: the page group a navigation entry belongs to."""
+
+    model_config = {"from_attributes": True}
+
+    key: str
+    label: str
+    order: int = 0
+
+
 class ManifestNavEntryOut(BaseModel):
     """Wire shape of one `app.modules.registry.ModuleNavEntry` — one of a
     Tier A module's `additional_nav_entries` (Context & Strategy
@@ -391,6 +401,7 @@ class ManifestNavEntryOut(BaseModel):
     nav_icon: str = "puzzle"
     sub_component: str | None = None
     sub_components_any: list[str] = []
+    group: NavGroupOut | None = None
 
 
 class ModuleFrontendManifestOut(BaseModel):
@@ -414,6 +425,7 @@ class ModuleFrontendManifestOut(BaseModel):
     nav_icon: str = "puzzle"
     nav_sub_component: str | None = None
     nav_sub_components_any: list[str] = []
+    nav_group: NavGroupOut | None = None
 
 
 class OrgModuleOut(BaseModel):

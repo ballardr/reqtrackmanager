@@ -13,7 +13,7 @@ from __future__ import annotations
 import uuid
 
 from app.models.custom_role import CustomRoleDefinition, CustomRolePermission, UserCustomRoleGrant
-from app.modules.registry import ModuleNavEntry, get_frontend_manifest
+from app.modules.registry import ModuleNavEntry, NavGroup, get_frontend_manifest
 from app.services.permissions import encode_permission
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project, login
 
@@ -537,6 +537,7 @@ def test_frontend_manifest_registers_the_strategy_nav_entry():
             nav_path=f"/projects/{{project_id}}/modules/{MODULE_KEY}/future-states",
             nav_icon="telescope",
             sub_component="future_state",
+            group=NavGroup(key="strategy", label="Strategy", order=1),
         ),
         ModuleNavEntry(
             nav_label="Pain points",
@@ -549,14 +550,17 @@ def test_frontend_manifest_registers_the_strategy_nav_entry():
             nav_path=f"/projects/{{project_id}}/modules/{MODULE_KEY}/guiding-principles",
             nav_icon="anchor",
             sub_component="guiding_principle",
+            group=NavGroup(key="strategy", label="Strategy", order=2),
         ),
         ModuleNavEntry(
             nav_label="Open questions",
             nav_path=f"/projects/{{project_id}}/modules/{MODULE_KEY}/open-questions",
             nav_icon="circle-help",
             sub_component="open_question",
+            group=NavGroup(key="decisions", label="Decisions", order=1),
         ),
     )
+    assert manifest.nav_group == NavGroup(key="strategy", label="Strategy", order=0)
 
 
 def test_enabled_modules_reports_each_nav_entrys_sub_component_and_the_disabled_ones(client, admin_token):

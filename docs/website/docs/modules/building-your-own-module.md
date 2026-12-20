@@ -155,6 +155,8 @@ Because this is compiled directly into the same frontend bundle, the module's ow
 | `artefactPaths` | Where each of the module's record types has its page, so the shared Links panel can link to it | Nothing — resolved by artefact type |
 | `artefactStatusLabels` | Display labels for each record type's status, so the Links panel shows a linked record's status without a raw value | Nothing — resolved by artefact type |
 
+**Page groups.** A module's navigation entries (`ModuleFrontendManifest` and `ModuleNavEntry` on the backend) may carry a `NavGroup` (`key`, `label`, `order`). Entries with the same group key, from one module or several, are drawn as one navigation entry named by the group, opening the first member whose module and part are on; each member's list page shows the members as tabs through `useNavGroupTabs`, passed to `ListPageLayout`'s `tabs` and `contentProps`. A group with one member in effect looks like that member. Members must agree on the group's label and take different orders.
+
 Every one of these follows the same shape: the module hands the host a `render` function (typed per field in `frontend/src/modules/types.ts`), and the host page — `App.tsx`, `Layout.tsx`, `OrgAdminPage.tsx`, `OrgOverviewPage.tsx`, `ProjectOverviewPage.tsx`, or `RequirementDetailPage.tsx`, depending on the field — never imports a specific module's own components, only ever the generic `ReactNode` it was handed back. A module needing a new kind of UI surface the table above doesn't already cover should get a new field added to `TierAModuleDefinition` for it, generic across every module, rather than a one-off import of that module into the relevant core file.
 
 ## Module-contributed MCP tools

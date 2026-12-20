@@ -16,6 +16,7 @@ why it stays core; the second refers to several modules, so it tests a core mech
 | `backend/tests/test_link_type_can_create.py` | stakeholders | the Links panel create answer is a core mechanism; a Stakeholder Need is one of the types checked |
 | `backend/tests/test_markdown_images.py` | decisions | Markdown pictures are a core mechanism; a Decision is the sample record with attachments of its own |
 | `backend/tests/test_module_mcp_tools.py` | compliance | the module tool manifest is a core mechanism; Compliance supplies the sample tools |
+| `backend/tests/test_nav_groups.py` | context_strategy | page groups are a core navigation mechanism spanning modules; Context & Strategy is the sample module |
 | `backend/tests/test_nav_labels.py` | decisions | navigation names are a core mechanism; a Decisions entry is the sample module key |
 | `backend/tests/test_one_comment_system.py` | decisions | the comment store is a core mechanism for every record type; a Decision is the sample module record |
 | `backend/tests/test_org_scoped_record_codes.py` | stakeholders | organisation-owned record codes are a core mechanism; the organisation-owned types of two modules are the samples |
@@ -29,6 +30,7 @@ why it stays core; the second refers to several modules, so it tests a core mech
 | `frontend/src/components/ReportFigureProjectsDialog.stories.tsx` | context_strategy | the dialog is a core component; a Context & Strategy report figure is the sample |
 | `tests/playwright/tests/clear-control.spec.ts` | stakeholders | the clear control is a core component; a Persona is the sample record with an owner |
 | `tests/playwright/tests/e2e-workflows/external-references-surfaces.spec.ts` | stakeholders | external references are a core mechanism; a Persona is the sample record |
+| `tests/playwright/tests/e2e-workflows/page-groups.spec.ts` | context_strategy | page groups are a core navigation mechanism spanning two modules; Context & Strategy and Decisions are the sample modules |
 | `tests/playwright/tests/e2e-workflows/report-layout-record-images.spec.ts` | context_strategy | the record-images report block is a core mechanism; Pain Points are the sample records |
 | `tests/playwright/tests/lifecycle-skip.spec.ts` | context_strategy | skipping lifecycle steps is a core mechanism; a Pain Point is the sample record |
 | `tests/playwright/tests/tags/record-labels-menu.spec.ts` | stakeholders | record labels are a core mechanism; a Persona is the sample record |
@@ -62,7 +64,9 @@ why it stays core; the second refers to several modules, so it tests a core mech
 | `backend/tests/test_server_admin_isolation.py` | compliance, decisions |
 | `backend/tests/test_tags.py` | context_strategy, decisions, stakeholders |
 | `backend/tests/test_versioned_update_locks.py` | context_strategy, risk_management, stakeholders |
+| `frontend/src/components/Layout.stories.tsx` | compliance, context_strategy, decisions |
 | `frontend/src/testing/lazyContributions.stories.tsx` | architecture, compliance |
+| `frontend/src/testing/navGroupFixtures.ts` | context_strategy, decisions |
 | `perf/loadgen/scenarios.py` | decisions, traceability |
 | `scripts/check_every_column_sortable.py` | traceability, workflow_capture |
 | `scripts/check_headed_section.py` | compliance, context_strategy, stakeholders |

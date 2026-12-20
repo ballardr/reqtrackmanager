@@ -4853,6 +4853,24 @@ flowchart LR
 
 - **Not shown.** A module the organisation has off or is not entitled to is omitted, as on the project's Modules screen. A hold that only the template's own records would create is not in the stand-in, so the create request is the authority: it refuses the switch and the dialog shows the message.
 
+### 4l42. Page groups: one rail entry and one tab strip for related lists
+
+A navigation entry (`ModuleFrontendManifest.nav_group`, `ModuleNavEntry.group`) may name a `NavGroup(key, label, order)`. Entries that share a key, from one module or from several, are one rail entry named `label`; the members' list pages share a tab strip in `order`. Each member keeps its own route, list, detail page, code and links, so a group changes only how its lists are reached. A core file names no module: the rail and the strips are built from the enabled-modules list (`frontend/src/modules/navGroups.ts`).
+
+```mermaid
+flowchart LR
+    M1["Module A: entry, group Decisions order 0"] --> G["Group Decisions"]
+    M2["Module B: entry, group Decisions order 1"] --> G
+    G --> R["One rail entry: opens the first member in effect"]
+    G --> T["Tab strip on each member's list page"]
+```
+
+- **In effect.** A member counts while its module is on for the project and its sub-component is not off. With two or more members in effect the rail draws one entry and each list page draws the strip (`useNavGroupTabs`, passed to `ListPageLayout` as `tabs` and `contentProps`). With one, that member is an ordinary entry under its own name, with no strip.
+- **Keys.** The rail entry keeps the item key of the group's first declared member, so a saved rail layout that placed that member still places the group; a layout entry of another member is dropped. The group is named `group:<key>` in the navigation names (`services/nav_labels.py`), listed only while two or more members are in effect; a member is named by its route and the name titles its tab and page.
+- **Declarations agree.** `registry.nav_group_problems` fails (`backend/tests/test_nav_groups.py`) a key with two labels or two members in one `order`.
+- **Groups declared.** Decisions (Decisions, Open questions: two modules) and Strategy (Strategies, Future states, Guiding principles). Pain points are not grouped.
+- **No All tab.** A mixed list over several record types would need a cross-module list extension with the paging, sort, filter, export and import every list has; none exists, so no group has one (`docs/decisions.md`, page groups).
+
 ---
 
 ## Where to go next

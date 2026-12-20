@@ -172,7 +172,7 @@ def module_matrix() -> str:
     rows = []
     for key, module in _modules().items():
         manifest = module.frontend_manifest
-        rail = 1 + len(manifest.additional_nav_entries) if manifest else 0
+        rail = len({e.group.key if e.group else e.nav_path for e in manifest.all_nav_entries()}) if manifest else 0
         roles = module.roles
         rows.append(
             (
@@ -270,7 +270,7 @@ def navigation_matrix() -> str:
         manifest = module.frontend_manifest
         entries = []
         if manifest:
-            entries = [manifest.nav_label, *(e.nav_label for e in manifest.additional_nav_entries)]
+            entries = [e.nav_label + (f" ({e.group.label} group)" if e.group else "") for e in manifest.all_nav_entries()]
         sections = [s.name for s in module.configuration_sections]
         subs = [s.name for s in module.sub_components]
         rows.append((key, "; ".join(entries), "; ".join(sections), "; ".join(subs)))

@@ -24,6 +24,7 @@ import { useUiPreference } from "../hooks/useUiPreference";
 import { resolveNavIcon } from "../modules/navIcons";
 import { projectPageTabs } from "../modules/projectPageTabs";
 import type { ProjectNavItem } from "../navigation/projectNav";
+import { moduleRailEntries } from "../modules/navGroups";
 import { installedModules } from "../modules/registry";
 import { AnnouncementBanner } from "./AnnouncementBanner";
 import { AppFooter } from "./AppFooter";
@@ -148,32 +149,16 @@ function LayoutShell({ children }: { children: ReactNode }) {
         { key: "actions", to: `/projects/${projectId}/actions`, label: navLabel(`/projects/${projectId}/actions`, strings.nav.actions), icon: <CheckSquare size={16} /> },
         { key: "files", to: `/projects/${projectId}/files`, label: navLabel(`/projects/${projectId}/files`, strings.files.title), icon: <Files size={16} /> },
         { key: "reviews-due", to: `/projects/${projectId}/reviews-due`, label: navLabel(`/projects/${projectId}/reviews-due`, strings.reviews.projectTitle), icon: <Clock size={16} /> },
-        ...enabledModules.flatMap((moduleEntry) => {
-          const manifest = moduleEntry.frontend_manifest;
-          if (!manifest) return [];
-          const entries = [
-            {
-              nav_label: manifest.nav_label, nav_path: manifest.nav_path, nav_icon: manifest.nav_icon,
-              sub_component: manifest.nav_sub_component, sub_components_any: manifest.nav_sub_components_any,
-            },
-            ...(manifest.additional_nav_entries ?? []),
-          ];
-          // An entry whose sub-component is off for this project is hidden: its API routes 404, so the
-          // link would lead to a page that cannot load. A page serving several sub-components
-          // (`sub_components_any`) goes only when all of them are off. Generic; no module is named here.
-          const disabled = moduleEntry.disabled_sub_components ?? [];
-          const visible = (entry: (typeof entries)[number]) =>
-            (!entry.sub_component || !disabled.includes(entry.sub_component)) &&
-            (!entry.sub_components_any?.length || entry.sub_components_any.some((key) => !disabled.includes(key)));
-          return entries.filter(visible).map((entry) => {
-            const EntryIcon = resolveNavIcon(entry.nav_icon);
-            return {
-              key: `${moduleEntry.module_key}:${entry.nav_path}`,
-              to: entry.nav_path,
-              label: navLabel(entry.nav_path, entry.nav_label),
-              icon: <EntryIcon size={16} />,
-            };
-          });
+        // A page group (`modules/navGroups.ts`) is one entry that opens its first member in effect.
+        ...moduleRailEntries(enabledModules).map((entry) => {
+          const EntryIcon = resolveNavIcon(entry.icon);
+          return {
+            key: entry.key,
+            to: entry.to,
+            label: navLabel(entry.nameKey, entry.label),
+            icon: <EntryIcon size={16} />,
+            alsoActiveOnPaths: entry.memberPaths,
+          };
         }),
         ...(showProjectStatus
           ? [{ key: "stage-phases", to: `/projects/${projectId}/stage-phases`, label: navLabel(`/projects/${projectId}/stage-phases`, strings.stagePhases.title), icon: <Layers size={16} />, help: statusHelp }]

@@ -26483,3 +26483,55 @@ No new table: the choice is the project's existing module state, which already t
 Backend: `tests/test_project_creation_modules.py` (15 tests: defaults, template, floor, hold, parts, nothing stored, authorisation, applied switches and audit, refusals roll back) beside `test_project_module_enablement.py`, `test_module_hold.py`, `test_templates.py` and `test_template_content.py`. Frontend: `ProjectCreationModulesStep` stories (starting state, locked row, only what changed, parts follow the module, long text) and the `ProjectListPage` stories (two steps, chosen modules sent, Create on Details sends none, no step without the right). Playwright: `e2e-workflows/project-creation-modules.spec.ts`.
 
 Browser regression: the specifications that open the New project dialog (about 360 tests) ran with two workers on a temporary database; 16 failed under that load, and all but four passed when rerun alone. Of the four, `dashboard-navigation.spec.ts` (three tests) needs the demonstration dataset, which that database does not hold, and `fourth-review-display.spec.ts` passed on its own rerun (about 29 s against a 30 s limit, unchanged by this phase). No failure involved the dialog.
+
+## Platform review, December 2026 (second review): Phase 7, page groups (2026-12-20)
+
+### What was built
+
+| Area | Outcome |
+| --- | --- |
+| Registration | `NavGroup(key, label, order)` on `ModuleNavEntry.group` and `ModuleFrontendManifest.nav_group` (backend), the wire shapes `ManifestNavGroup` and `nav_group` (frontend). `registry.nav_group_problems` reports a key with two labels or two members in one place. |
+| Rail | `modules/navGroups.ts` (`moduleRailEntries`) folds the members in effect into one rail entry that opens the first of them and stays marked on every member's page; `Layout.tsx` draws what it returns and names no module. |
+| Pages | `hooks/useNavGroupTabs` gives each member's list page the shared `Tabs` strip (each tab its own route) and the panel attributes of its list column. Wired into the Decisions, Open questions, Strategies, Future states and Guiding principles lists. |
+| Names | A group's rail entry is `group:<key>` in Navigation names (listed only while two or more members are in effect); members keep their own keys and names. |
+| Groups | **Decisions** (Decisions, Open questions: two modules) and **Strategy** (Strategies, Future states, Guiding principles). Pain points stay alone. |
+| Docs | `docs/modules.md` §4l42, the style guide's "Pattern: page groups", the architecture note, the Context & Strategy, Decision Management, module-building and Navigation names pages of the docs website. |
+
+```mermaid
+flowchart LR
+    DM["Decisions module: Decisions, order 0"] --> GD["Group Decisions"]
+    CS1["Context & Strategy: Open questions, order 1"] --> GD
+    CS2["Context & Strategy: Strategies 0, Future states 1, Guiding principles 2"] --> GS["Group Strategy"]
+    GD --> RAIL["Rail: one entry per group"]
+    GS --> RAIL
+    GD --> TABS["Tab strip on each member's list"]
+    GS --> TABS
+```
+
+### Decisions
+
+| Decision | Choice and reason | Tag |
+| --- | --- | --- |
+| An All tab (D6: only if it costs no new query shape) | **Not built.** A mixed list over several record types needs a cross-module list extension with paging, sort, filter, column chooser, export and import; the record summary providers return unpaged, unfiltered lists and would be a second, weaker list beside each member's own. The tab strip is of lists, not a mixed view. Revisit if a generic mixed-list mechanism is wanted. | Agent |
+| Rail item key of a group | The key of the group's first declared member, so a saved rail layout that placed that member still places the group. A layout entry of another member is dropped (it names an entry that no longer exists), and the group stands at the first member's default position when none matches. | Agent |
+| Renaming a group | The rail entry is named by its own key (`group:<key>`), not by a member, so a rename of "Decisions" to "ADRs" keeps working for a project that has the group and keeps naming the member's tab. Without it, a name given to the Decisions entry before this change would stop applying to the rail. | Agent |
+| Label of the Strategy group | "Strategy" (an area, in the plural-name check's list of exceptions), because the first tab is already "Strategies". | Agent |
+| Group with one member in effect | The member's own entry and name, no strip; a tab strip of one says nothing. As the plan's wording. | User (plan) |
+| Future states in the Strategy group | Stay a tab until the Future State merge (Phase 9) changes them; the group declaration is the only thing that then changes. | Agent |
+| Group order across modules | An explicit `order` on each member, not module registration order, so Decisions precedes Open questions whatever order the modules load in. | Agent |
+
+### Nested projects, bundles and module boundary
+
+No table, column or enum is added; a group is registration data, so there is no nested-project fallback or bundle section to decide. Navigation names already travel in the bundles under their keys; a `group:<key>` name is validated against the registry like any other (an unknown group in an import is skipped with the existing warning). Core files read the manifest generically; the two modules declare their own groups (`modules/decisions/module.py`, `modules/context_strategy/module.py`).
+
+### Security review (identify, verify, remediate)
+
+| Area | Check | Result |
+| --- | --- | --- |
+| Module visibility | The group's rail entry, its tabs and its Navigation names row are built only from modules and parts the project has in effect, so a group never shows a member the organisation has off or the project has switched off; the organisation's catalogue lists a group only from modules the organisation has on. | Tested (`test_nav_groups.py`, stories, `page-groups.spec.ts`). |
+| Authorisation | No route or permission changed; a tab is a link to an existing route that keeps its own module gate. | Reviewed. |
+| Names | A group name passes the same validation as any navigation name (length, plain text, known key) and is audited by key only. | Tested. |
+
+### Verification
+
+Backend: `tests/test_nav_groups.py` (consistency of declarations, the declared groups and their order, the wire shape, the names catalogue while members are on and off) beside `test_nav_labels.py`, `test_module_names.py`, `test_module_frontend_integration.py` and the Context & Strategy navigation test. Frontend: Storybook stories for `navGroups`, the rail (`Layout`) and the Strategies and Open questions lists. Browser: `e2e-workflows/page-groups.spec.ts` (rail entries, tabs across two modules, deep link and back link, rename and fallback); the four specifications that opened a list from its former rail entry (Strategies, Future states, Guiding principles, and the navigation sub-component specification) now go through the group.

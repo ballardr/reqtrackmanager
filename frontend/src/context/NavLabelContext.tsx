@@ -6,7 +6,7 @@
  * page's title and a record page's back link read one answer (hooks in `NavLabelValue.ts`).
  *
  * Design decisions: names are looked up by route path, not key (the server returns each entry's resolved path with its
- * name and every page knows its own list path). Only an entry with an override is stored; a path with none keeps the
+ * name and every page knows its own list path); a page group's entry, which has no route, is looked up by its key. Only an entry with an override is stored; a path with none keeps the
  * built-in text its caller passes. Outside a project, while loading or after a failed load no override applies.
  * `refreshNavLabels` lets the administration panel show a saved change without a reload.
  *
@@ -40,7 +40,8 @@ export function NavLabelProvider({ projectId, children }: { projectId: string | 
       if (cancelled) return;
       const names: NamesByPath = {};
       for (const item of body.items) {
-        if (item.effective && item.path) names[normaliseNavPath(item.path)] = item.effective;
+        // A page group's entry has no route; its key (`group:<key>`) names it.
+        if (item.effective) names[normaliseNavPath(item.path ?? item.key)] = item.effective;
       }
       setLoaded({ forId: projectId, names });
     }).catch(() => {

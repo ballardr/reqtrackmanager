@@ -6,6 +6,7 @@ import { api } from "../api/client";
 import type { ProjectMemberRoleVisibility } from "../api/memberRoleVisibility";
 import type { ClientConfig, ManagedGroup, ModuleNavEntry, Organization, Project, ProjectListItem, PublicPolicy, ServerAccess, ServerSettings, SystemVersion } from "../api/types";
 import { ThemeProvider } from "../context/ThemeContext";
+import { groupedModules } from "../testing/navGroupFixtures";
 import { buildProjectVisibility } from "../testing/memberRoleVisibilityFixtures";
 import { roundButtonViolations } from "../testing/roundButtons";
 import { buildProject, buildPublicPolicy, buildUser, withAuth, withRouter, withStatefulAuth } from "../testing/storybook-helpers";
@@ -500,6 +501,40 @@ export const HidesPrimaryNavEntryOfDisabledSubComponent: Story = {
     const canvas = within(canvasElement);
     await canvas.findByRole("link", { name: "Beta" });
     await expect(canvas.queryByRole("link", { name: "Alpha" })).not.toBeInTheDocument();
+  },
+};
+
+/** Members of a page group are one rail entry named for the group; it opens the first member and stays active on every member's page. */
+export const FoldsAPageGroupIntoOneRailEntry: Story = {
+  decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter(`/projects/${PROJECT.id}/modules/context_strategy/future-states`)],
+  beforeEach: () => {
+    mockLayoutApis(DEFAULT_CLIENT_CONFIG, groupedModules(PROJECT.id));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const strategy = await canvas.findByRole("link", { name: "Strategy" });
+    await expect(strategy).toHaveAttribute("href", `/projects/${PROJECT.id}/modules/context_strategy/strategies`);
+    await expect(strategy).toHaveClass("active");
+    await expect(canvas.getByRole("link", { name: "Decisions" })).toHaveAttribute("href", `/projects/${PROJECT.id}/modules/decisions`);
+    await expect(canvas.getByRole("link", { name: "Decisions" })).not.toHaveClass("active");
+    await expect(canvas.getByRole("link", { name: "Pain points" })).toBeInTheDocument();
+    for (const member of ["Strategies", "Future states", "Guiding principles", "Open questions"]) {
+      await expect(canvas.queryByRole("link", { name: member })).not.toBeInTheDocument();
+    }
+  },
+};
+
+/** A group with one member in effect is that member's own entry under its own name. */
+export const ShowsALoneGroupMemberUnderItsOwnName: Story = {
+  ...FoldsAPageGroupIntoOneRailEntry,
+  beforeEach: () => {
+    mockLayoutApis(DEFAULT_CLIENT_CONFIG, groupedModules(PROJECT.id, ["strategy", "future_state"], false));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByRole("link", { name: "Guiding principles" });
+    await expect(canvas.getByRole("link", { name: "Open questions" })).toBeInTheDocument();
+    await expect(canvas.queryByRole("link", { name: "Strategy" })).not.toBeInTheDocument();
   },
 };
 

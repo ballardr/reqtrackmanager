@@ -23,6 +23,7 @@ import { api } from "../../api/client";
 import { DirectoryTable, type DirectoryColumn } from "../../components/DirectoryTable";
 import { FilterCheckbox, FilterPanel } from "../../components/FilterPanel";
 import { FilterSelect } from "../../components/FilterSelect";
+import { useNavGroupTabs } from "../../hooks/useNavGroupTabs";
 import { ListPageLayout } from "../../components/ListPageLayout";
 import { Spinner } from "../../components/Spinner";
 import { toErrorMessage } from "../../context/ToastContext";
@@ -60,6 +61,7 @@ import { LEGACY_STATUS_PARAMS } from "../../utils/legacyStatus";
 export function ProjectOpenQuestionsPage() {
   const strings = useStrings();
   const { projectId } = useParams<{ projectId: string }>();
+  const groupTabs = useNavGroupTabs(projectId ?? "");
   const navigate = useNavigate();
   const commitQuickLinks = useCommitQuickLinks(projectId ?? "", "open_question");
   const commitTags = useCommitTags(projectId ?? "", "open_question");
@@ -152,6 +154,8 @@ export function ProjectOpenQuestionsPage() {
       <ListPageLayout
         title="Open questions"
         columnChooser={shown.chooser}
+        tabs={groupTabs.tabs}
+        contentProps={groupTabs.contentProps}
         records={{ projectId, recordType: "open_question", filters: filterParams().toString(), onImported: reloadOpenQuestions }}
         actions={
           <button className="btn btn-primary" style={{ alignSelf: "flex-start" }} onClick={() => setCreating(true)}>

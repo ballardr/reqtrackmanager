@@ -114,7 +114,7 @@ Under **Projects → Default overview**, the row shows whether the organisation 
 
 ## Navigation names
 
-Under **Workflow → Navigation names**, set the name each project navigation entry uses by default (for example Decisions as ADRs). A project uses the organisation's name unless a parent project or the project itself names the entry differently, and a project manager can still override it under **Project Admin → Settings**. The entries listed are the core entries and those of the modules the organisation has enabled. A name affects the navigation, the page title and the back link of that entry's records only; **Restore** returns a row to its built-in name.
+Under **Workflow → Navigation names**, set the name each project navigation entry uses by default (for example Decisions as ADRs). A project uses the organisation's name unless a parent project or the project itself names the entry differently, and a project manager can still override it under **Project Admin → Settings**. The entries listed are the core entries and those of the modules the organisation has enabled. A group of related lists that share one navigation entry has its own row, listed while two or more of its lists are in use. A name affects the navigation, the page title and the back link of that entry's records only; **Restore** returns a row to its built-in name.
 
 ## Project codes
 

@@ -65,7 +65,7 @@ export function ProjectNavSection({
   function renderLink(item: ProjectNavItem, collapsed: boolean, onNavigate?: () => void) {
     return (
       <NavRailLink
-        key={item.key} to={item.to} exact={item.exact} label={item.label} icon={item.icon}
+        key={item.key} to={item.to} exact={item.exact} alsoActiveOnPaths={item.alsoActiveOnPaths} label={item.label} icon={item.icon}
         help={item.help} railCollapsed={collapsed} onNavigate={onNavigate}
       />
     );

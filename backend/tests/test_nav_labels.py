@@ -41,10 +41,11 @@ def test_keys_are_stable_and_contain_no_project_id():
     assert {"overview", "requirements", "change-requests", "actions", "files", "reviews-due", "history", "admin"} <= keys
     assert DECISIONS in keys
     assert not any("{" in key or "/projects/" in key for key in keys)
-    # Every registered module entry has exactly one key.
+    # Every registered module entry has exactly one key; a page group's entry has a key of its own and no module.
     entries = [item for item in nav_labels.module_items()]
     assert len({item.key for item in entries}) == len(entries)
-    assert {item.module_key for item in entries} <= set(get_module_registry())
+    own = [item for item in entries if not item.key.startswith(nav_labels.GROUP_KEY_PREFIX)]
+    assert {item.module_key for item in own} <= set(get_module_registry())
 
 
 def test_a_project_renames_an_entry_and_restores_it(client, admin_token, org_id):

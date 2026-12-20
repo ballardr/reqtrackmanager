@@ -47,9 +47,27 @@ A project Strategy doesn't have to reference an organisation Strategy, but when 
 | Falcon-3's Strategy record: its fields and version history, with its Defines, Is driven by and Drives links in the Links panel |
 | ![Detail view of an Active Strategy for the Falcon-3 project, showing its fields and a Links panel with a Defines link to a Future State, an Is driven by link to a Pain Point and a Drives link to a Requirement](../../../static/img/screenshots/strategy-detail.png) |
 
-## The five nav entries
+## Navigation entries
 
-Unlike Compliance and Decision Management, which each surface through one grouped area, Context & Strategy adds **five separate top-level project nav-rail entries** — Strategy, Future State, Pain Point, Guiding Principle, and Open Question — a deliberate choice (Phase 0 Q7 of this module's own plan) to keep each artefact type's own list one click away rather than nested behind tabs. Org-scoped Strategy, Future State, and Guiding Principle lists render as panels on the organisation's **Dashboard** rather than as their own nav entries — see each artefact's own detail page for the org/project toggle.
+The project navigation shows **three** entries for this module's five record types, because related lists share an entry and a tab strip:
+
+| Navigation entry | Tabs | Notes |
+| --- | --- | --- |
+| **Strategy** | Strategies, Future states, Guiding principles | Opens Strategies. The tab strip is on each of the three lists. |
+| **Pain points** | None | A list of its own. |
+| **Decisions** | Decisions, Open questions | Shared with [Decision Management](../decision-management-module/overview.md): with both modules on, **Decisions** opens the decisions list and **Open questions** is its second tab. With Decision Management off, Open questions has its own navigation entry. |
+
+```mermaid
+flowchart LR
+    S["Strategy entry"] --> T1["Strategies"]
+    S --> T2["Future states"]
+    S --> T3["Guiding principles"]
+    D["Decisions entry"] --> T4["Decisions"]
+    D --> T5["Open questions"]
+    P["Pain points entry"]
+```
+
+A record keeps its own address, detail page and links; only the way to reach each list changes. A part of the module that is switched off for the project leaves its tab out, and when a group has one tab left the entry carries that list's own name and no tab strip is drawn. A project or organisation can rename a group under **Navigation names**, where the group has its own row. Organisation-scoped Strategy, Future State and Guiding Principle lists appear as panels on the organisation's **Dashboard** as well.
 
 ## Roles
 
