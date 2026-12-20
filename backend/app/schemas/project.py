@@ -25,7 +25,7 @@ from app.models.project import MAX_REPORT_NAME_LENGTH
 
 # The module-role grant-marker shape is defined in `schemas.org` (see `ModuleRoleGrantOut`) and imported
 # here, as `orgs.py` imports `MoveDirection` from this module.
-from app.schemas.org import ModuleRoleGrantOut
+from app.schemas.org import ModuleRoleGrantOut, ProjectModuleEnablementOut, ProjectModuleSubComponentOut
 from app.schemas.principal import PrincipalOut, PrincipalRef
 from app.schemas.stage_workflow import UnavailablePhaseOut
 from app.services.taxonomy import clean_name, clean_prefix
@@ -77,6 +77,37 @@ def _clean_report_name(value: str | None) -> str | None:
     return value
 
 
+class ProjectCreateModuleChoice(BaseModel):
+    """What a new project's creator chose for one module: `enabled` (`None` leaves the module as it starts) and the
+    parts to switch, by part key. Only a choice that differs from the starting state is sent."""
+
+    enabled: bool | None = None
+    sub_components: dict[str, bool] = {}
+
+
+class ProjectCreationModulesRequest(BaseModel):
+    """The project the Modules step of New project is shown for: the same template and parent choices as `ProjectCreate`."""
+
+    organization_id: UUID
+    template_project_id: UUID | None = None
+    use_template: bool = True
+    parent_project_id: UUID | None = None
+
+
+class ProjectCreationModuleOut(ProjectModuleEnablementOut):
+    """One module as a new project would start, with its parts (as `ProjectModuleSubComponentOut`)."""
+
+    sub_components: list[ProjectModuleSubComponentOut] = []
+
+
+class ProjectCreationModulesOut(BaseModel):
+    """The Modules step of New project: `can_choose` is whether the creator will be allowed to switch modules in the
+    project (without it the step is not offered and `modules` is empty); `modules` are the modules the organisation has on."""
+
+    can_choose: bool
+    modules: list[ProjectCreationModuleOut]
+
+
 class ProjectCreate(BaseModel):
     organization_id: UUID
     name: str
@@ -108,6 +139,10 @@ class ProjectCreate(BaseModel):
     # Project.can_be_parent). Not in the standard "New project" form (a settings-tab decision); present for
     # API/scripted use, e.g. seeding a project meant to gain children.
     can_be_parent: bool = False
+    #: Module and part switches, by module key, applied after the template copy and the organisation defaults with the
+    #: rules of the project's Modules administration screen (`services.module_switches`); an unknown key is a 404 and a
+    #: switch the organisation or a hold refuses fails the whole create.
+    modules: dict[str, ProjectCreateModuleChoice] = {}
 
     @field_validator("report_name")
     @classmethod

@@ -4834,6 +4834,25 @@ flowchart LR
 - **Which writers.** Every writer that calls `create_link_for_artefact` (the Links panel, the API, bulk add, MCP, Make independent, the Architecture allocation and Workflow related-records writers). A writer that calls `relationships.create_link` directly (dedicated links, change request approval, bundle, project and template import) replays or restores links already accepted and is not refused.
 - **Record.** A refusal changes nothing, so it has no audit event; one application log line (project, link type, record types, rule id, count and maximum) is written unless `LINK_REFUSAL_LOG_ENABLED=false`.
 
+### 4l41. Choosing a project's modules when it is created
+
+`POST /projects` accepts `modules` (`{module key: {enabled, sub_components: {part key: bool}}}`, `ProjectCreateModuleChoice`). The route copies the template's switches and the organisation's defaults as before, then `module_switches.apply_creation_choices` applies the choices through `set_project_module` and `set_project_subcomponent`, in the create transaction, so the floor of the organisation (400), a hold (409), an unknown key (404) and the audit event per switch are those of the Modules administration screen, and a refusal rolls the whole create back. A choice equal to the starting state is skipped. The creator must pass `can_manage_project_settings` on the new project (403 otherwise).
+
+`POST /projects/creation-modules` (`services/project_module_listing.creation_modules`) gives the New project dialog its rows without a project: it builds a stand-in project (organisation, parent, the template's switches, the organisation's defaults) inside a savepoint, reads it through the same builders as an existing project (`project_module_out`, `project_subcomponent_out`, so holds, requirements and blocked parts are the real ones) and rolls the savepoint back. It returns `can_choose` (an organisation administrator, a blank project's creator, or the creator of a template that has no manager or that they manage) and the modules the organisation has on.
+
+```mermaid
+flowchart LR
+    UI["New project: Modules step"] -->|"organisation, template, parent"| PV["creation-modules"]
+    PV --> SP["Savepoint: stand-in project + template switches + defaults"]
+    SP --> RD["Rows as for a project"]
+    RD --> RB["Rollback"]
+    UI -->|"modules: only what changed"| CR["create_project"]
+    CR --> AP["apply_creation_choices"]
+    AP -->|"refused"| X["Create rolled back"]
+```
+
+- **Not shown.** A module the organisation has off or is not entitled to is omitted, as on the project's Modules screen. A hold that only the template's own records would create is not in the stand-in, so the create request is the authority: it refuses the switch and the dialog shows the message.
+
 ---
 
 ## Where to go next

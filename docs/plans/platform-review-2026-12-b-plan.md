@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b and 5 are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5 and 6 are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-21 / 37 phases complete. Next: Phase 6 (project creation: optional modules step).
+22 / 37 phases complete. Next: Phase 7 (page groups: Decisions with Open Questions; Strategy with Future States and Guiding Principles).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -31,7 +31,7 @@
 | 4 | Traceability: required modules and registered configuration checks | 1, 9 | [x] |
 | 4b | Governance profiles force and set project configuration (apply and lock on the Phase 4 registry) | 17 | [x] |
 | 5 | Traceability: refuse a link that breaks a rule when it is made (option per rule, strict by default) | 12 | [x] |
-| 6 | Project creation: optional modules step | 2 | [ ] |
+| 6 | Project creation: optional modules step | 2 | [x] |
 | 7 | Page groups: Decisions with Open Questions; Strategy with Future States and Guiding Principles | 10, 11 | [ ] |
 | 8 | Future State into Strategy: design and sign-off | 13 | [ ] |
 | 9 | Future State into Strategy: build and migration (after the Phase 8 sign-off and Phase 3c) | 13 | [ ] |
@@ -365,6 +365,7 @@ Each phase states why it exists, the risk it addresses and the outcome; every ph
 - **Risk:** a client-side-only choice that the server does not validate, and a choice that bypasses an organisation's floor or an Enforced profile's hold.
 - **Outcome:** the New project dialog becomes two steps (`StepIndicator`): Details, then **Modules** (skippable, "Create with defaults"). The second step uses the shared `ModuleSettingsList`, starts from the chosen template's module state, else the organisation's defaults, and shows locked rows with the reason (organisation does not allow it; held on by a profile; required by another module, `blocked_by`). `ProjectCreate` gains `modules` (module key to on or off, plus parts); the server applies them after any template copy through `services/module_switches.py`, in the create transaction, with the same rules and audit as the administration screen. The creator needs the right to switch modules; without it the step is absent.
 - **Tests:** creation with and without choices, with a template, under a hold and under an organisation floor; a refused switch rolls the create back; Playwright of the two-step dialog; Storybook for the step and its locked rows; project bundle unaffected (the choice is the project's existing module state).
+- **Done 2026-12-20:** see `docs/decisions.md` ("Phase 6, choose a project's modules when it is created") and `docs/modules.md` section 4l41. **Reading (Agent):** the step lists only modules the organisation has on (the Module Availability and Visibility rule), so "organisation does not allow it" is not a locked row; the dialog's rows come from a stand-in project in a rolled-back savepoint, and a hold that only the template's own records would create is caught by the create request, not the preview. **Dialog (Agent):** Details offers **Next** (primary) and **Create** (keeps the starting modules).
 
 ### Phase 7. Page groups (items 10, 11)
 

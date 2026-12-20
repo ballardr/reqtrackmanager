@@ -216,7 +216,7 @@ export const EmptyState: Story = {
 export const CreateProjectFormOpens: Story = {
   beforeEach: () => {
     mockProjectListApis({ orgs: [org({})], projects: singleOrgProjects });
-    spyOn(api, "post").mockResolvedValue({ id: "new-project" });
+    mockCreationModules({ can_choose: false, modules: [] });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -231,6 +231,123 @@ export const CreateProjectFormOpens: Story = {
     await expect(createButton).toBeDisabled();
     await userEvent.type(within(dialog).getByLabelText("Name"), "New Project");
     await expect(createButton).toBeEnabled();
+  },
+};
+
+const CREATION_MODULES = {
+  can_choose: true,
+  modules: [
+    {
+      module_key: "compliance", name: "Compliance", effective_enabled: true, org_default_enabled: true, org_hard_enabled: true,
+      has_project_override: true, project_override_enabled: true, sub_components: [],
+    },
+    {
+      module_key: "risk_management", name: "Risk Management", effective_enabled: false, org_default_enabled: false, org_hard_enabled: true,
+      has_project_override: true, project_override_enabled: false, sub_components: [],
+    },
+  ],
+};
+
+/** Answers the Modules step's preview and records the create request; any other post resolves as a created project. */
+function mockCreationModules(creation: unknown = CREATION_MODULES) {
+  return spyOn(api, "post").mockImplementation(async (path: string) =>
+    path.endsWith("/creation-modules") ? creation : { id: "new-project" });
+}
+
+/** With modules to choose, New project has two steps: Details (Next, or Create to keep the starting modules) and Modules. */
+export const CreateProjectHasAModulesStep: Story = {
+  beforeEach: () => {
+    mockProjectListApis({ orgs: [org({})], projects: singleOrgProjects });
+    mockCreationModules();
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("Atlas Platform")).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("button", { name: /New project/ }));
+    const dialog = within(document.body).getByRole("dialog", { name: "New project" });
+    await userEvent.type(within(dialog).getByLabelText("Name"), "Two Steps");
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Next" }));
+    await expect(within(dialog).getByRole("heading", { name: "Modules" })).toBeInTheDocument();
+    await expect(within(dialog).getByRole("switch", { name: "Enable Risk Management for this project" })).not.toBeChecked();
+    await userEvent.click(within(dialog).getByRole("button", { name: "Back" }));
+    await expect(within(dialog).getByLabelText("Name")).toHaveValue("Two Steps");
+  },
+};
+
+/** On the Modules step the typed details are not on screen, yet closing the dialog still asks before discarding them. */
+export const ClosingTheModulesStepAsksBeforeDiscarding: Story = {
+  beforeEach: () => {
+    mockProjectListApis({ orgs: [org({})], projects: singleOrgProjects });
+    mockCreationModules();
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("Atlas Platform")).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("button", { name: /New project/ }));
+    const dialog = within(document.body).getByRole("dialog", { name: "New project" });
+    await userEvent.type(within(dialog).getByLabelText("Name"), "Kept Details");
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Next" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Close" }));
+    await expect(within(document.body).getByRole("button", { name: "Discard changes" })).toBeInTheDocument();
+  },
+};
+
+/** The chosen switches are sent as `modules`, and only those that differ from the starting state. */
+export const CreateProjectSendsTheChosenModules: Story = {
+  beforeEach: () => {
+    mockProjectListApis({ orgs: [org({})], projects: singleOrgProjects });
+    mockCreationModules();
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("Atlas Platform")).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("button", { name: /New project/ }));
+    const dialog = within(document.body).getByRole("dialog", { name: "New project" });
+    await userEvent.type(within(dialog).getByLabelText("Name"), "With Risk");
+    await userEvent.click(await within(dialog).findByRole("button", { name: "Next" }));
+    await userEvent.click(within(dialog).getByRole("switch", { name: "Enable Risk Management for this project" }));
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() =>
+      expect(api.post).toHaveBeenCalledWith(
+        "/api/v1/projects",
+        expect.objectContaining({ name: "With Risk", modules: { risk_management: { enabled: true, sub_components: {} } } }),
+      ));
+  },
+};
+
+/** Create on the Details step keeps the starting modules: nothing is sent for them. */
+export const CreateWithTheStartingModules: Story = {
+  beforeEach: () => {
+    mockProjectListApis({ orgs: [org({})], projects: singleOrgProjects });
+    mockCreationModules();
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("Atlas Platform")).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("button", { name: /New project/ }));
+    const dialog = within(document.body).getByRole("dialog", { name: "New project" });
+    await userEvent.type(within(dialog).getByLabelText("Name"), "Defaults");
+    await within(dialog).findByRole("button", { name: "Next" });
+    await userEvent.click(within(dialog).getByRole("button", { name: "Create" }));
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/v1/projects", expect.objectContaining({ name: "Defaults", modules: {} })));
+  },
+};
+
+/** A creator who may not choose modules sees no steps, and Create is the one primary button. */
+export const NoModulesStepWithoutTheRightToChoose: Story = {
+  beforeEach: () => {
+    mockProjectListApis({ orgs: [org({})], projects: singleOrgProjects });
+    mockCreationModules({ can_choose: false, modules: [] });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText("Atlas Platform")).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("button", { name: /New project/ }));
+    const dialog = within(document.body).getByRole("dialog", { name: "New project" });
+    await waitFor(() => expect(api.post).toHaveBeenCalledWith("/api/v1/projects/creation-modules", expect.anything()));
+    await expect(within(dialog).queryByRole("list", { name: "New project steps" })).not.toBeInTheDocument();
+    await expect(within(dialog).queryByRole("button", { name: "Next" })).not.toBeInTheDocument();
+    await expect(within(dialog).getByRole("button", { name: "Create" })).toBeInTheDocument();
   },
 };
 
@@ -271,7 +388,7 @@ export const CreateProjectAsksForCodeUnderManualAssignment: Story = {
       orgs: [org({ project_code_policy: { kind: "letters", min_length: 3, max_length: 4, assignment: "manual", locked: false } })],
       projects: singleOrgProjects,
     });
-    spyOn(api, "post").mockResolvedValue({ id: "new-project" });
+    mockCreationModules({ can_choose: false, modules: [] });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -292,7 +409,7 @@ export const CreateProjectAsksForCodeUnderManualAssignment: Story = {
 export const CreateProjectHasNoCodeFieldUnderAutomaticAssignment: Story = {
   beforeEach: () => {
     mockProjectListApis({ orgs: [org({})], projects: singleOrgProjects });
-    spyOn(api, "post").mockResolvedValue({ id: "new-project" });
+    mockCreationModules({ can_choose: false, modules: [] });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -312,7 +429,7 @@ export const CreateProjectHasNoCodeFieldUnderAutomaticAssignment: Story = {
 export const CreateProjectShowsToast: Story = {
   beforeEach: () => {
     mockProjectListApis({ orgs: [org({})], projects: singleOrgProjects });
-    spyOn(api, "post").mockResolvedValue({ id: "new-project" });
+    mockCreationModules({ can_choose: false, modules: [] });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -330,7 +447,7 @@ export const CreateProjectShowsToast: Story = {
 export const CreateProjectTakesAReportName: Story = {
   beforeEach: () => {
     mockProjectListApis({ orgs: [org({})], projects: singleOrgProjects });
-    spyOn(api, "post").mockResolvedValue({ id: "new-project" });
+    mockCreationModules({ can_choose: false, modules: [] });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -351,7 +468,7 @@ export const CreateProjectTakesAReportName: Story = {
 export const CreateProjectModalCancel: Story = {
   beforeEach: () => {
     mockProjectListApis({ orgs: [org({})], projects: singleOrgProjects });
-    spyOn(api, "post").mockResolvedValue({ id: "new-project" });
+    mockCreationModules({ can_choose: false, modules: [] });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -363,7 +480,7 @@ export const CreateProjectModalCancel: Story = {
     await userEvent.click(within(document.body).getByRole("button", { name: "Discard changes" }));
 
     await expect(within(document.body).queryByRole("dialog")).not.toBeInTheDocument();
-    await expect(api.post).not.toHaveBeenCalled();
+    await expect(api.post).not.toHaveBeenCalledWith("/api/v1/projects", expect.anything());
   },
 };
 
@@ -378,7 +495,7 @@ export const ImportProjectIsASeparateDialog: Story = {
         buildProjectListItem({ id: "tpl1", name: "Standard Template", organization_id: "org-1", organization_name: "Acme Corp", is_template: true }),
       ],
     });
-    spyOn(api, "post").mockResolvedValue({ id: "new-project" });
+    mockCreationModules({ can_choose: false, modules: [] });
     spyOn(api, "postFile").mockImplementation(async (path: string) =>
       path.endsWith("/preview")
         ? { people: [{ email: "alex@old.example", display_name: "Alex Morgan", resolution: "stand_in", member_id: null, member_name: null }] }
@@ -462,7 +579,7 @@ export const TemplatesShowOnlyWhenAskedAndAreBadged: Story = {
 export const UnseenDefaultTemplateIsOffered: Story = {
   beforeEach: () => {
     mockProjectListApis({ orgs: [org({ default_template_project_id: "hidden-tpl" })], projects: singleOrgProjects });
-    spyOn(api, "post").mockResolvedValue({ id: "new-project" });
+    mockCreationModules({ can_choose: false, modules: [] });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -546,7 +663,7 @@ export const NoTemplateChoiceIsSentExplicitly: Story = {
         buildProjectListItem({ id: "tpl1", name: "Standard Template", organization_id: "org-1", organization_name: "Acme Corp", is_template: true }),
       ],
     });
-    spyOn(api, "post").mockResolvedValue({ id: "new-project" });
+    mockCreationModules({ can_choose: false, modules: [] });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -568,7 +685,7 @@ export const NoTemplateChoiceIsSentExplicitly: Story = {
 export const CreateProjectHidesParentFieldWithNoEligibleCandidates: Story = {
   beforeEach: () => {
     mockProjectListApis({ orgs: [org({})], projects: singleOrgProjects });
-    spyOn(api, "post").mockResolvedValue({ id: "new-project" });
+    mockCreationModules({ can_choose: false, modules: [] });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
@@ -587,7 +704,7 @@ export const CreateProjectOffersEligibleParent: Story = {
       orgs: [org({})],
       projects: [...singleOrgProjects, buildProjectListItem({ id: "p3", name: "Eligible Parent", organization_id: "org-1", organization_name: "Acme Corp", can_be_parent: true })],
     });
-    spyOn(api, "post").mockResolvedValue({ id: "new-project" });
+    mockCreationModules({ can_choose: false, modules: [] });
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

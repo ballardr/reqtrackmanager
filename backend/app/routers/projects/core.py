@@ -57,6 +57,8 @@ from app.schemas.project import (
     ModuleFilterOptionOut,
     ProjectAncestorOut,
     ProjectCreate,
+    ProjectCreationModulesOut,
+    ProjectCreationModulesRequest,
     ProjectImportPreview,
     ProjectImportResult,
     ProjectListItemOut,
@@ -70,7 +72,7 @@ from app.schemas.project import (
     TerminologyUpdate,
     UnjoinedProjectListItemOut,
 )
-from app.services import configuration_enforcement, group_membership, managed_grants, module_use
+from app.services import configuration_enforcement, group_membership, managed_grants, module_switches, module_use
 from app.services import tags as tag_service
 from app.services import terminology as terminology_service
 from app.services.activity_kinds import entity_groups
@@ -92,6 +94,7 @@ from app.services.project_counts import project_counts, project_stage_progress
 from app.services.project_export import build_project_bundle, import_project_bundle, preview_project_people
 from app.services.project_files import FileFilters, project_file_rows, project_uploaders, row_identity
 from app.services.project_hierarchy import build_project_tree, would_create_project_cycle
+from app.services.project_module_listing import creation_modules
 from app.services.project_scope import ProjectScope
 from app.services.rbac import (
     can_manage_project_settings,
@@ -181,6 +184,76 @@ def _require_user_in_org(db: Session, user_id: UUID, organization_id: UUID) -> N
     assert_account_active(db, user_id)
 
 
+def _creation_template(
+    db: Session, current_user: User, org: Organization, template_project_id: UUID | None, use_template: bool,
+) -> Project | None:
+    """The template project a new project is copied from, or `None` for a blank one.
+
+    An explicit `template_project_id` wins; with none, `use_template` falls back to the organisation's default template
+    (C-E-04) and `False` creates a blank project even when a default exists.
+
+    Args:
+        db: An active database session.
+        current_user: The creator.
+        org: The organisation the project is created in.
+        template_project_id: The template the caller chose, if any.
+        use_template: Whether the organisation's default applies when none was chosen.
+
+    Raises:
+        HTTPException: 400 when the chosen project is not a template of this organisation; 403 when the caller cannot view
+            it (the organisation's default template is exempt: an administrator chose it for every creator).
+    """
+    if template_project_id is None and use_template:
+        template_project_id = org.default_template_project_id
+    if template_project_id is None:
+        return None
+    template = db.get(Project, template_project_id)
+    if template is None or template.organization_id != org.id or not template.is_template:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "template_project_id must be a template project in this organisation.")
+    # A template is used by reading it, so the caller must be able to: a hidden template is not usable by
+    # guessing its id. The organisation's default template is the exception: an organisation administrator
+    # chose it to be the starting point for every new project, so its creators may use it without access.
+    is_org_default = template.id == org.default_template_project_id  # an administrator's deliberate offer to creators
+    if not is_org_default and not get_effective_project_roles(db, current_user.id, template.id) and not can_manage_project_settings(
+        db, current_user, template,
+    ):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "You cannot view that template project. Choose another template, or choose none to create a blank project.",
+        )
+    return template
+
+
+@router.post("/creation-modules", response_model=ProjectCreationModulesOut)
+def preview_creation_modules(
+    payload: ProjectCreationModulesRequest,
+    request: Request,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> ProjectCreationModulesOut:
+    """The Modules step of New project: every module the organisation has on, as the new project would start (the template's
+    switches, else the organisation's defaults), with what keeps a module on, what asks for it and whether the creator may
+    choose. Writes nothing. Same authorisation as `POST /projects`; registered before `GET /{project_id}`.
+    """
+    check_pat_scope(request, payload.organization_id)
+    org = db.get(Organization, payload.organization_id)
+    if org is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Organisation not found.")
+    has_org_level_create_rights = bool(get_effective_org_roles(db, current_user.id, org.id) & {OrgRole.ORG_ADMIN, OrgRole.PROJECT_CREATOR})
+    parent: Project | None = None
+    if payload.parent_project_id is not None:
+        parent = db.get(Project, payload.parent_project_id)
+        if parent is None or parent.organization_id != org.id:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "parent_project_id must be a project in this organisation.")
+        if not can_manage_project_settings(db, current_user, parent):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "You must manage the parent project to create a child under it.")
+    if not has_org_level_create_rights and (parent is None or not org.allow_relaxed_child_project_creation):
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only org admins or project creators may create projects.")
+    template = _creation_template(db, current_user, org, payload.template_project_id, payload.use_template)
+    with memoize_module_state():
+        return creation_modules(db, current_user, org, template, payload.parent_project_id)
+
+
 @router.post("", response_model=ProjectOut, status_code=status.HTTP_201_CREATED)
 def create_project(
     payload: ProjectCreate,
@@ -239,34 +312,12 @@ def create_project(
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Only org admins or project creators may create projects.")
         parent_required = True
 
-    template_project_id = payload.template_project_id
-    if template_project_id is None and payload.use_template:
-        # C-E-04: fall back to the organisation's configured default template
-        # when the caller didn't specify one and did not ask for none
-        # (`use_template=False` creates a blank project even when a default exists).
-        template_project_id = org.default_template_project_id
+    template = _creation_template(db, current_user, org, payload.template_project_id, payload.use_template)
+    template_project_id = template.id if template is not None else None
 
     project_code = assign_project_code(db, payload.organization_id, payload.name, payload.code)
 
-    if template_project_id is not None:
-        template = db.get(Project, template_project_id)
-        if (
-            template is None
-            or template.organization_id != payload.organization_id
-            or not template.is_template
-        ):
-            raise HTTPException(status.HTTP_400_BAD_REQUEST, "template_project_id must be a template project in this organisation.")
-        # A template is used by reading it, so the caller must be able to: a hidden template is not usable by
-        # guessing its id. The organisation's default template is the exception: an organisation administrator
-        # chose it to be the starting point for every new project, so its creators may use it without access.
-        is_org_default = template.id == org.default_template_project_id  # an administrator's deliberate offer to creators
-        if not is_org_default and not get_effective_project_roles(db, current_user.id, template.id) and not can_manage_project_settings(
-            db, current_user, template,
-        ):
-            raise HTTPException(
-                status.HTTP_403_FORBIDDEN,
-                "You cannot view that template project. Choose another template, or choose none to create a blank project.",
-            )
+    if template is not None:
         project = clone_project(
             db, template, name=payload.name, summary=payload.summary, creator=current_user,
             parent_project_id=payload.parent_project_id, code=project_code, report_name=payload.report_name,
@@ -302,6 +353,11 @@ def create_project(
     # Copy the org's current module/sub-component defaults into the new project (blank or template-cloned),
     # so a later change to an org default never flips this project.
     snapshot_project_module_state(db, project.id, project.organization_id)
+    if payload.modules:
+        db.flush()
+        if not can_manage_project_settings(db, current_user, project):
+            raise HTTPException(status.HTTP_403_FORBIDDEN, "You cannot change the modules of this project.")
+        module_switches.apply_creation_choices(db, project, payload.modules, actor_id=current_user.id)
 
     ensure_may_publish_template(
         db, current_user, payload.organization_id, is_template=payload.is_template, visibility=payload.visibility,

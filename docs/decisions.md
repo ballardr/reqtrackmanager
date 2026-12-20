@@ -26429,3 +26429,57 @@ No new project-scoped table: the option is a column on the rule, which already n
 ### Verification
 
 Backend: `modules/traceability/tests/test_traceability_link_refusal.py` (refusal and rollback, the option and the level, a link that adds no record, the far end's own rules, an alternative branch, an approved exception, bulk all-or-nothing, defaults and import of an earlier export, the gate's one-statement test, the log line and its switch) with the Traceability suite. Frontend: `RuleFormModal` stories (the option defaults on, is saved, and shows a stored off) and `tests/playwright/tests/modules/traceability/traceability-link-refusal.spec.ts`.
+
+## Platform review, December 2026 (second review): Phase 6, choose a project's modules when it is created (2026-12-20)
+
+### What was built
+
+| Area | Outcome |
+| --- | --- |
+| API | `ProjectCreate.modules` (`{module key: {enabled, sub_components}}`), applied after the template copy and the organisation defaults by `module_switches.apply_creation_choices` in the create transaction; `POST /projects/creation-modules` returns the rows of the Modules step and `can_choose`. |
+| Services | `services/project_module_listing.py` holds the row builders that `routers/projects/module_roles.py` used privately (`project_module_out`, `project_subcomponent_out`, `listed_subcomponents`, now shared) and `creation_modules`; `_creation_template` in `routers/projects/core.py` is the one template resolution of the create and the preview. |
+| Frontend | New project is two steps (`StepIndicator`): Details, then Modules (`ProjectCreationModulesStep` over `ModuleSettingsList` and `ToggleSwitch`, `useCreationModules`). Details offers **Next** (primary) and **Create** (keeps the starting modules); Modules offers **Back** and **Create**. Only switches that differ from the start are sent. |
+| Docs | `docs/modules.md` §4l41, the organisations-and-projects workflow page. |
+
+```mermaid
+flowchart LR
+    D["Details"] -->|"Create"| C1["create_project, modules {}"]
+    D -->|"Next"| M["Modules (preview rows)"]
+    M -->|"Create"| C2["create_project, modules: changes only"]
+    C2 --> A["apply_creation_choices"]
+    A -->|"400 / 404 / 409 / 403"| R["Create rolled back, message shown"]
+```
+
+### Decisions
+
+| Decision | Outcome | Decided by |
+| --- | --- | --- |
+| Second skippable step, starting from the template's switches else the organisation's defaults, locked rows with the reason | As D5 of the Phase 0 sign-off. | User |
+| How the dialog gets rows for a project that does not exist | A stand-in project (organisation, parent, template switches, defaults) is built inside a savepoint, read through the existing builders and rolled back, so holds, requirements and blocked parts are the real rules. Rejected: a dry-run create (it would clone a template's records and copy its files into storage for each preview) and a re-implementation of the hold rules for a hypothetical project (a second rule set that drifts). | Agent |
+| Modules the organisation has off or is not entitled to | Omitted, not drawn locked: the Module Availability and Visibility rule says whoever cannot use a module is not shown it. This narrows the plan's wording ("organisation does not allow it" as a locked row). | Agent |
+| Who may choose | The creator must be able to manage the new project (`can_manage_project_settings`), the right the Modules screen needs; the create answers 403 otherwise and the step is absent when `can_choose` is false. The preview predicts it (organisation administrator, blank project, or a template with no manager or that the creator manages); the create is the authority. | Agent |
+| A choice equal to the starting state | Skipped, so it stores no override and writes no audit event. | Agent |
+| The Details step's skip button | Labelled **Create** (not "Create with defaults") with a tooltip: it is the same control and name every creation flow and specification already uses, and **Next** is the primary button while a step follows. | Agent |
+| A hold that only the template's own records would create | Not visible in the preview (the stand-in carries no template content); the create applies the choice to the real project and refuses a switch-off the hold keeps, with the Modules screen's message. Known gap, by the cost reason above. | Agent |
+| The preview is a `POST` | The request carries identifiers and changes nothing; it is not a cacheable resource. | Agent |
+
+### Nested projects, bundles and templates
+
+No new table: the choice is the project's existing module state, which already travels in the project bundle and the template copy. No definition table is added, so there is no nested fallback to decide. A project created from a template takes the template's switches, then the creator's choices.
+
+### Security review (identify, verify, remediate)
+
+| Area | Check | Result |
+| --- | --- | --- |
+| Authorization | Choices go through `set_project_module` and `set_project_subcomponent`, the same floor, hold and entitlement checks as the Modules screen, after the creator's right to create the project and the new project's `can_manage_project_settings`; the preview repeats the creation authorisation (organisation role, or a parent the caller manages with the relaxed-creation setting) and the template read check. | Tested (floor, hold, unknown key, creator without management, plain member). |
+| Tenant isolation | The preview reads one organisation's modules, holds and the template of that organisation only; a template of another organisation is a 400. | Reviewed. |
+| Disclosure | Rows list only modules the organisation has on; a hold names the profile as the Modules screen does to anyone who can view the project. | Reviewed. |
+| Atomicity | A refused switch raises inside the create transaction; nothing is committed (project count unchanged in the tests). | Tested. |
+| Side effects of the preview | The stand-in and its module rows live in a savepoint that is rolled back; no audit event, notice or file is written. | Tested (row and project counts unchanged). |
+| Cost | One stand-in insert, the template's module rows and one pass over the registered modules, per change of organisation, template or parent in the dialog. | Reviewed. |
+
+### Verification
+
+Backend: `tests/test_project_creation_modules.py` (15 tests: defaults, template, floor, hold, parts, nothing stored, authorisation, applied switches and audit, refusals roll back) beside `test_project_module_enablement.py`, `test_module_hold.py`, `test_templates.py` and `test_template_content.py`. Frontend: `ProjectCreationModulesStep` stories (starting state, locked row, only what changed, parts follow the module, long text) and the `ProjectListPage` stories (two steps, chosen modules sent, Create on Details sends none, no step without the right). Playwright: `e2e-workflows/project-creation-modules.spec.ts`.
+
+Browser regression: the specifications that open the New project dialog (about 360 tests) ran with two workers on a temporary database; 16 failed under that load, and all but four passed when rerun alone. Of the four, `dashboard-navigation.spec.ts` (three tests) needs the demonstration dataset, which that database does not hold, and `fourth-review-display.spec.ts` passed on its own rerun (about 29 s against a 30 s limit, unchanged by this phase). No failure involved the dialog.

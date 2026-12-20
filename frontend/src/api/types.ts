@@ -2829,6 +2829,23 @@ export interface ProjectModuleEnablement {
   required_by_label?: string | null;
 }
 
+/** One module as a new project would start, with its parts — a row of `POST /projects/creation-modules`. */
+export interface ProjectCreationModule extends ProjectModuleEnablement {
+  sub_components: ProjectModuleSubComponent[];
+}
+
+/** The Modules step of New project: whether the creator may choose, and the modules the organisation has on. */
+export interface ProjectCreationModules {
+  can_choose: boolean;
+  modules: ProjectCreationModule[];
+}
+
+/** What the creator chose for one module: `enabled` (absent leaves it as it starts) and the parts they switched, by key. */
+export interface ProjectCreateModuleChoice {
+  enabled?: boolean;
+  sub_components: Record<string, boolean>;
+}
+
 /** Who actively uses a module or part in an organisation — `GET /orgs/{id}/modules/{module_key}/use-summary`. */
 export interface ModuleUse {
   project_count: number;

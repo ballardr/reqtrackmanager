@@ -9,6 +9,7 @@ Responsibilities:
   `enabled` and `default_project_enabled`; a changed default first freezes the projects that read it live.
 - Project level: a project's own override of a module and of a sub-component, refused upward past what the organisation
   allows and downward past what keeps it on (`registry.project_module_hold`).
+- `apply_creation_choices`: the switches chosen when a project is created, applied with the project-level rules.
 - Audit one event per switch, with the same entity types and actions the endpoints always wrote.
 
 Design decisions:
@@ -23,6 +24,7 @@ Dependencies: `modules.registry`, `models.module`, `services.audit`, `services.m
 from __future__ import annotations
 
 import uuid
+from collections.abc import Mapping
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
@@ -47,6 +49,7 @@ from app.modules.registry import (
     resolve_default_project_enabled,
     resolve_org_subcomponent_state,
 )
+from app.schemas.project import ProjectCreateModuleChoice
 from app.services import module_use
 from app.services.audit import log_event
 
@@ -266,3 +269,51 @@ def set_project_subcomponent(
     )
     db.flush()
     return row
+
+
+def apply_creation_choices(
+    db: Session, project: Project, choices: Mapping[str, ProjectCreateModuleChoice], *, actor_id: uuid.UUID,
+) -> int:
+    """Applies the module and part switches chosen while creating `project`, through the project-level setters.
+
+    A choice equal to the project's current state is skipped, so it stores no override and writes no audit event.
+    Modules are switched before their parts.
+
+    Args:
+        db: Active session; flushed, not committed, so a refusal leaves the whole create to roll back.
+        project: The new project, flushed, with its template copy and organisation defaults in place.
+        choices: `{module key: choice}`.
+        actor_id: The creator.
+
+    Returns:
+        How many switches were applied.
+
+    Raises:
+        HTTPException: As `set_project_module` and `set_project_subcomponent`: 404 for an unknown module or part,
+            400 above the organisation's floor, 409 for a switch-off a hold refuses.
+    """
+    applied = 0
+    for module_key, choice in choices.items():
+        module_definition(module_key)
+        current = db.scalar(
+            select(ProjectModuleEnablement.enabled).where(
+                ProjectModuleEnablement.project_id == project.id, ProjectModuleEnablement.module_key == module_key,
+            )
+        )
+        if choice.enabled is not None and choice.enabled != bool(current):
+            set_project_module(db, project, module_key, enabled=choice.enabled, actor_id=actor_id)
+            applied += 1
+    for module_key, choice in choices.items():
+        for subcomponent_key, enabled in choice.sub_components.items():
+            sub_component_definition(module_definition(module_key), subcomponent_key)
+            current = db.scalar(
+                select(ProjectModuleSubComponentEnablement.enabled).where(
+                    ProjectModuleSubComponentEnablement.project_id == project.id,
+                    ProjectModuleSubComponentEnablement.module_key == module_key,
+                    ProjectModuleSubComponentEnablement.subcomponent_key == subcomponent_key,
+                )
+            )
+            if enabled != bool(current):
+                set_project_subcomponent(db, project, module_key, subcomponent_key, enabled=enabled, actor_id=actor_id)
+                applied += 1
+    return applied

@@ -24,6 +24,11 @@ import { stageBadgeText } from "../utils/stageBadge";
 import { BundleImportDialog } from "../components/BundleImportDialog";
 import type { ImportMemberOption } from "../components/ImportPeopleStep";
 import { UploadsDisabledPrompt } from "../components/UploadsDisabledPrompt";
+import { HeadedSection } from "../components/HeadedSection";
+import { ProjectCreationModulesStep } from "../components/ProjectCreationModulesStep";
+import { modulesPayload, type ModuleChoices } from "../utils/creationModuleChoices";
+import { StepIndicator } from "../components/StepIndicator";
+import { useCreationModules } from "../hooks/useCreationModules";
 import { uploadsDisabledInfo, type UploadsDisabledInfo } from "../utils/uploadsDisabled";
 import { CollapsibleSection } from "../components/CollapsibleSection";
 import { ConfirmDialog } from "../components/ConfirmDialog";
@@ -135,6 +140,10 @@ export function ProjectListPage() {
   const [templateProjectId, setTemplateProjectId] = useState("");
   const [newVisibility, setNewVisibility] = useState<"only_specified" | "org_wide">("only_specified");
   const [createError, setCreateError] = useState<string | null>(null);
+  // The New project dialog's second step: the modules the project starts with, changed from what the template or the
+  // organisation gives.
+  const [newStep, setNewStep] = useState<"details" | "modules">("details");
+  const [moduleChoices, setModuleChoices] = useState<ModuleChoices>({});
   const [createFilesPrompt, setCreateFilesPrompt] = useState<UploadsDisabledInfo | null>(null);
   const [importWarnings, setImportWarnings] = useState<string[] | null>(null);
   const [allProjects, setAllProjects] = useState<ProjectListItem[]>([]);
@@ -261,6 +270,13 @@ export function ProjectListPage() {
     setTemplateProjectId(org?.default_template_project_id ?? "");
   }, { runOnMount: true });
 
+  // The modules step starts from what the chosen organisation, template and parent give, so a change of any of them
+  // drops the choices made against the earlier starting point.
+  const creationModules = useCreationModules(newOrgId, templateProjectId, parentProjectId, showNewForm);
+  useResetOnChange([newOrgId, templateProjectId, parentProjectId], () => setModuleChoices({}));
+  const modulesStepAvailable = !!creationModules?.can_choose && creationModules.modules.length > 0;
+  const step = modulesStepAvailable ? newStep : "details";
+
   async function toggleFavorite(project: ProjectListItem) {
     try {
       if (project.is_favorite) {
@@ -310,6 +326,7 @@ export function ProjectListPage() {
         parent_project_id: parentProjectId || null,
         role_inheritance_mode: roleInheritanceMode,
         role_inheritance_filter_role: roleInheritanceMode === "mirror_role" ? roleInheritanceFilterRole : null,
+        modules: creationModules ? modulesPayload(creationModules.modules, moduleChoices) : {},
       });
       showToast(strings.projects.created);
       navigate(`/projects/${project.id}`);
@@ -360,6 +377,8 @@ export function ProjectListPage() {
 
   function closeNewForm() {
     setShowNewForm(false);
+    setNewStep("details");
+    setModuleChoices({});
     setCreateFilesPrompt(null);
     setNewCode("");
     setParentProjectId("");
@@ -465,13 +484,33 @@ export function ProjectListPage() {
       >
         {/* Style guide "Pattern: modal dialog for entity create/rename": a new entity opens in a Modal, not an inline block. */}
         {showNewForm && (
-          <Modal title={strings.projects.newProject} onClose={closeNewForm} size="lg">
+          <Modal
+            title={strings.projects.newProject} onClose={closeNewForm} size="lg"
+            // The Modules step replaces the fields, so the typed details are no longer in the DOM to be measured.
+            dirty={step === "modules" ? newName !== "" || newSummary !== "" || Object.keys(moduleChoices).length > 0 : undefined}
+          >
             {!orgsLoaded ? (
               <Spinner />
             ) : createFilesPrompt ? (
               <UploadsDisabledPrompt info={createFilesPrompt} onCancel={closeNewForm} onContinue={() => createProject(true)} />
             ) : (
             <div className="stack">
+              {modulesStepAvailable && (
+                <StepIndicator
+                  steps={[strings.projects.stepDetails, strings.projects.stepModules]}
+                  current={step === "details" ? 0 : 1}
+                  label={strings.projects.stepsLabel}
+                />
+              )}
+              {step === "modules" && creationModules ? (
+                <HeadedSection title={strings.projects.modulesHeading} help={strings.help.newProjectModules}>
+                  <ProjectCreationModulesStep
+                    modules={creationModules.modules}
+                    choices={moduleChoices}
+                    onChange={(moduleKey, choice) => setModuleChoices((current) => ({ ...current, [moduleKey]: choice }))}
+                  />
+                </HeadedSection>
+              ) : (
               <FormGrid minColumn="18rem">
                 <ProjectIdentityFields
                   orgs={orgs} orgLabelCap={orgLabelCap} orgId={newOrgId} onOrgChange={setNewOrgId}
@@ -536,13 +575,27 @@ export function ProjectListPage() {
                   </FormGridFull>
                 )}
               </FormGrid>
+              )}
               <FormActions
                 error={createError}
                 onCancel={closeNewForm}
-                onSave={() => createProject()}
-                saveLabel={strings.common.create}
+                onSave={step === "details" && modulesStepAvailable ? () => setNewStep("modules") : () => createProject()}
+                saveLabel={step === "details" && modulesStepAvailable ? strings.projects.stepNext : strings.common.create}
                 saveDisabled={!newName || !newOrgId || (newOrg?.project_code_policy.assignment === "manual" && !newCode)}
-              />
+                leading={step === "modules" ? <button type="button" className="btn" onClick={() => setNewStep("details")}>{strings.common.back}</button> : undefined}
+              >
+                {step === "details" && modulesStepAvailable && (
+                  <Tooltip label={strings.projects.createWithDefaultsHelp}>
+                    <button
+                      type="button" className="btn" aria-label={strings.common.create}
+                      disabled={!newName || !newOrgId || (newOrg?.project_code_policy.assignment === "manual" && !newCode)}
+                      onClick={() => createProject()}
+                    >
+                      {strings.common.create}
+                    </button>
+                  </Tooltip>
+                )}
+              </FormActions>
             </div>
             )}
           </Modal>
