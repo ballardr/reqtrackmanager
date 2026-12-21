@@ -26,6 +26,7 @@ import logging
 
 from app.modules.registry import McpToolDefinition, ResolvedMcpTool, resolve_mcp_tool
 from app.services.mcp_core_action_tools import ACTION_MCP_GUIDANCE, ACTION_MCP_TOOLS
+from app.services.mcp_core_record_guidance import RECORD_MCP_GUIDANCE
 from app.services.mcp_core_stage_tools import STAGE_MCP_GUIDANCE, STAGE_MCP_TOOLS
 
 logger = logging.getLogger(__name__)
@@ -52,6 +53,8 @@ CORE_MCP_GUIDANCE = (
     + STAGE_MCP_GUIDANCE
     + "\n\n"
     + ACTION_MCP_GUIDANCE
+    + "\n\n"
+    + RECORD_MCP_GUIDANCE
 )
 
 CORE_MCP_TOOLS: tuple[McpToolDefinition, ...] = (

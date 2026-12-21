@@ -29,6 +29,7 @@ from app.modules.context_strategy.configuration import CONFIGURATION_SECTIONS
 from app.modules.context_strategy.health import HEALTH_PROVIDERS
 from app.modules.context_strategy.lifecycles import LIFECYCLES
 from app.modules.context_strategy.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.context_strategy.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.context_strategy.models import GuidingPrincipleVersion, OpenQuestion, PainPoint
 from app.modules.context_strategy.perf_dataset import (
     GUIDING_PRINCIPLE,
@@ -915,6 +916,7 @@ MODULE_DEFINITION = ModuleDefinition(
     ),
     principal_references=_principal_references(),
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_record_types=MCP_RECORD_TYPES,
     configuration_sections=CONFIGURATION_SECTIONS,
     mcp_id_sources={
         "target_id": "search_artefact_link_candidates",

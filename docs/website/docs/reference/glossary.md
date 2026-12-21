@@ -402,6 +402,10 @@ One JSON file holding the whole configuration of a module for an organisation or
 
 A named point where a connection meets an element, one for each interface, for example "CAN bus" or "Power in". A port is optional; it lets a connection say which interface it uses. Each port has a direction (In, Out or Both) and, optionally, the connection type it expects. See [Elements, ports and connections](../modules/system-architecture-module/elements-ports-and-connections.md).
 
+#### Preset
+
+A named set of [toolsets](#toolset) for one kind of work (`governance`, `compliance`, `strategy`), chosen with the `X-Reqtrack-Preset` header or the `preset` address option. Every preset lists at most 128 tools, the cap of VS Code and GitHub Copilot. See [AI assistants (MCP) → Overview](../api-integrations/ai-assistants-mcp/overview.md#presets-and-the-tool-cap).
+
 #### Preview inside
 
 A read-only drawing of a box's inner diagram or state machine diagram, opened in a side panel from the box's preview badge, so the page's place and unsaved changes are kept. See [Block diagram editor](../modules/system-architecture-module/block-diagram-editor.md#previewing-what-is-inside-a-box).

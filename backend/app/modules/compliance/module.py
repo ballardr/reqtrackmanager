@@ -67,6 +67,7 @@ from app.modules.compliance.configuration_checks import CONFIGURATION_CHECKS
 from app.modules.compliance.lifecycles import LIFECYCLES
 from app.modules.compliance.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.compliance.mcp_lookups import ID_SOURCES, LOOKUP_TOOLS
+from app.modules.compliance.mcp_record_types import MCP_RECORD_TYPES, NO_MCP_RECORD_TYPE
 from app.modules.compliance.models import (
     ARTEFACT_TYPE_EVIDENCE,
     EVIDENCE_CODE_PREFIX,
@@ -658,6 +659,8 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_record_types=MCP_RECORD_TYPES,
+    no_mcp_record_type=NO_MCP_RECORD_TYPE,
     configuration_sections=CONFIGURATION_SECTIONS,
     mcp_tools=(
         McpToolDefinition(

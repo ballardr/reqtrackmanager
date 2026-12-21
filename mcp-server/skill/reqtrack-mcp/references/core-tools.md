@@ -25,6 +25,14 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string), `artefact_type*` (string), `artefact_id*` (string), `tag*` (string)
 
+## `add_record_comment` (write)
+
+Adds a comment to a record of any type, in the caller's name; the record's followers are notified.
+
+Toolset: `records`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string), `body*` (string)
+
 ## `apply_report_snippet` (read)
 
 Inserts a snippet into a layout tree you hold and returns the new tree. Stores nothing: save the result with `save_report_layout_version` or `create_report_layout`. Needs the layout-management permission.
@@ -113,6 +121,14 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string), `name*` (string), `prefix` (string)
 
+## `create_record` (write)
+
+Creates a record of any record type, usually as a draft.
+
+Toolset: `records`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `fields*` (object)
+
 ## `create_report_layout` (write)
 
 Creates a custom report layout and its version 1. Needs the layout-management permission for the scope.
@@ -176,6 +192,14 @@ Deletes a saved snippet the scope owns. Layouts already built from it are unchan
 Toolset: `reports`
 
 Parameters: `snippet_id*` (string), `project_id` (string), `organization_id` (string)
+
+## `describe_record_type` (read)
+
+Describes one record type: what it is, and the fields of each operation and move as JSON Schema.
+
+Toolset: `records`
+
+Parameters: `record_type*` (string)
 
 ## `duplicate_report` (write)
 
@@ -264,6 +288,14 @@ Gets a single project's details by id.
 Toolset: `projects`
 
 Parameters: `project_id` (string)
+
+## `get_record` (read)
+
+Reads one record of any record type: its full current detail, including its status and content.
+
+Toolset: `records`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `record_id*` (string)
 
 ## `get_record_by_code` (read)
 
@@ -492,6 +524,30 @@ Lists projects the caller's ReqTrackManager account has a role on, across every 
 Toolset: `projects`
 
 Parameters: `organization_id` (string), `search` (string), `include_archived` (boolean)
+
+## `list_record_comments` (read)
+
+Lists the comments on a record of any type: each has an author, a body, a time and its reactions.
+
+Toolset: `records`
+
+Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string)
+
+## `list_record_types` (read)
+
+Lists the record types of the project's modules that the generic record tools reach.
+
+Toolset: `records`
+
+Parameters: `project_id` (string)
+
+## `list_records` (read)
+
+Lists the records of one record type in a project.
+
+Toolset: `records`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `filters` (object)
 
 ## `list_report_layouts` (read)
 
@@ -749,6 +805,14 @@ Toolset: `reports`
 
 Parameters: `snippet_id*` (string), `hidden*` (boolean), `project_id` (string)
 
+## `transition_record` (write)
+
+Moves a record of any record type to another state, by a move the type offers (for example `propose`, `submit_for_review`, `activate`, `retire`, or `transition` with a target status).
+
+Toolset: `records`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `record_id*` (string), `move*` (string), `fields` (object)
+
 ## `update_artefact_external_reference` (write)
 
 Changes one external reference: only the fields you pass change.
@@ -772,6 +836,14 @@ Renames a component and/or changes its prefix. Needs the project manager role.
 Toolset: `requirements`
 
 Parameters: `project_id` (string), `component_id*` (string), `name*` (string), `prefix` (string)
+
+## `update_record` (write)
+
+Edits a record of any record type. A field you leave out keeps its value; an explicit null clears a field that accepts one.
+
+Toolset: `records`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `record_id*` (string), `fields*` (object)
 
 ## `update_report_layout` (write)
 

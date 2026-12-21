@@ -61,6 +61,7 @@ from app.modules.architecture.diagram_copy import (
 )
 from app.modules.architecture.lifecycles import LIFECYCLES
 from app.modules.architecture.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.architecture.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.architecture.mcp_tools import build_mcp_tools
 from app.modules.architecture.models import (
     ArchitectureCollectionGrant,
@@ -240,6 +241,7 @@ MODULE_DEFINITION = ModuleDefinition(
     mcp_tools=build_mcp_tools(_PROJECT_ROUTER_PREFIX)
     + report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PROJECT_ROUTER_PREFIX),
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_record_types=MCP_RECORD_TYPES,
     configuration_sections=CONFIGURATION_SECTIONS,
     mcp_id_sources={
         "port_id": "get_element",

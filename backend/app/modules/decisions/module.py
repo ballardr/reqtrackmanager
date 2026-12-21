@@ -26,6 +26,7 @@ from app.modules.decisions.configuration import CONFIGURATION_SECTIONS
 from app.modules.decisions.health import HEALTH_PROVIDERS
 from app.modules.decisions.lifecycles import LIFECYCLES
 from app.modules.decisions.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.decisions.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.decisions.mcp_tools import AUTHORING_TOOLS
 from app.modules.decisions.models import Decision
 from app.modules.decisions.perf_dataset import generate_decisions
@@ -318,6 +319,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_record_types=MCP_RECORD_TYPES,
     configuration_sections=CONFIGURATION_SECTIONS,
     health_providers=HEALTH_PROVIDERS,
     reports=REPORT_DEFINITIONS,

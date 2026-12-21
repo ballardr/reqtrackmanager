@@ -153,6 +153,7 @@ from app.modules.traceability._shared import (
     TRACEABILITY_RULES,
 )
 from app.modules.traceability.configuration import CONFIGURATION_SECTIONS
+from app.modules.traceability.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.traceability.mcp_tools import build_mcp_tools
 from app.modules.traceability.models import (
     GovernanceReviewPolicy,
@@ -462,6 +463,7 @@ MODULE_DEFINITION = ModuleDefinition(
     mcp_tools=build_mcp_tools(),
     reports=REPORT_DEFINITIONS,
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_record_types=MCP_RECORD_TYPES,
     configuration_sections=CONFIGURATION_SECTIONS,
     mcp_id_sources={
         "artefact_id": "get_record_by_code",

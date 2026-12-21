@@ -33,6 +33,18 @@ Open the Command Palette → **MCP: Add Server** → **HTTP** as an alternative 
 
 There's no `headersHelper` equivalent in VS Code today, so a token configured this way needs manually re-entering (Command Palette → **MCP: Add Server** again, or clear the stored input) once it expires — a [Personal access token](../authenticating.md) is the more convenient choice here than a 12-hour session token, since you'll re-enter it far less often. `X-Default-Project-Id`/`X-Default-Organization-Id` are optional (see [Overview → Default organisation/project scope](./overview.md#default-organisationproject-scope)) — add them as plain static entries in the same `"headers"` object, or drop the line entirely if you don't want a default scope.
 
+## Choosing the tools
+
+VS Code and GitHub Copilot accept at most 128 tools, and the complete list is more than 600, so give the connection a preset for the work: add `"X-Reqtrack-Preset": "governance"` to `"headers"`, or end the address with `?preset=governance`. The presets are listed in [Overview → Presets and the tool cap](./overview.md#presets-and-the-tool-cap). Add `"X-Reqtrack-Tool-Cap": "128"` as well, and a list that is still too long is refused with an error that names the cap and the presets, instead of tools disappearing without a message.
+
+```json
+"headers": {
+  "Authorization": "Bearer ${input:reqtrack-token}",
+  "X-Reqtrack-Preset": "governance",
+  "X-Reqtrack-Tool-Cap": "128"
+}
+```
+
 ## Where this fits
 
 See [Overview](./overview.md) for what's available once connected.

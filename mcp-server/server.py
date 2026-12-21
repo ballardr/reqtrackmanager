@@ -39,6 +39,7 @@ import time
 import uuid
 from dataclasses import dataclass
 from datetime import UTC, datetime
+from typing import Any
 from urllib.parse import quote
 
 import httpx
@@ -2727,7 +2728,7 @@ if MCP_WRITES_ENABLED:
         Args:
             project_id: The project's UUID (from `list_projects`).
             record_type: The registered record type.
-            record_id: The record's UUID.
+            record_id: The record's UUID (from `list_records` or `get_record_by_code`).
             note: Optional text saying why.
 
         Returns:
@@ -2753,7 +2754,7 @@ if MCP_WRITES_ENABLED:
         Args:
             project_id: The project's UUID (from `list_projects`).
             record_type: The registered record type.
-            record_id: The record's UUID.
+            record_id: The record's UUID (from `list_records` or `get_record_by_code`).
             comment: Why it is being reinstated (required).
 
         Returns:
@@ -2779,7 +2780,7 @@ if MCP_WRITES_ENABLED:
         Args:
             project_id: The project's UUID (from `list_projects`).
             record_type: The registered record type.
-            record_id: The record's UUID.
+            record_id: The record's UUID (from `list_records` or `get_record_by_code`).
             comment: Optional note.
 
         Returns:
@@ -2805,7 +2806,7 @@ if MCP_WRITES_ENABLED:
         Args:
             project_id: The project's UUID (from `list_projects`).
             record_type: The registered record type.
-            record_id: The record's UUID.
+            record_id: The record's UUID (from `list_records` or `get_record_by_code`).
             comment: Optional note.
             to: The state to reopen to, when the type allows several.
 
@@ -3565,6 +3566,25 @@ class _ModuleToolSpec:
     merge_path: str = ""  # a tool that merges: the GET path of the record it edits...
     merge_fields: tuple[str, ...] = ()  # ...and the request fields carried over from it.
     toolset: str = ""  # the group a connection selects the tool by: its module key, or a core toolset.
+    record_type: str = ""  # the record type whose operation the tool serves, when a record type names it.
+    record_operation: str = ""  # `list`, `get`, `create`, `update` or `move:<name>`.
+    listed: bool = True  # false when a record type's generic tools replace it: reachable only through them.
+
+
+@dataclass(frozen=True)
+class _RecordTypeSpec:
+    """One record type the generic record tools reach, parsed from the backend's record-type manifest.
+
+    `operations` and `moves` map to the names of tools in the module-tool manifest; `id_param` is the name the record's
+    identifier has in those tools' paths."""
+
+    record_type: str
+    module: str
+    label: str
+    summary: str
+    id_param: str
+    operations: dict[str, str]
+    moves: dict[str, str]
 
 
 _JSON_SCHEMA_TYPES = frozenset({"string", "number", "integer", "boolean", "array", "object", "null"})
@@ -3638,6 +3658,66 @@ def _tool_result(payload: object) -> ToolResult:
     return ToolResult(content=json.dumps(payload, ensure_ascii=False, separators=(",", ":")))
 
 
+async def _run_module_spec(spec: _ModuleToolSpec, tool_name: str, arguments: dict) -> object:
+    """Calls the backend route a module tool declares, with the arguments a caller gave.
+
+    Args:
+        spec: The tool's manifest entry.
+        tool_name: The name the caller used, for error messages.
+        arguments: The arguments by name; a key present with `None` is an explicit null.
+
+    Returns:
+        The route's answer, decoded from JSON.
+
+    Raises:
+        ValueError: An argument is not one the tool accepts, or a required one is missing.
+        LookupError: The route answered 404 (with a note when the module may be off for the project).
+    """
+    path = spec.path_template
+    merge_path = spec.merge_path
+    query: dict = {}
+    body: dict = {}
+    unknown = sorted(set(arguments) - {param.name for param in spec.params})
+    if unknown:
+        accepted = ", ".join(param.name for param in spec.params) or "none"
+        raise ValueError(
+            f"Unknown argument(s) {', '.join(repr(name) for name in unknown)} for tool {tool_name!r}; "
+            f"it accepts: {accepted}."
+        )
+    for param in spec.params:
+        value = arguments.get(param.name)
+        if value is None:
+            if param.nullable and param.location == "body" and param.name in arguments:
+                body[param.name] = None  # an explicit null the backend reads as "clear" or "follow the ancestor"
+                continue
+            if param.required:
+                raise ValueError(f"Missing required argument {param.name!r} for tool {tool_name!r}.")
+            continue
+        if param.location == "path":
+            # URL-encoded (as in `_get_org_login_info`): the parameters' types are unknown, so every path value is
+            # encoded to rule out path-segment injection (`/`, `..`).
+            path = path.replace("{" + param.name + "}", quote(str(value), safe=""))
+            merge_path = merge_path.replace("{" + param.name + "}", quote(str(value), safe=""))
+        elif param.location == "query":
+            query[param.name] = value
+        else:
+            body[param.name] = value
+    if spec.merge_fields:
+        current = (await _call_backend("GET", merge_path)).json()
+        body = merge_with_current(current, spec.merge_fields, body)
+    try:
+        response = await _call_backend(spec.method, path, params=query or None, json=body or None)
+    except LookupError as exc:
+        if spec.toolset and spec.toolset not in CORE_TOOLSETS:
+            # A module's routes answer 404 for a project where the module is off, the same as for a missing record.
+            raise LookupError(
+                f"{exc} If the record exists, the {spec.toolset} module may not be enabled for this project: "
+                "`get_project_configuration` (section `modules`) lists the enabled modules."
+            ) from exc
+        raise
+    return response.json()
+
+
 class _DeclarativeModuleTool(Tool):
     """A single module-contributed MCP tool, backed entirely by one
     `_call_backend` proxy call built from its `_ModuleToolSpec` — the
@@ -3648,49 +3728,7 @@ class _DeclarativeModuleTool(Tool):
     spec: _ModuleToolSpec
 
     async def run(self, arguments: dict) -> ToolResult:
-        path = self.spec.path_template
-        merge_path = self.spec.merge_path
-        query: dict = {}
-        body: dict = {}
-        unknown = sorted(set(arguments) - {param.name for param in self.spec.params})
-        if unknown:
-            accepted = ", ".join(param.name for param in self.spec.params) or "none"
-            raise ValueError(
-                f"Unknown argument(s) {', '.join(repr(name) for name in unknown)} for tool {self.name!r}; "
-                f"it accepts: {accepted}."
-            )
-        for param in self.spec.params:
-            value = arguments.get(param.name)
-            if value is None:
-                if param.nullable and param.location == "body" and param.name in arguments:
-                    body[param.name] = None  # an explicit null the backend reads as "clear" or "follow the ancestor"
-                    continue
-                if param.required:
-                    raise ValueError(f"Missing required argument {param.name!r} for tool {self.name!r}.")
-                continue
-            if param.location == "path":
-                # URL-encoded (as in `_get_org_login_info`): the parameters' types are unknown, so every path value is
-                # encoded to rule out path-segment injection (`/`, `..`).
-                path = path.replace("{" + param.name + "}", quote(str(value), safe=""))
-                merge_path = merge_path.replace("{" + param.name + "}", quote(str(value), safe=""))
-            elif param.location == "query":
-                query[param.name] = value
-            else:
-                body[param.name] = value
-        if self.spec.merge_fields:
-            current = (await _call_backend("GET", merge_path)).json()
-            body = merge_with_current(current, self.spec.merge_fields, body)
-        try:
-            response = await _call_backend(self.spec.method, path, params=query or None, json=body or None)
-        except LookupError as exc:
-            if self.spec.toolset and self.spec.toolset not in CORE_TOOLSETS:
-                # A module's routes answer 404 for a project where the module is off, the same as for a missing record.
-                raise LookupError(
-                    f"{exc} If the record exists, the {self.spec.toolset} module may not be enabled for this project: "
-                    "`get_project_configuration` (section `modules`) lists the enabled modules."
-                ) from exc
-            raise
-        return _tool_result(response.json())
+        return _tool_result(await _run_module_spec(self.spec, self.name, arguments))
 
 
 def _register_declarative_tool(spec: _ModuleToolSpec) -> None:
@@ -3728,7 +3766,8 @@ def _parse_module_tool_manifest(entries: list[dict]) -> list[_ModuleToolSpec]:
                     name=entry["name"], description=entry["description"], method=entry["method"],
                     path_template=entry["path_template"], mutates=bool(entry["mutates"]), params=params,
                     merge_path=entry.get("merge_path") or "", merge_fields=tuple(entry.get("merge_fields") or ()),
-                    toolset=entry.get("toolset") or "",
+                    toolset=entry.get("toolset") or "", record_type=entry.get("record_type") or "",
+                    record_operation=entry.get("record_operation") or "", listed=bool(entry.get("listed", True)),
                 )
             )
         except (KeyError, TypeError):
@@ -3737,31 +3776,59 @@ def _parse_module_tool_manifest(entries: list[dict]) -> list[_ModuleToolSpec]:
     return specs
 
 
+def _parse_record_type_manifest(entries: list[dict]) -> list[_RecordTypeSpec]:
+    """Parses the backend's record-type manifest, skipping (and logging) a malformed entry."""
+    parsed: list[_RecordTypeSpec] = []
+    for entry in entries:
+        try:
+            parsed.append(
+                _RecordTypeSpec(
+                    record_type=entry["record_type"], module=entry["module"], label=entry["label"],
+                    summary=entry.get("summary", ""), id_param=entry.get("id_param", ""),
+                    operations=dict(entry["operations"]), moves=dict(entry.get("moves") or {}),
+                )
+            )
+        except (KeyError, TypeError, ValueError):
+            logger.warning("Skipping malformed record-type manifest entry: %r", entry)
+    return parsed
+
+
 _module_tools_lock = asyncio.Lock()
 # `-inf` rather than `0.0`: `time.monotonic()` has an arbitrary origin and can read near zero right after start, so a
 # `0.0` sentinel could skip the first refresh. `-inf` is always stale.
 _module_tools_last_refresh = float("-inf")
 _registered_module_tools: dict[str, _ModuleToolSpec] = {}
+# The tools a record type's generic tools replace: callable only through them, so never registered.
+_hidden_module_tools: dict[str, _ModuleToolSpec] = {}
+_record_types: dict[str, _RecordTypeSpec] = {}
+MODULE_RECORD_TYPES_MANIFEST_PATH = "/api/v1/system/modules/mcp-record-types"
 
 
-async def _fetch_module_tool_manifest(auth_headers: dict[str, str]) -> list[_ModuleToolSpec] | None:
+async def _fetch_module_tool_manifest(
+    auth_headers: dict[str, str],
+) -> tuple[list[_ModuleToolSpec], list[_RecordTypeSpec]] | None:
     """Fetches and parses the backend's module-contributed MCP tool
-    manifest using `auth_headers` (some connecting session's own
-    already-presented bearer token). Returns `None` on any failure —
-    network error, non-2xx response, or a body that isn't the expected
-    JSON list — so a transient backend problem degrades to "keep whatever
-    tools are already registered" rather than tearing down a working tool
-    set on one bad refresh."""
+    manifest and its record-type manifest using `auth_headers` (some
+    connecting session's own already-presented bearer token). Returns `None`
+    on any failure — network error, non-2xx response, or a body that isn't
+    the expected JSON list — so a transient backend problem degrades to "keep
+    whatever tools are already registered" rather than tearing down a working
+    tool set on one bad refresh."""
     try:
         async with httpx.AsyncClient(timeout=_HTTP_TIMEOUT) as client:
             response = await client.get(f"{REQTRACK_API_URL}{MODULE_TOOLS_MANIFEST_PATH}", headers=auth_headers)
-        response.raise_for_status()
-        entries = response.json()
-        if not isinstance(entries, list):
-            raise ValueError("Expected the module-tools manifest to be a JSON list.")
+            response.raise_for_status()
+            entries = response.json()
+            if not isinstance(entries, list):
+                raise ValueError("Expected the module-tools manifest to be a JSON list.")
+            types_response = await client.get(f"{REQTRACK_API_URL}{MODULE_RECORD_TYPES_MANIFEST_PATH}", headers=auth_headers)
+            types_response.raise_for_status()
+            type_entries = types_response.json()
+            if not isinstance(type_entries, list):
+                raise ValueError("Expected the record-type manifest to be a JSON list.")
     except (httpx.HTTPError, ValueError):
         return None
-    return _parse_module_tool_manifest(entries)
+    return _parse_module_tool_manifest(entries), _parse_record_type_manifest(type_entries)
 
 
 def _apply_module_tool_manifest(specs: list[_ModuleToolSpec]) -> None:
@@ -3776,7 +3843,9 @@ def _apply_module_tool_manifest(specs: list[_ModuleToolSpec]) -> None:
     module tool that hasn't changed, defeating the point of a level-appropriate
     log line for the (rare) case a tool's spec genuinely did change.
     """
-    desired = {spec.name: spec for spec in specs if not spec.mutates or MCP_WRITES_ENABLED}
+    desired = {spec.name: spec for spec in specs if spec.listed and (not spec.mutates or MCP_WRITES_ENABLED)}
+    _hidden_module_tools.clear()
+    _hidden_module_tools.update({spec.name: spec for spec in specs if not spec.listed})
 
     for name in list(_registered_module_tools):
         if name not in desired:
@@ -3813,10 +3882,13 @@ async def _maybe_refresh_module_tools() -> None:
             headers = _forward_auth_header()
         except AuthenticationRequiredError:
             return
-        specs = await _fetch_module_tool_manifest(headers)
-        if specs is None:
+        fetched = await _fetch_module_tool_manifest(headers)
+        if fetched is None:
             return
+        specs, record_types = fetched
         _apply_module_tool_manifest(specs)
+        _record_types.clear()
+        _record_types.update({item.record_type: item for item in record_types})
         _module_tools_last_refresh = time.monotonic()
 
 
@@ -3878,9 +3950,11 @@ def _toolset_of(tool_name: str) -> str | None:
 
 def _module_toolsets() -> frozenset[str] | None:
     """The module toolsets the backend has published, `None` until the first manifest has been read."""
-    if not _registered_module_tools and _module_tools_last_refresh == float("-inf"):
+    if not _registered_module_tools and not _hidden_module_tools and _module_tools_last_refresh == float("-inf"):
         return None
-    return frozenset(spec.toolset for spec in _registered_module_tools.values() if spec.toolset)
+    return frozenset(
+        spec.toolset for spec in (*_registered_module_tools.values(), *_hidden_module_tools.values()) if spec.toolset
+    )
 
 
 async def _fetch_enabled_modules(scope: str, scope_id: str) -> frozenset[str] | None:
@@ -3906,6 +3980,429 @@ async def _fetch_enabled_modules(scope: str, scope_id: str) -> frozenset[str] | 
 
 
 mcp.add_middleware(ToolsetMiddleware(_toolset_of, _module_toolsets, lambda scope, scope_id: _fetch_enabled_modules(scope, scope_id)))
+
+
+# --- Generic record tools ---------------------------------------------------------------------------------------------
+#
+# One set of tools for the records of every module, each taking `record_type`. A tool resolves the type's own typed
+# tool from the manifests (`_record_types`, `_registered_module_tools` and `_hidden_module_tools`) and runs it through
+# `_run_module_spec`, so the route, its permission, lock and approval rules, the AI-approval gate and the "via MCP" mark
+# are the ones the typed tool has. Nothing here knows a module or a record type.
+
+_SCOPE_PARAMS = frozenset({"project_id", "organization_id"})
+_RECORD_OPERATION_LABEL = {
+    "list": "list", "get": "read", "create": "create", "update": "edit", "list_comments": "list comments",
+    "add_comment": "add comment",
+}
+_RECORD_OPERATION_ORDER = tuple(_RECORD_OPERATION_LABEL)
+
+
+def _record_type_or_error(record_type: str) -> _RecordTypeSpec:
+    """The record type's manifest entry.
+
+    Raises:
+        ValueError: The type is not one the generic tools reach; the message lists the types.
+    """
+    _require_artefact_type(record_type, "record_type")
+    found = _record_types.get(record_type)
+    if found is None:
+        known = ", ".join(sorted(_record_types)) or "none loaded yet"
+        raise ValueError(
+            f"Record type {record_type!r} is not reachable through the generic record tools. The types are: {known}. "
+            "`list_record_types` lists them with what each can do; a requirement, change request or action has its own tools."
+        )
+    return found
+
+
+def _operation_spec(record: _RecordTypeSpec, operation: str, move: str | None = None) -> _ModuleToolSpec:
+    """The manifest entry of one operation of a record type.
+
+    Args:
+        record: The record type.
+        operation: `list`, `get`, `create`, `update` or `move`.
+        move: The move name, for `move`.
+
+    Raises:
+        ValueError: The type offers no such operation or move; the message says which it offers.
+    """
+    if operation == "move":
+        names = record.moves
+        key = move or ""
+        what = f"move {key!r}"
+        offered = f"The moves are: {', '.join(sorted(names)) or 'none'}."
+    else:
+        names = record.operations
+        key = operation
+        what = f"operation {_RECORD_OPERATION_LABEL[operation]!r}"
+        offered = f"The operations are: {', '.join(sorted(names)) or 'none'}."
+    tool_name = names.get(key)
+    spec = (_registered_module_tools.get(tool_name) or _hidden_module_tools.get(tool_name)) if tool_name else None
+    if spec is None:
+        raise ValueError(
+            f"Record type {record.record_type!r} does not offer {what} through the generic tools. {offered} "
+            "`describe_record_type` shows each one's fields."
+        )
+    return spec
+
+
+def _record_arguments(
+    spec: _ModuleToolSpec, record: _RecordTypeSpec, *, project_id: str | None, organization_id: str | None,
+    record_id: str | None, fields: dict | None,
+) -> dict:
+    """The arguments of the typed tool a generic call stands for.
+
+    Args:
+        spec: The typed tool.
+        record: The record type.
+        project_id: The explicit project, or `None` for the connection's default.
+        organization_id: The explicit organisation, or `None` for the connection's default.
+        record_id: The record's identifier, for an operation on one record.
+        fields: The caller's fields (body fields of a create, edit or move, query filters of a list).
+
+    Returns:
+        The arguments by the typed tool's own parameter names.
+
+    Raises:
+        ValueError: A scope or identifier is missing or malformed, or a field is not one the operation accepts.
+    """
+    names = {param.name for param in spec.params}
+    arguments: dict = {}
+    if "project_id" in names:
+        arguments["project_id"] = _require_project_id(project_id)
+    if "organization_id" in names:
+        arguments["organization_id"] = _require_organization_id(organization_id)
+    if record.id_param in names:
+        if not record_id:
+            raise ValueError("'record_id' is required for this operation (find it with `list_records` or `get_record_by_code`).")
+        arguments[record.id_param] = _require_uuid(record_id, "record_id")
+    given = dict(fields or {})
+    allowed = names - _SCOPE_PARAMS - {record.id_param}
+    unknown = sorted(set(given) - allowed)
+    if unknown:
+        raise ValueError(
+            f"Unknown field(s) {', '.join(repr(name) for name in unknown)} for {record.record_type!r}; it accepts: "
+            f"{', '.join(sorted(allowed)) or 'none'}. `describe_record_type` shows each field's type and meaning."
+        )
+    arguments.update(given)
+    return arguments
+
+
+def _fields_schema(spec: _ModuleToolSpec, record: _RecordTypeSpec) -> dict:
+    """The JSON Schema of the fields an operation takes: the typed tool's parameters without the scope and the record's
+    identifier, which the generic tools take as `project_id`, `organization_id` and `record_id`."""
+    own = tuple(param for param in spec.params if param.name not in _SCOPE_PARAMS and param.name != record.id_param)
+    return _json_schema_for_params(own)
+
+
+def _described_operation(spec: _ModuleToolSpec, record: _RecordTypeSpec) -> dict:
+    """What `describe_record_type` says about one operation or move."""
+    return {"description": spec.description, "fields": _fields_schema(spec, record), "changes_data": spec.mutates}
+
+
+@mcp.tool
+async def list_record_types(project_id: str | None = None) -> list[dict]:
+    """Lists the record types of the project's modules that the generic record tools reach.
+
+    Each entry names the type (`record_type`, the value the other generic tools take), says what it is, which module it
+    belongs to, the operations it supports (`list`, `get`, `create`, `update`, and `list_comments` and `add_comment` for a
+    type with comment tools of its own) and its moves (state changes such as
+    `propose`, `activate` or `retire`). Modules that are off for the project are left out. Requirements, change requests
+    and actions are not here: they have their own tools.
+
+    Args:
+        project_id: The project's UUID (from `list_projects`); optional when the connection has a default project. Without
+            any project, every type the server offers is listed.
+
+    Returns:
+        One entry per type: `record_type`, `label`, `summary`, `module`, `operations` and `moves`.
+    """
+    enabled: frozenset[str] | None = None
+    resolved = project_id or _default_scope()[1]
+    if resolved:
+        enabled = await _fetch_enabled_modules("project", _require_uuid(resolved, "project_id"))
+    return [
+        {
+            "record_type": item.record_type, "label": item.label, "summary": item.summary, "module": item.module,
+            "operations": sorted(item.operations, key=_RECORD_OPERATION_ORDER.index),
+            "moves": sorted(item.moves),
+        }
+        for item in sorted(_record_types.values(), key=lambda item: (item.module, item.record_type))
+        if enabled is None or item.module in enabled
+    ]
+
+
+@mcp.tool
+async def describe_record_type(record_type: str) -> dict:
+    """Describes one record type: what it is, and the fields of each operation and move as JSON Schema.
+
+    Read it before `create_record`, `update_record` or `transition_record`, so each field has the name, type and allowed
+    values the type accepts. `fields` of an operation lists what goes in the `fields` argument of the generic tool;
+    required fields are listed in its `required`. The record's identifier, the project and the organisation are
+    arguments of the generic tool, not fields.
+
+    Args:
+        record_type: The type, from `list_record_types`, for example "risk" or "decision".
+
+    Returns:
+        `record_type`, `label`, `summary`, `module`, `operations` (by name, each with `description`, `fields` and
+        `changes_data`) and `moves` (the same, by move name).
+    """
+    record = _record_type_or_error(record_type)
+    operations: dict[str, dict] = {}
+    for operation, tool_name in record.operations.items():
+        spec = _registered_module_tools.get(tool_name) or _hidden_module_tools.get(tool_name)
+        if spec is not None:
+            operations[operation] = _described_operation(spec, record)
+    moves: dict[str, dict] = {}
+    for move, tool_name in record.moves.items():
+        spec = _registered_module_tools.get(tool_name) or _hidden_module_tools.get(tool_name)
+        if spec is not None:
+            moves[move] = _described_operation(spec, record)
+    return {
+        "record_type": record.record_type, "label": record.label, "summary": record.summary, "module": record.module,
+        "operations": operations, "moves": moves,
+    }
+
+
+@mcp.tool
+async def list_records(
+    project_id: str | None = None,
+    organization_id: str | None = None,
+    *,
+    record_type: str,
+    filters: dict | None = None,
+) -> Any:
+    """Lists the records of one record type in a project.
+
+    The answer is the type's own list: each record's identifier (`id`), code, title and status, and the other columns the
+    type lists. `describe_record_type` shows the filters the list accepts in its `list` operation.
+
+    Args:
+        project_id: The project's UUID (from `list_projects`); optional when the connection has a default project.
+        organization_id: The organisation's UUID, for a type listed for an organisation.
+        record_type: The type, from `list_record_types`.
+        filters: Optional filters by name, as `describe_record_type` shows for `list`.
+
+    Returns:
+        The records, as the type's list returns them.
+    """
+    record = _record_type_or_error(record_type)
+    spec = _operation_spec(record, "list")
+    arguments = _record_arguments(
+        spec, record, project_id=project_id, organization_id=organization_id, record_id=None, fields=filters,
+    )
+    return await _run_module_spec(spec, spec.name, arguments)
+
+
+@mcp.tool
+async def get_record(
+    project_id: str | None = None,
+    organization_id: str | None = None,
+    *,
+    record_type: str,
+    record_id: str,
+) -> Any:
+    """Reads one record of any record type: its full current detail, including its status and content.
+
+    Args:
+        project_id: The project's UUID (from `list_projects`); optional when the connection has a default project.
+        organization_id: The organisation's UUID, for a type read for an organisation.
+        record_type: The type, from `list_record_types`.
+        record_id: The record's UUID (from `list_records` or `get_record_by_code`).
+
+    Returns:
+        The record, as the type's own read returns it.
+    """
+    record = _record_type_or_error(record_type)
+    spec = _operation_spec(record, "get")
+    arguments = _record_arguments(
+        spec, record, project_id=project_id, organization_id=organization_id, record_id=record_id, fields=None,
+    )
+    return await _run_module_spec(spec, spec.name, arguments)
+
+
+def _comment_spec(record_type: str, operation: str) -> tuple[_ModuleToolSpec, _RecordTypeSpec] | None:
+    """The record type's own comment tool, when it declares one (its comments are in its own tables).
+
+    Args:
+        record_type: The record type.
+        operation: `list_comments` or `add_comment`.
+
+    Returns:
+        The tool and the record type, or `None` when the type declares none (its comments, if it has any, are the
+        generic record comments).
+    """
+    record = _record_types.get(record_type)
+    tool_name = record.operations.get(operation) if record else None
+    spec = (_registered_module_tools.get(tool_name) or _hidden_module_tools.get(tool_name)) if tool_name else None
+    return (spec, record) if spec is not None and record is not None else None
+
+
+@mcp.tool
+async def list_record_comments(project_id: str | None = None, *, record_type: str, record_id: str) -> Any:
+    """Lists the comments on a record of any type: each has an author, a body, a time and its reactions.
+
+    A record type that keeps its comments in its own tables is read through its own comment tool; the others through the
+    shared comment thread, which also holds the pinned threads. A type with no comments answers that the record was not
+    found.
+
+    Args:
+        project_id: The project's UUID (from `list_projects`); optional when the connection has a default project.
+        record_type: The type, from `list_record_types` (a requirement or change request is not listed there; its type
+            names are `requirement` and `change_request`).
+        record_id: The record's UUID (from `list_records` or `get_record_by_code`).
+
+    Returns:
+        The comments, as the type's own comment list or the shared thread returns them.
+    """
+    _require_artefact_type(record_type, "record_type")
+    own = _comment_spec(record_type, "list_comments")
+    if own is not None:
+        spec, record = own
+        arguments = _record_arguments(
+            spec, record, project_id=project_id, organization_id=None, record_id=record_id, fields=None,
+        )
+        return await _run_module_spec(spec, spec.name, arguments)
+    pid = _require_project_id(project_id)
+    rid = _require_uuid(record_id, "record_id")
+    return (await _call_backend("GET", f"/api/v1/projects/{pid}/artefacts/{record_type}/{rid}/comments")).json()
+
+
+if MCP_WRITES_ENABLED:
+
+    @mcp.tool
+    async def create_record(
+        project_id: str | None = None,
+        organization_id: str | None = None,
+        *,
+        record_type: str,
+        fields: dict,
+    ) -> Any:
+        """Creates a record of any record type, usually as a draft.
+
+        Call `describe_record_type` first: its `create` operation lists the fields, which are required and the values each
+        accepts. The record is created in the caller's name and needs the right the type's own create requires; the new
+        record has its own code. Moving it through its states is `transition_record`.
+
+        Args:
+            project_id: The project's UUID (from `list_projects`); optional when the connection has a default project.
+            organization_id: The organisation's UUID, for a type created for an organisation.
+            record_type: The type, from `list_record_types`.
+            fields: The new record's fields by name, for example `{"title": "...", "statement": "..."}`.
+
+        Returns:
+            The new record, as the type's own create returns it.
+        """
+        record = _record_type_or_error(record_type)
+        spec = _operation_spec(record, "create")
+        arguments = _record_arguments(
+            spec, record, project_id=project_id, organization_id=organization_id, record_id=None, fields=fields,
+        )
+        return await _run_module_spec(spec, spec.name, arguments)
+
+    @mcp.tool
+    async def update_record(
+        project_id: str | None = None,
+        organization_id: str | None = None,
+        *,
+        record_type: str,
+        record_id: str,
+        fields: dict,
+    ) -> Any:
+        """Edits a record of any record type. A field you leave out keeps its value; an explicit null clears a field
+        that accepts one.
+
+        The edit follows the type's own rules: the right it requires, the states in which the content may change (an
+        approved record is changed through a new version or a change, as the type says) and the version check where the
+        type has one. `describe_record_type` lists the fields in its `update` operation.
+
+        Args:
+            project_id: The project's UUID (from `list_projects`); optional when the connection has a default project.
+            organization_id: The organisation's UUID, for a type edited for an organisation.
+            record_type: The type, from `list_record_types`.
+            record_id: The record's UUID (from `list_records` or `get_record_by_code`).
+            fields: The fields to change, by name.
+
+        Returns:
+            The record after the edit, as the type's own edit returns it.
+        """
+        record = _record_type_or_error(record_type)
+        spec = _operation_spec(record, "update")
+        arguments = _record_arguments(
+            spec, record, project_id=project_id, organization_id=organization_id, record_id=record_id, fields=fields,
+        )
+        return await _run_module_spec(spec, spec.name, arguments)
+
+    @mcp.tool
+    async def transition_record(
+        project_id: str | None = None,
+        organization_id: str | None = None,
+        *,
+        record_type: str,
+        record_id: str,
+        move: str,
+        fields: dict | None = None,
+    ) -> Any:
+        """Moves a record of any record type to another state, by a move the type offers (for example `propose`,
+        `submit_for_review`, `activate`, `retire`, or `transition` with a target status).
+
+        `list_record_types` names each type's moves and `describe_record_type` the fields each takes, such as a comment or
+        a target status. A move that approves or rejects follows the type's approval rules and needs the project's and the
+        organisation's AI-approval opt-in, exactly as the typed tool did; the move is marked "via MCP" in the record's
+        history. A move the record's state does not allow is refused with the reason.
+
+        Args:
+            project_id: The project's UUID (from `list_projects`); optional when the connection has a default project.
+            organization_id: The organisation's UUID, for a type moved for an organisation.
+            record_type: The type, from `list_record_types`.
+            record_id: The record's UUID (from `list_records` or `get_record_by_code`).
+            move: The move's name, from `list_record_types` or `describe_record_type`.
+            fields: The fields the move takes, by name; omit when it takes none.
+
+        Returns:
+            The record or its new state, as the type's own move returns it.
+        """
+        record = _record_type_or_error(record_type)
+        spec = _operation_spec(record, "move", move)
+        arguments = _record_arguments(
+            spec, record, project_id=project_id, organization_id=organization_id, record_id=record_id, fields=fields,
+        )
+        return await _run_module_spec(spec, spec.name, arguments)
+
+    @mcp.tool
+    async def add_record_comment(
+        project_id: str | None = None, *, record_type: str, record_id: str, body: str,
+    ) -> Any:
+        """Adds a comment to a record of any type, in the caller's name; the record's followers are notified.
+
+        A record type that keeps its comments in its own tables is commented through its own comment tool; the others
+        through the shared comment thread. Anyone who can see the record can comment.
+
+        Args:
+            project_id: The project's UUID (from `list_projects`); optional when the connection has a default project.
+            record_type: The type, from `list_record_types`.
+            record_id: The record's UUID (from `list_records` or `get_record_by_code`).
+            body: The comment, in Markdown.
+
+        Returns:
+            The comment or the updated thread, as the type's own comment tool or the shared thread returns it.
+        """
+        _require_artefact_type(record_type, "record_type")
+        if not body.strip():
+            raise ValueError("body must not be empty.")
+        own = _comment_spec(record_type, "add_comment")
+        if own is not None:
+            spec, record = own
+            arguments = _record_arguments(
+                spec, record, project_id=project_id, organization_id=None, record_id=record_id, fields={"body": body},
+            )
+            return await _run_module_spec(spec, spec.name, arguments)
+        pid = _require_project_id(project_id)
+        rid = _require_uuid(record_id, "record_id")
+        response = await _call_backend(
+            "POST", f"/api/v1/projects/{pid}/artefacts/{record_type}/{rid}/comments", json={"body": body},
+        )
+        return response.json()
 
 
 _PAGE_STYLE = """

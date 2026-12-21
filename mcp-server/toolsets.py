@@ -7,6 +7,8 @@ Responsibilities:
 - `CORE_TOOLSETS` and `HAND_WRITTEN_TOOLSETS`: the core toolsets and the toolset of each tool written in `server.py`.
   A declared core tool names its toolset in the backend (`McpToolDefinition.toolset`); a module tool belongs to the
   toolset named by its module key.
+- `PRESETS`, `PRESET_TOOL_CAP`: named sets of toolsets for a common job, each within the tool cap of the clients that
+  limit the tool count; `check_cap` explains a selection that exceeds a cap the client declared.
 - `resolve_selection`, `is_visible`: validating a requested selection, and deciding which tools it shows.
 - `ModuleStateCache`: the short-lived cache of the modules on for a default scope.
 The middleware that applies them to a connection is in `toolset_filter.py`.
@@ -15,7 +17,9 @@ Design decisions:
 - Visibility only: the backend's authorisation is unchanged, so a hidden tool is never a protection, only a smaller list.
 - The selection is read from each request and held in no shared state, so concurrent sessions cannot affect each other;
   the one shared cache holds module state per default scope and caller.
-- A toolset marked `always` (the lookups every task needs) is included in every selection. A name that is not a
+- A toolset marked `always` (the lookups every task needs) is included in every selection; one marked `with_modules` (the
+  generic record tools) is included when a selection names a module, so a module's records stay reachable once its typed
+  tools are retired, while a selection of core toolsets alone stays as small as before. A name that is not a
   toolset is an error, never ignored, so a misspelling cannot silently hide tools.
 - No default selection: with no header and no option every tool the caller may use is listed.
 - This module has no dependency beyond the standard library, so the backend's tests read `CORE_TOOLSETS` from this file.
@@ -31,6 +35,9 @@ from collections.abc import Collection
 from dataclasses import dataclass
 
 ALL_TOOLSETS = "all"
+#: The most tools a preset lists, the cap of the strictest common client (VS Code and Copilot stop at 128). Every preset
+#: is measured against it by `backend/tests/test_mcp_presets.py`, counting its toolsets plus the always-on ones.
+PRESET_TOOL_CAP = 128
 _KEY_PATTERN = re.compile(r"[a-z][a-z0-9_]{0,39}")
 MAX_SELECTED_TOOLSETS = 64
 MODULE_STATE_TTL_SECONDS = 60.0
@@ -45,11 +52,14 @@ class Toolset:
         key: The name used in the header and the query option.
         description: What the toolset holds, for the documentation and the error that lists the available toolsets.
         always: Whether every selection includes it.
+        with_modules: Whether a selection that names a module toolset includes it (the tools a module's records are
+            reached through); a selection of core toolsets alone does not.
     """
 
     key: str
     description: str
     always: bool = False
+    with_modules: bool = False
 
 
 CORE_TOOLSETS: dict[str, Toolset] = {
@@ -71,6 +81,57 @@ CORE_TOOLSETS: dict[str, Toolset] = {
         Toolset("stages", "Project stages, their workflows and statuses, component statuses and the status schedule."),
         Toolset("actions", "Actions (tasks such as a review or a test), their types, and their links to requirements."),
         Toolset("access", "Permissions and custom roles."),
+        Toolset(
+            "records",
+            "Records of every module through one set of tools that take the record type: listing the types, reading, "
+            "creating, editing and moving a record, and its comments. Included whenever a module toolset is selected.",
+            with_modules=True,
+        ),
+    )
+}
+
+@dataclass(frozen=True)
+class Preset:
+    """A named set of toolsets for one kind of work.
+
+    Attributes:
+        key: The name used in the `X-Reqtrack-Preset` header and the `preset` query option. A preset is chosen
+            separately from toolsets, so its name may equal a toolset's (`requirements`).
+        description: What the preset is for, for the documentation and the error that lists the presets.
+        toolsets: The toolsets it selects (core keys and module keys); the always-on toolsets come with every selection.
+    """
+
+    key: str
+    description: str
+    toolsets: tuple[str, ...]
+
+
+PRESETS: dict[str, Preset] = {
+    preset.key: preset
+    for preset in (
+        Preset(
+            "requirements", "Requirements, change requests, stages and actions.",
+            ("requirements", "changes", "stages", "actions"),
+        ),
+        Preset("reporting", "Reading requirements and running or editing reports.", ("requirements", "reports")),
+        Preset(
+            "governance", "Traceability rules, matrices, profiles and baselines, with decisions and access.",
+            ("traceability", "decisions", "access"),
+        ),
+        Preset("compliance", "Standards, assessments, evidence and compliance reviews.", ("compliance",)),
+        Preset(
+            "strategy", "Strategies, pain points, guiding principles, open questions, decisions and risks.",
+            ("context_strategy", "decisions", "risk_management"),
+        ),
+        Preset("stakeholders", "Stakeholders, personas, needs, engagements and research findings.", ("stakeholders",)),
+        Preset(
+            "feedback", "Enhancement requests and their demand, with the requirements they become.",
+            ("product_feedback", "requirements"),
+        ),
+        Preset(
+            "architecture", "Architecture elements, connections, diagrams and state machines.", ("architecture",),
+        ),
+        Preset("workflows", "Workflow capture: workflows, lanes, stages and steps.", ("workflow_capture",)),
     )
 }
 
@@ -78,6 +139,10 @@ _HAND_WRITTEN_BY_TOOLSET: dict[str, tuple[str, ...]] = {
     "projects": ("list_organizations", "list_projects", "get_project"),
     "access": ("list_permissions", "list_custom_roles", "get_custom_role"),
     "stages": ("list_stages",),
+    "records": (
+        "list_record_types", "describe_record_type", "list_records", "get_record", "create_record", "update_record",
+        "transition_record", "list_record_comments", "add_record_comment",
+    ),
     "changes": (
         "list_change_requests", "get_change_request", "preview_change_request_links", "list_change_request_votes",
         "list_change_request_tasks", "list_change_request_comments", "decide_change_request",
@@ -119,24 +184,36 @@ class UnknownToolsetError(ValueError):
     """The request named a toolset that does not exist."""
 
 
-def resolve_selection(raw: str | None, module_toolsets: Collection[str] | None) -> frozenset[str] | None:
+def resolve_selection(
+    raw: str | None, module_toolsets: Collection[str] | None, preset: str | None = None,
+) -> frozenset[str] | None:
     """Parses and validates a requested selection.
 
     Args:
         raw: The comma-separated names; case and surrounding space are ignored.
         module_toolsets: The module toolsets the server has published, or `None` when it has not loaded them yet (a name
             that is not a core toolset is then accepted unchecked, since it cannot be judged).
+        preset: The name of a preset, whose toolsets are added to `raw`; case and surrounding space are ignored.
 
     Returns:
         `None` for every toolset (nothing requested, or `all`); otherwise the requested names.
 
     Raises:
-        UnknownToolsetError: A name is not a toolset or is not a valid name, or more than `MAX_SELECTED_TOOLSETS` are named.
+        UnknownToolsetError: A name is not a toolset or is not a valid name, more than `MAX_SELECTED_TOOLSETS` are named,
+            or the preset does not exist.
     """
-    if raw is None:
+    preset_toolsets: frozenset[str] = frozenset()
+    if preset is not None and preset.strip():
+        found = PRESETS.get(preset.strip().lower())
+        if found is None:
+            raise UnknownToolsetError(
+                f"Unknown preset {preset.strip()[:40]!r}; the available presets are: {', '.join(sorted(PRESETS))}."
+            )
+        preset_toolsets = frozenset(found.toolsets)
+    if raw is None and not preset_toolsets:
         return None
-    names = {part.strip().lower() for part in raw.split(",") if part.strip()}
-    if not names or ALL_TOOLSETS in names:
+    names = {part.strip().lower() for part in (raw or "").split(",") if part.strip()}
+    if ALL_TOOLSETS in names or (raw is not None and not names and not preset_toolsets):
         return None
     if len(names) > MAX_SELECTED_TOOLSETS:
         raise UnknownToolsetError(f"At most {MAX_SELECTED_TOOLSETS} toolsets can be named.")
@@ -150,7 +227,28 @@ def resolve_selection(raw: str | None, module_toolsets: Collection[str] | None) 
         raise UnknownToolsetError(
             f"Unknown toolset(s) {', '.join(repr(name[:40]) for name in unknown)}; the available toolsets are: {', '.join(available)}."
         )
-    return frozenset(names)
+    return frozenset(names) | preset_toolsets
+
+
+def check_cap(count: int, cap: int | None) -> str | None:
+    """Says why a tool list is too long for the cap the client declared.
+
+    Args:
+        count: The number of tools the connection would list.
+        cap: The most tools the client accepts, or `None` when it declared none.
+
+    Returns:
+        A message naming the cap and the ways to shorten the list, or `None` when the list fits.
+    """
+    if cap is None or count <= cap:
+        return None
+    presets = ", ".join(sorted(PRESETS))
+    return (
+        f"This connection would list {count} tools, more than the {cap} the client accepts. Choose the tools it needs: "
+        f"set the `X-Reqtrack-Preset` header (or the `preset` option on the address, for example `/mcp?preset=governance`) "
+        f"to one of {presets}, and add toolsets with `X-Reqtrack-Toolsets` (or `toolsets`). Each preset lists at most "
+        f"{PRESET_TOOL_CAP} tools."
+    )
 
 
 def is_visible(
@@ -165,8 +263,8 @@ def is_visible(
             it could not be read (no module is then hidden for being off).
 
     Returns:
-        `True` when the tool is in a selected toolset, an `always` toolset or no selection was made, and its module (if
-        any) is not off for the default scope.
+        `True` when the tool is in a selected toolset, an `always` toolset, a `with_modules` toolset while a module is
+        selected, or no selection was made, and its module (if any) is not off for the default scope.
     """
     if toolset is None:
         return selection is None
@@ -175,7 +273,11 @@ def is_visible(
         return False
     if selection is None:
         return True
-    return toolset in selection or (core is not None and core.always)
+    if toolset in selection:
+        return True
+    if core is None:
+        return False
+    return core.always or (core.with_modules and any(name not in CORE_TOOLSETS for name in selection))
 
 
 class ModuleStateCache:

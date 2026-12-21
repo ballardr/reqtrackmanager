@@ -51,6 +51,10 @@ READ_ONLY_TOOLS = {
     "list_requirement_types",
     "get_artefact_external_references", "find_artefacts_by_external_reference", "get_record_by_code", "search_records",
     "get_record_list_report",
+    # Generic record tools: the record types and their fields, and listing and reading records of any type.
+    "list_record_types", "describe_record_type", "list_records", "get_record", "list_record_comments",
+    # The end state of a record of any type: the moves it offers and the reasons the organisation allows.
+    "get_record_end_state",
     # Custom report layouts: listing, reading, running, and the two text-view converters (which store nothing).
     "list_report_layouts", "get_report_layout", "run_custom_report", "get_report_layout_variables",
     "parse_report_layout_text", "format_report_layout_text", "list_report_widgets",
@@ -62,6 +66,7 @@ READ_ONLY_TOOLS = {
     "export_report_file", "list_report_packs", "get_report_pack_form", "preview_report_pack", "get_report_run",
 }
 WRITE_TOOLS = {
+    "create_record", "update_record", "transition_record", "add_record_comment", "restart_record", "reopen_record",
     "create_requirement", "update_requirement", "create_artefact_link", "delete_artefact_link", "copy_record",
     "create_component", "update_component", "move_component", "delete_component",
     "create_category", "update_category", "move_category", "move_category_to_component", "delete_category",

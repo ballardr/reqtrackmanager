@@ -31,6 +31,7 @@ from app.models.module import OrganizationModuleEntitlement
 from app.models.organization import Organization
 from app.models.user import User
 from app.modules.registry import (
+    build_mcp_record_type_manifest,
     build_mcp_tool_manifest,
     get_module_registry,
     is_module_enabled,
@@ -180,6 +181,22 @@ class ModuleMcpToolOut(BaseModel):
     merge_path: str = ""
     merge_fields: list[str] = []
     toolset: str = ""
+    record_type: str = ""
+    record_operation: str = ""
+    listed: bool = True
+
+
+class ModuleMcpRecordTypeOut(BaseModel):
+    """One record type the generic record tools reach: the wire shape of `ResolvedMcpRecordType`. `operations` and
+    `moves` map to the published names of the tools in `GET /modules/mcp-tools`."""
+
+    record_type: str
+    module: str
+    label: str
+    summary: str
+    id_param: str
+    operations: dict[str, str]
+    moves: dict[str, str]
 
 
 def _losses(
@@ -528,6 +545,24 @@ def list_module_mcp_tools(current_user: User = Depends(get_current_user)):
             name=tool.name, description=tool.description, method=tool.method,
             path_template=tool.path_template, mutates=tool.mutates, params=tool.params,
             merge_path=tool.merge_path, merge_fields=list(tool.merge_fields), toolset=tool.toolset,
+            record_type=tool.record_type, record_operation=tool.record_operation, listed=tool.listed,
         )
         for tool in [*build_core_mcp_tool_manifest(), *build_mcp_tool_manifest()]
+    ]
+
+
+@router.get("/modules/mcp-record-types", response_model=list[ModuleMcpRecordTypeOut])
+def list_module_mcp_record_types(current_user: User = Depends(get_current_user)):
+    """Returns the record types the generic record tools of `mcp-server` reach, each naming the tools of
+    `GET /modules/mcp-tools` that serve it.
+
+    Gated like `GET /modules/mcp-tools` (bearer-token authentication, no organisation data, per-call access enforced by
+    the route each tool proxies to). Every entry has passed `build_mcp_record_type_manifest`'s verification.
+    """
+    return [
+        ModuleMcpRecordTypeOut(
+            record_type=item.record_type, module=item.module, label=item.label, summary=item.summary,
+            id_param=item.id_param, operations=item.operations, moves=item.moves,
+        )
+        for item in build_mcp_record_type_manifest()
     ]

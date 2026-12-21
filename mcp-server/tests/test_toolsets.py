@@ -21,7 +21,16 @@ import pytest
 import server as srv
 import toolset_filter
 import toolsets
-from toolsets import CORE_TOOLSETS, HAND_WRITTEN_TOOLSETS, UnknownToolsetError, is_visible, resolve_selection
+from toolsets import (
+    CORE_TOOLSETS,
+    HAND_WRITTEN_TOOLSETS,
+    PRESET_TOOL_CAP,
+    PRESETS,
+    UnknownToolsetError,
+    check_cap,
+    is_visible,
+    resolve_selection,
+)
 
 ORGANIZATION = "11111111-1111-1111-1111-111111111111"
 PROJECT = "22222222-2222-2222-2222-222222222222"
@@ -96,6 +105,14 @@ def test_the_always_toolset_is_the_lookups_and_is_always_visible():
     assert is_visible("projects", frozenset({"reports"}), None)
     assert is_visible("reports", frozenset({"reports"}), None)
     assert not is_visible("changes", frozenset({"reports"}), None)
+
+
+def test_the_generic_record_tools_come_with_a_module_and_not_with_core_toolsets_alone():
+    assert [key for key, toolset in CORE_TOOLSETS.items() if toolset.with_modules] == ["records"]
+    assert not is_visible("records", frozenset({"reports", "stages"}), None)
+    assert is_visible("records", frozenset({"reports", "alpha"}), None)
+    assert is_visible("records", None, None)
+    assert is_visible("records", frozenset({"alpha"}), frozenset({"alpha"}))
 
 
 def test_a_module_off_for_the_default_scope_is_hidden_even_when_selected():
@@ -236,6 +253,78 @@ async def test_an_unknown_toolset_is_refused_with_the_available_names(monkeypatc
         response = await (await _open(client, {"x-reqtrack-toolsets": "stages,bogus"})).rpc("tools/list")
         assert response["error"]["code"] == -32602
         assert "'bogus'" in response["error"]["message"] and "alpha" in response["error"]["message"]
+
+
+# --- Presets and the tool cap --------------------------------------------------------------------------------------
+
+
+def test_a_preset_selects_its_toolsets_and_adds_to_the_named_ones():
+    assert resolve_selection(None, None, "governance") == frozenset(PRESETS["governance"].toolsets)
+    assert resolve_selection("stages", None, " Governance ") == frozenset({"stages", *PRESETS["governance"].toolsets})
+    assert resolve_selection(None, None, "") is None and resolve_selection(None, None, None) is None
+
+
+def test_an_unknown_preset_is_refused_with_the_available_presets():
+    with pytest.raises(UnknownToolsetError, match="Unknown preset 'bogus'.*compliance.*governance"):
+        resolve_selection(None, None, "bogus")
+
+
+def test_every_preset_names_core_toolsets_or_valid_module_keys_and_fits_the_cap_of_its_description():
+    for preset in PRESETS.values():
+        assert preset.description and preset.toolsets
+        assert all(toolsets._KEY_PATTERN.fullmatch(name) for name in preset.toolsets), preset.key
+    assert PRESET_TOOL_CAP == 128
+
+
+def test_check_cap_names_the_cap_the_count_and_the_presets():
+    assert check_cap(10, None) is None and check_cap(10, 10) is None
+    message = check_cap(300, 128)
+    assert "300" in message and "128" in message and "X-Reqtrack-Preset" in message and "governance" in message
+
+
+@pytest.mark.asyncio
+async def test_the_preset_header_and_option_select_its_toolsets(monkeypatch):
+    async with _serve(monkeypatch) as client:
+        from_header = await (await _open(client, {"x-reqtrack-preset": "reporting"})).names()
+        assert "list_report_layouts" in from_header and "list_requirements" in from_header
+        assert "list_stages" not in from_header and "list_projects" in from_header and "list_records" not in from_header
+        from_option = await (await _open(client, url="/mcp?preset=reporting")).names()
+        assert from_option == from_header
+
+
+@pytest.mark.asyncio
+async def test_selecting_a_module_adds_the_generic_record_tools(monkeypatch):
+    async with _serve(monkeypatch) as client:
+        names = await (await _open(client, {"x-reqtrack-toolsets": "alpha"})).names()
+        assert {"alpha_list_things", "list_record_types", "list_records", "list_projects"} <= names
+        assert "list_stages" not in names
+
+
+@pytest.mark.asyncio
+async def test_an_unknown_preset_is_a_clear_error(monkeypatch):
+    async with _serve(monkeypatch) as client:
+        response = await (await _open(client, {"x-reqtrack-preset": "bogus"})).rpc("tools/list")
+        assert response["error"]["code"] == -32602 and "Unknown preset" in response["error"]["message"]
+
+
+@pytest.mark.asyncio
+async def test_a_list_longer_than_the_declared_cap_is_refused_naming_the_cap(monkeypatch):
+    async with _serve(monkeypatch) as client:
+        response = await (await _open(client, {"x-reqtrack-tool-cap": "20"})).rpc("tools/list")
+        assert response["error"]["code"] == -32602
+        message = response["error"]["message"]
+        assert "20" in message and "preset" in message
+        by_option = await (await _open(client, url="/mcp?tool_cap=20")).rpc("tools/list")
+        assert by_option["error"]["message"] == message
+
+
+@pytest.mark.asyncio
+async def test_a_selection_within_the_declared_cap_is_listed_and_a_malformed_cap_is_ignored(monkeypatch):
+    async with _serve(monkeypatch) as client:
+        within = await (await _open(client, {"x-reqtrack-toolsets": "stages", "x-reqtrack-tool-cap": "200"})).names()
+        assert "list_stages" in within
+        everything = await (await _open(client, {"x-reqtrack-tool-cap": "many"})).names()
+        assert "list_stages" in everything and "list_change_requests" in everything
 
 
 @pytest.mark.asyncio

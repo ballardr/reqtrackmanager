@@ -34,7 +34,18 @@ list_organizations -> list_projects -> (project_id) -> list_requirements / list_
 
 ## Toolsets
 
-A connection can be set up to list only some tools: the person adds `X-Reqtrack-Toolsets: requirements,changes` (or `?toolsets=requirements,changes` on the MCP address). The lookups (`projects`: organisations, projects, the caller, people, configuration) are always included. Core toolsets: `projects`, `requirements`, `changes`, `reports`, `stages`, `actions`, `access`; every module is a toolset named by its key (for example `decisions`). Each tool in the references names its toolset. If a tool you need is not listed, or a call says it is not available on this connection, it is outside the connection's toolsets: tell the person which toolset to add, and do not look for another route. A module that is off for the connection's default project or organisation is not listed either.
+A connection can be set up to list only some tools: the person adds `X-Reqtrack-Toolsets: requirements,changes` (or `?toolsets=requirements,changes` on the MCP address), or a preset for a kind of work with `X-Reqtrack-Preset: governance` (or `?preset=governance`; presets: `requirements`, `reporting`, `governance`, `compliance`, `strategy`, `stakeholders`, `feedback`, `architecture`, `workflows`; a preset and toolsets add up). A client that stops at a tool count can declare it with `X-Reqtrack-Tool-Cap` (or `?tool_cap=`); a list longer than the cap is refused with an error that names the cap and the presets. The lookups (`projects`: organisations, projects, the caller, people, configuration) are always included, and the generic record tools (`records`) come with any module toolset you select. Core toolsets: `projects`, `records`, `requirements`, `changes`, `reports`, `stages`, `actions`, `access`; every module is a toolset named by its key (for example `decisions`). Each tool in the references names its toolset. If a tool you need is not listed, or a call says it is not available on this connection, it is outside the connection's toolsets: tell the person which toolset to add, and do not look for another route. A module that is off for the connection's default project or organisation is not listed either.
+
+## Records of any module
+
+The records of the modules (decisions, risks, strategies, stakeholders, architecture elements, workflows and the rest) are reached through one set of tools that take `record_type`, so a module you have not met needs no new tool names:
+
+1. `list_record_types` names the types the project's modules offer, with what each is, its operations (`list`, `get`, `create`, `update`) and its moves (state changes such as `propose`, `activate`, `retire`). A type that is not listed (a requirement, a change request, an action, a part of another record such as a compliance assessment) has its own tools.
+2. `describe_record_type` gives the fields of each operation and move as JSON Schema: the names, types, required fields and allowed values. Read it before a write, so a value is one the type accepts.
+3. `list_records` (with `filters`), `get_record`, `create_record` (`fields`), `update_record` (`fields`; a field you leave out keeps its value, `null` clears one that accepts it) and `transition_record` (`move`, with `fields` for what the move takes, such as a comment). `record_id` is the `id` from `list_records` or `get_record_by_code`.
+4. `list_record_comments` and `add_record_comment` read and write the discussion of any record; `get_record_by_code`, `copy_record`, `withdraw_record`, `archive_record`, `reinstate_record`, `restart_record` and `reopen_record` work for any record type too.
+
+Each generic call runs the same route the module's typed tool runs, so the caller's role, the record's locks, approval separation, the AI-approval gate and the "via MCP" mark are unchanged. A `fields` name the operation does not take is refused with the names it does; a move the type does not offer is refused with the moves it offers. Some modules also keep typed tools for a record type (named `<module_key>_<tool>`); either way works, and a typed tool for something that is not a plain list, read, create, edit or move (a report, a matrix, a rule evaluation, an import, a score) stays the way to do that.
 
 ## Reading requirements
 
@@ -184,7 +195,7 @@ Module tools are named `<module_key>_<tool>`. **Before using any module's tools,
 - Writes need write mode, the module enabled, and the caller's module role.
 - An update tool leaves an argument you omit unchanged; a tool whose description says "Replaces the stored values" sets everything from its arguments, so send each value to keep. Pass `null` only for a parameter whose schema allows it, to clear the field.
 - A delete or other call with no result data answers `{"success": true}`; an empty list answers `[]`.
-- Lifecycle changes are one tool per transition (propose, submit for review, send back, activate, retire, and so on). Re-read the record's `status` first; a conflict error means the status does not allow that step.
+- Lifecycle changes are one move per transition (propose, submit for review, send back, activate, retire, and so on), made with `transition_record` or the module's typed tool. Re-read the record's `status` first; a conflict error means the status does not allow that step.
 - Tools whose name contains `approve`, `reject`, `resolve`, `activate` or `retire` on a module's decisive step may be approvals gated by AI approval; the module's section says which. Treat any decisive transition as an approval unless told otherwise.
 - Prefer `archive_*` / `retire_*` over `delete_*`, and confirm any delete first.
 

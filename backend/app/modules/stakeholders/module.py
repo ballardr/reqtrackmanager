@@ -65,6 +65,7 @@ from app.modules.stakeholders.engagements import (
 from app.modules.stakeholders.groups import GROUP_ARTEFACT_TYPE, GROUP_CODE_PREFIX
 from app.modules.stakeholders.lifecycles import LIFECYCLES
 from app.modules.stakeholders.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.stakeholders.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.stakeholders.models import (
     Engagement,
     EngagementFacilitator,
@@ -1083,6 +1084,7 @@ MODULE_DEFINITION = ModuleDefinition(
     principal_references=_principal_references(),
     reports=REPORT_DEFINITIONS,
     mcp_guidance=_MCP_GUIDANCE,
+    mcp_record_types=MCP_RECORD_TYPES,
     configuration_sections=CONFIGURATION_SECTIONS,
     mcp_id_sources={
         "need_id": "list_stakeholder_needs",

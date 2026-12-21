@@ -32,7 +32,7 @@ Or in `.mcp.json` directly, with environment-variable expansion so the token isn
 
 (Omit `X-Default-Project-Id`/`X-Default-Organization-Id` entirely if you don't want a default scope — they're optional.)
 
-To load fewer tool definitions, add `"X-Reqtrack-Toolsets": "requirements,reports"` to `headers`, or end the address with `?toolsets=requirements,reports` (see [Overview → Toolsets](./overview.md#toolsets)); a client that cannot set headers uses the address form. Omit it to load every tool.
+To load fewer tool definitions, add `"X-Reqtrack-Toolsets": "requirements,reports"` or a preset such as `"X-Reqtrack-Preset": "governance"` to `headers`, or end the address with `?toolsets=requirements,reports` or `?preset=governance` (see [Overview → Toolsets](./overview.md#toolsets)); a client that cannot set headers uses the address form. Omit it to load every tool.
 
 ## Self-refreshing token (recommended for anything longer than a quick test)
 

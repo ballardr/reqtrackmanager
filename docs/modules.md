@@ -4273,6 +4273,36 @@ declares nothing. A route that resets omitted fields to defaults declares one of
 A merge declaration with no `GET` route on the module's router, or one that uses a path parameter the tool lacks, is
 excluded.
 
+### 6a. Record types for the generic record tools
+
+A module with typed list, read, create, edit and move tools for a record type also declares the type to the generic
+record tools (`list_records`, `get_record`, `create_record`, `update_record`, `transition_record`, `list_record_comments`,
+`add_record_comment`; [docs/mcp-server.md](mcp-server.md#generic-record-tools)), so an AI client learns one set of verbs
+and a new type needs no tool code of its own. The declaration names tools the module already declares; it adds no route:
+
+```python
+mcp_record_types={
+    "risk": McpRecordType(
+        label="Risk", summary="A risk with its assessment, treatment and reviews.",
+        list_tool="list_risks", get_tool="get_risk", create_tool="create_risk", update_tool="update_risk",
+        moves={"transition": "transition_risk"},
+        list_comments_tool="list_risk_comments", add_comment_tool="add_risk_comment",
+    ),
+}
+```
+
+| Rule | Reason |
+| --- | --- |
+| Each named tool must resolve (its route exists, is not an approval-marked route) and use the HTTP method its operation needs; `list` and `create` take no record identifier, every other operation takes exactly one, and one identifier serves the whole type | A generic call must reach only a route a typed tool already reaches, with the right path shape; one identifier lets the generic `record_id` map onto it |
+| `build_mcp_record_type_manifest` verifies this and publishes the result at `GET /api/v1/system/modules/mcp-record-types`; a declaration that fails is left out and logged | The server trusts the manifest as it trusts the tool manifest |
+| Every artefact type has an `mcp_record_types` entry or a reason in `no_mcp_record_type` (`backend/tests/test_mcp_record_types.py`) | A new type is reachable through the generic tools, or says why not (a part of a record the typed tools address through two or three identifiers) |
+| `retire_typed_tools=True` marks the type's tools `listed: false`: the server does not register them, and the generic tools still call them | The count falls without a second implementation; turned on for a type only after a fresh AI session matches the typed tools with the generic ones |
+
+The generic call runs the typed tool's route, parameters and merge rule (an `update_record` that leaves a field out keeps
+its value because the typed tool declares `merge`), so a role, a lock, approval separation, the AI-approval gate and the
+"via MCP" mark apply as for the typed tool; no permission is added or widened. The `records` core toolset holds the
+generic tools and is included whenever a module toolset is selected.
+
 The manifest builder (`GET /api/v1/system/modules/mcp-tools`, normal
 bearer-token authentication, no exemption) turns this into a real tool
 `mcp-server` can register — but derives the security-relevant parts

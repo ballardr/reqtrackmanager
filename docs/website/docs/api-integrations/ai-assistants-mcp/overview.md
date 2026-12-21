@@ -85,13 +85,47 @@ Every connected AI loads every tool definition it is offered, which costs tokens
 | `stages` | Project stages, workflows and component statuses |
 | `actions` | Requirement actions and their types |
 | `access` | Permissions and custom roles |
+| `records` | The [generic record tools](#generic-record-tools). Included whenever a module toolset is selected |
 | A module's key (for example `decisions`) | Every tool of that module |
 
 `all`, an empty value or no setting selects everything. A name that is not a toolset is an error that lists the valid names, so a misspelling does not silently hide tools. Names ignore case and surrounding spaces.
 
 - **Visibility only.** Filtering shortens the list and refuses a call to a tool outside the selection. The backend's authorisation is unchanged, so a toolset is never a protection.
 - **Modules that are off.** When the connection sets `X-Default-Project-Id` (or else `X-Default-Organization-Id`), the tools of a module that is off there are omitted. If the module state cannot be read, nothing is hidden.
-- **Choosing.** Start with the toolsets for the task (`requirements,reports` to read and report on a project, `changes` for change review) and add the keys of the modules the team uses.
+- **Choosing.** Start with a preset for the work (below) and add the keys of the modules or core toolsets the team also uses.
+
+### Presets and the tool cap
+
+A **preset** names the toolsets for one kind of work. Choose one with the `X-Reqtrack-Preset` header or the `preset` option on the address (`/mcp?preset=governance`); it adds to any toolsets named beside it. Every preset lists at most **128 tools**, the cap of VS Code and GitHub Copilot.
+
+| Preset | Selects | Tools |
+| --- | --- | --- |
+| `requirements` | Requirements, change requests, stages and actions | 107 |
+| `reporting` | Requirements and reports | 95 |
+| `governance` | Traceability, decisions and access | 109 |
+| `compliance` | Compliance | 103 |
+| `strategy` | Strategy, decisions and risks | 114 |
+| `stakeholders` | Stakeholders | 96 |
+| `feedback` | Product feedback and requirements | 105 |
+| `architecture` | Architecture | 74 |
+| `workflows` | Workflow capture | 66 |
+
+A client that stops at a tool count can declare its cap with the `X-Reqtrack-Tool-Cap` header or the `tool_cap` option (`/mcp?tool_cap=128`). A list longer than the cap is refused with an error that names the cap, the count and the presets, so tools never disappear without a message. The complete list is more than 600 tools (about 139,000 tokens of definitions), which is why a preset is the right start for any client with a cap.
+
+## Generic record tools
+
+Nine tools in the `records` toolset reach the records of every module, each taking `record_type`, so an assistant learns one set of verbs instead of one per module.
+
+| Tool | Does |
+| --- | --- |
+| `list_record_types` | The record types the project's modules offer, what each is, its operations and moves; a module that is off for the project is left out |
+| `describe_record_type` | One type's fields for each operation and move, as JSON Schema (names, types, required, allowed values) |
+| `list_records`, `get_record` | List a type's records and read one |
+| `create_record`, `update_record` | Create a record; edit one (a field left out keeps its value). Write mode only |
+| `transition_record` | Make one of the type's moves, for example `propose`, `activate` or `retire`. Write mode only |
+| `list_record_comments`, `add_record_comment` | Read and add comments |
+
+Each call runs the same operation the module's own tool runs, so the caller's role, the record's locks, approval separation, the AI-approval gate and the "via MCP" mark in the history are unchanged; a move into an approved state needs the same project and organisation opt-in. A field the type does not take, or a move it does not offer, is refused with the names it does. Requirements, change requests and actions keep their own tools.
 
 ## What a call returns and changes
 

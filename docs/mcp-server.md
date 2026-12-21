@@ -130,6 +130,7 @@ flowchart LR
 | `reports` | Report layouts, packs and snippets; running and exporting reports |
 | `stages` | Project stages |
 | `access` | Permissions and custom roles |
+| `records` | The generic record tools (see [Generic record tools](#generic-record-tools)). Included whenever a module toolset is selected, not with core toolsets alone |
 | a module's key (for example `decisions`) | Every tool of that module |
 
 `all`, an empty value or no setting selects everything. A name that is not a toolset is an error that lists the valid names (so a misspelling does not silently hide tools); module names are checked once the server has read the module list. Names ignore case and surrounding spaces.
@@ -137,7 +138,87 @@ flowchart LR
 - **Visibility only.** Filtering shortens the list and refuses a call to a tool outside the selection; the backend's authorisation is unchanged, so it is never a protection. A person who needs a tool outside the selection adds its toolset to the connection.
 - **Modules that are off.** When the connection sets `X-Default-Project-Id` (else `X-Default-Organization-Id`), the tools of a module that is off there are omitted, whether or not a selection is made. If the module state cannot be read, nothing is hidden.
 - **Concurrent sessions.** The selection is read from each request and kept in no shared state, so two connections with different selections do not affect each other. The module state is cached for 60 seconds per default scope and per caller.
-- **Choosing.** Start with the toolsets for the task (for example `requirements,reports` to read and report on a project, `changes` for change review) and add module keys for the modules the team uses. A reverse proxy forwards the header unchanged (it contains no underscore).
+- **Choosing.** Start with a preset for the work (below) and add toolsets for anything else. A reverse proxy forwards the headers unchanged (they contain no underscore).
+
+### Presets and the tool cap
+
+A **preset** names the toolsets for one kind of work, chosen with the `X-Reqtrack-Preset` header or the `preset` option on the address (`/mcp?preset=governance`). It adds to any toolsets named beside it. Every preset lists at most **128 tools**, the cap of the strictest common client (VS Code and GitHub Copilot stop at 128); `backend/tests/test_mcp_record_types.py` fails when a preset grows past it.
+
+| Preset | Selects | Tools | Tokens (estimate) |
+| --- | --- | --- | --- |
+| `requirements` | `requirements`, `changes`, `stages`, `actions` | 107 | 25,842 |
+| `reporting` | `requirements`, `reports` | 95 | 26,384 |
+| `governance` | `traceability`, `decisions`, `access` | 109 | 24,494 |
+| `compliance` | `compliance` | 103 | 20,607 |
+| `strategy` | `context_strategy`, `decisions`, `risk_management` | 114 | 22,682 |
+| `stakeholders` | `stakeholders` | 96 | 19,009 |
+| `feedback` | `product_feedback`, `requirements` | 105 | 26,381 |
+| `architecture` | `architecture` | 74 | 16,034 |
+| `workflows` | `workflow_capture` | 66 | 16,631 |
+
+A client that stops at a tool count can **declare its cap** with the `X-Reqtrack-Tool-Cap` header or the `tool_cap` option (`/mcp?tool_cap=128`). A tool list longer than the cap is refused with an error that names the cap, the count and the presets, instead of the client dropping tools without saying which. A value that is not a positive whole number is ignored.
+
+```mermaid
+flowchart LR
+    R["tools/list"] --> S["Selection:<br/>toolsets + preset"]
+    S --> V["Visible tools<br/>(modules on, selection,<br/>always-on, records)"]
+    V --> C{"Cap declared and<br/>count above it?"}
+    C -- "yes" --> E["Error naming the cap,<br/>the count and the presets"]
+    C -- "no" --> L["Tool list"]
+```
+
+### Measured tool counts
+
+`mcp-server/scripts/measure_toolsets.py` registers the tools exactly as a connection sees them (write mode on, the largest list) and prints the table below. The size is an estimate: the characters of each tool's name, description and input schema divided by four. It compares toolsets with each other and a list with a client's budget; it is not any one model's tokenizer count. Measured 2026-12-21 on this branch.
+
+| Toolset | Tools | Tokens (estimate) | Tools a record type covers | Tokens of those |
+| --- | --- | --- | --- | --- |
+| `access` | 3 | 603 | 0 | 0 |
+| `actions` | 14 | 2,841 | 0 | 0 |
+| `architecture` | 58 | 12,374 | 27 | 6,134 |
+| `changes` | 7 | 1,214 | 0 | 0 |
+| `compliance` | 87 | 16,947 | 6 | 1,087 |
+| `context_strategy` | 62 | 11,361 | 38 | 6,958 |
+| `decisions` | 17 | 3,369 | 9 | 2,143 |
+| `product_feedback` | 32 | 7,092 | 9 | 2,357 |
+| `projects` | 7 | 1,233 | 0 | 0 |
+| `records` | 9 | 2,427 | 0 | 0 |
+| `reports` | 31 | 9,522 | 0 | 0 |
+| `requirements` | 57 | 15,629 | 0 | 0 |
+| `risk_management` | 19 | 4,292 | 7 | 2,410 |
+| `stages` | 22 | 4,925 | 0 | 0 |
+| `stakeholders` | 80 | 15,349 | 27 | 6,960 |
+| `traceability` | 73 | 16,862 | 2 | 474 |
+| `workflow_capture` | 50 | 12,971 | 14 | 4,799 |
+| **All toolsets** | 628 | 139,011 | 139 | 33,322 |
+
+The last two columns are the typed tools that a record type's generic tools can replace (the list, read, create, edit, move and comment tools of 22 record types). Retiring them (see below) takes the full list from 628 to 489 tools; the rest are tools with a meaning of their own (reports, matrices, rule evaluation, imports, settings, sub-records), so a client with a cap still uses a preset.
+
+## Generic record tools
+
+Nine tools in the `records` toolset reach the records of every module, each taking `record_type`, so a module needs no tool of its own for the common verbs.
+
+| Tool | Does |
+| --- | --- |
+| `list_record_types` | The record types the project's modules offer, what each is, its operations and its moves. A module that is off for the project is left out |
+| `describe_record_type` | One type's fields for each operation and move, as JSON Schema (names, types, required, allowed values) |
+| `list_records`, `get_record` | List a type's records (with the type's own filters) and read one |
+| `create_record`, `update_record` | Create a record; edit one (a field left out keeps its value, `null` clears a field that accepts it). Write mode only |
+| `transition_record` | Make one of the type's moves (`propose`, `activate`, `retire`, or `transition` with a target status). Write mode only |
+| `list_record_comments`, `add_record_comment` | Read and add comments, through the type's own comment tool when it declares one, else the shared comment thread |
+
+```mermaid
+flowchart LR
+    G["create_record<br/>(record_type, fields)"] --> M["Module manifest:<br/>record type to its typed tool"]
+    M --> T["The typed tool's route,<br/>parameters and merge rule"]
+    T --> B["Backend route:<br/>role, locks, approval gate,<br/>AI-approval opt-in, 'via MCP' mark"]
+```
+
+- **A declaration, not code.** A module declares `ModuleDefinition.mcp_record_types[type] = McpRecordType(...)`, naming the tools it already declares that list, read, create, edit and move the type's records. The backend verifies each declaration (the tools exist, use the right HTTP method and take the right identifiers) and publishes it at `GET /api/v1/system/modules/mcp-record-types`; `mcp-server` reads it with the tool manifest. A new type is reachable with no tool code. A test fails for a record type that declares neither this nor a reason in `no_mcp_record_type` (a part of another record that the typed tools address through two or three identifiers).
+- **Nothing is widened.** A generic call runs the same route with the same parameters as the typed tool, so the caller's role, the record's locks, approval separation, the AI-approval gate and the "via MCP" mark apply unchanged. A move into an approved state needs the same project and organisation opt-in; a call without it is refused the same way.
+- **Errors say what is accepted.** A field the operation does not take is refused with the names it does take, a move the type does not offer with the moves it offers, and a type that is not reachable with the types that are. Requirements, change requests and actions keep their own tools.
+- **Retiring the typed tools.** `McpRecordType.retire_typed_tools` leaves a type's typed tools out of the published list (the generic tools still call them). It is turned on for a type only after a fresh AI session completes the same tasks with the generic tools as with the typed ones.
+- **Files** are not a generic tool: uploading is a multipart request that no MCP tool shape carries, and a module's file listing stays with the module.
 
 ## Module-contributed tools
 
@@ -375,6 +456,8 @@ VS Code's MCP support uses `.vscode/mcp.json` with an `inputs` array so the toke
 ```
 
 Open the Command Palette → **MCP: Add Server** → **HTTP** as an alternative to hand-writing the file, then paste the URL and let VS Code walk you through the input prompt. Click **Start** at the top of `mcp.json` to connect. There's no `headersHelper` equivalent in VS Code today, so a token configured this way needs manually re-entering (Command Palette → **MCP: Add Server** again, or clear the stored input) once it expires. `X-Default-Project-Id`/`X-Default-Organization-Id` are optional (see [Default organisation/project scope](#default-organisationproject-scope) above) — add them as plain static entries in the same `"headers"` object; drop the line entirely if you don't want a default scope.
+
+VS Code and GitHub Copilot stop at 128 tools, and the full list is above 600, so give the connection a preset for the work: add `"X-Reqtrack-Preset": "governance"` to `"headers"` (or end the address with `?preset=governance`; the presets are in [Presets and the tool cap](#presets-and-the-tool-cap)). Add `"X-Reqtrack-Tool-Cap": "128"` as well and a list that is still too long is refused with an error that names the cap and the presets, instead of tools disappearing without a message.
 
 ## Setting up Microsoft Copilot Studio
 

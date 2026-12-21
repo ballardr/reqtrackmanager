@@ -21,7 +21,7 @@ import re
 import uuid
 from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Literal
 
@@ -545,6 +545,88 @@ class ResolvedMcpTool:
     merge_path: str = ""
     merge_fields: tuple[str, ...] = ()
     toolset: str = ""
+    record_type: str = ""
+    record_operation: str = ""
+    listed: bool = True
+
+
+#: The operations of a record type that the generic record tools reach, besides its named moves.
+MCP_RECORD_OPERATIONS: tuple[str, ...] = ("list", "get", "create", "update", "list_comments", "add_comment")
+#: The HTTP methods a record operation may use.
+_RECORD_OPERATION_METHODS: dict[str, tuple[str, ...]] = {
+    "list": ("GET",), "get": ("GET",), "create": ("POST",), "update": ("PUT", "PATCH"),
+    "list_comments": ("GET",), "add_comment": ("POST",),
+}
+#: The operations that act on no single record, so their tool takes no record identifier.
+_OPERATIONS_WITHOUT_RECORD = ("list", "create")
+_MOVE_METHODS: tuple[str, ...] = ("POST", "PUT", "PATCH")
+
+
+@dataclass(frozen=True)
+class McpRecordType:
+    """Declares how the generic record tools (`list_records`, `get_record`, `create_record`, `update_record`,
+    `transition_record`) reach one record type of a module, by naming tools the module already declares in
+    `ModuleDefinition.mcp_tools`.
+
+    The generic tool calls the named tool's own route with the named tool's own parameters, so the caller's role, the
+    record's locks, approval separation, the AI-approval gate and the "via MCP" mark apply exactly as for the typed
+    tool. A type is reachable with no tool code of its own; the schema a client sees comes from the route's request
+    model through the named tool.
+
+    Attributes:
+        label: The type's name as a person reads it (sentence case, singular), for example `Risk`.
+        summary: One sentence saying what the type is, shown by `list_record_types`.
+        list_tool: Local name of the tool that lists the type's records (a `GET` with no record identifier).
+        get_tool: Local name of the tool that reads one record (a `GET` with one record identifier).
+        create_tool: Local name of the tool that creates a record (a `POST` with no record identifier).
+        update_tool: Local name of the tool that edits a record (a `PUT` or `PATCH` with one record identifier; a
+            merging tool leaves an omitted field unchanged).
+        list_comments_tool: Local name of the tool that lists a record's comments, for a type whose comments are its own
+            (a `GET` with one record identifier). A type that leaves it out has its comments read through the generic
+            record comment route when it has them.
+        add_comment_tool: Local name of the tool that adds a comment (a `POST` with one record identifier); as above.
+        moves: Maps a move name to the local name of the tool that makes it (a state change such as `propose`,
+            `activate` or `retire`; a tool taking the target state is one move, `transition`). Each is a `POST`,
+            `PUT` or `PATCH` with one record identifier.
+        retire_typed_tools: Whether the typed tools named here are left out of the published tool list, so the generic
+            tools are the only way in. They stay in the registry: the generic tools call them.
+    """
+
+    label: str
+    summary: str
+    list_tool: str = ""
+    get_tool: str = ""
+    create_tool: str = ""
+    update_tool: str = ""
+    list_comments_tool: str = ""
+    add_comment_tool: str = ""
+    moves: Mapping[str, str] = field(default_factory=dict)
+    retire_typed_tools: bool = False
+
+
+@dataclass(frozen=True)
+class ResolvedMcpRecordType:
+    """One record type the generic record tools reach, after `build_mcp_record_type_manifest` verified it.
+
+    Attributes:
+        record_type: The registered artefact type string.
+        module: The declaring module's key (its toolset).
+        label: As `McpRecordType.label`.
+        summary: As `McpRecordType.summary`.
+        id_param: The name of the record identifier in the named tools' paths (for example `risk_id`); the generic
+            tools' `record_id` is sent under this name.
+        operations: Maps `list`, `get`, `create`, `update`, `list_comments` and `add_comment` to the full published tool name
+            that serves each the type declares.
+        moves: Maps each move name to the full published tool name that makes it.
+    """
+
+    record_type: str
+    module: str
+    label: str
+    summary: str
+    id_param: str
+    operations: dict[str, str]
+    moves: dict[str, str]
 
 
 @dataclass(frozen=True)
@@ -945,7 +1027,132 @@ def _apply_id_sources(definition: ModuleDefinition, tools: list[ResolvedMcpTool]
             param["description"] = f"{param['description'].rstrip()} Find it with `{lister}`.".strip()
 
 
+def _resolve_record_types(
+    definition: ModuleDefinition, tools: list[ResolvedMcpTool],
+) -> tuple[list[ResolvedMcpTool], list[ResolvedMcpRecordType]]:
+    """Verifies a module's `mcp_record_types` against its resolved tools and marks the tools they use.
+
+    A record type is resolved only when every tool it names resolved, has the HTTP method its operation needs and takes
+    the right path identifiers, so a generic call never reaches a route a typed tool could not. A declaration that does
+    not verify is left out and logged; `backend/tests/test_mcp_record_types.py` fails for it.
+
+    Args:
+        definition: The module.
+        tools: The module's resolved tools, in declaration order.
+
+    Returns:
+        The tools (each one a record type uses carrying its `record_type`, `record_operation` and `listed`) and the
+        resolved record types.
+    """
+    by_name = {tool.name: tool for tool in tools}
+    marked: dict[str, ResolvedMcpTool] = {}
+    resolved: list[ResolvedMcpRecordType] = []
+    for record_type, declared in definition.mcp_record_types.items():
+        problem = _record_type_problem(definition, record_type, declared, by_name)
+        if problem is not None:
+            logger.warning("Module %r's MCP record type %r is excluded: %s", definition.key, record_type, problem)
+            continue
+        named: dict[str, str] = {
+            operation: f"{definition.key}_{local}"
+            for operation, local in (
+                ("list", declared.list_tool), ("get", declared.get_tool),
+                ("create", declared.create_tool), ("update", declared.update_tool),
+                ("list_comments", declared.list_comments_tool), ("add_comment", declared.add_comment_tool),
+            )
+            if local
+        }
+        moves = {move: f"{definition.key}_{local}" for move, local in declared.moves.items()}
+        id_params = {
+            param["name"] for name in (*named.values(), *moves.values()) for param in by_name[name].params
+            if param["in"] == "path" and param["required"] and param["name"] not in MCP_SCOPE_ID_PARAMS
+        }
+        resolved.append(
+            ResolvedMcpRecordType(
+                record_type=record_type, module=definition.key, label=declared.label, summary=declared.summary,
+                id_param=next(iter(id_params), ""), operations=named, moves=moves,
+            )
+        )
+        for operation, name in [*named.items(), *((f"move:{m}", n) for m, n in moves.items())]:
+            marked[name] = replace(
+                by_name[name], record_type=record_type, record_operation=operation, listed=not declared.retire_typed_tools,
+            )
+    return [marked.get(tool.name, tool) for tool in tools], resolved
+
+
+def _record_type_problem(
+    definition: ModuleDefinition, record_type: str, declared: McpRecordType, by_name: dict[str, ResolvedMcpTool],
+) -> str | None:
+    """Why a record type declaration cannot be resolved, or `None` when it can.
+
+    Args:
+        definition: The declaring module.
+        record_type: The artefact type the declaration is keyed by.
+        declared: The declaration.
+        by_name: The module's resolved tools by published name.
+
+    Returns:
+        A sentence naming the first problem found.
+    """
+    if record_type not in definition.artefact_types:
+        return "it is not one of the module's artefact_types"
+    operations = (
+        ("list", declared.list_tool), ("get", declared.get_tool), ("create", declared.create_tool),
+        ("update", declared.update_tool), ("list_comments", declared.list_comments_tool),
+        ("add_comment", declared.add_comment_tool),
+        *((f"move {move!r}", local) for move, local in declared.moves.items()),
+    )
+    if not any(local for _, local in operations):
+        return "it names no tool"
+    seen: set[str] = set()
+    id_names: set[str] = set()
+    for operation, local in operations:
+        if not local:
+            continue
+        tool = by_name.get(f"{definition.key}_{local}")
+        if tool is None:
+            return f"the tool {local!r} for {operation} is not a resolved tool of the module"
+        if tool.name in seen:
+            return f"the tool {local!r} is named twice"
+        seen.add(tool.name)
+        allowed = _RECORD_OPERATION_METHODS.get(operation, _MOVE_METHODS)
+        if tool.method not in allowed:
+            return f"{operation} uses {tool.method}, which must be one of {', '.join(allowed)}"
+        identifiers = {
+            param["name"] for param in tool.params
+            if param["in"] == "path" and param["name"] not in MCP_SCOPE_ID_PARAMS
+        }
+        wants_identifier = operation not in _OPERATIONS_WITHOUT_RECORD
+        if len(identifiers) != int(wants_identifier):
+            return (
+                f"{operation} takes {len(identifiers)} record identifier(s) in its path; "
+                f"it needs {int(wants_identifier)}"
+            )
+        id_names |= identifiers
+    if len(id_names) > 1:
+        return f"its tools name more than one record identifier ({', '.join(sorted(id_names))})"
+    return None
+
+
 def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
+    """The verified manifest of every module-contributed MCP tool, as `_build_mcp_manifests` builds it.
+
+    Returns:
+        Every `ResolvedMcpTool` that passed verification, in registry then declaration order; a tool a retiring record
+        type covers is present with `listed` false.
+    """
+    return _build_mcp_manifests()[0]
+
+
+def build_mcp_record_type_manifest() -> list[ResolvedMcpRecordType]:
+    """The record types the generic record tools reach, across the live registry.
+
+    Returns:
+        Every `ResolvedMcpRecordType` that passed verification, in registry then declaration order.
+    """
+    return _build_mcp_manifests()[1]
+
+
+def _build_mcp_manifests() -> tuple[list[ResolvedMcpTool], list[ResolvedMcpRecordType]]:
     """Builds the verified manifest of every module-contributed MCP tool across
     the live registry: the list `GET /api/v1/system/modules/mcp-tools` returns
     and all `mcp-server` sees of a module's `mcp_tools`.
@@ -968,9 +1175,10 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
 
     Returns:
         Every `ResolvedMcpTool` that passed verification, in registry then
-        declaration order.
+        declaration order, and the module record types that resolved over them.
     """
     resolved: list[ResolvedMcpTool] = []
+    record_types: list[ResolvedMcpRecordType] = []
     for definition in get_module_registry().values():
         if not definition.mcp_tools:
             continue
@@ -1031,7 +1239,10 @@ def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
             if resolved_tool is not None:
                 resolved.append(resolved_tool)
         _apply_id_sources(definition, resolved[first_of_module:])
-    return resolved
+        marked_tools, module_record_types = _resolve_record_types(definition, resolved[first_of_module:])
+        resolved[first_of_module:] = marked_tools
+        record_types.extend(module_record_types)
+    return resolved, record_types
 
 
 # --- Scoring schemes (generic scoring-matrix core) -----
@@ -3084,6 +3295,13 @@ class ModuleDefinition:
         principal_references: `PrincipalReference`s for columns holding a principal,
             so core can block deleting a group that owns records and reassign
             them. Actor fields (`created_by`) are not principals.
+        mcp_record_types: `{artefact type: McpRecordType}` naming the tools of this module that list, read, create,
+            edit and move the type's records, so the generic record tools reach the type with no tool code of its own
+            (`build_mcp_record_type_manifest`). Each type that has typed tools declares one; a test fails for a declared
+            type whose tools do not resolve.
+        no_mcp_record_type: `{type: reason}` for an artefact type the generic record tools do not reach: a record the typed
+            tools address through more than one identifier (a part of another record), or one with no tool at all. A test
+            fails for a type with neither an `mcp_record_types` entry nor a reason.
         mcp_guidance: Markdown guidance for AI agents on this module's MCP tools,
             embedded in the generated `module-tools.md`; required when the module
             declares MCP tools. Omit per-tool parameter lists.
@@ -3161,6 +3379,8 @@ class ModuleDefinition:
     roles: tuple[ModuleRoleDefinition, ...] = field(default=())
     frontend_manifest: ModuleFrontendManifest | None = None
     mcp_tools: tuple[McpToolDefinition, ...] = field(default=())
+    mcp_record_types: Mapping[str, McpRecordType] = field(default_factory=dict)
+    no_mcp_record_type: Mapping[str, str] = field(default_factory=dict)
     mcp_guidance: str = ""
     mcp_id_sources: Mapping[str, str] = field(default_factory=dict)
     models_import_path: str | None = None
