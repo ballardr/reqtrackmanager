@@ -1980,6 +1980,10 @@ export function OrgAdminPage() {
             <ActionMenu
               triggerLabel={strings.orgAdmin.usersActionsFor(u.display_name)}
               items={[
+                // A service user's credential is issued from its own row, never from a person's account.
+                ...(u.is_service_account && u.is_active && !u.is_archived
+                  ? [{ label: strings.serviceUsers.issueToken, icon: <KeyRound size={14} />, onSelect: () => serviceUserDialogs.openDetail(u.user_id, { issueToken: true }) }]
+                  : []),
                 { label: strings.orgAdmin.viewAccess(u.display_name), icon: <Eye size={14} />, onSelect: () => openUserAccess(u) },
                 {
                   label: u.display_name_locked ? strings.orgAdmin.unlockDisplayName : strings.orgAdmin.lockDisplayName,
@@ -2185,7 +2189,7 @@ export function OrgAdminPage() {
                       <FilterCheckbox label={strings.orgAdmin.filterStale} checked={userFilterStale} onChange={(checked) => applyUserFilters({ stale: checked })} />
                       <FilterCheckbox label={strings.orgAdmin.filterNo2fa} checked={userFilterNo2fa} onChange={(checked) => applyUserFilters({ no2fa: checked })} />
                       <FilterCheckbox label={strings.orgAdmin.filterNoProjectAccess} checked={userFilterNoAccess} onChange={(checked) => applyUserFilters({ noAccess: checked })} />
-                      <FilterCheckbox label={strings.orgAdmin.filterServiceUsers} checked={userFilterService} onChange={(checked) => applyUserFilters({ service: checked })} />
+                      <FilterCheckbox label={strings.orgAdmin.filterServiceUsers} help={strings.orgAdmin.filterServiceUsersHelp} checked={userFilterService} onChange={(checked) => applyUserFilters({ service: checked })} />
                       <FilterCheckbox label={strings.orgAdmin.filterIncludeArchived} checked={userFilterArchived} onChange={(checked) => applyUserFilters({ archived: checked })} />
                       <FilterCheckbox label={strings.orgAdmin.filterShowInvited} checked={showInvitedUsers} onChange={setShowInvitedUsers} />
                     </>

@@ -170,6 +170,7 @@ function mockOrgAdminApis(overrides: {
       const known = overrides.serviceUsers ?? [];
       return known.find((u) => path.endsWith(`/${u.user_id}`)) ?? known;
     }
+    if (path.includes("/me/pats/max-lifetime")) return { max_expires_at: "2027-01-01T00:00:00Z" };
     if (path.includes("/pats")) return overrides.pats ?? [];
     // Fetched in the same try/catch-403 block as `/advanced-settings`; it and `/module-roles` must be mocked or `reload()` throws.
     // Checked first to keep the more specific path robust against ordering changes ("/module-roles" does not contain "/modules").
@@ -481,7 +482,30 @@ export const AddUserMenuCreatesAServiceUser: Story = {
       expect(api.post).toHaveBeenCalledWith(`/api/v1/orgs/${ORG_ID}/service-users`, { name: "New job", description: "", responsible: null }),
     );
     await expect(await within(document.body).findByText("Service user created.")).toBeInTheDocument();
-    await expect(within(document.body).getByRole("button", { name: "Open New job" })).toBeInTheDocument();
+    // The dialog of the new service user opens at once, with the prompt to issue its first token.
+    const detail = within(await within(document.body).findByRole("dialog", { name: "Service user: New job" }));
+    await expect(await detail.findByText(/has no tokens yet/)).toBeInTheDocument();
+  },
+};
+
+/** An active service user's actions menu leads with Issue token, which opens its dialog on the token form; a person's menu has none. */
+export const ServiceUserRowActionIssuesAToken: Story = {
+  beforeEach: () => {
+    mockOrgAdminApis({
+      users: [orgUser, { ...orgUser, user_id: "su-1", email: "svc-1@service.invalid", display_name: "Build agent", roles: ["member"], is_2fa_enabled: false, is_service_account: true, has_deliverable_email: false }],
+      serviceUsers: [buildServiceUser()],
+    });
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole("heading", { name: "Acme Corp" })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole("link", { name: "Users" }));
+    await userEvent.click(await canvas.findByRole("button", { name: "Alex Morgan's actions" }));
+    await expect(within(document.body).queryByRole("menuitem", { name: "Issue token" })).not.toBeInTheDocument();
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(await canvas.findByRole("button", { name: "Build agent's actions" }));
+    await userEvent.click(await within(document.body).findByRole("menuitem", { name: "Issue token" }));
+    await expect(await within(document.body).findByRole("dialog", { name: "Issue token" })).toBeInTheDocument();
   },
 };
 

@@ -37,7 +37,7 @@ const myMemberships: MyMemberships = {
   ],
 };
 
-function mockPreferencesApis(userId: string, opts: { pats?: PersonalAccessToken[]; creatableOrgs?: Organization[] } = {}) {
+function mockPreferencesApis(userId: string, opts: { pats?: PersonalAccessToken[]; creatableOrgs?: Organization[]; roles?: OrgUser["roles"] } = {}) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path.includes("/notifications/preferences")) return notificationPrefs;
     if (path.includes("archived=false")) return [buildProjectListItem({ id: "p1", organization_id: "org-1", name: "Atlas Platform" })];
@@ -47,7 +47,7 @@ function mockPreferencesApis(userId: string, opts: { pats?: PersonalAccessToken[
     if (path === "/api/v1/orgs?mine=true") return opts.creatableOrgs ?? [org];
     if (path === "/api/v1/orgs") return [org];
     if (path.includes("/auth/me/memberships")) return myMemberships;
-    if (path.includes("/users")) return [{ user_id: userId, email: "alex@example.com", display_name: "Alex Morgan", is_active: true, is_archived: false, roles: ["org_admin"], display_name_locked: false, last_login_at: null, is_2fa_enabled: false, module_roles: [], custom_roles: [] }] satisfies OrgUser[];
+    if (path.includes("/users")) return [{ user_id: userId, email: "alex@example.com", display_name: "Alex Morgan", is_active: true, is_archived: false, roles: opts.roles ?? ["org_admin"], display_name_locked: false, last_login_at: null, is_2fa_enabled: false, module_roles: [], custom_roles: [] }] satisfies OrgUser[];
     throw new Error(`unmocked path: ${path}`);
   });
 }
@@ -240,6 +240,31 @@ export const PatsTabNoneYet: Story = {
     const canvas = within(canvasElement);
     await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
     await waitFor(() => expect(canvas.getByText("You have not created any Personal access tokens yet.")).toBeInTheDocument());
+  },
+};
+
+/** An organisation administrator is told where a service user's tokens are issued, with a link to that organisation's Users list. */
+export const PatsTabPointsAdministratorsToServiceUsers: Story = {
+  beforeEach: () => mockPreferencesApis("user-1", { pats: [] }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
+    await expect(await canvas.findByText(/belongs to a service user/)).toBeInTheDocument();
+    await expect(canvas.getByRole("link", { name: "Acme Corp" })).toHaveAttribute("href", "/orgs/org-1/admin/users");
+  },
+};
+
+/** A member who administers no organisation sees no such line: they cannot issue a service user's token. */
+export const PatsTabNoServiceUserNoteForMembers: Story = {
+  beforeEach: () => mockPreferencesApis("user-1", { pats: [], roles: ["member"] }),
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(canvas.getByRole("link", { name: "Personal access tokens" }));
+    await waitFor(() => expect(canvas.getByText("You have not created any Personal access tokens yet.")).toBeInTheDocument());
+    // The note depends on the memberships read, so wait for that read to finish before asserting its absence.
+    await waitFor(() => expect(api.get).toHaveBeenCalledWith("/api/v1/orgs/org-1/users"));
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    await expect(canvas.queryByText(/belongs to a service user/)).not.toBeInTheDocument();
   },
 };
 

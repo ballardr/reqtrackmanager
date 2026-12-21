@@ -59,7 +59,7 @@ Under **Projects**, **Who can see members' roles** sets the default every projec
 
 ### Service users
 
-Service users are accounts with no password and no sign-in that integrations use instead of a named person. They are rows of the same **Users** list as the people, marked **Service**, with their access-review flags beside the label. Choose **Add user**, then **New service user**, to create one; click its name to open its dialog, where you name who is responsible for it, issue and revoke its tokens, and deactivate, reactivate or archive it. See [Personal access tokens: Service users](../core-features/personal-access-tokens.md#service-users). The access-review filters can show only service users, and **Include archived** lists archived accounts as well, which are hidden by default.
+Service users are accounts with no password and no sign-in that integrations use instead of a named person. They are rows of the same **Users** list as the people, marked **Service**, with their access-review flags beside the label. Choose **Add user**, then **New service user**, to create one; its dialog opens when it is saved, with a prompt to issue its first token. Later, open the actions menu of its row and choose **Issue token**, or click its name to open the dialog, where you name who is responsible for it, issue and revoke its tokens, and deactivate, reactivate or archive it. The **Service users only** filter lists these accounts alone. See [Personal access tokens: Service users](../core-features/personal-access-tokens.md#service-users). **Include archived** lists archived accounts as well, which are hidden by default.
 
 ## Managing groups
 

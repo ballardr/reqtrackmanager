@@ -158,6 +158,9 @@ export function PreferencesPage() {
     setMyOrgRoles(Object.fromEntries(memberships.map(([org, roles]) => [org.id, roles])));
   }
 
+  /** Organisations the person administers: where a service user's tokens are issued. */
+  const adminOrgs = myOrgs.filter((org) => (myOrgRoles[org.id] ?? []).includes("org_admin"));
+
   useLoadOnChange(() => {
     api.get<NotificationPreference[]>("/api/v1/notifications/preferences").then(setNotificationPrefs);
     api.get<PersonalAccessToken[]>("/api/v1/me/pats").then(setPats);
@@ -678,6 +681,17 @@ export function PreferencesPage() {
           <div className="stack" style={{ gap: "var(--space-1)" }}>
             <h2 style={{ margin: 0, fontSize: "1.1rem" }}>{strings.preferences.pats}</h2>
             <p className="text-muted" style={{ margin: 0 }}>{strings.preferences.patsHint(orgLabel)}</p>
+            {adminOrgs.length > 0 && (
+              <p className="text-muted" style={{ margin: 0 }}>
+                {strings.preferences.patsServiceUsersNote}{" "}
+                {adminOrgs.map((org, index) => (
+                  <span key={org.id}>
+                    {index > 0 && ", "}
+                    <Link to={`/orgs/${org.id}/admin/users`}>{org.name}</Link>
+                  </span>
+                ))}
+              </p>
+            )}
           </div>
           <button className="btn btn-primary" onClick={openPatForm}>
             <Plus /> {strings.preferences.patNew}

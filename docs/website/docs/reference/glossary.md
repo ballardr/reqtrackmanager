@@ -508,7 +508,7 @@ A setting, for each record type with an approval step, that requires a person ot
 
 #### Service user
 
-An account of one organisation that has no password and cannot sign in, used by an integration (an AI assistant, a build job) instead of a named person. An organisation administrator creates it, names who is responsible for it, and issues and revokes its [personal access tokens](../core-features/personal-access-tokens.md#service-users). Everything it does is recorded under its own name.
+Also called a service account. An account of one organisation that has no password and cannot sign in, used by an integration (an AI assistant, a build job) instead of a named person. An organisation administrator creates it, names who is responsible for it, and issues and revokes its [personal access tokens](../core-features/personal-access-tokens.md#service-users). Everything it does is recorded under its own name.
 
 #### Setup section
 

@@ -12,8 +12,9 @@
  * Design decisions:
  * - The list is the caller's (the one Users list); this hook owns only the dialogs, so a service user is never
  *   listed twice with different actions.
- * - A created service user has no record code or page, so the Toast offers Open for its detail dialog (the same
- *   reason `useCreatedToast` offers Open: a sort or filter may put the new row out of sight), not a link.
+ * - A created service user has no record code or page, and the next step is a token, so its detail dialog opens at
+ *   once with the prompt to issue one (a sort or filter may have put the new row out of sight).
+ * - `openDetail(id, { issueToken })` is the row action "Issue token": the detail dialog opens with the token form.
  * - The projects for the token restriction are read on the first dialog opened, not on every visit to the list.
  *
  * Dependencies: `/api/v1/orgs/{id}/service-users`, `/api/v1/projects`.
@@ -39,11 +40,11 @@ function payload(draft: ServiceUserDraft, forEdit: boolean) {
 /**
  * @param organizationId The organisation whose service users are administered.
  * @param onChanged Called after a service user is created or changed, so the caller reloads its list.
- * @returns `openCreate` and `openDetail(userId)` for the list's controls, and `dialogs` to render once in the page.
+ * @returns `openCreate` and `openDetail(userId, options)` for the list's controls, and `dialogs` to render once in the page.
  */
 export function useServiceUserDialogs({ organizationId, onChanged }: { organizationId: string; onChanged: () => void }): {
   openCreate: () => void;
-  openDetail: (userId: string) => void;
+  openDetail: (userId: string, options?: { issueToken?: boolean }) => void;
   dialogs: ReactNode;
 } {
   const strings = useStrings();
@@ -52,6 +53,8 @@ export function useServiceUserDialogs({ organizationId, onChanged }: { organizat
   const [creating, setCreating] = useState(false);
   const [editing, setEditing] = useState<ServiceUser | null>(null);
   const [open, setOpen] = useState<ServiceUser | null>(null);
+  /** How the open dialog was reached: straight to the token form, or with the first-token prompt after a create. */
+  const [arrival, setArrival] = useState<{ issueToken: boolean; prompt: boolean }>({ issueToken: false, prompt: false });
   const [projects, setProjects] = useState<ProjectListItem[] | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
 
@@ -74,7 +77,8 @@ export function useServiceUserDialogs({ organizationId, onChanged }: { organizat
     }
   }, [organizationId, showToast, text.loadFailed]);
 
-  const openDetail = useCallback((userId: string) => {
+  const openDetail = useCallback((userId: string, options?: { issueToken?: boolean }) => {
+    setArrival({ issueToken: options?.issueToken ?? false, prompt: false });
     void ensureProjects();
     void show(userId, false);
   }, [ensureProjects, show]);
@@ -94,7 +98,10 @@ export function useServiceUserDialogs({ organizationId, onChanged }: { organizat
         showToast(text.savedToast);
         setOpen(saved);
       } else {
-        showToast(text.createdToast, "success", { action: { label: text.openAria(saved.name), onClick: () => openDetail(saved.user_id) } });
+        showToast(text.createdToast);
+        void ensureProjects();
+        setArrival({ issueToken: false, prompt: true });
+        setOpen(saved);
       }
       setCreating(false);
       setEditing(null);
@@ -123,7 +130,7 @@ export function useServiceUserDialogs({ organizationId, onChanged }: { organizat
           organizationId={organizationId} serviceUser={open} projects={projects ?? []}
           onEdit={() => { setSaveError(null); setEditing(open); }}
           onChanged={() => { void show(open.user_id, true); onChanged(); }}
-          onClose={() => setOpen(null)}
+          onClose={() => setOpen(null)} issueOnOpen={arrival.issueToken} promptToIssue={arrival.prompt}
         />
       )}
     </>

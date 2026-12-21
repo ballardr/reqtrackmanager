@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7 and 8 are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9 and 10 are done; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-25 / 37 phases complete. Next: Phase 10 (Service user tokens are findable).
+26 / 37 phases complete. Next: Phase 11 (MCP tool budget).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -35,7 +35,7 @@
 | 7 | Page groups: Decisions with Open Questions; Strategy with Future States and Guiding Principles | 10, 11 | [x] |
 | 8 | Future State into Strategy: design and sign-off | 13 | [x] |
 | 9 | Future State into Strategy: build and migration (after the Phase 8 sign-off and Phase 3c) | 13 | [x] |
-| 10 | Service user tokens are findable | 8 | [ ] |
+| 10 | Service user tokens are findable | 8 | [x] |
 | 11 | MCP tool budget: generic record tools modules register into, presets | 14 | [ ] |
 | 12 | Normalised lifecycle states and Abandoned: design and sign-off | 18 | [ ] |
 | 13 | Normalised lifecycle states and Abandoned: build and migration | 18 | [ ] |
@@ -398,6 +398,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Risk:** teams create a token under a named person's account because the correct route is hidden.
 - **Outcome:** one term, **service user**, in every visible string (and "service account" as a search and help alias); a **Service users** filter or tab on the organisation's People view with an **Issue token** row action in the row's actions menu; after **New service user** is saved, the dialog opens on its token section with the prompt to issue one; the Tokens section of Preferences gains a line, for an organisation administrator, that tokens for a service user are issued from People; the documentation page leads with the path. No new endpoint.
 - **Tests:** Storybook for the list action and the post-create state; Playwright creating a service user and issuing and revoking a token from the first screen found by the visible path; wording check (`check_status_wording.py`).
+- **Done 2026-12-21:** see `docs/decisions.md` ("Phase 10, service user tokens are findable"). The existing **Service users only** filter stays (a tab would split the one Users list); the actions menu of a service user's row leads with **Issue token**; creating one opens its dialog with the first-token prompt; Preferences points administrators to Users; "service account" is an alias in help, glossary and site keywords. A stacking defect (the token form opening beneath the dialog) was found and fixed.
 
 ### Phase 11. MCP tool budget (item 14)
 

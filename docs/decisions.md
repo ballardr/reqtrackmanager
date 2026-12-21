@@ -26757,3 +26757,29 @@ flowchart LR
 - **Playwright load flake: a scaling defect in read requests, fixed.** `settings-screens.spec.ts` failed 1 in 3 at three workers and once in a 54-spec run at two workers (the highlighted menu entry not found within 5 s while the screen still showed "Loading…"); it passed serially. It was first recorded as host load; the User rejected that reading, so the cause was measured. Counting SQL statements per request in the backend container (project with every module on, one warm-up call): `modules` ran **2,150 statements in 3.2 s**, `definition-control` 538, `enabled-modules` 345 (0.6 s), `code-prefixes` 219, `group-role-options` 193, `nav-labels` 146. The same organisation, entitlement, server-setting and module-switch questions were asked once per module and sub-component (for example `server_settings` 1,624 times in one request), because lookup reuse (`app.lookup_cache`) was opened only for write requests. Every project screen makes five or six such calls, so a handful of concurrent users made each one wait behind the others' statements. **Fix:** `LookupReuseMiddleware` opens the block for every HTTP request, so a read reuses the answer to a repeated question on a marked table exactly as a write does (a write, lock or end of transaction still drops it). **After:** `modules` 73 statements (100 ms), `definition-control` 62, `enabled-modules` 110 (about 120 ms), `code-prefixes` 88, `group-role-options` 55, `nav-labels` 70. **Result:** the spec passed 9 of 9 at three workers (it failed about 1 in 3 before), and the 54 touched specs passed at two workers. **Guards:** `tests/test_read_request_lookups.py` (a statement ceiling per read with every module on, and at most two `server_settings` reads for the module list) and `tests/test_lookup_cache.py` (every method reuses). **Residual:** `enabled-modules` still asks one statement per module and sub-component switch (about 110 in total); batching those into one read per table is the next reduction and the ceilings above pin today's figure. The standing rule is in `CLAUDE.md` (a failure only under load is a scaling defect).
 - **Docker disk.** The backend container failed to start with "No space left on device" until the build cache was pruned.
 - **Checked:** the new project-scoped table `project_strategy_types` falls back to the nearest ancestor's rows (`inherit_from_ancestors`); both type tables travel in the project and organisation bundles (with hidden organisation types) and are classified for templates; no core file imports the module; the MCP skill reference and `module-tools.md` are regenerated.
+
+## Platform review, December 2026 (second review): Phase 10, service user tokens are findable (2026-12-21)
+
+Interface and documentation only: no endpoint, model or permission changed.
+
+### Decisions
+
+- **One term, with an alias.** "Service user" is the only visible term. "Service account" appears as an alias in the Add user menu help, the **Service users only** filter's help, the glossary entry, the page keywords of the documentation (site search) and `docs/mcp-server.md`. No other string used "service account". **Decided by: Agent.**
+- **The filter stays a filter, not a tab.** The Users list already had the **Service users only** filter and its chip; a tab would split the one list that holds people and service users (a tested design: `ServiceUsersAreRowsOfTheUsersList`). The filter gained a `(?)` help that names the Issue token action. **Decided by: Agent** (the plan allowed "a filter or tab").
+- **Issue token is a row action.** An active service user's actions menu leads with Issue token and opens the service user's dialog with the token form already open (`useServiceUserDialogs.openDetail(id, { issueToken })`). A person's row, a deactivated or archived service user has none. **Decided by: Agent.**
+- **After creating, the dialog opens at once** with a prompt (`serviceUsers.issuePrompt`) while it has no token, instead of a Toast with an Open link. The prompt is a required next step, so it stays visible (CLAUDE.md "explain in help" exception). **Decided by: Agent.**
+- **Preferences line for administrators.** The Personal access tokens tab shows, only to a person who holds the organisation administrator role in at least one organisation, that an integration's token belongs to a service user and links to each such organisation's Users list. **Decided by: Agent.**
+
+### Defect found and fixed
+
+- A dialog that mounts a second dialog in the same render pass stacks the second beneath the first (the portals append in child-first order), so the Issue token form opened behind the service user's dialog and could not be clicked. `ServiceUserDetailModal` mounts the form only after the dialog has loaded its tokens. Guard: story `OpensOnTheTokenForm` asserts the form is the last dialog in the page; the Playwright spec issues the token through the row action.
+
+### Tests
+
+- Storybook: `ServiceUserDetailModal` (first-token prompt, no prompt once a token exists, opens on the form, no form for a deactivated service user), `OrgAdminPage` (row action issues a token; creating opens the dialog with the prompt), `PreferencesPage` (note for an administrator, none for a member).
+- Playwright `service-users.spec.ts`: create (dialog and prompt open), issue through the row actions menu, token works, revoke, archive; and Preferences leads an administrator to Users.
+- Documentation: the token page leads with the path; the stale "People" path in it, in the authentication page and in `docs/mcp-server.md` now reads Users.
+
+### Review notes
+
+- **Checked (identify, verify, remediate):** the Issue token row action only opens an existing dialog; every token call is the existing organisation-administrator endpoint, so authorisation is unchanged; the Preferences line is shown from the caller's own memberships and discloses no organisation they cannot already open. No Restricted value is shown, logged or stored by the new code.

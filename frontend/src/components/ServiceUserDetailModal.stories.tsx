@@ -105,3 +105,48 @@ export const ArchiveNeedsTheNameTyped: Story = {
     await waitFor(() => expect(args.onClose).toHaveBeenCalled());
   },
 };
+
+/** A service user just created has no tokens: the dialog shows the prompt to issue one, and the prompt goes once a token exists. */
+export const PromptsForAFirstToken: Story = {
+  args: { promptToIssue: true, serviceUser: buildServiceUser({ active_token_count: 0 }) },
+  beforeEach: () => mockApis([]),
+  play: async () => {
+    const detail = within(await within(document.body).findByRole("dialog", { name: "Service user: Build agent" }));
+    await expect(await detail.findByText(/has no tokens yet/)).toBeInTheDocument();
+    await expect(detail.getByRole("button", { name: "Issue token" })).toBeInTheDocument();
+  },
+};
+
+/** The prompt is for a first token only: a service user that already has one is not told to issue one. */
+export const NoPromptWhenATokenExists: Story = {
+  args: { promptToIssue: true },
+  beforeEach: () => mockApis(),
+  play: async () => {
+    const detail = within(await within(document.body).findByRole("dialog", { name: "Service user: Build agent" }));
+    await expect(await detail.findByRole("row", { name: /Nightly/ })).toBeInTheDocument();
+    await expect(detail.queryByText(/has no tokens yet/)).not.toBeInTheDocument();
+  },
+};
+
+/** The Users list's Issue token row action opens the dialog with the token form already open. */
+export const OpensOnTheTokenForm: Story = {
+  args: { issueOnOpen: true },
+  beforeEach: () => mockApis(),
+  play: async () => {
+    const form = await within(document.body).findByRole("dialog", { name: "Issue token" });
+    // The form is the later dialog in the page, so it stacks above the service user's dialog rather than beneath it.
+    const dialogs = Array.from(document.body.querySelectorAll('[role="dialog"]'));
+    await expect(dialogs.indexOf(form)).toBe(dialogs.length - 1);
+  },
+};
+
+/** A deactivated service user cannot be issued a token, so the form does not open for it. */
+export const NoTokenFormForADeactivatedServiceUser: Story = {
+  args: { issueOnOpen: true, serviceUser: buildServiceUser({ is_active: false, active_token_count: 0 }) },
+  beforeEach: () => mockApis([]),
+  play: async () => {
+    const detail = within(await within(document.body).findByRole("dialog", { name: "Service user: Build agent" }));
+    await expect(await detail.findByText("No tokens have been issued.")).toBeInTheDocument();
+    await expect(within(document.body).queryByRole("dialog", { name: "Issue token" })).not.toBeInTheDocument();
+  },
+};

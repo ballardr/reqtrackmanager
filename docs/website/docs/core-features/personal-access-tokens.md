@@ -1,8 +1,13 @@
 ---
 sidebar_position: 10
+keywords: [service user, service account, integration token, issue token, API token]
 ---
 
 # Personal access tokens
+
+:::tip Token for an integration or an AI agent
+Do not create it under your own account. As an organisation administrator, open the organisation settings, choose **Users**, then **Add user → New service user** (also called a service account). To give an existing service user a token, open the actions menu of its row and choose **Issue token**. See [Service users](#service-users).
+:::
 
 ## What a PAT is for
 
@@ -38,9 +43,9 @@ flowchart LR
     R["Responsible user or group"] -. "answerable for" .-> S
 ```
 
-- **Create:** in the organisation settings, open **People**, choose **Add user**, then **New service user**. The service user then appears in the **Users** list, marked **Service**; click its name to open it. Give it a name and say what it is for. The **Responsible** field names a user or an organisation group that answers for it (the access review flags a service user with no one responsible). The optional notification address receives notifications only: it never signs in, and when it is left blank the service user receives no email at all.
+- **Create:** in the organisation settings, open **Users**, choose **Add user**, then **New service user**. Give it a name and say what it is for. The **Responsible** field names a user or an organisation group that answers for it (the access review flags a service user with no one responsible). The optional notification address receives notifications only: it never signs in, and when it is left blank the service user receives no email at all. When it is saved, its dialog opens on its tokens with a prompt to issue the first one. The service user is then listed in **Users**, marked **Service**; the **Service users only** filter shows only these rows.
 - **Roles:** a service user holds ordinary roles, granted like any member's, and the access review flags one that holds administrator rights. It belongs to its organisation only and cannot be added to another.
-- **Issue a token:** click the service user's name in the **Users** list and choose **Issue token**. The token is limited to the organisation and can be narrowed to projects the service user can reach. Its value is shown once; the lifetime cap of the organisation applies. The list shows who issued each token and when it was last used.
+- **Issue a token:** in the **Users** list, open the actions menu of the service user's row and choose **Issue token** (or open the service user by its name and choose **Issue token**). The token is limited to the organisation and can be narrowed to projects the service user can reach. Its value is shown once; the lifetime cap of the organisation applies. The list shows who issued each token and when it was last used.
 - **Revoke or stop:** revoking a token takes effect at once. **Deactivate** ends every token of the service user immediately; **Reactivate** allows new tokens to be issued (revoked tokens stay revoked); **Archive** hides a deactivated service user while keeping its history.
 - **What it cannot do:** it cannot sign in, reset a password, accept an invitation or use single sign-on, and it is never a server administrator. Because it has no sign-in, an organisation's two-factor requirement and the acceptance of required policies do not apply to it; the policy status view lists service users separately as not applicable.
 
