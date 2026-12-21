@@ -18,7 +18,7 @@ from app.database import get_db
 from app.models.project import Project, ProjectStage
 from app.models.requirement import Baseline, BaselineItem
 from app.models.user import User
-from app.modules.registry import get_all_registered_artefact_types
+from app.modules.registry import get_all_registered_artefact_types, resolve_retired_type_name
 from app.schemas.baseline import BaselineOut, ManualBaselineCreate
 from app.services.audit import log_event
 from app.services.baseline import BaselineRefused, create_manual_baseline, manual_baseline_types, refusal_detail
@@ -113,10 +113,11 @@ def create_baseline(
     if payload.item_types is None:
         chosen = allowed
     else:
-        unknown = sorted(set(payload.item_types) - get_all_registered_artefact_types())
+        requested = [resolve_retired_type_name(t) for t in payload.item_types]
+        unknown = sorted(set(requested) - get_all_registered_artefact_types())
         if unknown:
             raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"Unknown item type: {', '.join(unknown)}.")
-        chosen = list(dict.fromkeys(payload.item_types))
+        chosen = list(dict.fromkeys(requested))
         if any(t not in allowed for t in chosen):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Insufficient permissions to baseline one of those types.")
     if not chosen:

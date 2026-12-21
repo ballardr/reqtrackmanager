@@ -89,6 +89,9 @@ class TypeVocabulary:
             artefact row references the project type row.
         subtype_of: The registered record type whose records this list classifies (a record's sub-type is the type's name),
             or `None`. A type that settings of another module name by that name cannot be renamed, deleted or hidden.
+        validate_extras: `(db, organization_id, project_id or None, extras) -> None`, raising `ValueError` for an
+            `extra_columns` value that is unusable in that scope (a value another setting already holds); run by the
+            endpoints before a value is stored (`check_extras`).
     """
 
     def __init__(
@@ -97,8 +100,10 @@ class TypeVocabulary:
         project_type_in_use: Callable[[Session, uuid.UUID], bool],
         inherit_from_ancestors: bool = False, extra_columns: tuple[str, ...] = (),
         clean_extra: Callable[[str, Any], Any] | None = None, subtype_of: str | None = None,
+        validate_extras: Callable[[Session, uuid.UUID, uuid.UUID | None, dict[str, Any]], None] | None = None,
     ) -> None:
         self.subtype_of = subtype_of
+        self.validate_extras = validate_extras
         self.inherit_from_ancestors = inherit_from_ancestors
         self.extra_columns = extra_columns
         self.clean_extra = clean_extra
@@ -110,6 +115,17 @@ class TypeVocabulary:
         self._org_type_in_use = org_type_in_use
         self._project_type_in_use = project_type_in_use
         definition_suppression.register_definition_kind(kind)
+
+    def check_extras(
+        self, db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None, extras: dict[str, Any],
+    ) -> None:
+        """Refuses `extras` that the list's `validate_extras` rejects in that scope.
+
+        Raises:
+            ValueError: With the reason.
+        """
+        if self.validate_extras is not None and extras:
+            self.validate_extras(db, organization_id, project_id, extras)
 
     def require_name_free(
         self, db: Session, organization_id: uuid.UUID, project_id: uuid.UUID | None, name: str,

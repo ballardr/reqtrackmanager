@@ -71,9 +71,9 @@ def test_every_level_of_a_module_type_is_narrowable():
             assert provider.browse_levels, artefact_type
 
 
-def test_the_fifteen_known_types_are_all_covered():
+def test_the_known_types_are_all_covered():
     assert {
-        "requirement", "requirement_action", "decision", "pain_point", "strategy", "future_state",
+        "requirement", "requirement_action", "decision", "pain_point", "strategy",
         "guiding_principle", "open_question", "persona", "stakeholder", "stakeholder_need",
         "compliance_requirement", "project_compliance_requirement", "compliance_required_action_assessment",
         "compliance_evidence",

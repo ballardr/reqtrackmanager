@@ -5,7 +5,8 @@ Report layouts in the project and organisation export bundles.
 
 Responsibilities:
 - Export a project's own layouts (every version) and the inherited layouts it hides, and an organisation's own layouts.
-- Import: validate every tree again, number versions afresh, re-apply hides by name.
+- Import: rewrite a source of a retired record type onto the type that holds its records, validate every tree again, number
+  versions afresh, re-apply hides by name.
 
 Design decisions:
 - A bundle is untrusted input: each version is validated (`report_layouts.create_layout` / `save_version`); a failing
@@ -33,8 +34,10 @@ from app.models.file import FileAsset
 from app.models.project import Project
 from app.models.report_layout import ReportLayout
 from app.models.user import User
+from app.modules.registry import get_retired_artefact_types
 from app.services import report_layout_scope, report_layouts
 from app.services.bundle_common import BundleImportWarnings, import_bundled_file
+from app.services.record_type_merge import LayoutRetype, retype_layout_tree
 from app.services.report_folders import imported_folder
 from app.services.report_images import SVG_TYPE, image_nodes, usable_by_layout
 from app.services.report_layout_tree import InvalidLayoutError
@@ -163,6 +166,15 @@ def import_images(
     return mapping
 
 
+def retire_record_types(tree: dict[str, Any]) -> dict[str, Any]:
+    """A copy of `tree` whose sources name the type that holds the records of a retired record type, filtered to its sub-type,
+    so a layout exported before two types merged still validates (`ModuleDefinition.retired_artefact_types`)."""
+    for old, retired in get_retired_artefact_types().items():
+        condition = {"field": retired.subtype_field, "op": "eq", "value": retired.subtype} if retired.subtype_field and retired.subtype else None
+        tree = retype_layout_tree(tree, LayoutRetype(old, retired.into, retired.renamed_fields, condition))
+    return tree
+
+
 def rewrite_images(tree: dict[str, Any], mapping: dict[str, str]) -> dict[str, Any]:
     """A copy of `tree` whose image blocks name the imported pictures (a block with no mapping keeps its id)."""
     copy: dict[str, Any] = json.loads(json.dumps(tree))
@@ -200,7 +212,7 @@ def import_layout_entry(
     dropped = 0
     for v in versions:
         comment = str(v.get("comment", ""))[: report_layouts.MAX_COMMENT_CHARS]
-        tree = rewrite_images(v["tree"], images or {})
+        tree = retire_record_types(rewrite_images(v["tree"], images or {}))
         try:
             if layout_id is None:
                 saved = report_layouts.create_layout(

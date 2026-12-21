@@ -241,7 +241,8 @@ def create_link_for_artefact(
         db: Active session; the link and audit event are added, not committed.
         project: The project the request is scoped to (membership already checked).
         user_id: The acting user.
-        artefact_type / artefact_id: The page artefact.
+        artefact_type / artefact_id: The page artefact; a retired record type name stands for the type that holds its
+            records now.
         link_type_id: The link type to use.
         outgoing: True when the page artefact is the link's source.
         other_type / other_id: The record at the other end.
@@ -260,6 +261,9 @@ def create_link_for_artefact(
             archived; 409 a duplicate, a change request is required for an
             approved requirement, or the governance policy refuses the link (`services.link_gate`).
     """
+    from app.modules.registry import resolve_retired_type_name
+
+    artefact_type, other_type = resolve_retired_type_name(artefact_type), resolve_retired_type_name(other_type)
     resolver = ArtefactResolver(db, project, user_id)
     page = require_page_artefact(db, resolver, project, artefact_type, artefact_id)
     authority = require_link_authority(resolver, artefact_type)

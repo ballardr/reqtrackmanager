@@ -23,6 +23,7 @@ from app.database import SessionLocal
 from app.modules.context_strategy.enums import GuidingPrincipleStatus, StrategyStatus
 from app.modules.context_strategy.models import GuidingPrincipleVersion, StrategyVersion
 from app.modules.context_strategy.reports import REPORT_DEFINITIONS
+from app.modules.context_strategy.tests.test_context_strategy_relationships_api import _create_future_state
 from app.services.codes import label_title
 from app.services.report_framework import unknown_usual_widths
 from app.services.report_model import TONE_FILL
@@ -390,9 +391,9 @@ def test_r2_cascade_and_gaps(client, admin_token):
     _link(client, token, pid, "strategies", child["id"], "contributes_to_strategy", org_strategy["id"])
     requirement = _requirement(client, token, pid)
     _link(client, token, pid, "strategies", child["id"], "drives_requirement", requirement["id"])
-    future_state = client.post(_cs(pid) + "/future-states", json={"title": "Aligned FS"}, headers=auth_headers(token)).json()
+    future_state = _create_future_state(client, token, pid, title="Aligned FS")
     _link(client, token, pid, "strategies", child["id"], "defines_future_state", future_state["id"])
-    lonely = client.post(_cs(pid) + "/future-states", json={"title": "Lonely FS"}, headers=auth_headers(token)).json()
+    lonely = _create_future_state(client, token, pid, title="Lonely FS")
     _transition(client, token, pid, "strategies", orphan["id"], "propose", "submit-for-review", "approve", "activate")
 
     report = _report(client, token, pid, "strategy-cascade")
@@ -480,11 +481,7 @@ def test_r5_roadmap_order_overdue_and_missing_measures(client, admin_token):
     for title, target, measures in (
         ("Later", later, "Measured"), ("Missed", past, ""), ("Soon", soon, "Measured"), ("Undated", None, "Measured"),
     ):
-        resp = client.post(
-            _cs(pid) + "/future-states", json={"title": title, "target_date": target, "success_measures": measures},
-            headers=auth_headers(token),
-        )
-        assert resp.status_code == 201, resp.text
+        _create_future_state(client, token, pid, title=title, target_date=target, success_measures=measures)
 
     report = _report(client, token, pid, "future-state-roadmap")
 

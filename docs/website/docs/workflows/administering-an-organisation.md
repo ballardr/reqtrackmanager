@@ -19,7 +19,7 @@ An organisation's pages are split by what they hold, so a person looking for a s
 | Page | Holds | Who opens it |
 | --- | --- | --- |
 | **Organisation settings** (this page) | Configuration: people, groups and access, security, single sign-on, email, branding, modules, lifecycles, and the vocabularies and defaults that govern how projects behave (link types, stage workflows, navigation names, project statuses, code policy, scoring); the [audit log](#audit-log) | Organisation administrators; [delegates](#delegated-sections) for their own sections |
-| **Organisation resources** | What the organisation owns and shares with its projects: the record lists of the enabled modules (Strategies, Future States, Guiding Principles, Personas, Stakeholders, Stakeholder groups, the Request inbox, Architecture elements and collections, the symbol library, Decision templates), **Reports** (layouts, packs, snippets and report configuration) and **Tags** | Every member, each section within the access its records have |
+| **Organisation resources** | What the organisation owns and shares with its projects: the record lists of the enabled modules (Strategies, Guiding Principles, Personas, Stakeholders, Stakeholder groups, the Request inbox, Architecture elements and collections, the symbol library, Decision templates), **Reports** (layouts, packs, snippets and report configuration) and **Tags** | Every member, each section within the access its records have |
 | **Organisation overview** | Dashboards of figures | Every member |
 
 ```mermaid
@@ -137,7 +137,7 @@ flowchart TD
 
 ### Organisation code
 
-Records the organisation itself owns and every project shares (Personas, Stakeholders, Stakeholder groups, Strategies, Future states and Guiding principles that you created at organisation level) are numbered within the organisation and qualified by the **organisation's** code: `ACME-PER-001`. They always show qualified, because a bare `PER-001` could equally be a project's own Persona. A project's own records of the same type follow the project-code rule above.
+Records the organisation itself owns and every project shares (Personas, Stakeholders, Stakeholder groups, Strategies and Guiding principles that you created at organisation level) are numbered within the organisation and qualified by the **organisation's** code: `ACME-PER-001`. They always show qualified, because a bare `PER-001` could equally be a project's own Persona. A project's own records of the same type follow the project-code rule above.
 
 Under **Projects → Organisation code**, change the organisation's code (letters and digits only, no hyphen, and different from every project code). You are asked to confirm: a qualified code already written down under the old code (in a document or a ticket) stops finding its record, though the records keep their own codes. The change is recorded in the audit log.
 

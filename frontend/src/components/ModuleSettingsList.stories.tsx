@@ -20,8 +20,8 @@ type Story = StoryObj<typeof ModuleSettingsList>;
 
 const LONG_DESCRIPTION =
   "Record organisation and project Strategy — objective, current/desired future state, rationale, expected " +
-  "outcomes, constraints, and measures of success — plus a standalone Future State artefact, project-scoped " +
-  "Pain Points, Guiding Principles and Open Questions, each with its own review lifecycle and version history. " +
+  "outcomes, constraints, and measures of success, with a configurable Strategy type list (a Future state is a " +
+  "Strategy of that type) — plus project-scoped Pain Points, Guiding Principles and Open Questions, each with its own review lifecycle and version history. " +
   "Open Questions follow a branching investigation lifecycle and can later be resolved by a Decision, and every " +
   "artefact can be linked to requirements, change requests and other artefacts across the organisation.";
 

@@ -1672,7 +1672,7 @@ def lock_row_for_update(db: Session, model: type[DeclarativeBase], row_id: UUID)
     """Acquires a Postgres row lock on one row of `model` (anything with an `id`
     primary key) for the rest of the current transaction.
 
-    Used by every versioned record (Requirement, Strategy, Future State, Guiding
+    Used by every versioned record (Requirement, Strategy, Guiding
     Principle, Persona, Stakeholder, Stakeholder Need, Risk) to serialise
     concurrent edits: each edit closes the current version and inserts the next,
     so two unserialised edits both read version N and the loser dies on the

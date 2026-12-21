@@ -301,6 +301,8 @@ def create_rule(
         raise ValueError("A rule has exactly one owner.")
     owner = {"profile_id": profile.id if profile is not None else None, "project_id": project.id if project is not None else None}
     cleaned = _clean_name(name)
+    source_type, retired_subtype = registry.resolve_retired_type(source_type)
+    source_subtype = source_subtype or retired_subtype
     _check_source(source_type)
     _require_unique_name(db, name=cleaned, **owner)
     if _owner_count(db, **owner) >= MAX_RULES_PER_OWNER:
@@ -353,6 +355,10 @@ def update_rule(
     before = _values(rule)
     new_type = changes.get("source_type", rule.source_type)
     if "source_type" in changes:
+        new_type, retired_subtype = registry.resolve_retired_type(new_type)
+        changes = {**changes, "source_type": new_type}
+        if retired_subtype is not None and not changes.get("source_subtype"):
+            changes["source_subtype"] = retired_subtype
         _check_source(new_type)
     if "name" in changes:
         cleaned = _clean_name(changes["name"])

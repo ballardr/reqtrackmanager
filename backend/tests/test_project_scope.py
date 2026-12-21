@@ -28,7 +28,6 @@ SCOPED_LISTS = [
     ("/modules/risk_management/risks", "risk_management"),
     ("/modules/compliance/evidence", "compliance"),
     ("/modules/context_strategy/strategies", "context_strategy"),
-    ("/modules/context_strategy/future-states", "context_strategy"),
     ("/modules/context_strategy/pain-points", "context_strategy"),
     ("/modules/context_strategy/guiding-principles", "context_strategy"),
     ("/modules/context_strategy/open-questions", "context_strategy"),

@@ -2,7 +2,7 @@
  * Module: components/SupersedeAction
  *
  * The "Supersede another <thing>" control some artefact types offer beside the Links panel's "Add link" (Strategy,
- * Future State, Guiding Principle, Decision). Supersession is a dedicated action, not a general link: it also marks the
+ * Guiding Principle, Decision). Supersession is a dedicated action, not a general link: it also marks the
  * other record Superseded, so the generic add dialog never offers it and each page supplies this control through
  * `ArtefactLinksPanel`'s `actions` slot.
  *

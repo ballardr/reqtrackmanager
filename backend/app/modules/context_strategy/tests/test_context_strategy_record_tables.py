@@ -29,22 +29,21 @@ from app.modules.context_strategy.tests.test_context_strategy_relationships_api 
 )
 from tests.conftest import auth_headers
 
-STRATEGY, FUTURE_STATE, GUIDING_PRINCIPLE, PAIN_POINT, OPEN_QUESTION = (
-    "strategy", "future_state", "guiding_principle", "pain_point", "open_question",
+STRATEGY, GUIDING_PRINCIPLE, PAIN_POINT, OPEN_QUESTION = (
+    "strategy", "guiding_principle", "pain_point", "open_question",
 )
 PATHS = {
-    STRATEGY: "strategies", FUTURE_STATE: "future-states", GUIDING_PRINCIPLE: "guiding-principles",
+    STRATEGY: "strategies", GUIDING_PRINCIPLE: "guiding-principles",
     PAIN_POINT: "pain-points", OPEN_QUESTION: "open-questions",
 }
 #: type -> (creator, the column a test edits, its new value, how the API names it)
 CASES = {
     STRATEGY: (_create_strategy, "objective", "Win the whole market", "objective"),
-    FUTURE_STATE: (_create_future_state, "desired_state", "Every inspection is automatic", "desired_state"),
     GUIDING_PRINCIPLE: (_create_guiding_principle, "rationale", "People get hurt otherwise", "rationale"),
     PAIN_POINT: (_create_pain_point, "impact", "Customers churn", "impact"),
     OPEN_QUESTION: (_create_open_question, "context", "Procurement closes in March", "context"),
 }
-TITLE_COLUMN = {STRATEGY: "title", FUTURE_STATE: "title", GUIDING_PRINCIPLE: "name", PAIN_POINT: "title", OPEN_QUESTION: "question"}
+TITLE_COLUMN = {STRATEGY: "title", GUIDING_PRINCIPLE: "name", PAIN_POINT: "title", OPEN_QUESTION: "question"}
 
 
 def _base(project: dict, record_type: str) -> str:
@@ -151,14 +150,14 @@ def test_a_blank_code_creates_a_record_with_its_own_code(world, record_type):
     assert [r[TITLE_COLUMN[record_type]] for r in created] == ["From a file"]
     assert created[0]["code"]
     assert created[0]["status"] == {
-        STRATEGY: "Draft", FUTURE_STATE: "Draft", GUIDING_PRINCIPLE: "Draft", PAIN_POINT: "Submitted", OPEN_QUESTION: "Open",
+        STRATEGY: "Draft", GUIDING_PRINCIPLE: "Draft", PAIN_POINT: "Submitted", OPEN_QUESTION: "Open",
     }[record_type]
 
 
 @pytest.mark.parametrize("record_type", list(CASES))
 def test_a_create_without_its_required_columns_is_that_rows_error(world, record_type):
     client, _, project, token = world
-    optional = {STRATEGY: "rationale", FUTURE_STATE: "outcomes", GUIDING_PRINCIPLE: "rationale", PAIN_POINT: "description", OPEN_QUESTION: "context"}
+    optional = {STRATEGY: "rationale", GUIDING_PRINCIPLE: "rationale", PAIN_POINT: "description", OPEN_QUESTION: "context"}
     result = _import(client, token, project, record_type, _csv(["code", optional[record_type]], ["", "just this"])).json()
     assert result["created"] == 0 and result["failed"] == 1
     assert "required" in result["rows"][0]["message"] or "no " in result["rows"][0]["message"]
@@ -205,16 +204,18 @@ def test_a_closed_pain_point_and_a_withdrawn_open_question_refuse_a_file_edit(wo
     assert result["failed"] == 1 and "terminal outcome" in result["rows"][0]["message"]
 
 
-def test_a_future_state_target_date_round_trips_and_clears(world):
+def test_a_strategy_target_date_round_trips_and_clears(world):
     client, _, project, token = world
     future_state = _create_future_state(client, token, project["id"], target_date="2027-03-01")
-    assert _rows(_export(client, token, project, FUTURE_STATE))[0]["target_date"] == "2027-03-01"
+    exported = {row["code"]: row for row in _rows(_export(client, token, project, STRATEGY))}
+    assert exported[future_state["unique_code"]]["target_date"] == "2027-03-01"
+    assert exported[future_state["unique_code"]]["type"] == "Future state"
     code = future_state["unique_code"]
-    assert _import(client, token, project, FUTURE_STATE, _csv(["code", "target_date"], [code, "2028-12-31"]), apply=True).json()["updated"] == 1
-    assert _get(client, token, project, FUTURE_STATE, future_state["id"])["target_date"] == "2028-12-31"
-    assert _import(client, token, project, FUTURE_STATE, _csv(["code", "target_date"], [code, ""]), apply=True).json()["updated"] == 1
-    assert _get(client, token, project, FUTURE_STATE, future_state["id"])["target_date"] is None
-    bad = _import(client, token, project, FUTURE_STATE, _csv(["code", "target_date"], [code, "31/12/2028"])).json()
+    assert _import(client, token, project, STRATEGY, _csv(["code", "target_date"], [code, "2028-12-31"]), apply=True).json()["updated"] == 1
+    assert _get(client, token, project, STRATEGY, future_state["id"])["target_date"] == "2028-12-31"
+    assert _import(client, token, project, STRATEGY, _csv(["code", "target_date"], [code, ""]), apply=True).json()["updated"] == 1
+    assert _get(client, token, project, STRATEGY, future_state["id"])["target_date"] is None
+    bad = _import(client, token, project, STRATEGY, _csv(["code", "target_date"], [code, "31/12/2028"])).json()
     assert bad["failed"] == 1 and "YYYY-MM-DD" in bad["rows"][0]["message"]
 
 
@@ -397,11 +398,11 @@ def test_pain_point_open_intentional_and_scored_filters(world):
     assert _export(client, token, project, PAIN_POINT, scored="yes", rollup="bogus").status_code == 422
 
 
-def test_future_state_and_open_question_page_toggles_reach_the_export(world):
+def test_strategy_and_open_question_page_toggles_reach_the_export(world):
     client, _, project, token = world
     measured = _create_future_state(client, token, project["id"], title="Measured", success_measures="NPS 60", target_date="2020-01-01")
     bare = _create_future_state(client, token, project["id"], title="Bare")
-    fs = functools.partial(_codes, client, token, project, FUTURE_STATE)
+    fs = functools.partial(_codes, client, token, project, STRATEGY, type="Future state")
     assert fs(no_measures_only="true") == {bare["unique_code"]}
     assert fs(target_passed_only="true") == {measured["unique_code"]}
     assert fs(roadmap_only="true") == {measured["unique_code"], bare["unique_code"]}

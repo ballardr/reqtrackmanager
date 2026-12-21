@@ -47,8 +47,8 @@ def _rule(ctx: PerfProjectContext, batch: RecordBatch) -> GovernanceTraceability
     rule = GovernanceTraceabilityRule(
         id=batch.new_id(), profile_id=None, project_id=ctx.project_uuid, name="Requirements trace to a requirement",
         description="", source_type="requirement", source_subtype=None, level=RuleLevel.REQUIRED.value, enabled=True,
-        sort_order=0, applies_when=None, requires=requires, schema_version=rule_tree.SCHEMA_VERSION, created_at=ANCHOR,
-        updated_at=ANCHOR,
+        sort_order=0, applies_when=None, requires=requires, schema_version=rule_tree.SCHEMA_VERSION, refuse_link=False,
+        created_at=ANCHOR, updated_at=ANCHOR,
     )
     columns = {c.name: getattr(rule, c.name) for c in GovernanceTraceabilityRule.__table__.columns}
     ctx.add_count(GovernanceTraceabilityRule.__tablename__, insert_rows(ctx.db, GovernanceTraceabilityRule, [columns]))

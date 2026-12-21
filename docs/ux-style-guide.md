@@ -341,7 +341,7 @@ What doesn't change: `SidePanel` keeps its one remaining job — the one the rea
 
 ## Pattern: page groups
 
-**Lists of related record types share one navigation entry and one tab strip** when a person moves between them as one working area (Decisions with Open questions; Strategies with Future states and Guiding principles). A module declares the group on its navigation entry (`NavGroup`), never in a core file; each list page passes `useNavGroupTabs(projectId)`'s `tabs` and `contentProps` to `ListPageLayout`, as People and Needs do with `PeopleTabs`.
+**Lists of related record types share one navigation entry and one tab strip** when a person moves between them as one working area (Decisions with Open questions; Strategies with Guiding principles). A module declares the group on its navigation entry (`NavGroup`), never in a core file; each list page passes `useNavGroupTabs(projectId)`'s `tabs` and `contentProps` to `ListPageLayout`, as People and Needs do with `PeopleTabs`.
 
 - **One rail entry, named for the group**, opening the first member in effect; it stays marked on every member's page. A group with one member in effect is that member's own entry, with no strip (a single tab says nothing).
 - **Each tab is its own route** (the page keeps its title, filters, columns and actions), so a deep link, a record's back link and the kept list position belong to the member, not the group.
@@ -458,7 +458,7 @@ Reason: each page used to choose its own number of header controls (four on the 
 
 ## Pattern: record header and object actions
 
-Every record detail page (requirement, action, change request, decision, risk, engagement, persona, stakeholder, need, strategy, future state, guiding principle, pain point, open question, compliance standard and assignment) opens with one `RecordHeader` (`frontend/src/components/RecordHeader.tsx`). Users learn once where a record's actions live.
+Every record detail page (requirement, action, change request, decision, risk, engagement, persona, stakeholder, need, strategy, guiding principle, pain point, open question, compliance standard and assignment) opens with one `RecordHeader` (`frontend/src/components/RecordHeader.tsx`). Users learn once where a record's actions live.
 
 **Why:** each page used to build its own `<h1>` row and place Archive, Delete and Subscribe differently (a danger-styled button, a plain text button, a "Delete permanently" button at the bottom of a long page). Destructive actions far from the title were hard to find and easy to hit by accident.
 
@@ -1406,7 +1406,7 @@ flowchart TB
 Every label that names a place a person navigates to (a navigation entry, a tab, an administration section, a settings group, a list's title and its table caption, a back link) is **sentence case**: only the first word is capitalised, apart from acronyms and product names. A list or navigation entry that names a collection of records is **plural** (`Future states`, `Pain points`, `Open questions`); the same words are the list's title, its table caption and the label of the link back to it, so one thing has one name.
 
 - **A module's own name keeps its capitals** (`Risk Management`, `System Architecture`) wherever it stands for the whole module, such as a rail entry or a settings group named after it. A section that merely contains the module's name is sentence case (`Product feedback settings`).
-- **A record type's singular name keeps its capitals in running text and in a create menu** (`Pain Point`, `New Future State`), because it names one kind of record; only the labels above change.
+- **A record type's singular name keeps its capitals in running text and in a create menu** (`Pain Point`, `New Pain Point`), because it names one kind of record; only the labels above change.
 - **State labels** are sentence case, with one wording for one idea across record types: `Under review`, `Rejected`, `Ready for decision`, `Requires reassessment`.
 - **Role display names** put the subject before the function, begin an organisation role with `Organisation` and abbreviate nothing (`Architecture Organisation Admin`).
 - **Checked.** `scripts/check_label_case.py` fails a `label:` of a module registration that is not sentence case (a deliberate exception carries `label-case-ok: <reason>`); `backend/tests/test_module_names.py` reads the registry for navigation entries, sub-components, configuration sections, roles and state labels. See [modules.md](modules.md) §4l27.
@@ -1594,7 +1594,7 @@ A create form for a record that starts as a draft offers **Save and activate** b
 
 - It is **one request**: the create endpoint takes `activate: true` and moves the record to its active state in the same transaction, so both audit events carry one actor and a failure keeps neither. Never two client calls.
 - The **gate is the same permission** as the transition endpoint (checked before either), so it grants nothing.
-- Edit forms never show it. A type with an approval step (Requirement, Change Request, Decision, Strategy, Future State, Guiding Principle) or with no draft state (Risk, Action, Pain Point, Open Question, Engagement) does not get it. Where it applies is recorded in `docs/decisions.md`; a new draft-to-active type adds its verdict there.
+- Edit forms never show it. A type with an approval step (Requirement, Change Request, Decision, Strategy, Guiding Principle) or with no draft state (Risk, Action, Pain Point, Open Question, Engagement) does not get it. Where it applies is recorded in `docs/decisions.md`; a new draft-to-active type adds its verdict there.
 
 ## Pattern: quick-link on create
 

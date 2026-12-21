@@ -36,7 +36,7 @@ A **(?)** after a field's name explains what the field is, what it changes and a
 
 ## Save and activate
 
-Some records start as a draft: Personas, Stakeholders and Stakeholder Needs. Where you are allowed to activate them, the form offers **Save and activate** beside **Save**, so a record you will use at once is not left in draft. It is one step: either the record is created and active, or nothing is stored. Records that need another person's approval (requirements, change requests, decisions, strategies, future states, guiding principles) never offer it, so nobody can approve their own work. See [The People page](../modules/stakeholders-personas-module/people-page.md).
+Some records start as a draft: Personas, Stakeholders and Stakeholder Needs. Where you are allowed to activate them, the form offers **Save and activate** beside **Save**, so a record you will use at once is not left in draft. It is one step: either the record is created and active, or nothing is stored. Records that need another person's approval (requirements, change requests, decisions, strategies, guiding principles) never offer it, so nobody can approve their own work. See [The People page](../modules/stakeholders-personas-module/people-page.md).
 
 ## The form header and long text
 

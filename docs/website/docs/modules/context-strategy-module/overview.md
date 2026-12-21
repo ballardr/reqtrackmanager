@@ -4,30 +4,29 @@ sidebar_position: 14
 
 # Overview
 
-The Context & Strategy module gives an organisation or project a place to record *why* it's doing what it's doing, before that reasoning ends up scattered across slide decks and meeting notes. It captures five kinds of first-class, linkable content: **Strategy** (the objective and the plan to get there), **Future State** (the vision that objective is aiming at), **Pain Point** (the problems motivating it), **Guiding Principle** (the standing constraints and values decisions should be checked against), and **Open Question** (the things that still need deciding before the picture is complete).
+The Context & Strategy module gives an organisation or project a place to record *why* it's doing what it's doing, before that reasoning ends up scattered across slide decks and meeting notes. It captures four kinds of first-class, linkable content: **Strategy** (the objective and the plan to get there; a Strategy of the type **Future state** is the vision that objective is aiming at), **Pain Point** (the problems motivating it), **Guiding Principle** (the standing constraints and values decisions should be checked against), and **Open Question** (the things that still need deciding before the picture is complete).
 
-For example, an organisation records a Strategy ("lead the market in autonomous aerial inspection"), a project records its own Strategy that implements a slice of it ("win the populated-corridor inspection contract"), that project Strategy is linked to a Future State elaborating the vision and to the Requirements that realise it, and a Pain Point uncovered during discovery is linked back to the Strategy it motivated. Anyone can later trace a Requirement back through the Strategy that drove it to the organisational objective behind that.
+For example, an organisation records a Strategy ("lead the market in autonomous aerial inspection"), a project records its own Strategy that implements a slice of it ("win the populated-corridor inspection contract"), that project Strategy is linked to a Strategy of type Future state elaborating the vision and to the Requirements that realise it, and a Pain Point uncovered during discovery is linked back to the Strategy it motivated. Anyone can later trace a Requirement back through the Strategy that drove it to the organisational objective behind that.
 
 | A project's Pain Points |
 | --- |
 | Falcon-3's Pain Points, scored per persona and filterable by status |
 | ![Pain Points list for the Falcon-3 project showing seven Pain Points with status and score columns, a Blocker badge, and an Intentional badge](../../../static/img/screenshots/pain-point-list.png) |
 
-## The five artefact types
+## The four artefact types
 
 | Artefact | Scope | When to use it |
 | --- | --- | --- |
-| [**Strategy**](./strategy.md) | Organisation or project | A specific objective and the plan for it — current state, desired future state, rationale, expected outcomes, constraints, and how success will be measured. An organisation records its own Strategy; a project can record a narrower Strategy that implements a slice of it. |
-| [**Future State**](./future-state.md) | Organisation or project | The vision a Strategy is aiming at, as its own record — current state, desired state, a target date, outcomes, success measures, constraints, and assumptions. Kept separate from Strategy rather than folded into its "desired future state" field, because a Future State can need far more elaboration than a Strategy's own short summary field allows, especially at organisation scope. |
+| [**Strategy**](./strategy.md) | Organisation or project | A specific objective and the plan for it — current state, desired future state, rationale, expected outcomes, constraints, and how success will be measured. Its type (Strategy or Future state by default, extendable) says whether it is a plan or the vision it aims at. An organisation records its own Strategy; a project can record a narrower Strategy that implements a slice of it. |
 | [**Pain Point**](./pain-point.md) | Project only | A problem, deficiency, or improvement opportunity motivating a Strategy or Requirement — with a source, its impact, supporting evidence, and a configurable type (Market/User/Operator by default). Any project member can raise one. |
 | [**Guiding Principle**](./guiding-principle.md) | Organisation or project | A standing statement of value or constraint a later decision should be checked against (e.g. "prefer proven hardware over novel hardware for flight-critical systems") — kept versioned so the reasoning behind a decision that cited it stays resolvable even after the principle itself is superseded. |
-| [**Open Question**](./open-question.md) | Project only | Something that still needs deciding before a Strategy, Future State, or Requirement can be considered settled — tracked through investigation to a resolution, rather than left open in a comment thread. |
+| [**Open Question**](./open-question.md) | Project only | Something that still needs deciding before a Strategy or Requirement can be considered settled — tracked through investigation to a resolution, rather than left open in a comment thread. |
 
 ## Enabling the module
 
 Context & Strategy is **not** enabled by default — an org admin opts in per organisation from the organisation's Modules settings, the same entitlement/enablement mechanism every module uses (see [Modules → Overview](../overview.md#gating-entitlement--enablement--overrides)). Enabling it seeds that organisation's default Pain point types — **Market**, **User**, and **Operator** — available to every project in the organisation from that point on (see [Pain Point → Pain Point type vocabulary](./pain-point.md#pain-point-type-vocabulary)). Disabling the module hides its navigation and endpoints, but deletes no data.
 
-This module is also the first (and, as of this writing, only) one to use [sub-component enablement](../overview.md#sub-component-enablement-finer-grained-than-a-whole-module): its five artefact types (Strategy, Future State, Pain Points, Guiding Principles, Open Questions) are each independently toggleable — an organisation sets each one's availability (Off, or on/off for new projects), and a project admin can switch it for their own project — on top of, not instead of, the whole-module enablement above. Set from Organisation admin → Modules and Project admin → Modules — see [Modules → Overview → Where to set this](../overview.md#where-to-set-this) for both, with screenshots.
+This module is also the first (and, as of this writing, only) one to use [sub-component enablement](../overview.md#sub-component-enablement-finer-grained-than-a-whole-module): its four artefact types (Strategy, Pain Points, Guiding Principles, Open Questions) are each independently toggleable — an organisation sets each one's availability (Off, or on/off for new projects), and a project admin can switch it for their own project — on top of, not instead of, the whole-module enablement above. Set from Organisation admin → Modules and Project admin → Modules — see [Modules → Overview → Where to set this](../overview.md#where-to-set-this) for both, with screenshots.
 
 ## The Organisation Strategy → Project Strategy → Requirements → Implementation chain
 
@@ -37,7 +36,7 @@ flowchart LR
     PS -->|drives| REQ["Requirements"]
     REQ -->|implemented as| IMPL["Implementation"]
     PP["Pain Point"] -->|drives| PS
-    PS -->|defines| FS["Future State"]
+    PS -->|defines| FS["Strategy of type Future state"]
 ```
 
 A project Strategy doesn't have to reference an organisation Strategy, but when it does, this is the chain that lets someone start at a shipped Requirement and trace all the way back to the organisational objective it exists to serve — or start at the objective and see what's actually been built toward it.
@@ -53,36 +52,31 @@ The project navigation shows **three** entries for this module's five record typ
 
 | Navigation entry | Tabs | Notes |
 | --- | --- | --- |
-| **Strategy** | Strategies, Future states, Guiding principles | Opens Strategies. The tab strip is on each of the three lists. |
+| **Strategy** | Strategies, Guiding principles | Opens Strategies. The tab strip is on each of the two lists; Future states are Strategies of one type and are found by the type filter. |
 | **Pain points** | None | A list of its own. |
 | **Decisions** | Decisions, Open questions | Shared with [Decision Management](../decision-management-module/overview.md): with both modules on, **Decisions** opens the decisions list and **Open questions** is its second tab. With Decision Management off, Open questions has its own navigation entry. |
 
 ```mermaid
 flowchart LR
     S["Strategy entry"] --> T1["Strategies"]
-    S --> T2["Future states"]
     S --> T3["Guiding principles"]
     D["Decisions entry"] --> T4["Decisions"]
     D --> T5["Open questions"]
     P["Pain points entry"]
 ```
 
-A record keeps its own address, detail page and links; only the way to reach each list changes. A part of the module that is switched off for the project leaves its tab out, and when a group has one tab left the entry carries that list's own name and no tab strip is drawn. A project or organisation can rename a group under **Navigation names**, where the group has its own row. Organisation-scoped Strategy, Future State and Guiding Principle lists appear as panels on the organisation's **Dashboard** as well.
+A record keeps its own address, detail page and links; only the way to reach each list changes. A part of the module that is switched off for the project leaves its tab out, and when a group has one tab left the entry carries that list's own name and no tab strip is drawn. A project or organisation can rename a group under **Navigation names**, where the group has its own row. Organisation-scoped Strategy and Guiding Principle lists appear as panels on the organisation's **Dashboard** as well.
 
 ## Roles
 
-Context & Strategy defines sixteen of its own roles, module-contributed rather than additions to the core role set. Strategy, Future State, and Guiding Principle each follow the same owner/approver shape at both organisation and project scope; Pain Point and Open Question, being project-scoped only, follow narrower shapes of their own:
+Context & Strategy defines thirteen of its own roles, module-contributed rather than additions to the core role set. Strategy and Guiding Principle each follow the same owner/approver shape at both organisation and project scope; Pain Point and Open Question, being project-scoped only, follow narrower shapes of their own:
 
 | Artefact | Role | Scope | Grants |
 | --- | --- | --- | --- |
-| Strategy | **Strategy Owner** | Project | Creates and manages a project's Strategy records. |
+| Strategy | **Strategy Owner** | Project | Creates and manages a project's Strategy records of every type, Future state included. |
 | Strategy | **Strategy Approver** | Project | Approves, activates, supersedes, and withdraws a project's Strategy records. |
 | Strategy | **Organisation Strategy Owner** | Organisation | The organisation-scoped equivalent of Strategy Owner. |
 | Strategy | **Organisation Strategy Approver** | Organisation | The organisation-scoped equivalent of Strategy Approver. |
-| Future State | **Future State Owner** | Project | Creates and manages a project's Future State records. |
-| Future State | **Future State Approver** | Project | Approves, activates, supersedes, and withdraws a project's Future State records. |
-| Future State | **Organisation Future State Owner** | Organisation | The organisation-scoped equivalent of Future State Owner. |
-| Future State | **Organisation Future State Approver** | Organisation | The organisation-scoped equivalent of Future State Approver. |
 | Pain Point | **Pain Point Manager** | Project | Triages, classifies, and decides Pain Points (reject/accept/address/close), and manages the project's own Pain Point type overrides. A single elevated role, not an owner/approver pair. |
 | Pain Point | **Pain Point Type Admin** | Organisation | Manages the organisation's shared Pain Point type vocabulary. |
 | Guiding Principle | **Guiding Principle Owner** | Project | Creates and manages a project's Guiding Principle records. |
@@ -110,15 +104,13 @@ Full fields and a lifecycle diagram live on each artefact's own page (linked bel
 | Artefact | Version history | Content locks from |
 | --- | --- | --- |
 | [Strategy](./strategy.md) | Full version history | Approved onward (Approved, Active, Withdrawn) |
-| [Future State](./future-state.md) | Full version history | Approved onward (same as Strategy) |
 | [Pain Point](./pain-point.md) | None — audit log only | Only the terminal states (Rejected, Withdrawn, Completed) — not Accepted/Addressed |
 | [Guiding Principle](./guiding-principle.md) | Full version history | Approved onward (same as Strategy) |
 | [Open Question](./open-question.md) | None — audit log only | Only the 2 terminal states (Completed, Cancelled) |
 
 ## In this section
 
-- [Strategy](./strategy.md) — fields, lifecycle, roles, and relationships for a Strategy.
-- [Future State](./future-state.md) — fields, lifecycle, roles, and relationships for a Future State.
+- [Strategy](./strategy.md) — fields, types (Strategy and Future state), lifecycle, roles, and relationships for a Strategy.
 - [Pain Point](./pain-point.md) — fields, lifecycle, roles, relationships, and the Pain Point type vocabulary.
 - [Pain point scoring](./pain-point-scoring.md) — scoring Pain Points per persona on Severity, Frequency and Confidence, how the scores roll up, Blockers, and intentional limitations.
 - [Guiding Principle](./guiding-principle.md) — fields, lifecycle, roles, and relationships for a Guiding Principle.
@@ -132,3 +124,4 @@ Full fields and a lifecycle diagram live on each artefact's own page (linked bel
 ## Where this fits
 
 See [Modules → Overview](../overview.md) for how the module system itself works, and [Modules → Building your own module](../building-your-own-module.md) for how a module like this one is put together.
+

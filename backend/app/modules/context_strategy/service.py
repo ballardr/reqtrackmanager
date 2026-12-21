@@ -1,8 +1,8 @@
 """
 Module: modules.context_strategy.service
 
-Business logic for the five artefact types.
-- Strategy, Future State, Guiding Principle: identity row plus temporal
+Business logic for the four artefact types (a Future State is a Strategy of the type "Future state").
+- Strategy, Guiding Principle: identity row plus temporal
   versions; each transition makes a version and an audit event.
 - Pain Point, Open Question: no version table; branching state machines.
 - Links use `services.relationships` (same-organisation boundary); Decision
@@ -24,9 +24,8 @@ from app.models.project import Project
 from app.models.relationship import ArtefactLink
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
+from app.modules.context_strategy import strategy_types
 from app.modules.context_strategy.enums import (
-    FutureStateScope,
-    FutureStateStatus,
     GuidingPrinciplePriority,
     GuidingPrincipleScope,
     GuidingPrincipleStatus,
@@ -40,9 +39,6 @@ from app.modules.context_strategy.enums import (
     StrategyTimeHorizon,
 )
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateFile,
-    FutureStateVersion,
     GuidingPrinciple,
     GuidingPrincipleFile,
     GuidingPrincipleVersion,
@@ -68,7 +64,7 @@ from app.services.sequences import code_owner, generate_unique_code
 
 # This module's artefact-type string, registered on
 # `ModuleDefinition.artefact_types` (module.py).
-STRATEGY_ARTEFACT_TYPE = "strategy"
+STRATEGY_ARTEFACT_TYPE = strategy_types.STRATEGY_ARTEFACT_TYPE
 STRATEGY_CODE_PREFIX = "STR"
 
 
@@ -110,7 +106,7 @@ def create_strategy(
     project_id: uuid.UUID | None,
     creator: User,
     title: str,
-    objective: str,
+    objective: str = "",
     current_state: str = "",
     desired_future_state: str = "",
     rationale: str = "",
@@ -119,6 +115,9 @@ def create_strategy(
     measures_of_success: str = "",
     priority: StrategyPriority = StrategyPriority.MEDIUM,
     time_horizon: StrategyTimeHorizon = StrategyTimeHorizon.MEDIUM_TERM,
+    target_date: date | None = None,
+    assumptions: str = "",
+    type_columns: dict[str, uuid.UUID | None] | None = None,
 ) -> Strategy:
     """Creates a Strategy and its initial (version 1) content snapshot in
     `DRAFT` status (identity row plus version row; the caller commits).
@@ -127,15 +126,29 @@ def create_strategy(
         organization_id: Always required; selects the identity column when
             `scope` is `ORGANIZATION`.
         project_id: Required when `scope` is `PROJECT`, ignored otherwise.
+        type_columns: The version's Strategy type columns (`strategy_types.columns_for`); the owner's default type when
+            `None`. The type's code prefix, if it has one, numbers the record.
+
+    Raises:
+        ValueError: The owner's list offers no enabled type.
     """
     code_scope = code_owner(
         db, is_org_scope=scope == StrategyScope.ORGANIZATION, organization_id=organization_id, project_id=project_id
     )
+    if type_columns is None:
+        type_columns = strategy_types.default_columns(
+            db, organization_id, project_id if scope == StrategyScope.PROJECT else None
+        )
     strategy = Strategy(
         scope=scope,
         organization_id=organization_id if scope == StrategyScope.ORGANIZATION else None,
         project_id=project_id if scope == StrategyScope.PROJECT else None,
-        unique_code=generate_unique_code(db, code_scope, STRATEGY_ARTEFACT_TYPE, STRATEGY_CODE_PREFIX),
+        unique_code=generate_unique_code(
+            db, code_scope, STRATEGY_ARTEFACT_TYPE, STRATEGY_CODE_PREFIX,
+            subtype_prefix=strategy_types.prefix_of(
+                db, type_columns["org_strategy_type_id"], type_columns["project_strategy_type_id"]
+            ),
+        ),
         creator_id=creator.id,
     )
     db.add(strategy)
@@ -147,6 +160,7 @@ def create_strategy(
         title=title, objective=objective, current_state=current_state, desired_future_state=desired_future_state,
         rationale=rationale, expected_outcomes=expected_outcomes, constraints=constraints,
         measures_of_success=measures_of_success, priority=priority, time_horizon=time_horizon,
+        target_date=target_date, assumptions=assumptions, **type_columns,
         status=StrategyStatus.DRAFT, change_note="Initial creation.", created_by=creator.id, created_at=now,
     )
     db.add(version)
@@ -170,6 +184,10 @@ def apply_new_version(
     measures_of_success: str | None = None,
     priority: StrategyPriority | None = None,
     time_horizon: StrategyTimeHorizon | None = None,
+    target_date: date | None = None,
+    target_date_explicitly_set: bool = False,
+    assumptions: str | None = None,
+    type_columns: dict[str, uuid.UUID | None] | None = None,
     status_value: StrategyStatus | None = None,
     change_note: str = "",
 ) -> StrategyVersion:
@@ -177,7 +195,10 @@ def apply_new_version(
     field left as `None` unchanged — exact mirror of `services.
     requirements.apply_new_version` (see this module's own docstring for
     why a lifecycle-status change also goes through this same function
-    rather than a separate identity-row column)."""
+    rather than a separate identity-row column).
+
+    `target_date` is nullable, so `target_date_explicitly_set` tells "clear it" (`None` with the flag set) from "leave it
+    unchanged". `type_columns` replaces the Strategy type (`strategy_types.columns_for`); `None` keeps the current one."""
     now = datetime.now(UTC)
     current_version.valid_to = now
     strategy.updated_at = now  # a new version is a change to the record: its Modified time moves
@@ -201,6 +222,14 @@ def apply_new_version(
         ),
         priority=priority if priority is not None else current_version.priority,
         time_horizon=time_horizon if time_horizon is not None else current_version.time_horizon,
+        target_date=target_date if target_date_explicitly_set else current_version.target_date,
+        assumptions=assumptions if assumptions is not None else current_version.assumptions,
+        org_strategy_type_id=(
+            type_columns["org_strategy_type_id"] if type_columns is not None else current_version.org_strategy_type_id
+        ),
+        project_strategy_type_id=(
+            type_columns["project_strategy_type_id"] if type_columns is not None else current_version.project_strategy_type_id
+        ),
         status=status_value if status_value is not None else current_version.status,
         change_note=change_note,
         created_by=actor.id,
@@ -381,324 +410,6 @@ def resolve_strategy_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UU
     if direct_link is not None:
         strategy = db.get(Strategy, direct_link.strategy_id)
         return strategy.project_id if strategy is not None else None
-
-    return None
-
-
-# --- Future State -------------------------------------------------
-
-# The second artefact-type string, registered on `ModuleDefinition.artefact_types`.
-FUTURE_STATE_ARTEFACT_TYPE = "future_state"
-FUTURE_STATE_CODE_PREFIX = "FUT"
-
-
-def get_current_future_state_version(db: Session, future_state_id: uuid.UUID) -> FutureStateVersion:
-    """Returns the current (`valid_to IS NULL`) version row for a Future
-    State — exact mirror of `get_current_version`.
-
-    Raises:
-        ValueError: if no current version exists (data-integrity bug).
-    """
-    version = db.scalar(
-        select(FutureStateVersion).where(
-            FutureStateVersion.future_state_id == future_state_id, FutureStateVersion.valid_to.is_(None)
-        )
-    )
-    if version is None:
-        raise ValueError(f"Future State {future_state_id} has no current version.")
-    return version
-
-
-def get_current_future_state_version_for_update(db: Session, future_state_id: uuid.UUID) -> FutureStateVersion:
-    """Locking variant of `get_current_future_state_version`; see
-    `get_current_version_for_update`.
-
-    Raises:
-        ValueError: as `get_current_future_state_version`.
-    """
-    lock_row_for_update(db, FutureState, future_state_id)
-    return get_current_future_state_version(db, future_state_id)
-
-
-def create_future_state(
-    db: Session,
-    *,
-    scope: FutureStateScope,
-    organization_id: uuid.UUID,
-    project_id: uuid.UUID | None,
-    creator: User,
-    title: str,
-    current_state: str = "",
-    desired_state: str = "",
-    target_date: date | None = None,
-    outcomes: str = "",
-    success_measures: str = "",
-    constraints: str = "",
-    assumptions: str = "",
-) -> FutureState:
-    """Creates a Future State and its initial (version 1) content snapshot,
-    in `DRAFT` status — exact mirror of `create_strategy`'s shape, for the
-    Future State field set (§7: no `objective`/`rationale`/
-    `priority`/`time_horizon`, adds `target_date`/`outcomes`/
-    `success_measures`/`assumptions`).
-
-    Args:
-        organization_id: Always required, same convention as
-            `create_strategy` — only used to decide which identity column
-            to populate when `scope` is `ORGANIZATION`.
-        project_id: Required when `scope` is `PROJECT`, ignored otherwise.
-    """
-    code_scope = code_owner(
-        db, is_org_scope=scope == FutureStateScope.ORGANIZATION, organization_id=organization_id, project_id=project_id
-    )
-    future_state = FutureState(
-        scope=scope,
-        organization_id=organization_id if scope == FutureStateScope.ORGANIZATION else None,
-        project_id=project_id if scope == FutureStateScope.PROJECT else None,
-        unique_code=generate_unique_code(db, code_scope, FUTURE_STATE_ARTEFACT_TYPE, FUTURE_STATE_CODE_PREFIX),
-        creator_id=creator.id,
-    )
-    db.add(future_state)
-    db.flush()
-
-    now = datetime.now(UTC)
-    version = FutureStateVersion(
-        future_state_id=future_state.id, version_number=1, valid_from=now, valid_to=None,
-        title=title, current_state=current_state, desired_state=desired_state, target_date=target_date,
-        outcomes=outcomes, success_measures=success_measures, constraints=constraints, assumptions=assumptions,
-        status=FutureStateStatus.DRAFT, change_note="Initial creation.", created_by=creator.id, created_at=now,
-    )
-    db.add(version)
-    db.flush()
-    return future_state
-
-
-def apply_future_state_new_version(
-    db: Session,
-    future_state: FutureState,
-    current_version: FutureStateVersion,
-    actor: User,
-    *,
-    title: str | None = None,
-    current_state: str | None = None,
-    desired_state: str | None = None,
-    target_date: date | None = None,
-    target_date_explicitly_set: bool = False,
-    outcomes: str | None = None,
-    success_measures: str | None = None,
-    constraints: str | None = None,
-    assumptions: str | None = None,
-    status_value: FutureStateStatus | None = None,
-    change_note: str = "",
-) -> FutureStateVersion:
-    """Closes `current_version` and inserts a new one, carrying forward any
-    field left unspecified — exact mirror of `apply_new_version`.
-
-    `target_date` is nullable in the schema, so (mirroring `services.
-    requirements.apply_new_version`'s identical `review_date`/
-    `review_date_explicitly_set` pair) it gets its own `target_date_
-    explicitly_set` flag to disambiguate "clear this field"
-    (`target_date=None`, flag `True`) from "leave it unchanged" (flag
-    stays `False`) — every other field here is non-nullable, so a plain
-    `None`-means-"carry forward" check is unambiguous for them.
-    """
-    now = datetime.now(UTC)
-    current_version.valid_to = now
-    future_state.updated_at = now  # a new version is a change to the record: its Modified time moves
-
-    new_version = FutureStateVersion(
-        future_state_id=future_state.id,
-        version_number=current_version.version_number + 1,
-        valid_from=now,
-        valid_to=None,
-        title=title if title is not None else current_version.title,
-        current_state=current_state if current_state is not None else current_version.current_state,
-        desired_state=desired_state if desired_state is not None else current_version.desired_state,
-        target_date=target_date if target_date_explicitly_set else current_version.target_date,
-        outcomes=outcomes if outcomes is not None else current_version.outcomes,
-        success_measures=success_measures if success_measures is not None else current_version.success_measures,
-        constraints=constraints if constraints is not None else current_version.constraints,
-        assumptions=assumptions if assumptions is not None else current_version.assumptions,
-        status=status_value if status_value is not None else current_version.status,
-        change_note=change_note,
-        created_by=actor.id,
-        created_at=now,
-    )
-    db.add(new_version)
-    db.flush()
-    return new_version
-
-
-def set_future_state_archive_flag(future_state: FutureState, actor: User | None, archived: bool) -> None:
-    """Sets or clears the archive flag on a Future State (no state change)."""
-    future_state.is_archived = archived
-    future_state.archived_at = datetime.now(UTC) if archived else None
-    future_state.archived_by = actor.id if archived and actor is not None else None
-
-
-def archive_future_state(db: Session, future_state: FutureState, actor: User) -> None:
-    """Soft-archives a Future State — exact mirror of `archive_strategy`."""
-    from app.services import withdrawal
-
-    if get_current_future_state_version(db, future_state.id).status in (FutureStateStatus.APPROVED, FutureStateStatus.ACTIVE):
-        withdrawal.archive_record(db, actor, FUTURE_STATE_ARTEFACT_TYPE, future_state.id)
-    else:
-        set_future_state_archive_flag(future_state, actor, True)
-
-
-def unarchive_future_state(db: Session, future_state: FutureState, actor: User) -> None:
-    """Reverses `archive_future_state` — exact mirror of `unarchive_strategy`."""
-    from app.services import withdrawal
-
-    withdrawal.unarchive_record(db, actor, FUTURE_STATE_ARTEFACT_TYPE, future_state.id)
-
-
-# Legal `FutureStateStatus` transitions — exact mirror of `_ALLOWED_TRANSITIONS`.
-_FS_ALLOWED_TRANSITIONS: dict[FutureStateStatus, frozenset[FutureStateStatus]] = {
-    FutureStateStatus.DRAFT: frozenset({FutureStateStatus.PROPOSED}),
-    FutureStateStatus.PROPOSED: frozenset({FutureStateStatus.UNDER_REVIEW, FutureStateStatus.DRAFT}),
-    FutureStateStatus.UNDER_REVIEW: frozenset({FutureStateStatus.APPROVED, FutureStateStatus.DRAFT}),
-    FutureStateStatus.APPROVED: frozenset({FutureStateStatus.ACTIVE, FutureStateStatus.WITHDRAWN}),
-    FutureStateStatus.ACTIVE: frozenset({FutureStateStatus.WITHDRAWN}),
-    FutureStateStatus.WITHDRAWN: frozenset({FutureStateStatus.APPROVED, FutureStateStatus.ACTIVE, FutureStateStatus.DRAFT}),
-}
-
-# Content lock past `UNDER_REVIEW` — exact mirror of Strategy's `LOCKED_STATUSES`.
-FUTURE_STATE_LOCKED_STATUSES = frozenset(
-    {FutureStateStatus.APPROVED, FutureStateStatus.ACTIVE, FutureStateStatus.WITHDRAWN}
-)
-
-
-def is_future_state_locked(version: FutureStateVersion) -> bool:
-    return version.status in FUTURE_STATE_LOCKED_STATUSES
-
-
-def _future_state_transition(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, new_status: FutureStateStatus,
-    actor: User, *, action: str, comment: str | None = None, audit: bool = True,
-) -> FutureStateVersion:
-    """Validates `new_status` against `_FS_ALLOWED_TRANSITIONS`, applies it
-    via `apply_future_state_new_version`, and records it via `services.
-    audit.log_event` — exact mirror of `_transition`.
-
-    Raises:
-        ValueError: if `new_status` isn't reachable from `current_version.
-            status` per `_FS_ALLOWED_TRANSITIONS`.
-    """
-    check_move(
-        db, future_state.project_id, FUTURE_STATE_ARTEFACT_TYPE, current_version.status.value, new_status.value,
-        record_id=future_state.id,
-    )
-    new_version = apply_future_state_new_version(
-        db, future_state, current_version, actor, status_value=new_status, change_note=comment or "",
-    )
-    if audit:
-        log_event(
-            db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state.id, action=action, actor_id=actor.id,
-            organization_id=future_state.organization_id, project_id=future_state.project_id,
-            detail={"comment": comment} if comment else None,
-        )
-    return new_version
-
-
-def propose_future_state(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, actor: User
-) -> FutureStateVersion:
-    """`DRAFT` -> `PROPOSED`."""
-    return _future_state_transition(db, future_state, current_version, FutureStateStatus.PROPOSED, actor, action="proposed")
-
-
-def submit_future_state_for_review(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, actor: User
-) -> FutureStateVersion:
-    """`PROPOSED` -> `UNDER_REVIEW`."""
-    return _future_state_transition(
-        db, future_state, current_version, FutureStateStatus.UNDER_REVIEW, actor, action="submitted_for_review",
-    )
-
-
-def send_future_state_back_to_draft(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, actor: User, *, comment: str
-) -> FutureStateVersion:
-    """`PROPOSED`/`UNDER_REVIEW` -> `DRAFT`. A comment is required — the
-    router enforces this before calling in, mirroring `send_strategy_back_
-    to_draft`."""
-    return _future_state_transition(
-        db, future_state, current_version, FutureStateStatus.DRAFT, actor, action="sent_back", comment=comment,
-    )
-
-
-def approve_future_state(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, actor: User,
-    *, comment: str | None = None,
-) -> FutureStateVersion:
-    """`UNDER_REVIEW` -> `APPROVED`; applies the approval separation rule first (`services.approval_separation`)."""
-    approval_separation.enforce_record_approval(
-        db, user=actor, artefact_type=FUTURE_STATE_ARTEFACT_TYPE, record=future_state, comment=comment,
-    )
-    return _future_state_transition(
-        db, future_state, current_version, FutureStateStatus.APPROVED, actor, action="approved", comment=comment,
-    )
-
-
-def activate_future_state(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, actor: User,
-    *, comment: str | None = None,
-) -> FutureStateVersion:
-    """`APPROVED` -> `ACTIVE`."""
-    return _future_state_transition(
-        db, future_state, current_version, FutureStateStatus.ACTIVE, actor, action="activated", comment=comment,
-    )
-
-
-def supersede_future_state(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, actor: User, *, comment: str | None = None,
-    successor_id: uuid.UUID | None = None,
-) -> FutureStateVersion:
-    """Withdraws the record with the reason Superseded (`services.withdrawal.withdraw`), naming `successor_id` as its
-    successor when given. The typed `Supersedes` link is `create_future_state_supersession`'s job."""
-    from app.services import withdrawal
-
-    withdrawal.withdraw(
-        db, actor, FUTURE_STATE_ARTEFACT_TYPE, future_state.id,
-        withdrawal.WithdrawalRequest(
-            reason_kind="superseded", note=comment,
-            successor_type=FUTURE_STATE_ARTEFACT_TYPE if successor_id else None, successor_id=successor_id,
-        ),
-    )
-    return get_current_future_state_version_for_update(db, future_state.id)
-
-
-def retire_future_state(
-    db: Session, future_state: FutureState, current_version: FutureStateVersion, actor: User, *, comment: str | None = None,
-) -> FutureStateVersion:
-    """Withdraws the record with the reason Retired (`services.withdrawal.withdraw`)."""
-    from app.services import withdrawal
-
-    withdrawal.withdraw(
-        db, actor, FUTURE_STATE_ARTEFACT_TYPE, future_state.id, withdrawal.WithdrawalRequest(reason_kind="retired", note=comment),
-    )
-    return get_current_future_state_version_for_update(db, future_state.id)
-
-
-# --- File-ownership resolution hook (Future State) --------------------------
-
-
-def resolve_future_state_file_project_id(db: Session, file_id: uuid.UUID) -> uuid.UUID | None:
-    """Resolves a `FileAsset` id to the project it belongs to, if it is
-    attached to a **project-scoped** Future State directly
-    (`FutureStateFile`) — exact mirror of `resolve_strategy_file_
-    project_id`. An org-scoped Future State's files are never resolved
-    here — see that function's own docstring for why.
-
-    Returns:
-        The owning project's id, or `None` if `file_id` isn't attached to
-        a project-scoped Future State.
-    """
-    direct_link = db.scalar(select(FutureStateFile).where(FutureStateFile.file_id == file_id))
-    if direct_link is not None:
-        future_state = db.get(FutureState, direct_link.future_state_id)
-        return future_state.project_id if future_state is not None else None
 
     return None
 
@@ -1166,8 +877,8 @@ def update_pain_point(
     flagged otherwise) is left unchanged.
 
     `owner` (a principal — the caller has validated it) follows the
-    `target_date_explicitly_set` convention `apply_future_state_new_version`
-    already uses for a nullable field — assigning `NULL` (unassigning an
+    `target_date_explicitly_set` convention `apply_new_version`
+    uses for a nullable field — assigning `NULL` (unassigning an
     owner) must be distinguishable from "not mentioned in this call."
     """
     if pain_point_type is not None:
@@ -1453,12 +1164,11 @@ def apply_guiding_principle_new_version(
     change_note: str = "",
 ) -> GuidingPrincipleVersion:
     """Closes `current_version` and inserts a new one, carrying forward any
-    field left unspecified — exact mirror of `apply_new_version`/`apply_
-    future_state_new_version`.
+    field left unspecified — exact mirror of `apply_new_version`.
 
     `owner` (a principal — the caller has validated it) is nullable (a
     Guiding Principle may have no assigned owner), so — mirroring
-    `apply_future_state_new_version`'s `target_date`/`target_date_explicitly_set`
+    `apply_new_version`'s `target_date`/`target_date_explicitly_set`
     pair — it gets its own `owner_explicitly_set` flag to disambiguate
     "unassign the owner" (`owner=None`, flag `True`) from "leave it
     unchanged" (flag stays `False`).
@@ -1550,7 +1260,7 @@ def _guiding_principle_transition(
 ) -> GuidingPrincipleVersion:
     """Validates `new_status` against `_GP_ALLOWED_TRANSITIONS`, applies it
     via `apply_guiding_principle_new_version`, and records it via `services.
-    audit.log_event` — exact mirror of `_transition`/`_future_state_transition`.
+    audit.log_event` — exact mirror of `_transition`.
 
     Raises:
         ValueError: if `new_status` isn't reachable from `current_version.
@@ -1657,7 +1367,7 @@ def resolve_guiding_principle_file_project_id(db: Session, file_id: uuid.UUID) -
     """Resolves a `FileAsset` id to the project it belongs to, if it is
     attached to a **project-scoped** Guiding Principle directly
     (`GuidingPrincipleFile`) — exact mirror of `resolve_strategy_
-    file_project_id`/`resolve_future_state_file_project_id`. An org-scoped
+    file_project_id`. An org-scoped
     Guiding Principle's files are never resolved here — see those
     functions' own docstrings for why.
 
@@ -1927,13 +1637,6 @@ def resolve_link_target_organization_id(db: Session, target_type: str, target_id
         if strategy is None:
             raise ValueError("Strategy not found.")
         return _resolve_scope_organization_id(db, organization_id=strategy.organization_id, project_id=strategy.project_id)
-    if target_type == FUTURE_STATE_ARTEFACT_TYPE:
-        future_state = db.get(FutureState, target_id)
-        if future_state is None:
-            raise ValueError("Future State not found.")
-        return _resolve_scope_organization_id(
-            db, organization_id=future_state.organization_id, project_id=future_state.project_id
-        )
     if target_type == PAIN_POINT_ARTEFACT_TYPE:
         pain_point = db.get(PainPoint, target_id)
         if pain_point is None:
@@ -2031,15 +1734,21 @@ class StrategyLinkKind(str, enum.Enum):
     DEFINES_FUTURE_STATE = "defines_future_state"
     REQUIRES_RESOLUTION_OF_OPEN_QUESTION = "requires_resolution_of_open_question"
     CONTRIBUTES_TO_STRATEGY = "contributes_to_strategy"
+    RELATED_TO_PAIN_POINT = "related_to_pain_point"
+    RELATED_TO_REQUIREMENT = "related_to_requirement"
+    RELATED_TO_GUIDING_PRINCIPLE = "related_to_guiding_principle"
 
 
 _STRATEGY_LINK_SPECS: dict[StrategyLinkKind, tuple[str, str | None, str | None]] = {
     StrategyLinkKind.DRIVES_REQUIREMENT: (ArtefactType.REQUIREMENT.value, "Drives", "Is driven by"),
-    StrategyLinkKind.DEFINES_FUTURE_STATE: (FUTURE_STATE_ARTEFACT_TYPE, "Defines", "Is defined by"),
+    StrategyLinkKind.DEFINES_FUTURE_STATE: (STRATEGY_ARTEFACT_TYPE, "Defines", "Is defined by"),
     StrategyLinkKind.REQUIRES_RESOLUTION_OF_OPEN_QUESTION: (
         OPEN_QUESTION_ARTEFACT_TYPE, "Requires resolution of", "Resolution is required by",
     ),
     StrategyLinkKind.CONTRIBUTES_TO_STRATEGY: (STRATEGY_ARTEFACT_TYPE, "Contributes to", "Is contributed to by"),
+    StrategyLinkKind.RELATED_TO_PAIN_POINT: (PAIN_POINT_ARTEFACT_TYPE, None, None),
+    StrategyLinkKind.RELATED_TO_REQUIREMENT: (ArtefactType.REQUIREMENT.value, None, None),
+    StrategyLinkKind.RELATED_TO_GUIDING_PRINCIPLE: (GUIDING_PRINCIPLE_ARTEFACT_TYPE, None, None),
 }
 
 
@@ -2131,7 +1840,7 @@ _PAIN_POINT_LINK_SPECS: dict[PainPointLinkKind, tuple[str, str | None, str | Non
     PainPointLinkKind.RAISES_OPEN_QUESTION: (OPEN_QUESTION_ARTEFACT_TYPE, "Raises", "Is raised by"),
     # `related to`: untyped — §6.6's own instruction to keep generic
     # association distinct from a causal/rationale-bearing typed link.
-    PainPointLinkKind.RELATED_TO_FUTURE_STATE: (FUTURE_STATE_ARTEFACT_TYPE, None, None),
+    PainPointLinkKind.RELATED_TO_FUTURE_STATE: (STRATEGY_ARTEFACT_TYPE, None, None),
     PainPointLinkKind.DUPLICATE_OF: (PAIN_POINT_ARTEFACT_TYPE, "Duplicate of", "Is duplicated by"),
 }
 
@@ -2230,86 +1939,6 @@ def create_guiding_principle_supersession(
     return link, new_version
 
 
-# --- Future State relationships (§7) -------------------------
-
-
-class FutureStateLinkKind(str, enum.Enum):
-    """Which of §7's Future-State-sourced relationships `create_future_
-    state_link` should create — all untyped "linkable to" associations
-    (§7's own wording is generic, unlike Strategy/Pain Point/Guiding
-    Principle's specific causal verbs), per the typed/untyped split this
-    module's docstring explains. `RELATED_TO_DECISION` (§7's "linkable to
-    ... Decisions") is the reserved Decision-target relationship (module
-    docstring) and is not present here. `RELATED_TO_STRATEGY` isn't present
-    either — that relationship is `StrategyLinkKind.DEFINES_FUTURE_STATE`,
-    built once from Strategy's own side (§5.6's "Defines ->
-    Future State"), not duplicated from both ends."""
-
-    RELATED_TO_PAIN_POINT = "related_to_pain_point"
-    RELATED_TO_REQUIREMENT = "related_to_requirement"
-    RELATED_TO_GUIDING_PRINCIPLE = "related_to_guiding_principle"
-
-
-_FUTURE_STATE_LINK_SPECS: dict[FutureStateLinkKind, tuple[str, str | None, str | None]] = {
-    FutureStateLinkKind.RELATED_TO_PAIN_POINT: (PAIN_POINT_ARTEFACT_TYPE, None, None),
-    FutureStateLinkKind.RELATED_TO_REQUIREMENT: (ArtefactType.REQUIREMENT.value, None, None),
-    FutureStateLinkKind.RELATED_TO_GUIDING_PRINCIPLE: (GUIDING_PRINCIPLE_ARTEFACT_TYPE, None, None),
-}
-
-
-def create_future_state_link(
-    db: Session, *, future_state: FutureState, kind: FutureStateLinkKind, target_id: uuid.UUID, actor_id: uuid.UUID,
-) -> ArtefactLink:
-    """Creates one of §7's Future-State-sourced relationships."""
-    target_type, forward_name, reverse_name = _FUTURE_STATE_LINK_SPECS[kind]
-    source_organization_id = _resolve_scope_organization_id(
-        db, organization_id=future_state.organization_id, project_id=future_state.project_id
-    )
-    return create_context_strategy_link(
-        db, source_type=FUTURE_STATE_ARTEFACT_TYPE, source_id=future_state.id,
-        source_organization_id=source_organization_id, target_type=target_type, target_id=target_id,
-        forward_name=forward_name, reverse_name=reverse_name, actor_id=actor_id,
-        project_id=future_state.project_id,
-    )
-
-
-def create_future_state_supersession(
-    db: Session, *, new_future_state: FutureState, old_future_state: FutureState, actor: User,
-    comment: str | None = None,
-) -> tuple[ArtefactLink, FutureStateVersion]:
-    """Future State's own version of `create_strategy_supersession` — see
-    that function's own docstring for the shared shape/reasoning."""
-    if new_future_state.id == old_future_state.id:
-        raise ValueError("A Future State cannot supersede itself.")
-    new_org = _resolve_scope_organization_id(
-        db, organization_id=new_future_state.organization_id, project_id=new_future_state.project_id
-    )
-    old_org = _resolve_scope_organization_id(
-        db, organization_id=old_future_state.organization_id, project_id=old_future_state.project_id
-    )
-    if new_org != old_org:
-        raise ValueError("A Future State can only supersede another Future State in the same organisation.")
-    link_type = _get_or_create_cs_link_type(db, new_org, forward_name="Supersedes", reverse_name="Is superseded by")
-    if (
-        get_link_between(
-            db, source_type=FUTURE_STATE_ARTEFACT_TYPE, source_id=new_future_state.id,
-            target_type=FUTURE_STATE_ARTEFACT_TYPE, target_id=old_future_state.id, link_type_id=link_type.id,
-        )
-        is not None
-    ):
-        raise ValueError("This Future State already supersedes that one.")
-    link = create_link(
-        db, source_type=FUTURE_STATE_ARTEFACT_TYPE, source_id=new_future_state.id,
-        target_type=FUTURE_STATE_ARTEFACT_TYPE, target_id=old_future_state.id,
-        link_type_id=link_type.id, created_by=actor.id, enforce_rules=False,  # fixed-semantic lifecycle step
-    )
-    old_current_version = get_current_future_state_version_for_update(db, old_future_state.id)
-    new_version = supersede_future_state(
-        db, old_future_state, old_current_version, actor, comment=comment, successor_id=new_future_state.id,
-    )
-    return link, new_version
-
-
 # --- Open Question relationships (§9.2) ----------------------
 
 
@@ -2366,7 +1995,6 @@ def _build_link_type_seeds() -> tuple[LinkTypeSeed, ...]:
         (STRATEGY_ARTEFACT_TYPE, _STRATEGY_LINK_SPECS),
         (PAIN_POINT_ARTEFACT_TYPE, _PAIN_POINT_LINK_SPECS),
         (GUIDING_PRINCIPLE_ARTEFACT_TYPE, _GUIDING_PRINCIPLE_LINK_SPECS),
-        (FUTURE_STATE_ARTEFACT_TYPE, _FUTURE_STATE_LINK_SPECS),
         (OPEN_QUESTION_ARTEFACT_TYPE, _OPEN_QUESTION_LINK_SPECS),
     )
     for source_type, specs in by_source:
@@ -2379,7 +2007,7 @@ def _build_link_type_seeds() -> tuple[LinkTypeSeed, ...]:
                     allowed_source_types=(source_type,), allowed_target_types=(target_type,),
                 )
             )
-    for artefact_type in (STRATEGY_ARTEFACT_TYPE, FUTURE_STATE_ARTEFACT_TYPE, GUIDING_PRINCIPLE_ARTEFACT_TYPE):
+    for artefact_type in (STRATEGY_ARTEFACT_TYPE, GUIDING_PRINCIPLE_ARTEFACT_TYPE):
         seeds.append(
             LinkTypeSeed(
                 forward_name="Supersedes", reverse_name="Is superseded by",

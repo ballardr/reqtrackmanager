@@ -187,7 +187,7 @@ owns its own dependency wiring.
 
 A module may be too coarse a unit to enable/disable as a whole — Context &
 Strategy's organisation may want to keep Pain Point on while turning Strategy
-and Future State off, not an all-or-nothing switch. `ModuleDefinition.
+and Guiding Principle off, not an all-or-nothing switch. `ModuleDefinition.
 sub_components` declares a tuple of `ModuleSubComponentDefinition(key, name,
 default_enabled=True)` entries (empty by default — every module before
 Context & Strategy needs no change), and a **third, independent gating
@@ -647,7 +647,7 @@ scoped at either level, so it registers `strategy_owner`/`strategy_approver`
 side, picking whichever pair applies per-row from the artefact's own
 `scope` column. No mechanism change was needed for this — `scope` was
 already a plain per-role string, not a fixed choice a module makes once for
-its whole role set. Context & Strategy's own Phase 2 (Future State) repeats
+its whole role set. Context & Strategy's own Phase 2 (Future State, since merged into Strategy as a type) repeated
 this exact pattern a second time in the same module, for a second artefact
 type — `future_state_owner`/`future_state_approver` (project) and
 `org_future_state_owner`/`org_future_state_approver` (org) — bringing that
@@ -1619,7 +1619,7 @@ flowchart LR
 
 ### 4l16b. Write paths: lookups and outbound work
 
-What a module gets on its create and write steps without code, and what it must do to keep it.
+What a module gets on its create and write steps without code, and what it must do to keep it. The same reuse applies to every read request (`LookupReuseMiddleware` opens it around each HTTP request), so a screen that asks a module-state question once per module reads each answer once; `backend/tests/test_read_request_lookups.py` fails a read that goes back to one statement per module.
 
 | A write path | How |
 | --- | --- |
@@ -1703,7 +1703,7 @@ flowchart LR
     EN --> D
 ```
 
-- **Approval policy.** One core check, `services/approval_policy.require_approver`, which every approval path calls: the Requirement (`approve`, the edit with status Approved), the Change Request decision, a Decision, a Strategy, Future State, Guiding Principle or Pain Point acceptance, a Risk acceptance, a traceability exception and a Compliance assessment. The caller passes its own default (so each type keeps its own rule and 403 message); `GovernanceSeam.APPROVAL` answers `ApprovalPolicy(roles, groups, only, change_requests)`:
+- **Approval policy.** One core check, `services/approval_policy.require_approver`, which every approval path calls: the Requirement (`approve`, the edit with status Approved), the Change Request decision, a Decision, a Strategy, Guiding Principle or Pain Point acceptance, a Risk acceptance, a traceability exception and a Compliance assessment. The caller passes its own default (so each type keeps its own rule and 403 message); `GovernanceSeam.APPROVAL` answers `ApprovalPolicy(roles, groups, only, change_requests)`:
 
 ```mermaid
 flowchart TD
@@ -4533,7 +4533,7 @@ A module's names are read by people on every screen, so they follow one rule, st
 
 | Name | Form | Example |
 | --- | --- | --- |
-| Navigation entry (`nav_label`) | Plural for a list of records, sentence case; a module's own name stands for the whole module | Future states, Enhancement requests, Risk Management |
+| Navigation entry (`nav_label`) | Plural for a list of records, sentence case; a module's own name stands for the whole module | Pain points, Enhancement requests, Risk Management |
 | Sub-component (`ModuleSubComponentDefinition.name`) | Plural for a list of records, sentence case | Stakeholder needs |
 | Configuration and administration section, settings group, organisation resource section | Sentence case | Pain point types, Workflow settings |
 | Role display name (`ModuleRoleDefinition.name`) | Subject then function, `Organisation` first for an organisation role, no abbreviation | Organisation Strategy Approver, Architecture Organisation Admin |
@@ -4868,8 +4868,26 @@ flowchart LR
 - **In effect.** A member counts while its module is on for the project and its sub-component is not off. With two or more members in effect the rail draws one entry and each list page draws the strip (`useNavGroupTabs`, passed to `ListPageLayout` as `tabs` and `contentProps`). With one, that member is an ordinary entry under its own name, with no strip.
 - **Keys.** The rail entry keeps the item key of the group's first declared member, so a saved rail layout that placed that member still places the group; a layout entry of another member is dropped. The group is named `group:<key>` in the navigation names (`services/nav_labels.py`), listed only while two or more members are in effect; a member is named by its route and the name titles its tab and page.
 - **Declarations agree.** `registry.nav_group_problems` fails (`backend/tests/test_nav_groups.py`) a key with two labels or two members in one `order`.
-- **Groups declared.** Decisions (Decisions, Open questions: two modules) and Strategy (Strategies, Future states, Guiding principles). Pain points are not grouped.
+- **Groups declared.** Decisions (Decisions, Open questions: two modules) and Strategy (Strategies, Guiding principles). Pain points are not grouped.
 - **No All tab.** A mixed list over several record types would need a cross-module list extension with the paging, sort, filter, export and import every list has; none exists, so no group has one (`docs/decisions.md`, page groups).
+
+### 4l43. Merging one record type into another, and Strategy types
+
+A module that folds a record type into another keeps one record table and one registered type: the old type becomes a **type** of the surviving one, held on the record's version (a Strategy of the type Future state). Four pieces make it generic.
+
+```mermaid
+flowchart LR
+    M["Migration"] --> C["Copy rows with their ids"]
+    C --> R["services/record_type_merge: retype shared tables"]
+    R --> K["config_merges: never-looser configuration"]
+    K --> A["Audit event per organisation or project"]
+    D["ModuleDefinition.retired_artefact_types"] --> I["Input resolves the old name: links, filters, rules, bundles"]
+```
+
+- **Retyping shared tables.** `services/record_type_merge.py` lists every table keyed by a type and a record id (`ID_RETYPES`) or by a type name alone (`NAME_RETYPES`, each with a conflict rule) and changes the type string; ids are kept, so no row is remapped. `tests/test_record_type_merge.py` fails for a column that holds a type name and is not listed.
+- **Configuration never loosens.** Where both types had a setting, the merged row is the stricter one: a union of required fields, an intersection of exemptions and of allowed link types, an OR of separation and link-review flags, an intersection of disabled states, the shorter review interval and longer lead. Each tightening is one audit event for its organisation or project.
+- **Retired names.** `ModuleDefinition.retired_artefact_types[old] = RetiredArtefactType(into, subtype)` makes every place that reads a type name from input (a link, a rule, a filter, a baseline, a bundle) resolve the old name through `registry.resolve_retired_type`; the name is never produced on output.
+- **A type list as a vocabulary.** The Strategy type list is a `TypeVocabulary` (`services/type_vocabulary.py`): an organisation list a project can hide from and add to, inherited by child projects, with a `code_prefix` extra column. A record's code uses the prefix of its type when it is created (counter `strategy:PREFIX`) and never changes when the type does. A report or list filter compares a type by `strategy_types.type_key(name)`, so a renamed type keeps its filter value.
 
 ---
 

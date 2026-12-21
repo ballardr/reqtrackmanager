@@ -1,7 +1,7 @@
 /**
  * Module: modules/context_strategy/contextStrategySort
  *
- * The sortable value of each sortable column on the Strategies, Guiding Principles, Future States and Open Questions
+ * The sortable value of each sortable column on the Strategies, Guiding Principles, Pain Points and Open Questions
  * lists, for `sortRows`. The project pages and the organisation panels share them, so one record type orders the same
  * way in both. The lists load their whole filtered set in one request, so the order is applied in the browser; a
  * project page keeps the sort in the URL (`useUrlSort`, keyed by the `*_SORT_KEYS` below), a panel keeps it local.
@@ -10,8 +10,8 @@
 import { TIME_SORT_KEYS } from "../../hooks/useListSort";
 import { TIME_SORT_VALUES, type SortValue } from "../../utils/sortRows";
 import {
-  FUTURE_STATE_STATUS_LABEL, GUIDING_PRINCIPLE_STATUS_LABEL, OPEN_QUESTION_STATUS_LABEL, PAIN_POINT_STATUS_LABEL, STRATEGY_STATUS_LABEL,
-  type FutureState, type GuidingPrinciple, type OpenQuestion, type PainPoint, type Strategy,
+  GUIDING_PRINCIPLE_STATUS_LABEL, OPEN_QUESTION_STATUS_LABEL, PAIN_POINT_STATUS_LABEL, STRATEGY_STATUS_LABEL,
+  type GuidingPrinciple, type OpenQuestion, type PainPoint, type Strategy,
 } from "./types";
 
 type Values<Row> = Record<string, (row: Row) => SortValue>;
@@ -19,13 +19,15 @@ type Values<Row> = Record<string, (row: Row) => SortValue>;
 /** The rank of a priority, so High sorts after Medium after Low in ascending order. */
 const PRIORITY_RANK: Record<"low" | "medium" | "high", number> = { low: 0, medium: 1, high: 2 };
 
-export const STRATEGY_SORT_KEYS = ["title", "code", "priority", "status", "version", ...TIME_SORT_KEYS] as const;
+export const STRATEGY_SORT_KEYS = ["title", "code", "type", "priority", "status", "target_date", "version", ...TIME_SORT_KEYS] as const;
 export const STRATEGY_SORT_VALUES: Values<Strategy> = {
   ...TIME_SORT_VALUES,
   title: (s) => s.title,
   code: (s) => s.unique_code,
+  type: (s) => s.strategy_type_name,
   priority: (s) => PRIORITY_RANK[s.priority],
   status: (s) => STRATEGY_STATUS_LABEL[s.status],
+  target_date: (s) => s.target_date,
   version: (s) => s.version_number,
 };
 
@@ -37,16 +39,6 @@ export const GUIDING_PRINCIPLE_SORT_VALUES: Values<GuidingPrinciple> = {
   priority: (g) => PRIORITY_RANK[g.priority],
   status: (g) => GUIDING_PRINCIPLE_STATUS_LABEL[g.status],
   version: (g) => g.version_number,
-};
-
-export const FUTURE_STATE_SORT_KEYS = ["title", "code", "status", "target_date", "version", ...TIME_SORT_KEYS] as const;
-export const FUTURE_STATE_SORT_VALUES: Values<FutureState> = {
-  ...TIME_SORT_VALUES,
-  title: (fs) => fs.title,
-  code: (fs) => fs.unique_code,
-  status: (fs) => FUTURE_STATE_STATUS_LABEL[fs.status],
-  target_date: (fs) => fs.target_date,
-  version: (fs) => fs.version_number,
 };
 
 /** The Pain Points list's sortable columns (its Score column is ordered by the page, which holds the scores). */

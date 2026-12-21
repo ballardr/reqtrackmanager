@@ -151,7 +151,6 @@ const sidebars: SidebarsConfig = {
           items: [
             'modules/context-strategy-module/overview',
             'modules/context-strategy-module/strategy',
-            'modules/context-strategy-module/future-state',
             'modules/context-strategy-module/pain-point',
             'modules/context-strategy-module/pain-point-scoring',
             'modules/context-strategy-module/guiding-principle',

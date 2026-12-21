@@ -48,6 +48,7 @@ from app.modules.registry import (
     get_link_type_seed_owners,
     get_linkable_artefact_types,
     is_module_enabled,
+    resolve_retired_type_name,
 )
 from app.services import reading_terms
 from app.services.link_type_scope import (
@@ -76,7 +77,7 @@ def normalise_artefact_types(types: Iterable[str] | None, *, field_name: str) ->
     if not types:
         return None
     valid = get_linkable_artefact_types()
-    cleaned = list(dict.fromkeys(types))
+    cleaned = list(dict.fromkeys(resolve_retired_type_name(t) for t in types))
     unknown = [t for t in cleaned if t not in valid]
     if unknown:
         raise ValueError(f"{field_name} contains unknown artefact type(s): {', '.join(sorted(unknown))}.")

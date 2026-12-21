@@ -13,7 +13,7 @@ A **Guiding Principle** records a standing statement of value or constraint a la
 
 ## Scope
 
-Exactly one of `organization_id`/`project_id` is set — `scope` is `organization` or `project`, the same discriminator Strategy/Future State use.
+Exactly one of `organization_id`/`project_id` is set — `scope` is `organization` or `project`, the same discriminator Strategy use.
 
 ## Fields
 
@@ -44,9 +44,9 @@ stateDiagram-v2
     Withdrawn --> Draft: restart
 ```
 
-Shorter than Strategy/Future State's lifecycle — there is no separate `Under Review` step; a proposed Guiding Principle moves directly to Approved. **Withdrawn** (with a reason such as Superseded or Retired) is still kept as its own state (despite the shorter chain) for exactly the version-history reason in this page's own intro above.
+Shorter than Strategy's lifecycle — there is no separate `Under Review` step; a proposed Guiding Principle moves directly to Approved. **Withdrawn** (with a reason such as Superseded or Retired) is still kept as its own state (despite the shorter chain) for exactly the version-history reason in this page's own intro above.
 
-**Content lock:** from **Approved** onward — Approved, Active and Withdrawn all lock, the same rule as Strategy/Future State.
+**Content lock:** from **Approved** onward — Approved, Active and Withdrawn all lock, the same rule as Strategy.
 
 **Version history:** full (`GuidingPrincipleVersion`) — see this page's own intro for why this one matters more here than it might first appear.
 
@@ -72,7 +72,7 @@ Creating a relationship from a Guiding Principle, or a supersession below, requi
 
 ## Supersession
 
-A Guiding Principle supports **Supersedes** / **Is superseded by**, the same mechanism Strategy/Future State use: creating the link and having the new Guiding Principle itself reach Approved is what withdraws the old one with the reason Superseded.
+A Guiding Principle supports **Supersedes** / **Is superseded by**, the same mechanism Strategy use: creating the link and having the new Guiding Principle itself reach Approved is what withdraws the old one with the reason Superseded.
 
 ## Where this fits
 

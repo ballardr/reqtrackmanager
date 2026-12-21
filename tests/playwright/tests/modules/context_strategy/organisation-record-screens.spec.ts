@@ -13,13 +13,14 @@ async function token(request: APIRequestContext, email: string, password: string
 }
 
 /**
- * Job to be done: an organisation owns Future States and Guiding Principles as well as Strategies, and each has a page of its
- * own under the organisation, at an address that can be shared. An organisation administrator opens each and reads its title.
+ * Job to be done: an organisation owns Future states (Strategies of that type) and Guiding Principles as well as Strategies, and each
+ * has a page of its own under the organisation, at an address that can be shared. An organisation administrator opens each and
+ * reads its title, and the address a Future State had before it became a Strategy still opens it.
  *
  * Builds its own disposable organisation and administrator; the records are created through the API as setup.
  */
 test.describe("Context & Strategy: organisation record pages", () => {
-  test("an organisation Future State and an organisation Guiding Principle open at their own addresses", async ({ page, request }) => {
+  test("an organisation Future State (a Strategy of that type) and an organisation Guiding Principle open at their own addresses", async ({ page, request }) => {
     const suffix = Date.now();
     const email = `e2e-org-records-${suffix}@example.com`;
     const serverAdmin = { Authorization: `Bearer ${await token(request, "admin@example.com", "ChangeMe123!")}` };
@@ -36,8 +37,13 @@ test.describe("Context & Strategy: organisation record pages", () => {
     const base = `${API_BASE_URL}/api/v1/orgs/${org.id}/modules/context_strategy`;
     const futureStateTitle = `Organisation future state ${suffix}`;
     const principleName = `Organisation principle ${suffix}`;
-    const futureState = await request.post(`${base}/future-states`, {
-      headers: admin, data: { title: futureStateTitle, current_state: "Three tools.", desired_state: "One tool." },
+    const types = await (await request.get(`${base}/strategy-types`, { headers: admin })).json();
+    const futureState = await request.post(`${base}/strategies`, {
+      headers: admin,
+      data: {
+        title: futureStateTitle, current_state: "Three tools.", desired_future_state: "One tool.",
+        strategy_type_id: types.find((t: { name: string }) => t.name === "Future state").id,
+      },
     });
     expect(futureState.ok(), await futureState.text()).toBeTruthy();
     const principle = await request.post(`${base}/guiding-principles`, {
@@ -47,10 +53,17 @@ test.describe("Context & Strategy: organisation record pages", () => {
 
     await loginAs(page, email, PASSWORD);
 
-    await test.step("the Future State opens at its organisation address", async () => {
+    await test.step("the Future State opens at its organisation Strategy address", async () => {
+      const id = (await futureState.json()).id;
+      await page.goto(`/orgs/${org.id}/modules/context_strategy/strategies/${id}`);
+      await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}/modules/context_strategy/strategies/${id}$`));
+      await expect(page.getByRole("heading", { name: new RegExp(futureStateTitle) })).toBeVisible();
+    });
+
+    await test.step("the address a Future State had before it became a Strategy opens it", async () => {
       const id = (await futureState.json()).id;
       await page.goto(`/orgs/${org.id}/modules/context_strategy/future-states/${id}`);
-      await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}/modules/context_strategy/future-states/${id}$`));
+      await expect(page).toHaveURL(new RegExp(`/orgs/${org.id}/modules/context_strategy/strategies/${id}$`));
       await expect(page.getByRole("heading", { name: new RegExp(futureStateTitle) })).toBeVisible();
     });
 

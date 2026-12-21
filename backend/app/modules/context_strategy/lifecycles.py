@@ -7,7 +7,7 @@ state and an organisation can require it (`services.lifecycles`).
 Responsibilities:
 - Build each definition from the transition table the type's own transition function enforces (one source), with the
   formal labels of `labels.py`.
-- Declare the optional states: Triaged (Pain Point), Proposed and Under review (Strategy, Future State), Proposed
+- Declare the optional states: Triaged (Pain Point), Proposed and Under review (Strategy), Proposed
   (Guiding Principle) and Investigating (Open Question). Approved is gated on every approval type.
 - Check, for a skip of steps, that the person may enter each step passed over as the type's own move endpoints require
   (the `_*_guard` functions).
@@ -27,12 +27,9 @@ from app.models.user import User
 from app.modules.context_strategy import service as s
 from app.modules.context_strategy._shared import (
     require_approve_permission,
-    require_future_state_approve_permission,
     require_guiding_principle_approve_permission,
 )
 from app.modules.context_strategy.enums import (
-    FutureStateScope,
-    FutureStateStatus,
     GuidingPrincipleScope,
     GuidingPrincipleStatus,
     OpenQuestionStatus,
@@ -45,7 +42,7 @@ from app.modules.context_strategy.labels import (
     OPEN_QUESTION_STATUS_LABEL,
     PAIN_POINT_STATUS_LABEL,
 )
-from app.modules.context_strategy.models import FutureState, GuidingPrinciple, OpenQuestion, PainPoint, Strategy
+from app.modules.context_strategy.models import GuidingPrinciple, OpenQuestion, PainPoint, Strategy
 from app.modules.registry import (
     STATE_KIND_APPROVED,
     STATE_KIND_CANCELLED,
@@ -75,23 +72,7 @@ def _strategy_guard(db: Session, user: User, project: Project, record_id: uuid.U
         routes._require_creator_or_manage(db, user, project, strategy)
     else:
         routes.require_approve_permission(
-            db, user, routes._SCOPE, organization_id=project.organization_id, project_id=project.id,
-        )
-
-
-def _future_state_guard(db: Session, user: User, project: Project, record_id: uuid.UUID, state: str) -> None:
-    """The Future State counterpart of `_strategy_guard`."""
-    from app.modules.context_strategy import project_router as routes
-    from app.modules.context_strategy.models import FutureState
-
-    future_state = db.get(FutureState, record_id)
-    if future_state is None:
-        return
-    if state in ("proposed", "under_review"):
-        routes._require_fs_creator_or_manage(db, user, project, future_state)
-    else:
-        routes.require_future_state_approve_permission(
-            db, user, routes._FS_SCOPE, organization_id=project.organization_id, project_id=project.id,
+            db, user, routes._SCOPE, organization_id=project.organization_id, project_id=project.id, strategy=strategy,
         )
 
 
@@ -112,11 +93,11 @@ def _guiding_principle_guard(db: Session, user: User, project: Project, record_i
 
 
 def _organization_guard(model: type) -> Callable[[Session, User, uuid.UUID, uuid.UUID, str], None]:
-    """The `LifecycleDefinition.organization_entry_guard` of an organisation-owned Strategy, Future State or Guiding
+    """The `LifecycleDefinition.organization_entry_guard` of an organisation-owned Strategy or Guiding
     Principle: the approval gate of the organisation's endpoints, asked of one person.
 
     Args:
-        model: `Strategy`, `FutureState` or `GuidingPrinciple`.
+        model: `Strategy` or `GuidingPrinciple`.
 
     Returns:
         A guard that raises 403 when the person may not approve the record at organisation scope.
@@ -125,10 +106,9 @@ def _organization_guard(model: type) -> Callable[[Session, User, uuid.UUID, uuid
     def guard(db: Session, user: User, organization_id: uuid.UUID, record_id: uuid.UUID, state: str) -> None:
         """Refuses (403) when `user` may not approve the record at organisation scope."""
         if model is Strategy:
-            require_approve_permission(db, user, StrategyScope.ORGANIZATION, organization_id=organization_id, project_id=None)
-        elif model is FutureState:
-            require_future_state_approve_permission(
-                db, user, FutureStateScope.ORGANIZATION, organization_id=organization_id, project_id=None,
+            require_approve_permission(
+                db, user, StrategyScope.ORGANIZATION, organization_id=organization_id, project_id=None,
+                strategy=db.get(Strategy, record_id),
             )
         else:
             require_guiding_principle_approve_permission(
@@ -165,7 +145,7 @@ def _open_question_guard(db: Session, user: User, project: Project, record_id: u
 def _versioned_access(
     model: type, current_version, for_update, transition, status_enum: type, set_flag,
 ) -> StateAccess:
-    """The `StateAccess` of Strategy, Future State and Guiding Principle: a versioned record whose status is on the version,
+    """The `StateAccess` of Strategy and Guiding Principle: a versioned record whose status is on the version,
     moved by the type's own transition function (without its audit event, the withdrawal service writes one) and flagged
     archived by the type's flag setter.
 
@@ -250,17 +230,6 @@ LIFECYCLES: dict[str, LifecycleDefinition] = {
         access=_versioned_access(
             Strategy, s.get_current_version, s.get_current_version_for_update, s._transition, StrategyStatus,
             s.set_strategy_archive_flag,
-        ),
-    ),
-    s.FUTURE_STATE_ARTEFACT_TYPE: LifecycleDefinition(
-        label="Future State", path=("draft", "proposed", "under_review", "approved", "active"),
-        transitions=table_from_enum(s._FS_ALLOWED_TRANSITIONS), labels=LIFECYCLE_STATUS_LABEL,
-        optional=("proposed", "under_review"), gated=("approved",), entry_guard=_future_state_guard,
-        state_kinds=_IN_FORCE,
-        organization_entry_guard=_organization_guard(FutureState), record_model=FutureState,
-        access=_versioned_access(
-            FutureState, s.get_current_future_state_version, s.get_current_future_state_version_for_update,
-            s._future_state_transition, FutureStateStatus, s.set_future_state_archive_flag,
         ),
     ),
     s.GUIDING_PRINCIPLE_ARTEFACT_TYPE: LifecycleDefinition(

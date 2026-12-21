@@ -41,8 +41,8 @@ A record type is governed when it uses the shared engine. The built-in default o
 
 | Policy | Record types |
 | --- | --- |
-| Lifecycle | Requirement, Change request, Traceability exception, Decision, Strategy, Future State, Guiding Principle, Pain Point, Open Question, Risk, Enhancement request, Persona, Stakeholder, Stakeholder need, Element, Connection, Diagram, State machine diagram, Compliance requirement assessment, Project stage, Component stage |
-| Approval | Requirement, Change request, Traceability exception, Decision, Strategy, Future State, Guiding Principle, Pain Point, Risk, Compliance requirement assessment |
+| Lifecycle | Requirement, Change request, Traceability exception, Decision, Strategy, Guiding Principle, Pain Point, Open Question, Risk, Enhancement request, Persona, Stakeholder, Stakeholder need, Element, Connection, Diagram, State machine diagram, Compliance requirement assessment, Project stage, Component stage |
+| Approval | Requirement, Change request, Traceability exception, Decision, Strategy, Guiding Principle, Pain Point, Risk, Compliance requirement assessment |
 | Review | Requirement, Risk, Compliance review, Stage status, Stage review, Traceability exception |
 | Baseline | Every record type a baseline holds: Requirements and the records of each module that supports baselines |
 

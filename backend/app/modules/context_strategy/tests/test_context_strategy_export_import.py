@@ -20,8 +20,6 @@ from sqlalchemy import select
 from app.database import SessionLocal
 from app.models.relationship import ArtefactLink
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateVersion,
     GuidingPrinciple,
     GuidingPrincipleVersion,
     OpenQuestion,
@@ -30,7 +28,9 @@ from app.modules.context_strategy.models import (
     PainPointScore,
     PainPointTypeDefinition,
     ProjectPainPointType,
+    ProjectStrategyType,
     Strategy,
+    StrategyTypeDefinition,
     StrategyVersion,
 )
 from app.modules.context_strategy.pain_point_scores import score_level_ids
@@ -93,6 +93,12 @@ def _persona(client, token, project_id, name) -> str:
     return body["id"]
 
 
+def _type_id(client, token, base: str, name: str) -> str:
+    """The id of the Strategy type `name` in the list at `base` (an organisation's or a project's)."""
+    rows = client.get(base + "/strategy-types", headers=auth_headers(token)).json()
+    return next(row["id"] for row in rows if row["name"] == name)
+
+
 def _build(client, token, org, project) -> dict[str, str]:
     """A project with every Context & Strategy record kind, a local and an overridden type, a hidden default,
     a persona-scored and an all-personas-scored Pain Point (the first with an attachment), and links."""
@@ -107,7 +113,9 @@ def _build(client, token, org, project) -> dict[str, str]:
 
     strategy = _post(client, token, base + "/strategies", {"title": "Grow", "objective": "Double usage", "rationale": "Market"})
     assert client.post(f"{base}/strategies/{strategy['id']}/propose", headers=h).status_code == 200
-    _post(client, token, base + "/future-states", {"title": "Future A", "target_date": "2031-03-31", "outcomes": "More"})
+    _post(client, token, base + "/strategies", {
+        "title": "Future A", "target_date": "2031-03-31", "outcomes": "More", "strategy_type_id": _type_id(client, token, base, "Future state"),
+    })
     me = client.get("/api/v1/auth/me", headers=h).json()["id"]
     _post(client, token, base + "/guiding-principles", {
         "name": "Be simple", "principle_statement": "Prefer simple.", "owner": {"type": "user", "id": me},
@@ -183,11 +191,17 @@ def test_project_export_import_round_trips_context_and_strategy(client, admin_to
         all_levels = score_level_ids(all_score)
         assert all_score.target_id is None and "severity" in all_levels and "frequency" not in all_levels
 
-        strategy = must_scalar(db, select(Strategy).where(Strategy.project_id == new_id))
-        version = must_scalar(db, select(StrategyVersion).where(StrategyVersion.strategy_id == strategy.id))
+        versions = {v.title: v for v in db.scalars(
+            select(StrategyVersion).join(Strategy).where(Strategy.project_id == new_id).order_by(StrategyVersion.title)
+        )}
+        version = versions["Grow"]
+        strategy = db.get(Strategy, version.strategy_id)
+        assert strategy is not None
         assert (version.title, version.objective, version.status.value) == ("Grow", "Double usage", "proposed")
-        future = must_scalar(db, select(FutureStateVersion).join(FutureState).where(FutureState.project_id == new_id))
-        assert future.target_date == date(2031, 3, 31) and future.outcomes == "More"
+        future = versions["Future A"]
+        assert future.target_date == date(2031, 3, 31) and future.expected_outcomes == "More"
+        assert future.project_strategy_type_id is not None and version.project_strategy_type_id != future.project_strategy_type_id
+        assert db.scalar(select(ProjectStrategyType.name_override).where(ProjectStrategyType.id == future.project_strategy_type_id)) is None
         principle = must_scalar(db, select(GuidingPrincipleVersion).join(GuidingPrinciple).where(GuidingPrinciple.project_id == new_id))
         assert principle.name == "Be simple" and principle.owner_id is not None
         question = must_scalar(db, select(OpenQuestion).where(OpenQuestion.project_id == new_id))
@@ -243,7 +257,9 @@ def test_org_export_import_round_trips_types_and_org_scoped_records(client, admi
     org_base = f"/api/v1/orgs/{org['id']}/modules/{CS}"
     _post(client, token, org_base + "/pain-point-types", {"name": "Regulatory", "definition": "Legal duties."})
     _post(client, token, org_base + "/strategies", {"title": "Org strategy", "objective": "Be great"})
-    _post(client, token, org_base + "/future-states", {"title": "Org future", "target_date": "2032-01-01"})
+    _post(client, token, org_base + "/strategies", {
+        "title": "Org future", "target_date": "2032-01-01", "strategy_type_id": _type_id(client, token, org_base, "Future state"),
+    })
     _post(client, token, org_base + "/guiding-principles", {"name": "Org principle", "principle_statement": "Always"})
 
     export = client.get(f"/api/v1/orgs/{org['id']}/export", headers=h)
@@ -261,10 +277,13 @@ def test_org_export_import_round_trips_types_and_org_scoped_records(client, admi
             PainPointTypeDefinition.organization_id == new_org, PainPointTypeDefinition.name == "Regulatory",
         ))
         assert type_ is not None and type_.definition == "Legal duties."
-        strategy = must_scalar(db, select(Strategy).where(Strategy.organization_id == new_org))
-        assert must_scalar(db, select(StrategyVersion).where(StrategyVersion.strategy_id == strategy.id)).title == "Org strategy"
-        future = must_scalar(db, select(FutureState).where(FutureState.organization_id == new_org))
-        assert must_scalar(db, select(FutureStateVersion).where(FutureStateVersion.future_state_id == future.id)).target_date == date(2032, 1, 1)
+        versions = {v.title: v for v in db.scalars(
+            select(StrategyVersion).join(Strategy).where(Strategy.organization_id == new_org).order_by(StrategyVersion.title)
+        )}
+        assert set(versions) == {"Org strategy", "Org future"}
+        assert versions["Org future"].target_date == date(2032, 1, 1)
+        future_type = db.get(StrategyTypeDefinition, versions["Org future"].org_strategy_type_id)
+        assert future_type is not None and future_type.name == "Future state" and future_type.organization_id == new_org
         principle = must_scalar(db, select(GuidingPrinciple).where(GuidingPrinciple.organization_id == new_org))
         principle_version = must_scalar(
             db, select(GuidingPrincipleVersion).where(GuidingPrincipleVersion.guiding_principle_id == principle.id),

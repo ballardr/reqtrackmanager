@@ -104,6 +104,40 @@ def _create_project_strategy(client, token, project_id, **extra) -> dict:
     return resp.json()
 
 
+def _future_state_type_id(client, token, base: str) -> str:
+    """The id of the Future state type in the Strategy type list at `base` (an organisation's or a project's)."""
+    rows = client.get(base + "/strategy-types", headers=auth_headers(token)).json()
+    return next(row["id"] for row in rows if row["name"] == "Future state")
+
+
+_FUTURE_STATE_PAYLOAD = {
+    "title": "Populated-corridor inspection contracts, certified and won",
+    "current_state": "Single-controller platform flying test routes over unpopulated terrain only.",
+    "desired_future_state": "Dual-redundant platform certified and contracted for populated-corridor routes.",
+    "target_date": "2027-06-30",
+    "expected_outcomes": "Signed populated-corridor inspection contract within the next fiscal year.",
+    "measures_of_success": "Certification sign-off date; contract value signed.",
+    "constraints": "Airframe payload budget limits redundancy to dual, not triple, modular redundancy.",
+    "assumptions": "Regulatory approval timelines do not materially worsen from current guidance.",
+}
+
+
+def _create_org_future_state(client, token, org_id, **extra) -> dict:
+    """Creates an organisation Strategy of the type Future state."""
+    body = {**_FUTURE_STATE_PAYLOAD, "strategy_type_id": _future_state_type_id(client, token, _org_base(org_id)), **extra}
+    resp = client.post(_org_base(org_id) + "/strategies", json=body, headers=auth_headers(token))
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
+def _create_project_future_state(client, token, project_id, **extra) -> dict:
+    """Creates a project Strategy of the type Future state."""
+    body = {**_FUTURE_STATE_PAYLOAD, "strategy_type_id": _future_state_type_id(client, token, _project_base(project_id)), **extra}
+    resp = client.post(_project_base(project_id) + "/strategies", json=body, headers=auth_headers(token))
+    assert resp.status_code == 201, resp.text
+    return resp.json()
+
+
 def _advance_project_strategy_to_under_review(client, token, project_id, strategy_id) -> dict:
     resp = client.post(f"{_project_base(project_id)}/strategies/{strategy_id}/propose", headers=auth_headers(token))
     assert resp.status_code == 200, resp.text
@@ -533,13 +567,6 @@ def test_frontend_manifest_registers_the_strategy_nav_entry():
     assert manifest.nav_icon == "compass"
     assert manifest.additional_nav_entries == (
         ModuleNavEntry(
-            nav_label="Future states",
-            nav_path=f"/projects/{{project_id}}/modules/{MODULE_KEY}/future-states",
-            nav_icon="telescope",
-            sub_component="future_state",
-            group=NavGroup(key="strategy", label="Strategy", order=1),
-        ),
-        ModuleNavEntry(
             nav_label="Pain points",
             nav_path=f"/projects/{{project_id}}/modules/{MODULE_KEY}/pain-points",
             nav_icon="alert-triangle",
@@ -550,7 +577,7 @@ def test_frontend_manifest_registers_the_strategy_nav_entry():
             nav_path=f"/projects/{{project_id}}/modules/{MODULE_KEY}/guiding-principles",
             nav_icon="anchor",
             sub_component="guiding_principle",
-            group=NavGroup(key="strategy", label="Strategy", order=2),
+            group=NavGroup(key="strategy", label="Strategy", order=1),
         ),
         ModuleNavEntry(
             nav_label="Open questions",
@@ -578,7 +605,7 @@ def test_enabled_modules_reports_each_nav_entrys_sub_component_and_the_disabled_
     manifest = before["frontend_manifest"]
     assert manifest["nav_sub_component"] == "strategy"
     assert [e["sub_component"] for e in manifest["additional_nav_entries"]] == [
-        "future_state", "pain_point", "guiding_principle", "open_question",
+        "pain_point", "guiding_principle", "open_question",
     ]
     assert before["disabled_sub_components"] == []
 

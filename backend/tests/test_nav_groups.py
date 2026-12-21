@@ -34,7 +34,7 @@ def test_registered_groups_are_consistent() -> None:
 
 
 def test_the_declared_groups_and_their_members() -> None:
-    """Decisions and Open questions share a group across two modules; Strategies, Future states and Guiding
+    """Decisions and Open questions share a group across two modules; Strategies and Guiding
     principles share one inside Context & Strategy; Pain points stands alone."""
     for key, (label, modules) in GROUPS.items():
         members = _members(key)
@@ -44,7 +44,7 @@ def test_the_declared_groups_and_their_members() -> None:
         "Decisions", "Open questions",
     ]
     assert [e.nav_label for _, e in sorted(_members("strategy"), key=lambda m: m[1].group.order if m[1].group else 0)] == [
-        "Strategies", "Future states", "Guiding principles",
+        "Strategies", "Guiding principles",
     ]
     pain = [e for _, e in _all_entries() if e.nav_label == "Pain points"]
     assert [e.group for e in pain] == [None]
@@ -84,7 +84,7 @@ def test_enabled_modules_carry_each_entrys_group(client, admin_token) -> None:
     strategy = next(m["frontend_manifest"] for m in resp.json() if m["module_key"] == "context_strategy")
     assert strategy["nav_group"] == {"key": "strategy", "label": "Strategy", "order": 0}
     groups = {e["nav_label"]: e["group"] for e in strategy["additional_nav_entries"]}
-    assert groups["Future states"] == {"key": "strategy", "label": "Strategy", "order": 1}
+    assert groups["Guiding principles"] == {"key": "strategy", "label": "Strategy", "order": 1}
     assert groups["Open questions"] == {"key": "decisions", "label": "Decisions", "order": 1}
     assert groups["Pain points"] is None
 
@@ -112,7 +112,7 @@ def test_a_group_is_listed_as_a_navigation_entry_while_two_members_are_in_effect
     assert named["effective"] == "Direction"
 
     base = f"/api/v1/projects/{project['id']}/modules/context_strategy/subcomponents"
-    for sub in ("future_state", "guiding_principle"):
+    for sub in ("strategy", "guiding_principle"):
         assert client.put(f"{base}/{sub}", json={"enabled": False}, headers=headers).status_code == 200
     keys = [item["key"] for item in client.get(url, headers=headers).json()["items"]]
     assert f"{GROUP_KEY_PREFIX}strategy" not in keys

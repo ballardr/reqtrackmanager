@@ -18,7 +18,7 @@ function entry(projectId: string, label: string, path: string, subComponent: str
  * @param projectId The project whose routes the entries open.
  * @param disabled Context & Strategy sub-components that are off.
  * @param withDecisions Whether the Decisions module is on.
- * @returns The enabled modules: Decisions (when on) and Context & Strategy with its five entries.
+ * @returns The enabled modules: Decisions (when on) and Context & Strategy with its four entries.
  */
 export function groupedModules(projectId: string, disabled: string[] = [], withDecisions = true): ModuleNavEntry[] {
   const contextStrategy: ModuleNavEntry = {
@@ -28,9 +28,8 @@ export function groupedModules(projectId: string, disabled: string[] = [], withD
       nav_icon: "compass", nav_sub_component: "strategy", nav_group: { ...STRATEGY_GROUP, order: 0 },
       frame_url: null, remote_entry_url: null, exposed_module: null,
       additional_nav_entries: [
-        entry(projectId, "Future states", "future-states", "future_state", { ...STRATEGY_GROUP, order: 1 }),
         entry(projectId, "Pain points", "pain-points", "pain_point", null),
-        entry(projectId, "Guiding principles", "guiding-principles", "guiding_principle", { ...STRATEGY_GROUP, order: 2 }),
+        entry(projectId, "Guiding principles", "guiding-principles", "guiding_principle", { ...STRATEGY_GROUP, order: 1 }),
         entry(projectId, "Open questions", "open-questions", "open_question", { ...DECISIONS_GROUP, order: 1 }),
       ],
     },

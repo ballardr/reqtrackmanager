@@ -44,7 +44,9 @@ async function setUpRecords(page: import("@playwright/test").Page) {
     title: `Reports arrive late ${suffix}`, description: "d", priority: "high", date_identified: "2026-09-01", pain_point_type_id: painPointTypes[0].id,
   });
   const strategy = await post("/modules/context_strategy/strategies", { title: `Lead the market ${suffix}`, objective: "o" });
-  const futureState = await post("/modules/context_strategy/future-states", { title: `Self-service ${suffix}` });
+  const strategyTypes = await get("/modules/context_strategy/strategy-types");
+  const futureStateType = strategyTypes.find((t: { name: string }) => t.name === "Future state");
+  const futureState = await post("/modules/context_strategy/strategies", { title: `Self-service ${suffix}`, strategy_type_id: futureStateType.id });
   const guidingPrinciple = await post("/modules/context_strategy/guiding-principles", { name: `Simple first ${suffix}`, principle_statement: "s" });
   const openQuestion = await post("/modules/context_strategy/open-questions", { question: `Which database ${suffix}?` });
   const decisionTypes = await get("/modules/decisions/decision-types");
@@ -64,7 +66,7 @@ async function setUpRecords(page: import("@playwright/test").Page) {
       Action: `${base}/actions/${action.id}`,
       "Pain point": `${base}/modules/context_strategy/pain-points/${painPoint.id}`,
       Strategy: `${base}/modules/context_strategy/strategies/${strategy.id}`,
-      "Future state": `${base}/modules/context_strategy/future-states/${futureState.id}`,
+      "Future state": `${base}/modules/context_strategy/strategies/${futureState.id}`,
       "Guiding principle": `${base}/modules/context_strategy/guiding-principles/${guidingPrinciple.id}`,
       "Open question": `${base}/modules/context_strategy/open-questions/${openQuestion.id}`,
       Decision: `${base}/modules/decisions/${decision.id}`,

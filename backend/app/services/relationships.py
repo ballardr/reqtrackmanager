@@ -65,6 +65,8 @@ def create_link(
     its ancestor or descendant: when they differ the row is a cross-level link and the nesting check applies
     (`services.link_nesting`). Other callers omit them and get a same-project link.
 
+    A former record type name (`ModuleDefinition.retired_artefact_types`) stands for the type that holds its records now.
+
     Raises:
         ValueError: `source_type`/`target_type` is not a registered artefact type (a caller typo, or a module that did not
             declare it in `ModuleDefinition.artefact_types`; never taken directly from request input), or the type takes no
@@ -73,8 +75,9 @@ def create_link(
             index); callers wanting a clean 400 pre-check, as `routers.requirements.link_action` does.
         services.link_types.LinkRuleError: (a `ValueError`) a link type restriction or artefact-type rule forbids the pair.
     """
-    from app.modules.registry import get_linkable_artefact_types
+    from app.modules.registry import get_linkable_artefact_types, resolve_retired_type_name
 
+    source_type, target_type = resolve_retired_type_name(source_type), resolve_retired_type_name(target_type)
     valid_types = get_linkable_artefact_types()
     for label, value in (("source_type", source_type), ("target_type", target_type)):
         if value not in valid_types:

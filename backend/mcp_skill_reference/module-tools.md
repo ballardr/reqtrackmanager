@@ -1034,15 +1034,15 @@ Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query
 
 ## Context & Strategy (`context_strategy`)
 
-Record organisation and project Strategy — objective, current/desired future state, rationale, expected outcomes, constraints, and measures of success — plus a standalone Future State artefact (current state, desired state, target date, outcomes, success measures, constraints, assumptions) — both with a formal review/approval lifecycle. Also records project-scoped Pain Points (problems, deficiencies, and improvement opportunities) with a configurable, org-shared type vocabulary and a branching triage lifecycle, and organisation- or project-scoped Guiding Principles (name, principle statement, rationale, priority, owner) with their own review/approval lifecycle and full version history, so future Decisions can be checked against them. Also records project-scoped Open Questions (question, context, owner, priority, due/review date, evidence) with a branching investigation lifecycle (Open -> Investigating -> {Withdrawn | Ready for decision -> {Resolved | Withdrawn}}), reserving (but not yet wiring) the eventual 'resolved by' relationship to a Decision Management Decision.
+Record organisation and project Strategy — objective, current/desired future state, rationale, expected outcomes, constraints, measures of success, target date and assumptions — with a configurable Strategy type list (a Future state is a Strategy of that type) and a formal review/approval lifecycle. Also records project-scoped Pain Points (problems, deficiencies, and improvement opportunities) with a configurable, org-shared type vocabulary and a branching triage lifecycle, and organisation- or project-scoped Guiding Principles (name, principle statement, rationale, priority, owner) with their own review/approval lifecycle and full version history, so future Decisions can be checked against them. Also records project-scoped Open Questions (question, context, owner, priority, due/review date, evidence) with a branching investigation lifecycle (Open -> Investigating -> {Withdrawn | Ready for decision -> {Resolved | Withdrawn}}), reserving (but not yet wiring) the eventual 'resolved by' relationship to a Decision Management Decision.
 
 ### How to use these tools
 
-Capture the "why" above requirements: strategies, future states, pain points, guiding principles and open questions.
+Capture the "why" above requirements: strategies, pain points, guiding principles and open questions.
 
-Five artefact types, each with its own lifecycle (read the current `status` before choosing a transition tool):
+Four artefact types, each with its own lifecycle (read the current `status` before choosing a transition tool):
 - **Strategy**: `draft` -> `proposed` -> `under_review` -> `approved` -> `active` -> `withdrawn` (reason Superseded or Retired; `reinstate` brings it back).
-- **Future state**: same shape as strategy.
+- A **future state** is a strategy of the type "Future state": `context_strategy_list_strategy_types` lists the types and `strategy_type_id` on `create_strategy` and `update_strategy` chooses one (the project's default type, "Strategy", when omitted). A strategy has an optional `target_date` and `assumptions`.
 - **Guiding principle**: `draft` -> `proposed` -> `approved` -> `active` -> `withdrawn`.
 - **Pain point**: `submitted` -> `triaged` -> `accepted` -> `addressed` -> `completed`; also `rejected` (a duplicate is rejected with its original as successor) or `withdrawn`.
 - **Open question**: `open` -> `investigating` -> `ready_for_decision` -> `completed`, or `cancelled`.
@@ -1059,8 +1059,8 @@ Write workflow:
 - Score a pain point with `context_strategy_set_pain_point_scores`: it **replaces** all scores. Fetch the current scores and the project's scoring scheme (axes, whether each is scored per persona or for the whole Pain Point, and levels) first. Send a General entry (`target_id` null) for the whole-Pain-Point criteria and the default for the per-persona ones, plus an entry for each persona that differs; each entry's `levels` maps an axis key to a level id.
 
 Rules and gotchas:
-- Decisive tools are approvals, gated by AI approval (see the main skill): `approve_strategy`, `approve_future_state`, `activate_guiding_principle`, `retire_guiding_principle`, `resolve_open_question`. Only call them when the user asked for that specific item.
-- Everything here is project-scoped (`project_id`). Organisation-level strategies, future states and principles are not reachable through MCP.
+- Decisive tools are approvals, gated by AI approval (see the main skill): `approve_strategy`, `activate_guiding_principle`, `retire_guiding_principle`, `resolve_open_question`. Only call them when the user asked for that specific item.
+- Everything here is project-scoped (`project_id`). Organisation-level strategies and principles are not reachable through MCP.
 - `owner` is `{"type": "user" | "org_group" | "project_group", "id": ...}`, so a team can own a pain point, guiding principle or open question; responses return the same shape plus `label`. `null` clears it. On update, send the owner you want to keep, since an omitted owner is cleared.
 - Reports take `include_children` to roll up child projects.
 - Comments and file uploads are not available through MCP.
@@ -1080,17 +1080,11 @@ Fetches a single Strategy.
 
 Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path)
 
-#### `context_strategy_list_future_states` (read)
+#### `context_strategy_list_strategy_types` (read)
 
-Lists a project's Future States.
+Lists the Strategy types a project can use (its own, else its parent's, else the organisation's), with the `id` to pass as `strategy_type_id` when creating or editing a Strategy. A disabled type is listed but cannot be chosen.
 
 Parameters: `project_id*` (uuid, in path)
-
-#### `context_strategy_get_future_state` (read)
-
-Fetches a single Future State.
-
-Parameters: `project_id*` (uuid, in path), `future_state_id*` (uuid, in path)
 
 #### `context_strategy_list_pain_points` (read)
 
@@ -1140,12 +1134,6 @@ Lists a Strategy's relationship links.
 
 Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path)
 
-#### `context_strategy_list_future_state_relationships` (read)
-
-Lists a Future State's relationship links.
-
-Parameters: `project_id*` (uuid, in path), `future_state_id*` (uuid, in path)
-
 #### `context_strategy_list_pain_point_relationships` (read)
 
 Lists a Pain Point's relationship links.
@@ -1168,25 +1156,13 @@ Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path)
 
 Creates a new Strategy in Draft status.
 
-Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `objective*` (string, in body), `current_state` (string, in body), `desired_future_state` (string, in body), `rationale` (string, in body), `expected_outcomes` (string, in body), `constraints` (string, in body), `measures_of_success` (string, in body), `priority` (string, in body), `time_horizon` (string, in body)
+Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `strategy_type_id` (uuid, in body), `objective` (string, in body), `current_state` (string, in body), `desired_future_state` (string, in body), `rationale` (string, in body), `expected_outcomes` (string, in body), `constraints` (string, in body), `measures_of_success` (string, in body), `target_date` (string, in body), `assumptions` (string, in body), `priority` (string, in body), `time_horizon` (string, in body)
 
 #### `context_strategy_update_strategy` (write)
 
 Edits a Strategy's content, creating a new version. An argument you leave out keeps its current value.
 
-Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `title` (string, in body), `objective` (string, in body), `current_state` (string, in body), `desired_future_state` (string, in body), `rationale` (string, in body), `expected_outcomes` (string, in body), `constraints` (string, in body), `measures_of_success` (string, in body), `priority` (string, in body), `time_horizon` (string, in body), `change_note` (string, in body)
-
-#### `context_strategy_create_future_state` (write)
-
-Creates a new Future State in Draft status.
-
-Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `current_state` (string, in body), `desired_state` (string, in body), `target_date` (string, in body), `outcomes` (string, in body), `success_measures` (string, in body), `constraints` (string, in body), `assumptions` (string, in body)
-
-#### `context_strategy_update_future_state` (write)
-
-Edits a Future State's content, creating a new version. An argument you leave out keeps its current value.
-
-Parameters: `project_id*` (uuid, in path), `future_state_id*` (uuid, in path), `title` (string, in body), `current_state` (string, in body), `desired_state` (string, in body), `target_date` (string, in body), `outcomes` (string, in body), `success_measures` (string, in body), `constraints` (string, in body), `assumptions` (string, in body), `change_note` (string, in body)
+Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `title` (string, in body), `strategy_type_id` (uuid, in body), `objective` (string, in body), `current_state` (string, in body), `desired_future_state` (string, in body), `rationale` (string, in body), `expected_outcomes` (string, in body), `constraints` (string, in body), `measures_of_success` (string, in body), `target_date` (string, in body), `assumptions` (string, in body), `priority` (string, in body), `time_horizon` (string, in body), `change_note` (string, in body)
 
 #### `context_strategy_create_pain_point` (write)
 
@@ -1254,18 +1230,6 @@ Records that this Strategy supersedes another (in the same organisation), transi
 
 Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `old_strategy_id*` (uuid, in body), `comment` (string, in body)
 
-#### `context_strategy_create_future_state_relationship` (write)
-
-Creates an untyped 'related to' relationship from a Future State to another artefact (kind determines the target type).
-
-Parameters: `project_id*` (uuid, in path), `future_state_id*` (uuid, in path), `kind*` (string, in body), `target_id*` (uuid, in body)
-
-#### `context_strategy_create_future_state_supersession` (write)
-
-Records that this Future State supersedes another (in the same organisation), transitioning the old one to Superseded.
-
-Parameters: `project_id*` (uuid, in path), `future_state_id*` (uuid, in path), `old_future_state_id*` (uuid, in body), `comment` (string, in body)
-
 #### `context_strategy_create_pain_point_relationship` (write)
 
 Creates a typed relationship from a Pain Point to another artefact (kind determines the target type).
@@ -1325,42 +1289,6 @@ Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `comm
 Activates an approved Strategy.
 
 Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_propose_future_state` (write)
-
-Moves a Future State from Draft to Proposed.
-
-Parameters: `project_id*` (uuid, in path), `future_state_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_submit_future_state_for_review` (write)
-
-Moves a Future State from Proposed to Under Review.
-
-Parameters: `project_id*` (uuid, in path), `future_state_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_send_future_state_back` (write)
-
-Sends a Future State back to Draft for rework.
-
-Parameters: `project_id*` (uuid, in path), `future_state_id*` (uuid, in path), `comment*` (string, in body)
-
-#### `context_strategy_supersede_future_state` (write)
-
-Marks a Future State Superseded (plain status transition — use create_future_state_supersession to also record which Future State replaces it).
-
-Parameters: `project_id*` (uuid, in path), `future_state_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_retire_future_state` (write)
-
-Retires a Future State.
-
-Parameters: `project_id*` (uuid, in path), `future_state_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_activate_future_state` (write)
-
-Activates an approved Future State.
-
-Parameters: `project_id*` (uuid, in path), `future_state_id*` (uuid, in path), `comment` (string, in body)
 
 #### `context_strategy_propose_guiding_principle` (write)
 
@@ -1440,12 +1368,6 @@ Formally approves a Strategy (Under Review -> Approved).
 
 Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `comment` (string, in body)
 
-#### `context_strategy_approve_future_state` (write)
-
-Formally approves a Future State (Under Review -> Approved).
-
-Parameters: `project_id*` (uuid, in path), `future_state_id*` (uuid, in path), `comment` (string, in body)
-
 #### `context_strategy_activate_guiding_principle` (write)
 
 Activates an approved Guiding Principle.
@@ -1502,7 +1424,7 @@ Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query
 
 #### `context_strategy_get_strategy_change_history_report` (read)
 
-Strategy change history: Version history of Strategies, Future States and Guiding Principles, and stale Active items.
+Strategy change history: Version history of Strategies and Guiding Principles, and stale Active items.
 
 Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `stale_months` (integer, in query), `since` (string, in query)
 

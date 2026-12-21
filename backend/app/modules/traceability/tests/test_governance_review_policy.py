@@ -207,7 +207,8 @@ def test_the_approved_record_types_are_listed_once_their_modules_are_on(client, 
         resp = client.put(f"/api/v1/orgs/{org['id']}/modules/{module_key}", json={"enabled": True}, headers=auth_headers(token))
         assert resp.status_code == 200, resp.text
     listed = {t["artefact_type"] for t in _policy(client, token, project["id"])["types"]}
-    assert {"decision", "strategy", "future_state", "guiding_principle", "workflow"} <= listed
+    assert {"decision", "strategy", "guiding_principle", "workflow"} <= listed
+    assert "future_state" not in listed
     _set_project(client, token, project["id"], "decision", {"interval_days": 90})
     assert _entry(_policy(client, token, project["id"]), "decision")["effective"]["interval_days"] == 90
 

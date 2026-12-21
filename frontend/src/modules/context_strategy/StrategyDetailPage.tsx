@@ -53,6 +53,7 @@ import { DetailCard } from "../../components/DetailCard";
 import { RecordField } from "../../components/RecordDetailParts";
 import { orgResourcesPath } from "../orgResources";
 import { ORG_STRATEGIES_SECTION_KEY } from "./orgResourceKeys";
+import { useStrategyTypeChoices } from "./strategyTypes";
 
 /** Every lifecycle action this page can offer, keyed by the action itself —
  * used to build the confirm-dialog copy generically instead of repeating it
@@ -89,6 +90,7 @@ export function StrategyDetailPage() {
     : organizationId ? orgResourcesPath(organizationId, ORG_STRATEGIES_SECTION_KEY) : "/org-resources";
 
   const [strategy, setStrategy] = useState<Strategy | null>(null);
+  const typeChoices = useStrategyTypeChoices({ projectId, organizationId });
   const lifecycle = useProjectLifecycle(projectId, "strategy");
   const approval = useApprovalStatus(
     projectId ? { projectId } : organizationId ? { organizationId } : null, "strategy", strategy?.id, strategy?.status,
@@ -267,10 +269,15 @@ export function StrategyDetailPage() {
           <Badge tone={STRATEGY_STATUS_TONE[strategy.status]}>
             {STRATEGY_STATUS_LABEL[strategy.status]}
           </Badge>
+          {strategy.strategy_type_name && <Badge>{strategy.strategy_type_name}</Badge>}
           </>
         }
         version={strategy.version_number}
-        subtitle={`${STRATEGY_PRIORITY_LABEL[strategy.priority]} priority · ${STRATEGY_TIME_HORIZON_LABEL[strategy.time_horizon]}`}
+        subtitle={[
+          `${STRATEGY_PRIORITY_LABEL[strategy.priority]} priority`,
+          STRATEGY_TIME_HORIZON_LABEL[strategy.time_horizon],
+          ...(strategy.target_date ? [`Target date ${strategy.target_date}`] : []),
+        ].join(" · ")}
         onEdit={strategy.is_locked ? undefined : () => setEditing(true)}
         endState={{
           artefactType: "strategy", recordId: strategy.id, projectId, organizationId, onChanged: () => void reloadRecord(),
@@ -296,13 +303,14 @@ export function StrategyDetailPage() {
 
 
         <DetailCard>
-          <RecordField markdown label="Objective / strategic theme" value={strategy.objective} />
+          {strategy.objective && <RecordField markdown label="Objective / strategic theme" value={strategy.objective} />}
           {strategy.current_state && <RecordField markdown label="Current state" value={strategy.current_state} />}
           {strategy.desired_future_state && <RecordField markdown label="Desired future state" value={strategy.desired_future_state} />}
           {strategy.rationale && <RecordField markdown label="Rationale" value={strategy.rationale} />}
           {strategy.expected_outcomes && <RecordField markdown label="Expected outcomes" value={strategy.expected_outcomes} />}
           {strategy.constraints && <RecordField markdown label="Constraints" value={strategy.constraints} />}
           {strategy.measures_of_success && <RecordField markdown label="Measures of success" value={strategy.measures_of_success} />}
+          {strategy.assumptions && <RecordField markdown label="Assumptions" value={strategy.assumptions} />}
         </DetailCard>
 
 
@@ -310,12 +318,13 @@ export function StrategyDetailPage() {
           <DetailCard heading="Versions" rank="supporting">
             <table className="table">
               <thead>
-                <tr><th>Version</th><th>Status</th><th>Changed</th><th>Change note</th></tr>
+                <tr><th>Version</th><th>Type</th><th>Status</th><th>Changed</th><th>Change note</th></tr>
               </thead>
               <tbody>
                 {[...versions].reverse().map((v) => (
                   <tr key={v.id}>
                     <td>{v.version_number}</td>
+                    <td>{v.strategy_type_name ?? "—"}</td>
                     <td>{STRATEGY_STATUS_LABEL[v.status]}</td>
                     <td>{new Date(v.valid_from).toLocaleString()}</td>
                     <td>{v.change_note || "—"}</td>
@@ -372,6 +381,7 @@ export function StrategyDetailPage() {
       {editing && (
         <StrategyFormModal
           initial={strategy}
+          types={typeChoices.choices}
           scopeLabel={projectId ? "project" : "organisation"}
           error={formError}
           onCancel={() => { setEditing(false); setFormError(null); }}

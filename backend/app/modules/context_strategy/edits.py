@@ -1,21 +1,21 @@
 """
 Module: modules.context_strategy.edits
 
-The list queries and create and edit paths of the five record types, shared by the HTTP endpoints (`project_router`, and
+The list queries and create and edit paths of the four record types, shared by the HTTP endpoints (`project_router`, and
 `router` for organisation records) and the record-table export and import (`record_tables`) so a filter or rule added
 here reaches both.
 
 Responsibilities:
-- Select a project's Strategies, Future States, Guiding Principles, Pain Points or Open Questions as the list endpoint does
-  (own project, project scope, archived only when asked, oldest first), and the organisation's own Strategies, Future
-  States and Guiding Principles likewise.
-- Create a Strategy, Future State or Guiding Principle (a project's or the organisation's, named by a `RecordOwner`) or a
+- Select a project's Strategies, Guiding Principles, Pain Points or Open Questions as the list endpoint does
+  (own project, project scope, archived only when asked, oldest first), and the organisation's own Strategies and
+  Guiding Principles likewise.
+- Create a Strategy or Guiding Principle (a project's or the organisation's, named by a `RecordOwner`) or a
   Pain Point or Open Question with principal validation, and record the `created` audit event.
 - Edit one in place with the endpoint's checks (content lock past review, the closed lifecycle of a Pain Point and an
   Open Question, principal check, version lock row) and record the `updated` audit event.
 
 Design decisions:
-- Strategy, Future State and Guiding Principle live at two tiers, so their paths take a `RecordOwner` (the `*_project_*`
+- Strategy and Guiding Principle live at two tiers, so their paths take a `RecordOwner` (the `*_project_*`
   names are project wrappers for the endpoints and the import).
 - Nothing here commits or checks who may do it: the caller owns the transaction and the role gate (the endpoint's
   `require_*_manage_role`, the import's `can_update`), because gates differ by caller while the record-state rules do not.
@@ -41,8 +41,8 @@ from sqlalchemy.orm import Session
 
 from app.models.project import Project
 from app.models.user import User
+from app.modules.context_strategy import strategy_types
 from app.modules.context_strategy.enums import (
-    FutureStateScope,
     GuidingPrinciplePriority,
     GuidingPrincipleScope,
     OpenQuestionPriority,
@@ -52,7 +52,6 @@ from app.modules.context_strategy.enums import (
     StrategyTimeHorizon,
 )
 from app.modules.context_strategy.models import (
-    FutureState,
     GuidingPrinciple,
     OpenQuestion,
     PainPoint,
@@ -68,24 +67,19 @@ from app.modules.context_strategy.pain_point_scores import (
     set_pain_point_scores,
 )
 from app.modules.context_strategy.service import (
-    FUTURE_STATE_ARTEFACT_TYPE,
     GUIDING_PRINCIPLE_ARTEFACT_TYPE,
     OPEN_QUESTION_ARTEFACT_TYPE,
     PAIN_POINT_ARTEFACT_TYPE,
     STRATEGY_ARTEFACT_TYPE,
-    apply_future_state_new_version,
     apply_guiding_principle_new_version,
     apply_new_version,
-    create_future_state,
     create_guiding_principle,
     create_open_question,
     create_pain_point,
     create_strategy,
-    get_current_future_state_version_for_update,
     get_current_guiding_principle_version_for_update,
     get_current_version_for_update,
     get_or_create_project_pain_point_type,
-    is_future_state_locked,
     is_guiding_principle_locked,
     is_locked,
     is_open_question_locked,
@@ -98,7 +92,6 @@ from app.services.audit import log_event
 from app.services.principals import validate_principal
 
 STRATEGY_LOCKED = "This Strategy is past review; its content can no longer be edited in place."
-FUTURE_STATE_LOCKED = "This Future State is past review; its content can no longer be edited in place."
 GUIDING_PRINCIPLE_LOCKED = "This Guiding Principle is past review; its content can no longer be edited in place."
 PAIN_POINT_LOCKED = "This Pain Point has reached a terminal outcome; its content can no longer be edited."
 PAIN_POINT_SCORES_LOCKED = "This Pain Point has reached a terminal outcome; its scores can no longer be edited."
@@ -166,11 +159,6 @@ def organization_strategies(db: Session, organization_id: uuid.UUID, include_arc
     return _organization_rows(db, Strategy, organization_id, include_archived, Strategy.scope == StrategyScope.ORGANIZATION)
 
 
-def organization_future_states(db: Session, organization_id: uuid.UUID, include_archived: bool = False) -> list[FutureState]:
-    """The organisation's own Future States, as the organisation list endpoint selects them."""
-    return _organization_rows(db, FutureState, organization_id, include_archived, FutureState.scope == FutureStateScope.ORGANIZATION)
-
-
 def organization_guiding_principles(db: Session, organization_id: uuid.UUID, include_archived: bool = False) -> list[GuidingPrinciple]:
     """The organisation's own Guiding Principles, as the organisation list endpoint selects them."""
     return _organization_rows(
@@ -181,11 +169,6 @@ def organization_guiding_principles(db: Session, organization_id: uuid.UUID, inc
 def project_strategies(db: Session, project_id: uuid.UUID, include_archived: bool = False) -> list[Strategy]:
     """The project's own (not organisation) Strategies, as the list endpoint selects them."""
     return _project_rows(db, Strategy, project_id, include_archived, Strategy.scope == StrategyScope.PROJECT)
-
-
-def project_future_states(db: Session, project_id: uuid.UUID, include_archived: bool = False) -> list[FutureState]:
-    """The project's own Future States, as the list endpoint selects them."""
-    return _project_rows(db, FutureState, project_id, include_archived, FutureState.scope == FutureStateScope.PROJECT)
 
 
 def project_guiding_principles(db: Session, project_id: uuid.UUID, include_archived: bool = False) -> list[GuidingPrinciple]:
@@ -208,11 +191,24 @@ def project_open_questions(db: Session, project_id: uuid.UUID, include_archived:
 # --- Strategy ----------------------------------------------------------------------------------------------------
 
 
+def _type_columns(db: Session, holder: RecordOwner, type_id: uuid.UUID) -> dict[str, uuid.UUID | None]:
+    """The version columns of the Strategy type `type_id` chosen from the owner's list.
+
+    Raises:
+        HTTPException: 400 when the id is not an enabled type of the owner's list.
+    """
+    try:
+        return strategy_types.columns_for(db, holder.organization_id, holder.project_id, type_id)
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+
 def create_strategy_record(
-    db: Session, holder: RecordOwner, creator: User, *, title: str, objective: str, current_state: str = "",
+    db: Session, holder: RecordOwner, creator: User, *, title: str, objective: str = "", current_state: str = "",
     desired_future_state: str = "", rationale: str = "", expected_outcomes: str = "", constraints: str = "",
     measures_of_success: str = "", priority: StrategyPriority = StrategyPriority.MEDIUM,
-    time_horizon: StrategyTimeHorizon = StrategyTimeHorizon.MEDIUM_TERM,
+    time_horizon: StrategyTimeHorizon = StrategyTimeHorizon.MEDIUM_TERM, target_date: date | None = None,
+    assumptions: str = "", strategy_type_id: uuid.UUID | None = None,
 ) -> Strategy:
     """Creates a Strategy in `DRAFT` status and records the `created` event.
 
@@ -221,36 +217,58 @@ def create_strategy_record(
         holder: The owning project, or the organisation itself.
         creator: The actor.
         title: Strategy title.
-        objective: Strategy objective.
-        current_state / desired_future_state / rationale / expected_outcomes / constraints / measures_of_success:
-            The remaining text fields.
+        objective: Strategy objective (may be empty; a required-field policy can require it).
+        current_state / desired_future_state / rationale / expected_outcomes / constraints / measures_of_success /
+            assumptions: The remaining text fields.
         priority: Strategy priority.
         time_horizon: Strategy time horizon.
+        target_date: When the desired state is targeted (a calendar date), or `None`.
+        strategy_type_id: An entry of the owner's Strategy type list; the owner's default type when omitted.
 
     Returns:
         The new Strategy (flushed, not committed).
+
+    Raises:
+        HTTPException: 400 for a type the owner's list does not offer, or an owner with no enabled type.
     """
+    try:
+        type_columns = (
+            _type_columns(db, holder, strategy_type_id) if strategy_type_id is not None
+            else strategy_types.default_columns(db, holder.organization_id, holder.project_id)
+        )
+    except ValueError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
     strategy = create_strategy(
         db, scope=StrategyScope.PROJECT if holder.is_project else StrategyScope.ORGANIZATION,
         organization_id=holder.organization_id, project_id=holder.project_id, creator=creator,
         title=title, objective=objective, current_state=current_state, desired_future_state=desired_future_state,
         rationale=rationale, expected_outcomes=expected_outcomes, constraints=constraints,
         measures_of_success=measures_of_success, priority=priority, time_horizon=time_horizon,
+        target_date=target_date, assumptions=assumptions, type_columns=type_columns,
     )
     log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy.id, action="created",
               actor_id=creator.id, detail={"title": title}, **holder.audit)
     return strategy
 
 
-def edit_strategy_record(db: Session, holder: RecordOwner, strategy: Strategy, actor: User, **fields: Any) -> None:
-    """Writes a new Strategy version with `fields` (any of `apply_new_version`'s content fields and `change_note`).
+def edit_strategy_record(
+    db: Session, holder: RecordOwner, strategy: Strategy, actor: User, *, strategy_type_id: uuid.UUID | None = None,
+    **fields: Any,
+) -> None:
+    """Writes a new Strategy version with `fields` (any of `apply_new_version`'s content fields and `change_note`), and
+    moves the Strategy to the type `strategy_type_id` when one is given.
+
+    A type change is part of the edit, so it is only possible while the content is open to editing; the record then goes
+    through the approval of the new type, which no type-specific approval policy can be sidestepped by.
 
     Raises:
-        HTTPException: 409 once the current version is past review.
+        HTTPException: 409 once the current version is past review; 400 for a type the owner's list does not offer.
     """
     current_version = get_current_version_for_update(db, strategy.id)
     if is_locked(current_version):
         raise _locked(STRATEGY_LOCKED)
+    if strategy_type_id is not None:
+        fields["type_columns"] = _type_columns(db, holder, strategy_type_id)
     apply_new_version(db, strategy, current_version, actor, **fields)
     log_event(db, entity_type=STRATEGY_ARTEFACT_TYPE, entity_id=strategy.id, action="updated",
               actor_id=actor.id, **holder.audit)
@@ -264,51 +282,6 @@ def create_project_strategy_record(db: Session, project: Project, creator: User,
 def edit_project_strategy_record(db: Session, project: Project, strategy: Strategy, actor: User, **fields: Any) -> None:
     """`edit_strategy_record` for a project's own Strategy."""
     edit_strategy_record(db, RecordOwner.of_project(project), strategy, actor, **fields)
-
-
-# --- Future State ------------------------------------------------------------------------------------------------
-
-
-def create_future_state_record(
-    db: Session, holder: RecordOwner, creator: User, *, title: str, current_state: str = "", desired_state: str = "",
-    target_date: date | None = None, outcomes: str = "", success_measures: str = "", constraints: str = "",
-    assumptions: str = "",
-) -> FutureState:
-    """Creates a Future State in `DRAFT` status (a project's or the organisation's) and records the `created` event."""
-    future_state = create_future_state(
-        db, scope=FutureStateScope.PROJECT if holder.is_project else FutureStateScope.ORGANIZATION,
-        organization_id=holder.organization_id, project_id=holder.project_id,
-        creator=creator, title=title, current_state=current_state, desired_state=desired_state,
-        target_date=target_date, outcomes=outcomes, success_measures=success_measures, constraints=constraints,
-        assumptions=assumptions,
-    )
-    log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state.id, action="created",
-              actor_id=creator.id, detail={"title": title}, **holder.audit)
-    return future_state
-
-
-def edit_future_state_record(db: Session, holder: RecordOwner, future_state: FutureState, actor: User, **fields: Any) -> None:
-    """Writes a new Future State version with `fields` (see `apply_future_state_new_version`).
-
-    Raises:
-        HTTPException: 409 once the current version is past review.
-    """
-    current_version = get_current_future_state_version_for_update(db, future_state.id)
-    if is_future_state_locked(current_version):
-        raise _locked(FUTURE_STATE_LOCKED)
-    apply_future_state_new_version(db, future_state, current_version, actor, **fields)
-    log_event(db, entity_type=FUTURE_STATE_ARTEFACT_TYPE, entity_id=future_state.id, action="updated",
-              actor_id=actor.id, **holder.audit)
-
-
-def create_project_future_state_record(db: Session, project: Project, creator: User, **fields: Any) -> FutureState:
-    """`create_future_state_record` for a project's own Future State."""
-    return create_future_state_record(db, RecordOwner.of_project(project), creator, **fields)
-
-
-def edit_project_future_state_record(db: Session, project: Project, future_state: FutureState, actor: User, **fields: Any) -> None:
-    """`edit_future_state_record` for a project's own Future State."""
-    edit_future_state_record(db, RecordOwner.of_project(project), future_state, actor, **fields)
 
 
 # --- Guiding Principle -------------------------------------------------------------------------------------------

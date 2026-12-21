@@ -54,6 +54,8 @@ export interface OrgTypeRow {
   rank?: number | null;
   /** The kind a withdrawal reason carries (`superseded`, `retired`, `archived` or `revoked`). */
   kind?: string | null;
+  /** The prefix the type's records are numbered with (a Strategy type); null for the record type's own prefix. */
+  code_prefix?: string | null;
 }
 
 /** One row of a project's effective type list. */
@@ -69,28 +71,35 @@ export interface EffectiveTypeRow {
   url_template?: string | null;
   rank?: number | null;
   kind?: string | null;
+  /** The code prefix in effect here: the project's own, else the organisation's. */
+  code_prefix?: string | null;
+}
+
+/** A value of the optional code prefix column: the prefix, or `null` to clear it. */
+export interface CodePrefixValues {
+  code_prefix?: string | null;
 }
 
 /** The org-tier calls a module supplies. `scopeId` is the organisation id. */
 export interface OrgTypeVocabularyApi<T extends OrgTypeRow> {
   list(orgId: string): Promise<T[]>;
-  create(orgId: string, name: string, text?: string): Promise<unknown>;
+  create(orgId: string, name: string, text?: string, extras?: CodePrefixValues): Promise<unknown>;
   move(orgId: string, typeId: string, direction: "up" | "down"): Promise<unknown>;
-  update(orgId: string, typeId: string, values: { name?: string; is_active?: boolean; definition?: string; url_template?: string | null; rank?: string | null; kind?: string | null }): Promise<unknown>;
+  update(orgId: string, typeId: string, values: { name?: string; is_active?: boolean; definition?: string; url_template?: string | null; rank?: string | null; kind?: string | null } & CodePrefixValues): Promise<unknown>;
   delete(orgId: string, typeId: string): Promise<unknown>;
 }
 
 /** The project-tier calls a module supplies. */
 export interface ProjectTypeVocabularyApi {
   list(projectId: string): Promise<EffectiveTypeRow[]>;
-  createLocal(projectId: string, name: string, displayOrder?: number, text?: string): Promise<unknown>;
+  createLocal(projectId: string, name: string, displayOrder?: number, text?: string, extras?: CodePrefixValues): Promise<unknown>;
   override(
     projectId: string,
     typeRefId: string,
     values: {
       name?: string | null; display_order?: number | null; is_enabled?: boolean | null; definition?: string | null;
       url_template?: string | null; rank?: string | null; kind?: string | null;
-    },
+    } & CodePrefixValues,
   ): Promise<unknown>;
   /** Deletes a project-only type, or hides an organisation default (any org-backed row's id). */
   delete(projectId: string, typeRefId: string): Promise<unknown>;
@@ -124,6 +133,26 @@ function definitionTextField(noun: string, scope: string): VocabularyTextField {
     ariaLabel: `${scope}${noun} type definition`,
     multiline: true,
   };
+}
+
+/** The short "Code prefix" column a vocabulary opts into with `withCodePrefix`. */
+function codePrefixColumn<T extends CodePrefixValues>(noun: string, scope: string): DefinitionListField<T> {
+  return {
+    key: "code_prefix",
+    getValue: (item) => item.code_prefix ?? "",
+    label: "Code prefix",
+    placeholder: "e.g. FUT",
+    ariaLabel: `${scope}${noun} type code prefix`,
+    track: "minmax(7rem, 9rem)",
+    optional: true,
+    help: `The prefix that numbers the records of this type (FUT gives FUT-001). Leave it empty to use the ${noun}'s own prefix. A record keeps its code when its type changes.`,
+  };
+}
+
+/** The values a row's code prefix input changed, as the API takes them: the prefix, or `null` when cleared. */
+function changedPrefix(values: Record<string, string>, current: CodePrefixValues | undefined): CodePrefixValues {
+  const next = (values.code_prefix ?? "").trim().toUpperCase();
+  return next === (current?.code_prefix ?? "") ? {} : { code_prefix: next === "" ? null : next };
 }
 
 /** The `DefinitionList` column for a `VocabularyTextField`. */
@@ -182,6 +211,7 @@ export function OrgTypeVocabularyPanel<T extends OrgTypeRow>({
   api,
   withDefinition = false,
   textField,
+  withCodePrefix = false,
   inUseMessage = "This type is still used by at least one project. Disable it instead of deleting it.",
 }: {
   orgId: string;
@@ -194,6 +224,8 @@ export function OrgTypeVocabularyPanel<T extends OrgTypeRow>({
   withDefinition?: boolean;
   /** Each type also has this other optional text field (an external system's link pattern); wins over `withDefinition`. */
   textField?: VocabularyTextField;
+  /** Each type also has an optional code prefix that numbers its records. */
+  withCodePrefix?: boolean;
   inUseMessage?: string;
 }) {
   const extra = textField ?? (withDefinition ? definitionTextField(noun, "") : undefined);
@@ -233,6 +265,7 @@ export function OrgTypeVocabularyPanel<T extends OrgTypeRow>({
         fields={[
           { key: "name", getValue: (item) => item.name, label: "Name", placeholder: `${noun} type name`, ariaLabel: `${noun} type name`, track: "minmax(10rem, 1fr)" },
           ...(extra ? [textFieldColumn<T>(extra)] : []),
+          ...(withCodePrefix ? [codePrefixColumn<T>(noun, "")] : []),
         ]}
         getReassignLabel={(item) => item.name}
         onMove={async (id, direction) => {
@@ -245,11 +278,15 @@ export function OrgTypeVocabularyPanel<T extends OrgTypeRow>({
           await api.update(orgId, id, {
             name: values.name,
             ...(changed && extra ? { [extra.key]: extra.key === "url_template" ? values[extra.key] || null : values[extra.key] } : {}),
+            ...(withCodePrefix ? changedPrefix(values, current) : {}),
           });
           reload();
         }}
         onAdd={async (values) => {
-          await api.create(orgId, values.name, extra ? values[extra.key] || undefined : undefined);
+          await api.create(
+            orgId, values.name, extra ? values[extra.key] || undefined : undefined,
+            withCodePrefix ? { code_prefix: values.code_prefix?.trim().toUpperCase() || null } : undefined,
+          );
           showToast(`${noun} type created.`);
           reload();
         }}
@@ -293,6 +330,7 @@ export function ProjectTypeVocabularyPanel({
   api,
   withDefinition = false,
   textField,
+  withCodePrefix = false,
 }: {
   projectId: string;
   /** Singular artefact name used in labels and toasts, e.g. "Pain Point". */
@@ -304,6 +342,8 @@ export function ProjectTypeVocabularyPanel({
   withDefinition?: boolean;
   /** Each type also has this other optional text field (an external system's link pattern); wins over `withDefinition`. */
   textField?: VocabularyTextField;
+  /** Each type also has an optional code prefix that numbers its records. */
+  withCodePrefix?: boolean;
 }) {
   const extra = textField ?? (withDefinition ? definitionTextField(noun, "Project ") : undefined);
   const { showToast } = useToast();
@@ -343,6 +383,7 @@ export function ProjectTypeVocabularyPanel({
         fields={[
           { key: "name", getValue: (item) => item.name, label: "Name", placeholder: `Project ${noun} type name`, ariaLabel: `Project ${noun} type name`, track: "minmax(10rem, 1fr)" },
           ...(extra ? [textFieldColumn<EffectiveTypeRow>(extra)] : []),
+          ...(withCodePrefix ? [codePrefixColumn<EffectiveTypeRow>(noun, "Project ")] : []),
         ]}
         getReassignLabel={(item) => item.name}
         onMove={async (id, direction) => {
@@ -365,12 +406,16 @@ export function ProjectTypeVocabularyPanel({
           await api.override(projectId, id, {
             name: values.name,
             ...(changed && extra ? { [extra.key]: extra.key === "url_template" ? values[extra.key] || null : values[extra.key] } : {}),
+            ...(withCodePrefix ? changedPrefix(values, current) : {}),
           });
           reload();
         }}
         onAdd={async (values) => {
           const nextOrder = items.length === 0 ? 0 : Math.max(...items.map((i) => i.display_order)) + 1;
-          await api.createLocal(projectId, values.name, nextOrder, extra ? values[extra.key] || undefined : undefined);
+          await api.createLocal(
+            projectId, values.name, nextOrder, extra ? values[extra.key] || undefined : undefined,
+            withCodePrefix ? { code_prefix: values.code_prefix?.trim().toUpperCase() || null } : undefined,
+          );
           showToast(`Project ${noun} type created.`);
           reload();
         }}

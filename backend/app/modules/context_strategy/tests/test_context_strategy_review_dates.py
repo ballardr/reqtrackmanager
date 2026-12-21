@@ -15,11 +15,9 @@ from app.database import SessionLocal
 from app.modules.context_strategy.tests.test_context_strategy_api import (
     _add_plain_member,
     _create_org_strategy,
+    _create_project_future_state,
     _create_project_strategy,
     _setup,
-)
-from app.modules.context_strategy.tests.test_context_strategy_future_state_api import (
-    _create_project_future_state,
 )
 from app.modules.context_strategy.tests.test_context_strategy_guiding_principle_api import (
     _create_project_guiding_principle,
@@ -31,7 +29,6 @@ TODAY = datetime.now(UTC).date()
 
 CREATORS = {
     "strategy": _create_project_strategy,
-    "future_state": _create_project_future_state,
     "guiding_principle": _create_project_guiding_principle,
 }
 
@@ -88,12 +85,12 @@ def test_an_organisation_owned_strategy_has_its_review_through_the_organisation_
     assert other.status_code in (403, 404)
 
 
-def test_the_reviewer_of_a_future_state_is_reminded_once(client, admin_token):
+def test_the_reviewer_of_a_future_state_strategy_is_reminded_once(client, admin_token):
     org, project, admin = _setup(client, admin_token, "Review reminder fs Co")
     future_state = _create_project_future_state(client, admin, project["id"])
     reviewer_id, reviewer = _add_plain_member(client, admin, org["id"], project["id"], "fs-reviewer@example.com")
     client.put(
-        _project_url(project["id"], "future_state", future_state["id"]),
+        _project_url(project["id"], "strategy", future_state["id"]),
         json={"review_date": TODAY.isoformat(), "reviewer": {"type": "user", "id": reviewer_id}}, headers=auth_headers(admin),
     )
     with SessionLocal() as db:

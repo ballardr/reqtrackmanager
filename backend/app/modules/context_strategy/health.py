@@ -2,11 +2,11 @@
 Module: modules.context_strategy.health
 
 Reports Context & Strategy progress to the governance health view (`modules.seams.HealthProvider`): the share of a
-project's Strategies, Future States and Guiding Principles that are approved or active, and the Open Questions still
+project's Strategies (a Future State is one) and Guiding Principles that are approved or active, and the Open Questions still
 outstanding.
 
 Responsibilities:
-- Count each type's project-scoped records in one grouped statement (the status of Strategy, Future State and Guiding
+- Count each type's project-scoped records in one grouped statement (the status of Strategy and Guiding
   Principle is on the current version row; an Open Question's is on the record). Organisation-scoped records belong to
   no project and are not counted. Archived records, and withdrawn ones, are left out of a completion total;
   an Open Question that is completed or cancelled is done.
@@ -24,8 +24,6 @@ from sqlalchemy.orm import Session
 
 from app.modules.context_strategy.enums import OpenQuestionStatus
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateVersion,
     GuidingPrinciple,
     GuidingPrincipleVersion,
     OpenQuestion,
@@ -33,7 +31,6 @@ from app.modules.context_strategy.models import (
     StrategyVersion,
 )
 from app.modules.context_strategy.service import (
-    FUTURE_STATE_ARTEFACT_TYPE,
     GUIDING_PRINCIPLE_ARTEFACT_TYPE,
     OPEN_QUESTION_ARTEFACT_TYPE,
     STRATEGY_ARTEFACT_TYPE,
@@ -41,7 +38,7 @@ from app.modules.context_strategy.service import (
 from app.modules.seams import HealthMeasure, HealthProvider
 from app.services.health_core import measure_from_counts, status_counts, versioned_status_counts
 
-#: The statuses a Strategy, Future State or Guiding Principle is still live in, and the ones that are settled.
+#: The statuses a Strategy or Guiding Principle is still live in, and the ones that are settled.
 _SETTLED = {"approved", "active"}
 _LIVE = _SETTLED | {"draft", "proposed", "under_review"}
 
@@ -82,10 +79,6 @@ HEALTH_PROVIDERS: tuple[HealthProvider, ...] = (
     HealthProvider(
         key="strategy", label="Strategies", artefact_type=STRATEGY_ARTEFACT_TYPE, kind="completion",
         measure=_versioned(Strategy, StrategyVersion, "strategy_id"),
-    ),
-    HealthProvider(
-        key="future_state", label="Future states", artefact_type=FUTURE_STATE_ARTEFACT_TYPE, kind="completion",
-        measure=_versioned(FutureState, FutureStateVersion, "future_state_id"),
     ),
     HealthProvider(
         key="guiding_principle", label="Guiding principles", artefact_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, kind="completion",

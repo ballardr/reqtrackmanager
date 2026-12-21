@@ -68,7 +68,9 @@ def _next_sequence(db: Session, owner: Project | Organization, artefact_type: st
         return seq
 
 
-def generate_unique_code(db: Session, owner: Project | Organization, artefact_type: str, prefix: str) -> str:
+def generate_unique_code(
+    db: Session, owner: Project | Organization, artefact_type: str, prefix: str, subtype_prefix: str | None = None,
+) -> str:
     """Builds a unique, never-reused artefact identifier for `owner`,
     e.g. `generate_unique_code(db, project, "decision", "DEC")` ->
     `"DEC-003"` (mirrors `services.requirements.generate_unique_code`'s
@@ -79,6 +81,10 @@ def generate_unique_code(db: Session, owner: Project | Organization, artefact_ty
     owner's project, a parent project or the organisation chose for the type
     (`services.code_prefixes.effective_prefix`), so no call site names an override.
     The counter is per type, not per prefix, so a change never reuses a number.
+
+    `subtype_prefix` is the explicit prefix of a sub-type of the record type (a Strategy type that has one): the record
+    is numbered `SUBTYPE_PREFIX-nnn` from a counter of its own, keyed `<artefact_type>:<prefix>` and shared by every
+    sub-type using that prefix, and the project and organisation overrides of the record type do not apply to it.
 
     Raises:
         ValueError: If `artefact_type` isn't a currently-registered
@@ -92,6 +98,8 @@ def generate_unique_code(db: Session, owner: Project | Organization, artefact_ty
 
     if artefact_type not in get_all_registered_artefact_types():
         raise ValueError(f"{artefact_type!r} is not a registered artefact type.")
+    if subtype_prefix:
+        return f"{subtype_prefix}-{_next_sequence(db, owner, f'{artefact_type}:{subtype_prefix}'):03d}"
     seq = _next_sequence(db, owner, artefact_type)
     return f"{effective_prefix(db, owner, artefact_type, prefix)}-{seq:03d}"
 

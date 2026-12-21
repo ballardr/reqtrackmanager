@@ -19,7 +19,7 @@
  * Mutating controls always render whatever the caller's role; the backend enforces `guiding_principle_owner` /
  * `guiding_principle_approver` (or the organisation equivalents) and a 403 surfaces as a toast. Content edit, archive
  * and file-attach controls are hidden once `guidingPrinciple.is_locked` (from `APPROVED`, one state earlier than
- * Strategy and Future State; `service.GUIDING_PRINCIPLE_LOCKED_STATUSES`).
+ * Strategy; `service.GUIDING_PRINCIPLE_LOCKED_STATUSES`).
  */
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";

@@ -59,28 +59,39 @@ def test_a_decision_rejection_follows_the_approval_policy(client, admin_token):
     assert _post(client, holder, f"{base}/{decision_id}/reject").status_code == 200
 
 
-def test_a_future_state_and_a_guiding_principle_follow_the_approval_policy(client, admin_token):
+def test_a_future_state_strategy_and_a_guiding_principle_follow_the_approval_policy(client, admin_token):
     org, project, token, _, _ = _world(client, admin_token, "Parity Strategy Types Org")
     _enable(client, token, org["id"], "context_strategy")
     _, holder = _member(client, token, org["id"], project["id"], "member")
     base = _project_base(project["id"])
+    types = client.get(base + "/strategy-types", headers=auth_headers(token)).json()
+    future_type = next(row["id"] for row in types if row["name"] == "Future state")
 
-    future_state = _create(client, token, base + "/future-states", {"title": "Future", "target_date": "2031-03-31", "outcomes": "More"})
-    _advance(client, token, f"{base}/future-states/{future_state}")
+    future_state = _create(client, token, base + "/strategies", {
+        "title": "Future", "target_date": "2031-03-31", "outcomes": "More", "strategy_type_id": future_type,
+    })
+    plain = _create(client, token, base + "/strategies", {"title": "Plain", "objective": "Grow"})
+    _advance(client, token, f"{base}/strategies/{future_state}")
+    _advance(client, token, f"{base}/strategies/{plain}")
     principle = _create(client, token, base + "/guiding-principles", {"name": "Principle", "principle_statement": "Always"})
     assert client.post(f"{base}/guiding-principles/{principle}/propose", headers=auth_headers(token)).status_code == 200
 
-    future_state_url = f"{base}/future-states/{future_state}/approve"
+    future_state_url = f"{base}/strategies/{future_state}/approve"
+    plain_url = f"{base}/strategies/{plain}/approve"
     principle_url = f"{base}/guiding-principles/{principle}/approve"
     assert _post(client, holder, future_state_url).status_code == 403
     assert _post(client, holder, principle_url).status_code == 403
-    # A policy for another type admits neither.
-    _set_project(client, token, project["id"], "strategy", [MEMBER])
-    assert _post(client, holder, future_state_url).status_code == 403
-    _set_project(client, token, project["id"], "future_state", [MEMBER])
-    _set_project(client, token, project["id"], "guiding_principle", [MEMBER])
+    # A policy limited to the Future state type admits only Future states.
+    policy_url = f"/api/v1/projects/{project['id']}/modules/traceability/approval-policies/strategy"
+    resp = client.put(policy_url, json={"roles": [MEMBER], "subtype": "Future state"}, headers=auth_headers(token))
+    assert resp.status_code == 200, resp.text
+    assert _post(client, holder, plain_url).status_code == 403
     assert _post(client, holder, future_state_url).status_code == 200
+    _set_project(client, token, project["id"], "guiding_principle", [MEMBER])
     assert _post(client, holder, principle_url).status_code == 200
+    # A policy for the whole type admits the other Strategies.
+    _set_project(client, token, project["id"], "strategy", [MEMBER])
+    assert _post(client, holder, plain_url).status_code == 200
 
 
 def test_accepting_a_pain_point_is_an_approval_step_for_policy_and_separation(client, admin_token):

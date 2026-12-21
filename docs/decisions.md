@@ -26709,3 +26709,51 @@ Checked: the new project-scoped table (`project_strategy_types`) decides fallbac
 | Tenant isolation | A type list or prefix could leak across organisations. | Types are organisation-owned; a prefix is checked only within its scope; a successor and a link target stay in the same organisation (existing check). |
 | Input | A bundle or file carrying the retired name or a hostile prefix. | The retired name resolves only through the registry; a prefix passes `record_prefix_error` and the uniqueness check; unknown types are skipped with the existing warning. |
 | Data loss | The migration copies rows into another table. | Same ids, counts compared before the old tables drop, one transaction, tested up and down. |
+
+## Platform review, December 2026 (second review): Phase 9, Future State into Strategy: build and migration (2026-12-21)
+
+Builds the Phase 8 design. A Future State is a Strategy of the type "Future state"; the `future_state` record type, tables, routes, MCP tools and roles are gone. **Local databases must be reset or upgraded:** migration `0249` is new and unreleased (a database built on an earlier branch revision upgrades through it; its downgrade recreates the Future State tables).
+
+```mermaid
+flowchart LR
+    M["0249: copy rows with ids"] --> R["retype shared tables"]
+    R --> C["merge configuration, never looser"]
+    C --> P["join roles, audit per organisation"]
+    P --> D["drop Future State tables"]
+    D --> I["old names resolve on input only"]
+```
+
+### Decisions
+
+| Decision | Who | Reason |
+| --- | --- | --- |
+| Configuration of the two types merges to the stricter value: union of required fields, intersection of exemptions and of allowed link types, OR of approval separation and link-review flags, intersection of disabled states, the shorter review interval and longer lead; each tightening is an audit event of its organisation or project (`record_type_merge`). | Agent | A merge must not loosen a control either type had (`docs/soc2/policies/access-control-policy.md` item 31). |
+| `strategy_versions` holds the type in `org_strategy_type_id` or `project_strategy_type_id` (foreign keys `ON DELETE SET NULL`); the database CHECK enforces only "at most one is set". **Known gap:** the service enforces that the column matches the record's owner and that a used type cannot be deleted. | Agent | A CHECK across the owner column and a type table is not expressible without a trigger. |
+| A report or list filter compares a type by `strategy_types.type_key(name)` (`future_state`), so renaming a type keeps filter addresses and saved links working. | Agent | A name is user-editable; a key derived from it at read time keeps old addresses stable. |
+| A retired record type name resolves on input only where a stored or shared definition can carry it: links, link types, traceability rules, link-review policy, baselines, bundles and saved report layouts. A route that acts on one record by its path (tags, places, reviews, external references, comments) takes `strategy`; the old name is 404 there. Report layouts are rewritten by `record_type_merge.retype_layout_tree` in the migration and, for a bundle exported earlier, on import (`RetiredArtefactType.subtype_field` and `renamed_fields`). | Agent | A path names a record that a client has just read as `strategy`; a stored definition is what outlives the rename. |
+| A baseline's `module_items` of a retired type are skipped on restore with the existing warning; the baseline's `item_types` resolve the old name. | Agent | Baseline item rows are ids of records that the retyped link and tag tables already carry. |
+| The strategy scaling probe's write ceilings are raised to the measured 38 (create), 44 (tags) and 47, 47, 69, 60 (propose, submit for review, approve, activate). | Agent | A request now reads the type, the project's hidden types, the prefix and the type name; these statements are needed by the request (`docs/performance.md`). |
+| The `exception_perf` dataset no longer passes `refuse_link=False`, which the merged type does not accept. | Agent | Found while rebuilding the dataset on the merged type; fixed in the same change. |
+| Objective is optional for every Strategy type. | User | Phase 8 sign-off. |
+
+### Role merge: identify, verify, remediate
+
+- **Identify.** `future_state_*` roles become the `strategy_*` roles in `user_module_roles`, `group_module_roles`, `project_group_module_roles`, `managed_grants`, governance approval-policy and required-group roles, and custom role permissions; a holder of only one of a pair gains the other's capability.
+- **Verify.** Re-read `docs/soc2/policies/access-control-policy.md` (items 13, 14 and the new item 31). The migration writes one `roles_widened` audit event per organisation listing each principal that gains a role, with the direction. **Widened principals on demo and test data: 0.** No seed (`seed_demo_data.py`, `seed_e2e_dataset.py`, `context_strategy/seed_demo.py`) grants a `strategy_*` or `future_state_*` role: the demo and end-to-end personas act as organisation or project administrators. The populated migration test holds two principals that gain a role (one in each direction) and asserts the event lists exactly those two.
+- **Remediate.** No control regresses: approval policy per sub-type applies by the type's name; separation of duties is the stricter of the two; a retired name is never a registered type, so it cannot address a permission. The policy gained item 31.
+
+### Tests
+
+| Required test | Where |
+| --- | --- |
+| Migration up and down on populated data, including the report layouts | `context_strategy/tests/test_future_state_into_strategy_migration.py` |
+| Configuration merge per table family; every column that names a type is listed or excused; layout rewrite both ways | `tests/test_record_type_merge.py` |
+| Codes per type, retype keeps the code, hide and add a type, prefix clash, removed routes 404, retired-name link, legacy bundle, CSV import, nested project, saved layout of a bundle exported earlier | `context_strategy/tests/test_context_strategy_types_api.py` |
+| Registry completeness (write ceilings, template content, MCP skill reference, search, record tables, perf generators) | existing registry tests, run unchanged |
+| Storybook with a `LongText` variant; Playwright create each type, retype, hide a type, follow an old address, link a Future state to a Requirement | `frontend/src/modules/context_strategy/*.stories.tsx`, `tests/playwright/tests/modules/context_strategy/strategy-types.spec.ts` |
+
+### Review notes
+
+- **Playwright load flake: a scaling defect in read requests, fixed.** `settings-screens.spec.ts` failed 1 in 3 at three workers and once in a 54-spec run at two workers (the highlighted menu entry not found within 5 s while the screen still showed "Loading…"); it passed serially. It was first recorded as host load; the User rejected that reading, so the cause was measured. Counting SQL statements per request in the backend container (project with every module on, one warm-up call): `modules` ran **2,150 statements in 3.2 s**, `definition-control` 538, `enabled-modules` 345 (0.6 s), `code-prefixes` 219, `group-role-options` 193, `nav-labels` 146. The same organisation, entitlement, server-setting and module-switch questions were asked once per module and sub-component (for example `server_settings` 1,624 times in one request), because lookup reuse (`app.lookup_cache`) was opened only for write requests. Every project screen makes five or six such calls, so a handful of concurrent users made each one wait behind the others' statements. **Fix:** `LookupReuseMiddleware` opens the block for every HTTP request, so a read reuses the answer to a repeated question on a marked table exactly as a write does (a write, lock or end of transaction still drops it). **After:** `modules` 73 statements (100 ms), `definition-control` 62, `enabled-modules` 110 (about 120 ms), `code-prefixes` 88, `group-role-options` 55, `nav-labels` 70. **Result:** the spec passed 9 of 9 at three workers (it failed about 1 in 3 before), and the 54 touched specs passed at two workers. **Guards:** `tests/test_read_request_lookups.py` (a statement ceiling per read with every module on, and at most two `server_settings` reads for the module list) and `tests/test_lookup_cache.py` (every method reuses). **Residual:** `enabled-modules` still asks one statement per module and sub-component switch (about 110 in total); batching those into one read per table is the next reduction and the ceilings above pin today's figure. The standing rule is in `CLAUDE.md` (a failure only under load is a scaling defect).
+- **Docker disk.** The backend container failed to start with "No space left on device" until the build cache was pruned.
+- **Checked:** the new project-scoped table `project_strategy_types` falls back to the nearest ancestor's rows (`inherit_from_ancestors`); both type tables travel in the project and organisation bundles (with hidden organisation types) and are classified for templates; no core file imports the module; the MCP skill reference and `module-tools.md` are regenerated.

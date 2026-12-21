@@ -26,7 +26,7 @@ Every module's records travel with the project, and its organisation-level recor
 
 | Module | In a project bundle | In an organisation bundle |
 | --- | --- | --- |
-| Context & Strategy | Strategies, Future States, Guiding Principles, Pain Points (with attachments and per-persona scores), Open Questions, Pain point types (overrides, project-only types, hidden defaults, definitions) and the links between them and to requirements | Pain point types, and organisation-level Strategies, Future States and Guiding Principles |
+| Context & Strategy | Strategies (with their types, including Future state), Guiding Principles, Pain Points (with attachments and per-persona scores), Open Questions, Pain point types (overrides, project-only types, hidden defaults, definitions) and the links between them and to requirements | Pain point types, and organisation-level Strategies, Future States and Guiding Principles |
 | Decisions | Decision types (overrides, project-only types, hidden defaults), Decisions (with attachments and tags) and their links | Decision types, Decision templates |
 | Compliance | Assignments, assessments, evidence, reviews, requirement links and the standards the project is excepted from | Standards, vocabularies, mappings and the default compliance managers group |
 | Risk Management | [Risks, reviews and treatment links](../modules/risk-management-module/export-and-import.md) and risk types | Risk types |
@@ -53,7 +53,7 @@ A call from a workflow step to a diagram travels where the called diagram is in 
 
 A module's record travels as it is now: its current content and status, not its version history or comments (System Architecture and Workflow Capture records keep their comments, and workflows their versions). A workflow is the exception on status: it always arrives as Draft. Records are numbered afresh in the new project (Risks keep their codes), and references are matched by name, title or code, with a warning where one cannot be matched (for example a score against a persona the new project does not have, or a user who is not in the target organisation). Files attached to organisation-level records travel in an organisation bundle, and every member of the new organisation can read them.
 
-[Tags](tags.md) travel too: the project's tag list, colours and setting, and the tags on its requirements, change requests, requirement actions, compliance evidence, personas, stakeholders, needs, engagements, research findings, risks, pain points, strategies, future states, guiding principles, open questions, decisions, enhancement requests, workflows and workflow steps. They are restored even if the new project only allows listed tags. An organisation bundle does not carry the tag list itself.
+[Tags](tags.md) travel too: the project's tag list, colours and setting, and the tags on its requirements, change requests, requirement actions, compliance evidence, personas, stakeholders, needs, engagements, research findings, risks, pain points, strategies, guiding principles, open questions, decisions, enhancement requests, workflows and workflow steps. They are restored even if the new project only allows listed tags. An organisation bundle does not carry the tag list itself.
 
 ## What's excluded, and why
 

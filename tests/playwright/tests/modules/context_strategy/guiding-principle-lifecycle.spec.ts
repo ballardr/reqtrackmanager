@@ -69,7 +69,7 @@ test.describe("Context & Strategy: create -> propose -> send back -> re-propose 
     // Navigate into the project's "Guiding Principle" nav entry. `exact: true` disambiguates from the header's user-menu
     // link, whose display name ("E2E Guiding Principle Admin") contains the same substring.
     await page.goto(`/projects/${project.id}`);
-    // The rail entry "Strategy" is the group of Strategies, Future states and Guiding principles; Guiding principles is its tab.
+    // The rail entry "Strategy" is the group of Strategies and Guiding principles; Guiding principles is its tab.
     await page.getByRole("link", { name: "Strategy", exact: true }).click();
     await page.getByRole("tab", { name: "Guiding principles", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/guiding-principles(?:\\?.*)?$`));

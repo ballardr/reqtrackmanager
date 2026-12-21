@@ -6,6 +6,7 @@ import { buildGraph, buildGraphNode } from "../../testing/artefactLinksFixtures"
 import { buildEndState, buildUser, withAuth, withRouter, withToast } from "../../testing/storybook-helpers";
 import { StrategyDetailPage } from "./StrategyDetailPage";
 import type { Strategy } from "./types";
+import { buildStrategy, effectiveStrategyTypes } from "./strategyFixtures";
 import { chooseRecordAction, recordActionNames } from "../../testing/recordActions";
 import { currentLifecycleStep } from "../../testing/lifecycleTrack";
 
@@ -13,16 +14,11 @@ const PROJECT_ID = "project-1";
 const STRATEGY_ID = "strategy-1";
 
 function strategy(overrides: Partial<Strategy> = {}): Strategy {
-  return {
-    id: STRATEGY_ID, scope: "project", organization_id: null, project_id: PROJECT_ID, unique_code: "STR-001", creator_id: "user-1",
-    is_archived: false, archived_at: null, archived_by: null, title: "Lead the regional market",
-    objective: "Become the top provider in our region.", current_state: "We are #3 in the region.",
-    desired_future_state: "We are #1 in the region.", rationale: "Market analysis shows a clear opening.",
-    expected_outcomes: "Revenue up 20%.", constraints: "Limited hiring budget.", measures_of_success: "Market share.",
-    priority: "high", time_horizon: "long_term", status: "under_review", version_number: 2, is_locked: false,
-    created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
-    ...overrides,
-  };
+  return buildStrategy({
+    id: STRATEGY_ID, current_state: "We are #3 in the region.", desired_future_state: "We are #1 in the region.",
+    rationale: "Market analysis shows a clear opening.", expected_outcomes: "Revenue up 20%.", constraints: "Limited hiring budget.",
+    measures_of_success: "Market share.", status: "under_review", version_number: 2, is_locked: false, ...overrides,
+  });
 }
 
 const LINKED_DECISION = buildGraphNode({ type: "decision", id: "dec-1", type_label: "Decision", label: "DEC-001 Use Postgres", status: null });
@@ -36,6 +32,7 @@ function mockDetailApis(current: Strategy) {
         can_reinstate: current.status === "withdrawn", can_restart: current.status === "withdrawn",
       });
     }
+    if (path.endsWith("/strategy-types")) return effectiveStrategyTypes();
     if (path.endsWith(`/strategies/${STRATEGY_ID}`)) return current;
     if (path.endsWith("/versions")) return [];
     if (path.includes("/comments")) return [];

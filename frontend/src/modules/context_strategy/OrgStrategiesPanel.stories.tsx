@@ -7,24 +7,18 @@ import { expectHeaderOrdersText } from "../../testing/sortHelpers";
 import { buildUser, withRouter, withStatefulAuth, withToast } from "../../testing/storybook-helpers";
 import { OrgStrategiesPanel } from "./OrgStrategiesPanel";
 import type { Strategy } from "./types";
+import { buildStrategy, strategyTypeDefinitions } from "./strategyFixtures";
 
 const ORG_ID = "org-1";
 
 function strategy(overrides: Partial<Strategy> = {}): Strategy {
-  return {
-    id: "strategy-1", scope: "organization", organization_id: ORG_ID, project_id: null, unique_code: "STR-001", creator_id: "user-1",
-    is_archived: false, archived_at: null, archived_by: null, title: "Lead the regional market",
-    objective: "Become the top provider in our region.", current_state: "", desired_future_state: "",
-    rationale: "", expected_outcomes: "", constraints: "", measures_of_success: "", priority: "high",
-    time_horizon: "long_term", status: "active", version_number: 3, is_locked: true,
-    created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
-    ...overrides,
-  };
+  return buildStrategy({ scope: "organization", organization_id: ORG_ID, project_id: null, ...overrides });
 }
 
 function mockPanelApis(strategies: Strategy[]) {
   spyOn(api, "get").mockImplementation(async (path: string) => {
     if (path === `/api/v1/orgs/${ORG_ID}/records/strategy/columns`) return buildRecordColumns({ label: "Strategies" });
+    if (path.endsWith("/strategy-types")) return strategyTypeDefinitions(ORG_ID);
     if (path.startsWith(`/api/v1/orgs/${ORG_ID}/modules/context_strategy/strategies`)) return strategies;
     throw new Error(`Unmocked GET: ${path}`);
   });

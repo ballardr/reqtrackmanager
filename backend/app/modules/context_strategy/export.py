@@ -4,17 +4,19 @@ Module: modules.context_strategy.export
 This module's contribution to the core organisation and project bundles (`app.services.org_export`, `project_export`),
 registered through `ModuleOrgBundleHooks` and `ModuleProjectBundleHooks` on `MODULE_DEFINITION`.
 
-- Organisation level: the Pain Point type vocabulary (with definitions) and the organisation-scoped Strategies, Future
-  States and Guiding Principles.
-- Project level: the project's Pain Point type overrides, local types and hidden organisation defaults; its Strategies,
-  Future States and Guiding Principles; Pain Points with scores; Open Questions; and the links between those records and
+- Organisation level: the Pain Point type vocabulary (with definitions), the Strategy types (with their code prefixes) and
+  the organisation-scoped Strategies and Guiding Principles.
+- Project level: the project's Pain Point type and Strategy type overrides, local types and hidden organisation defaults;
+  its Strategies and Guiding Principles; Pain Points with scores; Open Questions; and the links between those records and
   to Requirements.
+- A bundle written while Future States were a record type of their own carries a `future_states` section and links to
+  `future_state` ends; both are read as Strategies of the type "Future state" (`ModuleDefinition.retired_artefact_types`).
 - The Pain point submission policy travels as its own setting (the project's own, or the organisation default), only when
   set; an organisation merge keeps a default the organisation already has.
 
 Design decisions (**Decided by: Agent**):
-- A record travels as its current content and status (Strategy, Future State and Guiding Principle as their current
-  version). Version history, comments and comment attachments are not carried: a bundle is a migration artefact, and the
+- A record travels as its current content and status (Strategy and Guiding Principle as their current version).
+  Version history, comments and comment attachments are not carried: a bundle is a migration artefact, and the
   imported record starts at version 1 attributed to the importer where the author cannot be matched.
 - Status is imported as exported, as the Requirement and Risk sections do: the bundle is a restore and an import is
   privileged. A bundle carries no approver identity, so no approval is attributed to anyone who did not give it.
@@ -28,7 +30,7 @@ Design decisions (**Decided by: Agent**):
 - Links travel only between this module's project records and Requirements (`services.bundle_links`); links to
   organisation-level records, other modules' records or other projects are dropped.
 - Organisation-scoped records travel with their attachments (`export_org_files`, `import_org_records`). A merge skips a
-  type, Strategy, Future State or Guiding Principle whose name the organisation already has, so a re-import is
+  type, Strategy or Guiding Principle whose name the organisation already has, so a re-import is
   idempotent.
 
 Dependencies: `app.services.bundle_common`, `bundle_links`, `principals`, `tags`, this module's models and service.
@@ -50,9 +52,8 @@ from app.models.file import FileAsset
 from app.models.organization import Organization
 from app.models.project import Project
 from app.models.user import User
+from app.modules.context_strategy import strategy_types
 from app.modules.context_strategy.enums import (
-    FutureStateScope,
-    FutureStateStatus,
     GuidingPrinciplePriority,
     GuidingPrincipleScope,
     GuidingPrincipleStatus,
@@ -67,9 +68,6 @@ from app.modules.context_strategy.enums import (
     StrategyTimeHorizon,
 )
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateFile,
-    FutureStateVersion,
     GuidingPrinciple,
     GuidingPrincipleFile,
     GuidingPrincipleVersion,
@@ -87,8 +85,6 @@ from app.modules.context_strategy.models import (
 from app.modules.context_strategy.pain_point_scores import PERSONA_TARGET_TYPE, assign_score_level_ids, score_level_ids
 from app.modules.context_strategy.scoring import PAIN_POINT_SCORING_SCHEME, PAIN_POINT_SCORING_SCHEME_KEY
 from app.modules.context_strategy.service import (
-    FUTURE_STATE_ARTEFACT_TYPE,
-    FUTURE_STATE_CODE_PREFIX,
     GUIDING_PRINCIPLE_ARTEFACT_TYPE,
     GUIDING_PRINCIPLE_CODE_PREFIX,
     OPEN_QUESTION_ARTEFACT_TYPE,
@@ -123,8 +119,15 @@ from app.services.scoring_custom import export_definitions, import_definitions
 from app.services.sequences import generate_unique_code
 from app.services.tags import prime_record_tag_names, record_tag_names, restore_record_tags
 from app.services.template_reset import fresh_drafts
+from app.services.vocabulary_bundle import NameResolver, export_org_list, export_project_list, import_org_list
 
 _LINKS_KEY = "context_strategy_links"
+ORG_STRATEGY_TYPES_KEY = "strategy_types"
+PROJECT_STRATEGY_TYPES_KEY = "strategy_project_types"
+HIDDEN_STRATEGY_TYPES_KEY = "strategy_hidden_org_types"
+#: The section a bundle written while Future States were a type of their own holds, and the end type its links name.
+_LEGACY_FUTURE_STATES_KEY = "future_states"
+_LEGACY_FUTURE_STATE_END = "future_state"
 _PENDING_SCORES = "context_strategy_pending_scores"
 _AXIS_MAP = "context_strategy_scoring_axis_map"
 #: A bundle written before scores were stored per axis names these three levels beside the target.
@@ -165,7 +168,7 @@ def _policy_from_bundle(value: Any, warnings: BundleImportWarnings, context: str
 
 @dataclass(frozen=True)
 class _VersionedSpec:
-    """How one identity+version artefact (Strategy, Future State, Guiding Principle) maps to a bundle.
+    """How one identity+version artefact (Strategy, Guiding Principle) maps to a bundle.
 
     Attributes:
         key: Bundle key for the list of records.
@@ -179,6 +182,7 @@ class _VersionedSpec:
         date_fields: Plain `date` columns.
         status_enum: The status enum (also in `enum_fields`).
         owner: Whether the version has a principal `owner`.
+        typed: Whether the record has a Strategy type (a `strategy_type` name travels with it).
     """
 
     key: str
@@ -195,6 +199,7 @@ class _VersionedSpec:
     enum_fields: dict[str, type[enum.Enum]]
     date_fields: tuple[str, ...] = ()
     owner: bool = False
+    typed: bool = False
 
 
 _SPECS: tuple[_VersionedSpec, ...] = (
@@ -204,16 +209,10 @@ _SPECS: tuple[_VersionedSpec, ...] = (
         scope_enum=StrategyScope, title_field="title",
         text_fields=(
             "title", "objective", "current_state", "desired_future_state", "rationale", "expected_outcomes",
-            "constraints", "measures_of_success",
+            "constraints", "measures_of_success", "assumptions",
         ),
         enum_fields={"priority": StrategyPriority, "time_horizon": StrategyTimeHorizon, "status": StrategyStatus},
-    ),
-    _VersionedSpec(
-        key="future_states", artefact_type=FUTURE_STATE_ARTEFACT_TYPE, prefix=FUTURE_STATE_CODE_PREFIX,
-        identity=FutureState, version=FutureStateVersion, file_model=FutureStateFile, fk="future_state_id",
-        file_fk="future_state_id", scope_enum=FutureStateScope, title_field="title",
-        text_fields=("title", "current_state", "desired_state", "outcomes", "success_measures", "constraints", "assumptions"),
-        enum_fields={"status": FutureStateStatus}, date_fields=("target_date",),
+        date_fields=("target_date",), typed=True,
     ),
     _VersionedSpec(
         key="guiding_principles", artefact_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, prefix=GUIDING_PRINCIPLE_CODE_PREFIX,
@@ -240,8 +239,10 @@ def _current_version(db: Session, spec: _VersionedSpec, record_id: uuid.UUID):
 
 def _versioned_json(
     db: Session, spec: _VersionedSpec, record, version, emails: dict[uuid.UUID, str], assets: dict[uuid.UUID, FileAsset] | None,
+    type_names: dict[uuid.UUID, str] | None = None,
 ) -> dict[str, Any]:
-    """One identity+version record as a bundle entry (attachments only when `assets` is given)."""
+    """One identity+version record as a bundle entry (attachments only when `assets` is given; `type_names` is
+    `strategy_types.type_names_by_version` for a typed record)."""
     entry: dict[str, Any] = {
         "ref": record.unique_code,
         **{f: getattr(version, f) for f in spec.text_fields},
@@ -258,23 +259,84 @@ def _versioned_json(
     }
     if spec.owner:
         entry["owner"] = principal_to_bundle(db, version.owner_type, version.owner_id)
+    if spec.typed:
+        entry["strategy_type"] = (type_names or {}).get(version.id)
     if assets is not None:
         entry["attachments"] = export_file_links(db, spec.file_model, spec.file_fk, record.id, assets)
     return entry
 
 
+def _type_columns(
+    db: Session, owner_row: Project | Organization, organization_id: uuid.UUID, project_id: uuid.UUID | None,
+    entry: dict[str, Any], types: NameResolver | None,
+) -> dict[str, uuid.UUID | None]:
+    """The type columns of a Strategy entry: the type it names, else the owner's default type."""
+    name = entry.get("strategy_type")
+    if name and types is not None:
+        row_id = types.row_id(name)
+        if row_id is not None:
+            return (
+                {"project_strategy_type_id": row_id, "org_strategy_type_id": None} if project_id is not None
+                else {"project_strategy_type_id": None, "org_strategy_type_id": row_id}
+            )
+    return strategy_types.default_columns(db, organization_id, project_id)
+
+
+def _legacy_future_state_entry(entry: dict[str, Any]) -> dict[str, Any]:
+    """A `future_states` entry of an earlier bundle as a Strategy entry of the type "Future state".
+
+    The shared fields keep their names, the Future State's `desired_state`, `outcomes` and `success_measures` become the
+    Strategy's `desired_future_state`, `expected_outcomes` and `measures_of_success`, and the Strategy fields it never held
+    take their defaults.
+    """
+    renamed = {"desired_state": "desired_future_state", "outcomes": "expected_outcomes", "success_measures": "measures_of_success"}
+    out = {renamed.get(key, key): value for key, value in entry.items()}
+    out.update({
+        "strategy_type": strategy_types.FUTURE_STATE_TYPE_NAME, "objective": "", "priority": "medium",
+        "time_horizon": "medium_term",
+    })
+    return out
+
+
+def _entries(data: dict[str, Any], spec: _VersionedSpec) -> list[dict[str, Any]]:
+    """The bundle entries of `spec`: its section, and for Strategies the Future States of an earlier bundle."""
+    entries = list(data.get(spec.key, []))
+    if spec.typed:
+        entries += [_legacy_future_state_entry(e) for e in data.get(_LEGACY_FUTURE_STATES_KEY, [])]
+    return entries
+
+
+def _legacy_refs(data: dict[str, Any], by_ref: dict[str, uuid.UUID]) -> dict[str, uuid.UUID]:
+    """`by_ref` restricted to the refs of the earlier bundle's Future States, the refs its links name under `future_state`."""
+    legacy = {e["ref"] for e in data.get(_LEGACY_FUTURE_STATES_KEY, []) if "ref" in e}
+    return {ref: record_id for ref, record_id in by_ref.items() if ref in legacy}
+
+
 def _create_versioned(
     db: Session, spec: _VersionedSpec, entry: dict[str, Any], *, owner_row: Project | Organization, scope,
     organization_id: uuid.UUID, project_id: uuid.UUID | None, users: UserResolver, warnings: BundleImportWarnings,
-    context: str,
+    context: str, types: NameResolver | None = None,
 ):
-    """Creates one identity+version record (version 1, current) from a bundle entry and applies its tags."""
+    """Creates one identity+version record (version 1, current) from a bundle entry and applies its tags.
+
+    A typed record takes the type its entry names, through `types`; an entry with no name takes the default type, and a name
+    the owner's list does not offer is added as the project's own entry (a warning says so)."""
+    type_columns: dict[str, uuid.UUID | None] = {}
+    if spec.typed:
+        type_columns = _type_columns(db, owner_row, organization_id, project_id, entry, types)
     creator_id = users.resolve(entry.get("created_by_email"), required=True, context=f"{context} creator")
     archived = bool(entry.get("is_archived"))
     archiver = users.resolve(entry.get("archived_by_email"), required=False, context=f"{context} archiver")
     record = spec.identity(
         scope=scope, organization_id=organization_id if project_id is None else None, project_id=project_id,
-        unique_code=generate_unique_code(db, owner_row, spec.artefact_type, spec.prefix), creator_id=creator_id,
+        unique_code=generate_unique_code(
+            db, owner_row, spec.artefact_type, spec.prefix,
+            subtype_prefix=(
+                strategy_types.prefix_of(db, type_columns.get("org_strategy_type_id"), type_columns.get("project_strategy_type_id"))
+                if spec.typed else None
+            ),
+        ),
+        creator_id=creator_id,
         is_archived=archived, archived_at=_dt(entry.get("archived_at")), archived_by=(archiver or creator_id) if archived else None,
     )
     db.add(record)
@@ -290,7 +352,7 @@ def _create_versioned(
         ))
     db.add(spec.version(
         **{spec.fk: record.id}, version_number=1, valid_from=now, valid_to=None, change_note="Imported from bundle.",
-        created_by=creator_id, created_at=now, **values,
+        created_by=creator_id, created_at=now, **type_columns, **values,
     ))
     db.flush()
     restore_record_tags(
@@ -328,6 +390,7 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
             {"name": t.name, "sort_order": t.sort_order, "is_active": t.is_active, "definition": t.definition} for t in types
         ],
         "pain_point_scoring_definitions": export_definitions(db, org.id, PAIN_POINT_SCORING_SCHEME, None),
+        ORG_STRATEGY_TYPES_KEY: export_org_list(db, org, strategy_types.STRATEGY_TYPES),
     }
     default_policy = get_org_submission_policy(db, org.id)
     if default_policy is not None:
@@ -336,7 +399,7 @@ def export_org_data(db: Session, org: Organization) -> dict[str, Any]:
 
 
 def export_org_files(db: Session, org: Organization, assets: dict[uuid.UUID, FileAsset]) -> dict[str, Any]:
-    """`ModuleOrgBundleHooks.export_files`: the organisation-scoped Strategies, Future States and Guiding Principles with
+    """`ModuleOrgBundleHooks.export_files`: the organisation-scoped Strategies and Guiding Principles with
     their attachments (archived included — a bundle is a backup, readers filter)."""
     out: dict[str, Any] = {}
     for spec in _SPECS:
@@ -350,8 +413,10 @@ def export_org_files(db: Session, org: Organization, assets: dict[uuid.UUID, Fil
         prime_record_reviews(db, spec.artefact_type, [r.id for r in records])
         prime_record_references(db, spec.artefact_type, [r.id for r in records])
         prime_file_links(db, spec.file_model, spec.file_fk, [r.id for r in records])
+        versions = [_current_version(db, spec, r.id) for r in records]
+        type_names = strategy_types.type_names_by_version(db, versions) if spec.typed else None
         out[spec.key] = [
-            _versioned_json(db, spec, r, _current_version(db, spec, r.id), emails, assets) for r in records
+            _versioned_json(db, spec, r, version, emails, assets, type_names) for r, version in zip(records, versions, strict=True)
         ]
     return out
 
@@ -360,9 +425,10 @@ def import_org_data(
     db: Session, org: Organization, data: dict[str, Any], users: UserResolver, warnings: BundleImportWarnings,
     resolutions: dict[str, str] | None,
 ) -> None:
-    """`ModuleOrgBundleHooks.import_`: recreates Pain point types (skipping a name the organisation already has), scoring
-    definitions and the submission default."""
+    """`ModuleOrgBundleHooks.import_`: recreates Pain point types and Strategy types (skipping a name the organisation
+    already has), scoring definitions and the submission default."""
     _import_scoring_definitions(db, org.id, None, data, warnings)
+    import_org_list(db, org, strategy_types.STRATEGY_TYPES, data.get(ORG_STRATEGY_TYPES_KEY) or [])
     existing = {t.name for t in db.scalars(select(PainPointTypeDefinition).where(PainPointTypeDefinition.organization_id == org.id))}
     for t in data.get("pain_point_types", []):
         if t["name"] in existing:
@@ -385,10 +451,11 @@ def import_org_records(
     db: Session, org: Organization, data: dict[str, Any], file_bytes_by_ref: dict[str, bytes], current_user: User,
     users: UserResolver, warnings: BundleImportWarnings, resolutions: dict[str, str] | None,
 ) -> None:
-    """`ModuleOrgBundleHooks.import_records`: recreates the organisation-scoped Strategies, Future States and Guiding
+    """`ModuleOrgBundleHooks.import_records`: recreates the organisation-scoped Strategies and Guiding
     Principles with their attachments, skipping a record whose name the organisation already has."""
+    types = NameResolver(db, strategy_types.STRATEGY_TYPES, org.id, None, warnings, "Strategy type")
     for spec in _SPECS:
-        entries = data.get(spec.key, [])
+        entries = _entries(data, spec)
         if not entries:
             continue
         have = {
@@ -405,7 +472,7 @@ def import_org_records(
             context = f"{spec.key.replace('_', ' ').title()} {name!r}"
             record = _create_versioned(
                 db, spec, entry, owner_row=org, scope=spec.scope_enum.ORGANIZATION, organization_id=org.id, project_id=None,
-                users=users, warnings=warnings, context=context,
+                users=users, warnings=warnings, context=context, types=types,
             )
             have.add(name)
             import_file_links(
@@ -500,8 +567,8 @@ def _pain_point_json(
 
 
 def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], dict[uuid.UUID, FileAsset]]:
-    """`ModuleProjectBundleHooks.export`: the project's Pain point types, Strategies, Future
-    States, Guiding Principles, Pain Points (with scores), Open Questions, attachments and
+    """`ModuleProjectBundleHooks.export`: the project's Pain point types and Strategy types, Strategies,
+    Guiding Principles, Pain Points (with scores), Open Questions, attachments and
     the links between them and to Requirements (archived records included)."""
     assets: dict[uuid.UUID, FileAsset] = {}
     out: dict[str, Any] = {}
@@ -531,6 +598,9 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
     out["pain_point_hidden_org_types"] = [
         t.name for t in list_hidden_pain_point_types(db, project.id, project.organization_id)
     ]
+    strategy_type_list = export_project_list(db, project, strategy_types.STRATEGY_TYPES)
+    out[PROJECT_STRATEGY_TYPES_KEY] = strategy_type_list["rows"]
+    out[HIDDEN_STRATEGY_TYPES_KEY] = strategy_type_list["hidden"]
 
     for spec in _SPECS:
         records = list(db.scalars(
@@ -544,8 +614,10 @@ def export_project_data(db: Session, project: Project) -> tuple[dict[str, Any], 
         prime_record_reviews(db, spec.artefact_type, [r.id for r in records])
         prime_record_references(db, spec.artefact_type, [r.id for r in records])
         prime_file_links(db, spec.file_model, spec.file_fk, [r.id for r in records])
+        versions = [_current_version(db, spec, r.id) for r in records]
+        type_names = strategy_types.type_names_by_version(db, versions) if spec.typed else None
         out[spec.key] = [
-            _versioned_json(db, spec, r, _current_version(db, spec, r.id), emails, assets) for r in records
+            _versioned_json(db, spec, r, version, emails, assets, type_names) for r, version in zip(records, versions, strict=True)
         ]
         refs[spec.artefact_type] = {r.id: r.unique_code for r in records}
 
@@ -665,7 +737,7 @@ def _type_row_for(
 
 
 def reset_for_template(data: dict[str, Any]) -> None:
-    """`ModuleProjectBundleHooks.template_reset`: starter Strategies, Future States and Guiding Principles become
+    """`ModuleProjectBundleHooks.template_reset`: starter Strategies and Guiding Principles become
     drafts, Pain Points submitted (unscored) and Open Questions open with no due date."""
     for spec in _SPECS:
         fresh_drafts(data.get(spec.key, []), status="draft")
@@ -677,26 +749,29 @@ def import_project_data(
     db: Session, project: Project, data: dict[str, Any], file_bytes_by_ref: dict[str, bytes], current_user: User,
     users: UserResolver, warnings: BundleImportWarnings,
 ) -> None:
-    """`ModuleProjectBundleHooks.import_`: recreates the project's Pain point types, Strategies, Future
-    States, Guiding Principles, Pain Points, Open Questions and links. Anything that cannot be matched
+    """`ModuleProjectBundleHooks.import_`: recreates the project's Pain point types, Strategy types, Strategies,
+    Guiding Principles, Pain Points, Open Questions and links. Anything that cannot be matched
     in the target (a type, a user, a group) is left unset or created locally with a warning, never guessed.
     Scores are imported later, by `import_late`."""
     if not any(data.get(k) for k in (
         "pain_point_project_types", "pain_point_hidden_org_types", "pain_points", "open_questions",
-        "pain_point_submission_policy", "pain_point_scoring_definitions", *(spec.key for spec in _SPECS),
+        "pain_point_submission_policy", "pain_point_scoring_definitions", PROJECT_STRATEGY_TYPES_KEY,
+        HIDDEN_STRATEGY_TYPES_KEY, _LEGACY_FUTURE_STATES_KEY, *(spec.key for spec in _SPECS),
     )):
         return
     organization_id = project.organization_id
     db.info[(_AXIS_MAP, project.id)] = _import_scoring_definitions(db, organization_id, project.id, data, warnings, current_user)
     refs: dict[str, dict[str, uuid.UUID]] = {}
+    types = NameResolver(db, strategy_types.STRATEGY_TYPES, organization_id, project, warnings, "Strategy type")
+    types.import_project_rows(data.get(PROJECT_STRATEGY_TYPES_KEY) or [])
 
     for spec in _SPECS:
         by_ref: dict[str, uuid.UUID] = {}
-        for entry in data.get(spec.key, []):
+        for entry in _entries(data, spec):
             record = _create_versioned(
                 db, spec, entry, owner_row=project, scope=spec.scope_enum.PROJECT, organization_id=organization_id,
                 project_id=project.id, users=users, warnings=warnings,
-                context=f"{spec.key.replace('_', ' ').title()} {entry[spec.title_field]!r}",
+                context=f"{spec.key.replace('_', ' ').title()} {entry[spec.title_field]!r}", types=types,
             )
             by_ref[entry["ref"]] = record.id
             import_file_links(
@@ -705,6 +780,8 @@ def import_project_data(
                 users=users, context=f"{spec.artefact_type} {entry['ref']}",
             )
         refs[spec.artefact_type] = by_ref
+        if spec.typed:
+            refs[_LEGACY_FUTURE_STATE_END] = _legacy_refs(data, by_ref)
 
     imported_policy = _policy_from_bundle(data.get("pain_point_submission_policy"), warnings, "Project")
     if imported_policy is not None:
@@ -797,7 +874,8 @@ def import_project_data(
         )
     refs[OPEN_QUESTION_ARTEFACT_TYPE] = questions
 
-    # Hidden last: a Pain Point above may use a type the project hides, which needs its row created first.
+    # Hidden last: a record above may use a type the project hides, which needs its row created first.
+    types.hide(data.get(HIDDEN_STRATEGY_TYPES_KEY) or [])
     hidden = set(data.get("pain_point_hidden_org_types", []))
     for name in sorted(hidden):
         org_type = org_types.get(name)

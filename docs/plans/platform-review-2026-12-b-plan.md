@@ -6,7 +6,7 @@
 
 ## Status / Resume Here
 
-24 / 37 phases complete. Next: Phase 9 (Future State into Strategy: build and migration).
+25 / 37 phases complete. Next: Phase 10 (Service user tokens are findable).
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -34,7 +34,7 @@
 | 6 | Project creation: optional modules step | 2 | [x] |
 | 7 | Page groups: Decisions with Open Questions; Strategy with Future States and Guiding Principles | 10, 11 | [x] |
 | 8 | Future State into Strategy: design and sign-off | 13 | [x] |
-| 9 | Future State into Strategy: build and migration (after the Phase 8 sign-off and Phase 3c) | 13 | [ ] |
+| 9 | Future State into Strategy: build and migration (after the Phase 8 sign-off and Phase 3c) | 13 | [x] |
 | 10 | Service user tokens are findable | 8 | [ ] |
 | 11 | MCP tool budget: generic record tools modules register into, presets | 14 | [ ] |
 | 12 | Normalised lifecycle states and Abandoned: design and sign-off | 18 | [ ] |
@@ -390,6 +390,7 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 - **Why and risk:** as Phase 8.
 - **Outcome:** as designed in `docs/decisions.md` ("Phase 8, Future State into Strategy: design"), after Phase 3c so Future State rows are migrated once, directly to the final shape. Also built: the generic `services/record_type_merge.py` with its completeness test, `ModuleDefinition.retired_artefact_types`, and the `code_prefix` extra column on type lists with counters per prefix. One migration creates the final shape and moves rows, versions, comments, files, links, placements and tags; `future_state` is removed from the registered types, search, record tables, scaling probes, perf generators, summaries, reports, MCP tools (skill and module reference regenerated), the e2e and demo seeds, the docs and the glossary.
 - **Tests:** migration up and down on a populated database (counts, codes, links, versions); round trip of a project and an organisation bundle exported before the change; every registry completeness test (`test_search`, record tables, probes, generators, long text, bundles) passes with the type gone; Playwright of creating and linking a Strategy of the former kind.
+- **Done 2026-12-21:** see `docs/decisions.md` ("Phase 9, Future State into Strategy: build and migration"). Migration `0249` (up and down, saved report layouts included), the Strategy type vocabulary, role merge with its audit events, retired-name resolution, removed routes and tools, frontend, seeds, documentation and the site. The MCP change is verified with a fresh AI session in Phase 17.
 
 ### Phase 10. Service user tokens are findable (item 8)
 

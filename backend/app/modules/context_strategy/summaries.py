@@ -1,10 +1,10 @@
 """
 Module: modules.context_strategy.summaries
 
-`ArtefactSummaryProvider`s for the five artefact types: an `ArtefactSummary`
+`ArtefactSummaryProvider`s for the four artefact types: an `ArtefactSummary`
 (label, status, archived flag, owner) per record and a one-query batch lookup
-(`get_many_in_project`) for the link graph. A project sees its own records of every type and, for the three types that
-may be organisation-owned (Strategy, Future State, Guiding Principle), its organisation's records too, so a project
+(`get_many_in_project`) for the link graph. A project sees its own records of every type and, for the two types that
+may be organisation-owned (Strategy, Guiding Principle), its organisation's records too, so a project
 record can link to an organisation Strategy; versioned types take label and status from the current version
 (`valid_to IS NULL`).
 """
@@ -21,8 +21,6 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.modules.context_strategy.labels import LIFECYCLE_STATUS_LABEL, OPEN_QUESTION_STATUS_LABEL, PAIN_POINT_STATUS_LABEL
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateVersion,
     GuidingPrinciple,
     GuidingPrincipleVersion,
     OpenQuestion,
@@ -39,7 +37,6 @@ _LABEL_MAX = 120
 
 ARTEFACT_TYPE_LABELS: dict[str, str] = {
     "strategy": "Strategy",
-    "future_state": "Future state",
     "pain_point": "Pain point",
     "guiding_principle": "Guiding principle",
     "open_question": "Open question",
@@ -111,7 +108,7 @@ def _versioned_provider(
     model: Any, version_model: Any, fk_name: str, label_attr: str, status_labels: dict[str, str]
 ) -> ArtefactSummaryProvider:
     """Provider for a versioned record that can be org- or project-owned
-    (`Strategy`, `FutureState`, `GuidingPrinciple`); label and status come
+    (`Strategy`, `GuidingPrinciple`); label and status come
     from the current version.
 
     Args:
@@ -167,7 +164,6 @@ _STATUS_LEVELS = (BrowseLevel("status", "Status"),)
 
 ARTEFACT_SUMMARY_PROVIDERS: dict[str, ArtefactSummaryProvider] = {
     "strategy": _versioned_provider(Strategy, StrategyVersion, "strategy_id", "title", LIFECYCLE_STATUS_LABEL),
-    "future_state": _versioned_provider(FutureState, FutureStateVersion, "future_state_id", "title", LIFECYCLE_STATUS_LABEL),
     "guiding_principle": _versioned_provider(
         GuidingPrinciple, GuidingPrincipleVersion, "guiding_principle_id", "name", LIFECYCLE_STATUS_LABEL
     ),

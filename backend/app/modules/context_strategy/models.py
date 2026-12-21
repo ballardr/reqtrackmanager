@@ -16,9 +16,11 @@ Strategy (organisation and project scope):
   and their files are rows of the shared `record_comments` and `record_comment_files` tables
   (`services.record_comments`), keyed by the artefact type, for every type of this module.
 
-Future State has `FutureState`, `FutureStateVersion` and `FutureStateFile`,
-a structural mirror for the standalone artefact. `FutureStateVersion` has no `priority` or `time_horizon` and adds
-`target_date`, `outcomes`, `success_measures`, `constraints` and `assumptions` (§7).
+A Future State is a Strategy of the type "Future state". `StrategyTypeDefinition` is the organisation's list of Strategy
+types and `ProjectStrategyType` a project's view of it (a passthrough of an organisation type, an override, or a type of
+the project's own), both carrying an optional `code_prefix`. A `StrategyVersion` holds its type in exactly one of
+`org_strategy_type_id` (a record the organisation owns) and `project_strategy_type_id` (a record a project owns), so a
+change of type is an ordinary new version that goes through the approval of the new type.
 
 Pain Points have a different shape from the identity-plus-version split:
 - `PainPointTypeDefinition`: the organisation-scoped base type vocabulary, as `RequirementLinkTypeDefinition` and
@@ -42,7 +44,7 @@ every mutable field is versioned (unlike `PainPoint.owner_id`).
 
 Open Questions have `OpenQuestion` and `OpenQuestionFile`, shaped like
 Pain Point:
-- No `OpenQuestionVersion` (**Decided by: Agent**): full version history was scoped to Strategy, Future State and Guiding
+- No `OpenQuestionVersion` (**Decided by: Agent**): full version history was scoped to Strategy and Guiding
   Principle, and an Open Question is an investigatory tracking record like a Pain Point in triage. Fields are updated in
   place (`service.update_open_question`) and changes are audited.
 - Project-scoped only, with no `scope` or `organization_id` (**Decided by: Agent**): §9 describes no organisation-level
@@ -83,8 +85,6 @@ from app.lookup_cache import RequestCached
 from app.models.base import TimestampMixin, UUIDPKMixin, str_enum
 from app.models.principal import principal_check_constraint, principal_id_column, principal_type_column
 from app.modules.context_strategy.enums import (
-    FutureStateScope,
-    FutureStateStatus,
     GuidingPrinciplePriority,
     GuidingPrincipleScope,
     GuidingPrincipleStatus,
@@ -98,6 +98,62 @@ from app.modules.context_strategy.enums import (
     StrategyStatus,
     StrategyTimeHorizon,
 )
+
+
+class StrategyTypeDefinition(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """The organisation's list of Strategy types (Strategy and Future state by default), which every project in the
+    organisation sees; a project renames, reorders, disables, hides or adds to it (`ProjectStrategyType`).
+
+    Attributes:
+        organization_id: The owning organisation.
+        name: Display name, unique per organisation.
+        sort_order: Display and picker order.
+        is_active: Soft-disable: an inactive type drops out of every list without being deleted.
+        code_prefix: The prefix records of this type are numbered with (`FUT-001`), or `None` for the Strategy prefix.
+    """
+
+    __tablename__ = "strategy_type_definitions"
+    __table_args__ = (UniqueConstraint("organization_id", "name", name="uq_strategy_type_definitions_org_name"),)
+
+    organization_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE")
+    )
+    name: Mapped[str] = mapped_column(String(100))
+    sort_order: Mapped[int] = mapped_column(Integer, default=0)
+    is_active: Mapped[bool] = mapped_column(Boolean, default=True)
+    code_prefix: Mapped[str | None] = mapped_column(String(5), nullable=True)
+
+
+class ProjectStrategyType(UUIDPKMixin, TimestampMixin, RequestCached, Base):
+    """A project's view of one Strategy type: an organisation type (a passthrough, with an optional rename, reorder,
+    disable or prefix) or a type of the project's own. A project Strategy's version references this row.
+
+    Attributes:
+        project_id: The owning project.
+        org_type_id: The organisation type this row stands for, or `NULL` for a project-local type.
+        name_override: Replaces the organisation type's name here; the type's only name when `org_type_id` is `NULL`
+            (enforced by a CHECK).
+        display_order_override: Replaces the organisation type's `sort_order` here.
+        is_enabled: Whether the type is offered when creating a Strategy here.
+        code_prefix: Replaces the organisation type's prefix here (`NULL` follows it).
+    """
+
+    __tablename__ = "project_strategy_types"
+    __table_args__ = (
+        UniqueConstraint("project_id", "org_type_id", name="uq_project_strategy_types_project_org_type"),
+        CheckConstraint(
+            "org_type_id IS NOT NULL OR name_override IS NOT NULL", name="ck_project_strategy_types_local_has_name"
+        ),
+    )
+
+    project_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"))
+    org_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("strategy_type_definitions.id", ondelete="SET NULL"), nullable=True
+    )
+    name_override: Mapped[str | None] = mapped_column(String(100), nullable=True)
+    display_order_override: Mapped[int | None] = mapped_column(Integer, nullable=True)
+    is_enabled: Mapped[bool] = mapped_column(Boolean, default=True)
+    code_prefix: Mapped[str | None] = mapped_column(String(5), nullable=True)
 
 
 class Strategy(UUIDPKMixin, TimestampMixin, Base):
@@ -155,14 +211,16 @@ class StrategyVersion(UUIDPKMixin, Base):
         valid_from / valid_to: Effective time interval; `valid_to` is null
             for the current version.
         title: Short display title.
-        objective: The strategic theme/objective statement.
-        current_state / desired_future_state: Short free-text fields
-            (the fuller structured elaboration lives on
-            the separate Future State artefact).
+        objective: The strategic theme/objective statement (empty when none is given; a policy may require it).
+        current_state / desired_future_state: The present situation and the end state described.
         rationale: Why this Strategy exists.
         expected_outcomes: What this Strategy is expected to achieve.
         constraints: Known constraints bounding this Strategy.
         measures_of_success: How success will be measured.
+        target_date: When the desired state is targeted to be reached, a person's calendar date (a plain `Date`).
+        assumptions: Assumptions this Strategy depends on holding true.
+        org_strategy_type_id / project_strategy_type_id: The Strategy type, in the column matching the record's owner
+            (the organisation's type, or the project's row for it); at most one is set (a CHECK).
         priority / time_horizon: Small fixed vocabularies — see
             `enums.StrategyPriority`/`StrategyTimeHorizon`.
         status: Lifecycle state — see `enums.StrategyStatus`. Lives here,
@@ -182,6 +240,11 @@ class StrategyVersion(UUIDPKMixin, Base):
         Index(
             "ix_strategy_versions_current", "strategy_id", unique=False, postgresql_where=sa_text("valid_to IS NULL")
         ),
+        Index("ix_strategy_versions_org_type", "org_strategy_type_id"),
+        Index("ix_strategy_versions_project_type", "project_strategy_type_id"),
+        CheckConstraint(
+            "org_strategy_type_id IS NULL OR project_strategy_type_id IS NULL", name="ck_strategy_versions_one_type"
+        ),
     )
 
     strategy_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("strategies.id", ondelete="CASCADE"))
@@ -190,13 +253,21 @@ class StrategyVersion(UUIDPKMixin, Base):
     valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
 
     title: Mapped[str] = mapped_column(String(300))
-    objective: Mapped[str] = mapped_column(Text)
+    objective: Mapped[str] = mapped_column(Text, default="")
     current_state: Mapped[str] = mapped_column(Text, default="")
     desired_future_state: Mapped[str] = mapped_column(Text, default="")
     rationale: Mapped[str] = mapped_column(Text, default="")
     expected_outcomes: Mapped[str] = mapped_column(Text, default="")
     constraints: Mapped[str] = mapped_column(Text, default="")
     measures_of_success: Mapped[str] = mapped_column(Text, default="")
+    target_date: Mapped[date | None] = mapped_column(Date, nullable=True)
+    assumptions: Mapped[str] = mapped_column(Text, default="")
+    org_strategy_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("strategy_type_definitions.id", ondelete="SET NULL"), nullable=True
+    )
+    project_strategy_type_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("project_strategy_types.id", ondelete="SET NULL"), nullable=True
+    )
     priority: Mapped[StrategyPriority] = mapped_column(str_enum(StrategyPriority, 20), default=StrategyPriority.MEDIUM)
     time_horizon: Mapped[StrategyTimeHorizon] = mapped_column(
         str_enum(StrategyTimeHorizon, 20), default=StrategyTimeHorizon.MEDIUM_TERM
@@ -224,140 +295,6 @@ class StrategyFile(UUIDPKMixin, Base):
     __table_args__ = (UniqueConstraint("strategy_id", "file_id"),)
 
     strategy_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("strategies.id", ondelete="CASCADE"))
-    file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
-    linked_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-
-# --- Future State -------------------------------------------------
-
-
-class FutureState(UUIDPKMixin, TimestampMixin, Base):
-    """A Future State's stable identity (organisation- or project-scoped) —
-    exact structural mirror of `Strategy` (see module docstring).
-
-    Attributes:
-        scope: `FutureStateScope.ORGANIZATION` or `FutureStateScope.PROJECT`
-            — which of `organization_id`/`project_id` is populated.
-        organization_id: Set (and `project_id` null) for an org-scoped
-            Future State.
-        project_id: Set (and `organization_id` null) for a project-scoped
-            Future State.
-        unique_code: Human-readable code (e.g. `"FUT-003"`), from `services.sequences.generate_unique_code`;
-            numbered per owner (the project, or the organisation for an organisation-scoped record) and never reused.
-        creator_id: Who created this record.
-        is_archived / archived_at / archived_by: Soft-delete, matching
-            `Strategy`'s own convention.
-    """
-
-    __tablename__ = "future_states"
-    __table_args__ = (
-        UniqueConstraint("project_id", "unique_code", name="uq_future_states_project_unique_code"),
-        UniqueConstraint("organization_id", "unique_code", name="uq_future_states_organization_unique_code"),
-        CheckConstraint(
-            "(scope = 'organization' AND organization_id IS NOT NULL AND project_id IS NULL) OR "
-            "(scope = 'project' AND project_id IS NOT NULL AND organization_id IS NULL)",
-            name="ck_future_states_scope_matches_owner",
-        ),
-    )
-
-    scope: Mapped[FutureStateScope] = mapped_column(str_enum(FutureStateScope, 20))
-    organization_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("organizations.id", ondelete="CASCADE"), nullable=True, index=True
-    )
-    project_id: Mapped[uuid.UUID | None] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("projects.id", ondelete="CASCADE"), nullable=True, index=True
-    )
-    unique_code: Mapped[str] = mapped_column(String(64))
-    creator_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    is_archived: Mapped[bool] = mapped_column(Boolean, default=False)
-    archived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-    archived_by: Mapped[uuid.UUID | None] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"), nullable=True)
-
-    versions: Mapped[list[FutureStateVersion]] = relationship(
-        back_populates="future_state", order_by="FutureStateVersion.version_number"
-    )
-
-
-class FutureStateVersion(UUIDPKMixin, Base):
-    """A single point-in-time snapshot of a Future State's content — exact
-    temporal shape of `StrategyVersion` (see module docstring), with the
-    Future State field set from §7 in place of Strategy's own.
-
-    Attributes:
-        valid_from / valid_to: Effective time interval; `valid_to` is null
-            for the current version.
-        title: Short display title — not named in §7's own field list, added
-            for list/display purposes, the same judgment call `Strategy`
-            made for its own title (Decided by: Agent, following that
-            precedent exactly).
-        current_state: The present situation this Future State is measured
-            from.
-        desired_state: The end state being described.
-        target_date: When the desired state is targeted to be reached — a
-            plain `Date`, not a timestamp; there is no time-of-day
-            component to a target date.
-        outcomes: What reaching this Future State is expected to achieve.
-        success_measures: How reaching it will be measured.
-        constraints: Known constraints bounding this Future State.
-        assumptions: Assumptions this Future State depends on holding true.
-        status: Lifecycle state — see `enums.FutureStateStatus`. Lives
-            here, not on `FutureState`, for the same reason `StrategyVersion.
-            status` does (see module docstring).
-        change_note: Free-text reason for the change.
-        created_by / created_at: Who created this version snapshot, and
-            when.
-    """
-
-    __tablename__ = "future_state_versions"
-    __table_args__ = (
-        UniqueConstraint("future_state_id", "version_number"),
-        Index(
-            "ix_future_state_versions_current", "future_state_id", unique=False,
-            postgresql_where=sa_text("valid_to IS NULL"),
-        ),
-    )
-
-    future_state_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("future_states.id", ondelete="CASCADE")
-    )
-    version_number: Mapped[int] = mapped_column(Integer)
-    valid_from: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-    valid_to: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
-
-    title: Mapped[str] = mapped_column(String(300))
-    current_state: Mapped[str] = mapped_column(Text, default="")
-    desired_state: Mapped[str] = mapped_column(Text, default="")
-    target_date: Mapped[date | None] = mapped_column(Date, nullable=True)
-    outcomes: Mapped[str] = mapped_column(Text, default="")
-    success_measures: Mapped[str] = mapped_column(Text, default="")
-    constraints: Mapped[str] = mapped_column(Text, default="")
-    assumptions: Mapped[str] = mapped_column(Text, default="")
-    status: Mapped[FutureStateStatus] = mapped_column(str_enum(FutureStateStatus, 20), default=FutureStateStatus.DRAFT)
-    change_note: Mapped[str] = mapped_column(Text, default="")
-
-    created_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
-    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
-
-    future_state: Mapped[FutureState] = relationship(back_populates="versions")
-
-
-class FutureStateFile(UUIDPKMixin, Base):
-    """Links a directly-uploaded file to a `FutureState` — module-local
-    analogue of `StrategyFile`. A project-scoped Future State's files are
-    ordinary, project-authorized uploads (resolved via `service.
-    resolve_future_state_file_project_id`); an org-scoped Future State's
-    files are uploaded as organisation shared resources
-    (`FileAsset.is_org_resource=True`) instead, authorized by org
-    membership alone — see `project_router.files`/`router.files`'s own
-    upload endpoints for the split."""
-
-    __tablename__ = "future_state_files"
-    __table_args__ = (UniqueConstraint("future_state_id", "file_id"),)
-
-    future_state_id: Mapped[uuid.UUID] = mapped_column(
-        UUID(as_uuid=True), ForeignKey("future_states.id", ondelete="CASCADE")
-    )
     file_id: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("file_assets.id", ondelete="CASCADE"))
     linked_by: Mapped[uuid.UUID] = mapped_column(UUID(as_uuid=True), ForeignKey("users.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
@@ -496,7 +433,7 @@ class PainPoint(UUIDPKMixin, TimestampMixin, Base):
         creator_id: Who submitted this Pain Point (§6.5's broad-creation
             model — any project member).
         is_archived / archived_at / archived_by: Soft-delete, matching
-            `Strategy`/`FutureState`'s own convention.
+            `Strategy`'s own convention.
     """
 
     __tablename__ = "pain_points"
@@ -604,7 +541,7 @@ class PainPointScoreAxis(UUIDPKMixin, Base):
 class PainPointFile(UUIDPKMixin, Base):
     """Links a directly-uploaded file to a `PainPoint` — module-local
     analogue of `StrategyFile`. Pain Point is project-scoped only, so
-    (unlike Strategy/Future State) there is no org-resource upload branch —
+    (unlike Strategy) there is no org-resource upload branch —
     every `PainPointFile` upload is an ordinary project-authorized upload,
     resolved via `service.resolve_pain_point_file_project_id`."""
 
@@ -660,7 +597,7 @@ class PainPointSubmissionSetting(UUIDPKMixin, TimestampMixin, RequestCached, Bas
 
 class GuidingPrinciple(UUIDPKMixin, TimestampMixin, Base):
     """A Guiding Principle's stable identity (organisation- or project-
-    scoped) — exact structural mirror of `Strategy`/`FutureState` (see
+    scoped) — exact structural mirror of `Strategy` (see
     module docstring).
 
     Attributes:
@@ -674,7 +611,7 @@ class GuidingPrinciple(UUIDPKMixin, TimestampMixin, Base):
             numbered per owner (the project, or the organisation for an organisation-scoped record) and never reused.
         creator_id: Who created this record.
         is_archived / archived_at / archived_by: Soft-delete, matching
-            `Strategy`/`FutureState`'s own convention.
+            `Strategy`'s own convention.
     """
 
     __tablename__ = "guiding_principles"
@@ -708,14 +645,14 @@ class GuidingPrinciple(UUIDPKMixin, TimestampMixin, Base):
 
 class GuidingPrincipleVersion(UUIDPKMixin, Base):
     """A single point-in-time snapshot of a Guiding Principle's content —
-    exact temporal shape of `StrategyVersion`/`FutureStateVersion` (see
+    exact temporal shape of `StrategyVersion` (see
     module docstring), for the Guiding Principle field set (§8.3).
 
     Attributes:
         valid_from / valid_to: Effective time interval; `valid_to` is null
             for the current version.
         name: Short display name (§8.3's own field, not an
-            added-by-convention `title` the way Strategy/Future State
+            added-by-convention `title` the way Strategy
             needed one).
         principle_statement: The principle's own statement text — this
             artefact's core content.
@@ -855,7 +792,7 @@ class OpenQuestion(UUIDPKMixin, TimestampMixin, Base):
 class OpenQuestionFile(UUIDPKMixin, Base):
     """Links a directly-uploaded file to an `OpenQuestion` — module-local
     analogue of `PainPointFile`. Open Question is project-scoped only, so
-    (like Pain Point, unlike Strategy/Future State/Guiding Principle) there
+    (like Pain Point, unlike Strategy/Guiding Principle) there
     is no org-resource upload branch — every `OpenQuestionFile` upload is an
     ordinary project-authorized upload, resolved via `service.resolve_open_
     question_file_project_id`. This is §9.4's "Add evidence" capability,

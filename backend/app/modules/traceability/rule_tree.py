@@ -49,6 +49,8 @@ from collections.abc import Callable, Collection, Iterator, Mapping, Sequence
 from dataclasses import dataclass
 from typing import Any, Literal
 
+from app.modules.registry import resolve_retired_type
+
 SCHEMA_VERSION = 1
 MAX_DEPTH = 4
 MAX_NODES = 25
@@ -331,11 +333,11 @@ def parse_targets(raw: Any, path: str, vocab: Vocabulary | None, *, conditions: 
     targets: list[Target] = []
     for item in raw:
         entry = _as_mapping(item, path)
-        artefact_type = _text(entry.get("artefact_type"), path, "A target type", high=64)
+        artefact_type, retired_subtype = resolve_retired_type(_text(entry.get("artefact_type"), path, "A target type", high=64))
         if vocab is not None and artefact_type not in vocab.artefact_types:
             raise RuleTreeError(f"{artefact_type!r} is not a record type.", path)
         subtype_raw = entry.get("subtype")
-        subtype = None if subtype_raw in (None, "") else _text(subtype_raw, path, "A target sub-type", high=MAX_TEXT_VALUE)
+        subtype = retired_subtype if subtype_raw in (None, "") else _text(subtype_raw, path, "A target sub-type", high=MAX_TEXT_VALUE)
         owner_scope = _owner_scope(entry, path)
         approval = _approval(entry, path)
         if not conditions and (owner_scope != "any" or approval != "any"):

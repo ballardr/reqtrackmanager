@@ -1,7 +1,7 @@
 """
 Module: lookup_cache
 
-Request-scoped reuse of lookup reads during a write request: a write asks the same questions (the project's
+Request-scoped reuse of lookup reads during a request: a write asks the same questions (the project's
 organisation, the module switches, the caller's roles, the configuration of the record type) many times, and each answer
 is one database round trip plus the cost of building and loading it.
 
@@ -10,7 +10,7 @@ Responsibilities:
   costs nothing.
 - `RequestCached` marks a model whose rows a request may read once and reuse: configuration, module state, membership and
   role tables. A module marks its own models, so no list of tables lives here.
-- `reuse_lookups()` turns reuse on for a block; `LookupReuseMiddleware` opens it around every write request.
+- `reuse_lookups()` turns reuse on for a block; `LookupReuseMiddleware` opens it around every HTTP request.
 - A SELECT through any ORM session in the block is answered from the cache when the same statement with the same values
   has already run and every table it read is marked.
 
@@ -24,7 +24,7 @@ Design decisions:
   table, and it is neither used nor kept while the session holds an unsaved change to a marked object.
 - A read that locks, refreshes or populates existing objects, loads a column or a relationship, streams, or returns a
   mutable value (a list or a dictionary) is never kept.
-- Off outside a block, so reads, background jobs and scripts are unaffected. Within one request, a change committed by
+- Off outside a block, so background jobs and scripts are unaffected. Within one request, a change committed by
   another transaction after a result was read is not seen again until a write, a lock or the end of the transaction.
 - Memory is bounded per request (`Settings.lookup_cache_max_entries` results and `lookup_cache_max_rows` rows, the least
   recently used dropped first; a result with more than a fifth of the row limit is never kept) and per process (the
@@ -55,9 +55,6 @@ from app.config import get_settings
 
 #: Execution options for a lock that guards no marked table (a sequence counter), so taking it keeps the cache.
 KEEPS_LOOKUPS: dict[str, Any] = {"keeps_lookups": True}
-
-#: The HTTP methods `LookupReuseMiddleware` turns reuse on for.
-WRITE_METHODS = frozenset({"POST", "PUT", "PATCH", "DELETE"})
 
 _WORD = re.compile(r"[a-z_][a-z0-9_]*")
 _LOCK = re.compile(r"\bFOR\s+(?:NO\s+KEY\s+UPDATE|UPDATE|KEY\s+SHARE|SHARE)\b|\bpg_(?:try_)?advisory", re.IGNORECASE)
@@ -205,16 +202,16 @@ def suspended() -> Iterator[None]:
 
 
 class LookupReuseMiddleware:
-    """Opens `reuse_lookups()` around each write request. A pure ASGI middleware, so the endpoint's thread inherits the
-    block; a read request keeps reading the database."""
+    """Opens `reuse_lookups()` around each HTTP request. A pure ASGI middleware, so the endpoint's thread inherits the
+    block."""
 
     def __init__(self, app: ASGIApp) -> None:
         """Wraps `app`."""
         self.app = app
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        """Runs the request, inside a block when its method writes."""
-        if scope["type"] != "http" or scope["method"] not in WRITE_METHODS:
+        """Runs the request inside a block."""
+        if scope["type"] != "http":
             await self.app(scope, receive, send)
             return
         with reuse_lookups():

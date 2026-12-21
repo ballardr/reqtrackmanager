@@ -80,16 +80,26 @@ def _create_org_strategy(client, token, org_id, **extra) -> dict:
     return resp.json()
 
 
+def _future_state_type_id(client, token, base: str) -> str:
+    """The id of the Future state type in the Strategy type list at `base`."""
+    rows = client.get(base + "/strategy-types", headers=auth_headers(token)).json()
+    return next(row["id"] for row in rows if row["name"] == "Future state")
+
+
 def _create_future_state(client, token, project_id, **extra) -> dict:
-    payload = {"title": "Fully automated inspections", **extra}
-    resp = client.post(_project_base(project_id) + "/future-states", json=payload, headers=auth_headers(token))
+    """A project Strategy of the type Future state."""
+    type_id = _future_state_type_id(client, token, _project_base(project_id))
+    payload = {"title": "Fully automated inspections", "strategy_type_id": type_id, **extra}
+    resp = client.post(_project_base(project_id) + "/strategies", json=payload, headers=auth_headers(token))
     assert resp.status_code == 201, resp.text
     return resp.json()
 
 
 def _create_org_future_state(client, token, org_id, **extra) -> dict:
-    payload = {"title": "Org future state", **extra}
-    resp = client.post(_org_base(org_id) + "/future-states", json=payload, headers=auth_headers(token))
+    """An organisation Strategy of the type Future state."""
+    type_id = _future_state_type_id(client, token, _org_base(org_id))
+    payload = {"title": "Org future state", "strategy_type_id": type_id, **extra}
+    resp = client.post(_org_base(org_id) + "/strategies", json=payload, headers=auth_headers(token))
     assert resp.status_code == 201, resp.text
     return resp.json()
 
@@ -250,7 +260,7 @@ def test_future_state_related_to_pain_point_is_untyped(client, admin_token):
     pain_point = _create_pain_point(client, token, project["id"])
 
     resp = client.post(
-        f"{_project_base(project['id'])}/future-states/{future_state['id']}/relationships",
+        f"{_project_base(project['id'])}/strategies/{future_state['id']}/relationships",
         json={"kind": "related_to_pain_point", "target_id": pain_point["id"]}, headers=auth_headers(token),
     )
     assert resp.status_code == 201, resp.text

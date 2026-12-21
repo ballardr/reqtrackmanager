@@ -19,7 +19,6 @@ import pytest
 from app.database import SessionLocal
 from app.models.audit import AuditEvent
 from app.modules.context_strategy.tests.test_context_strategy_relationships_api import (
-    _create_org_future_state,
     _create_org_strategy,
     _create_strategy,
 )
@@ -36,10 +35,10 @@ from app.modules.stakeholders.tests.test_stakeholder_api import _create_org_stak
 from app.modules.stakeholders.tests.test_stakeholder_groups import _group
 from tests.conftest import auth_headers, create_org_admin_in, create_org_user, create_project, login
 
-STRATEGY, FUTURE_STATE, GUIDING_PRINCIPLE, PERSONA, STAKEHOLDER, GROUP = (
-    "strategy", "future_state", "guiding_principle", "persona", "stakeholder", "stakeholder_group",
+STRATEGY, GUIDING_PRINCIPLE, PERSONA, STAKEHOLDER, GROUP = (
+    "strategy", "guiding_principle", "persona", "stakeholder", "stakeholder_group",
 )
-ORG_TYPES = (STRATEGY, FUTURE_STATE, GUIDING_PRINCIPLE, PERSONA, STAKEHOLDER, GROUP)
+ORG_TYPES = (STRATEGY, GUIDING_PRINCIPLE, PERSONA, STAKEHOLDER, GROUP)
 #: Organisation-owned types whose organisation list only exports (they give a reason in `not_importable`).
 EXPORT_ONLY_ORG_TYPES = ("compliance_requirement",)
 #: Types with an organisation tier whose export/import is exercised by their own module's tests (the inbox of Product
@@ -53,7 +52,6 @@ SH = "/api/v1/orgs/{oid}/modules/stakeholders"
 #: type -> (the column a test edits, its new value, a minimal create row)
 EDIT = {
     STRATEGY: ("objective", "Win every segment", {"title": "New strategy", "objective": "Grow"}),
-    FUTURE_STATE: ("desired_state", "Fully automated", {"title": "New future state"}),
     GUIDING_PRINCIPLE: ("rationale", "People get hurt otherwise", {"name": "New principle", "principle_statement": "Be safe"}),
     PERSONA: ("goals", "Finish the day early", {"name": "New persona"}),
     STAKEHOLDER: ("target_cadence", "Monthly", {"name": "New stakeholder"}),
@@ -82,7 +80,6 @@ def world(client, admin_token):
         assert resp.status_code in (200, 204), resp.text
     records = {
         STRATEGY: _create_org_strategy(client, token, org["id"]),
-        FUTURE_STATE: _create_org_future_state(client, token, org["id"]),
         GUIDING_PRINCIPLE: _create_org_guiding_principle(client, token, org["id"]),
         PERSONA: _create_org_persona(client, token, org["id"]),
         STAKEHOLDER: _create_org_stakeholder(client, token, org["id"]),

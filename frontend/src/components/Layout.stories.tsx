@@ -506,7 +506,7 @@ export const HidesPrimaryNavEntryOfDisabledSubComponent: Story = {
 
 /** Members of a page group are one rail entry named for the group; it opens the first member and stays active on every member's page. */
 export const FoldsAPageGroupIntoOneRailEntry: Story = {
-  decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter(`/projects/${PROJECT.id}/modules/context_strategy/future-states`)],
+  decorators: [withAuth(buildUser({ display_name: "Alex Morgan" })), withRouter(`/projects/${PROJECT.id}/modules/context_strategy/guiding-principles`)],
   beforeEach: () => {
     mockLayoutApis(DEFAULT_CLIENT_CONFIG, groupedModules(PROJECT.id));
   },
@@ -518,7 +518,7 @@ export const FoldsAPageGroupIntoOneRailEntry: Story = {
     await expect(canvas.getByRole("link", { name: "Decisions" })).toHaveAttribute("href", `/projects/${PROJECT.id}/modules/decisions`);
     await expect(canvas.getByRole("link", { name: "Decisions" })).not.toHaveClass("active");
     await expect(canvas.getByRole("link", { name: "Pain points" })).toBeInTheDocument();
-    for (const member of ["Strategies", "Future states", "Guiding principles", "Open questions"]) {
+    for (const member of ["Strategies", "Guiding principles", "Open questions"]) {
       await expect(canvas.queryByRole("link", { name: member })).not.toBeInTheDocument();
     }
   },
@@ -528,7 +528,7 @@ export const FoldsAPageGroupIntoOneRailEntry: Story = {
 export const ShowsALoneGroupMemberUnderItsOwnName: Story = {
   ...FoldsAPageGroupIntoOneRailEntry,
   beforeEach: () => {
-    mockLayoutApis(DEFAULT_CLIENT_CONFIG, groupedModules(PROJECT.id, ["strategy", "future_state"], false));
+    mockLayoutApis(DEFAULT_CLIENT_CONFIG, groupedModules(PROJECT.id, ["strategy"], false));
   },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

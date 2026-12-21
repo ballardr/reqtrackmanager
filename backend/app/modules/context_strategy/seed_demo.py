@@ -78,18 +78,30 @@ def propose_and_approve_project_strategy(
     return r.json()
 
 
+def _future_state_type_id(headers: dict, base: str) -> str:
+    """The id of the "Future state" Strategy type in the list at `base` (an organisation's or a project's)."""
+    r = web.get(f"{base}/strategy-types", headers=headers, timeout=30)
+    r.raise_for_status()
+    return next(t["id"] for t in r.json() if t["name"] == "Future state")
+
+
 def create_org_future_state(headers: dict, org_id: str, **fields) -> dict:
+    """Creates an organisation Strategy of the type "Future state"."""
+    base = f"{BASE}/orgs/{org_id}/modules/context_strategy"
     r = web.post(
-        f"{BASE}/orgs/{org_id}/modules/context_strategy/future-states", json=fields, headers=headers, timeout=30
+        f"{base}/strategies", json={**fields, "strategy_type_id": _future_state_type_id(headers, base)},
+        headers=headers, timeout=30,
     )
     r.raise_for_status()
     return r.json()
 
 
 def create_project_future_state(headers: dict, project_id: str, **fields) -> dict:
+    """Creates a project Strategy of the type "Future state"."""
+    base = f"{BASE}/projects/{project_id}/modules/context_strategy"
     r = web.post(
-        f"{BASE}/projects/{project_id}/modules/context_strategy/future-states", json=fields, headers=headers,
-        timeout=30,
+        f"{base}/strategies", json={**fields, "strategy_type_id": _future_state_type_id(headers, base)},
+        headers=headers, timeout=30,
     )
     r.raise_for_status()
     return r.json()
@@ -101,7 +113,7 @@ def propose_and_approve_org_future_state(
     """Walks an org-scoped Future State through `Draft -> Proposed -> Under
     Review -> Approved -> Active` in one call — sibling of `propose_and_
     approve_org_strategy`."""
-    base = f"{BASE}/orgs/{org_id}/modules/context_strategy/future-states/{future_state_id}"
+    base = f"{BASE}/orgs/{org_id}/modules/context_strategy/strategies/{future_state_id}"
     web.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
     web.post(f"{base}/submit-for-review", headers=headers, timeout=30).raise_for_status()
     web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
@@ -114,7 +126,7 @@ def propose_and_approve_project_future_state(
     headers: dict, project_id: str, future_state_id: str, *, approval_comment: str = ""
 ) -> dict:
     """Project-scoped sibling of `propose_and_approve_org_future_state`."""
-    base = f"{BASE}/projects/{project_id}/modules/context_strategy/future-states/{future_state_id}"
+    base = f"{BASE}/projects/{project_id}/modules/context_strategy/strategies/{future_state_id}"
     web.post(f"{base}/propose", headers=headers, timeout=30).raise_for_status()
     web.post(f"{base}/submit-for-review", headers=headers, timeout=30).raise_for_status()
     web.post(f"{base}/approve", json={"comment": approval_comment}, headers=headers, timeout=30).raise_for_status()
@@ -426,7 +438,7 @@ def seed_records(ctx: SeedContext) -> None:
         h_pm, drone["id"], drone_strategy["id"],
         approval_comment="Approved — directly traces to the dual-redundant flight controller Decision above.",
     )
-    print("Seeding Future State — an org Future State and a project Future State, each linked"
+    print("Seeding Future State — an org and a project Strategy of the type Future state, each linked"
           " to the Strategy it elaborates via a real 'Defines' relationship...")
     org_future_state = create_org_future_state(
         h_pm, org["id"], title="Default choice for utility-scale autonomous inspection",

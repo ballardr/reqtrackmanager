@@ -43,7 +43,7 @@ SMALL = {
         "actions": 0.3, "comments": 1.5, "tags_per_requirement": 1.2, "versions_per_requirement": 2.0, "tag_vocabulary": 8,
         "placements_per_record": 1.0, "references_per_record": 1.0,
         "records": {
-            "change_request": 0.3, "risk": 0.4, "decision": 0.3, "pain_point": 0.4, "strategy": 0.2, "future_state": 0.2,
+            "change_request": 0.3, "risk": 0.4, "decision": 0.3, "pain_point": 0.4, "strategy": 0.4,
             "guiding_principle": 0.2, "open_question": 0.2, "persona": 0.2, "stakeholder": 0.3, "stakeholder_need": 0.3,
             "stakeholder_group": 0.2, "engagement": 0.3, "research_finding": 0.4, "compliance_evidence": 0.2,
             "enhancement_request": 0.3, "architecture_element": 0.3, "architecture_connection": 0.4,
@@ -222,7 +222,7 @@ def test_every_generated_type_is_written_and_every_link_end_exists(client):
     assert manifest["integrity_problems"] == []
     rows = manifest["rows"]
     written = {
-        "change_requests", "risks", "decisions", "pain_points", "strategies", "future_states", "guiding_principles", "open_questions",
+        "change_requests", "risks", "decisions", "pain_points", "strategies", "guiding_principles", "open_questions",
         "personas", "stakeholders", "stakeholder_needs", "stakeholder_groups", "engagements", "research_findings",
         "compliance_evidence", "compliance_standards", "compliance_requirements", "project_compliance_requirements",
         "architecture_elements", "architecture_ports", "architecture_connections", "architecture_diagrams",

@@ -3,13 +3,13 @@ import { expect, fn, userEvent, waitFor, within } from "storybook/test";
 
 import { StrategyFormModal } from "./StrategyFormModal";
 import { requiredCaptions } from "../../testing/requiredMarkers";
-import type { Strategy } from "./types";
+import { buildFutureState, buildStrategy, STRATEGY_TYPE_CHOICES } from "./strategyFixtures";
 
 /** `Modal` portals to `document.body`, so every assertion queries `within(document.body)`, as in `modules/decisions/DecisionFormModal.stories.tsx`. */
 const meta: Meta<typeof StrategyFormModal> = {
   title: "Modules/ContextStrategy/StrategyFormModal",
   component: StrategyFormModal,
-  args: { scopeLabel: "project", onCancel: fn(), onSave: fn() },
+  args: { scopeLabel: "project", types: STRATEGY_TYPE_CHOICES, onCancel: fn(), onSave: fn() },
 };
 export default meta;
 
@@ -30,39 +30,72 @@ export const SubmitsNewStrategy: Story = {
     await userEvent.click(body.getByRole("button", { name: "Save" }));
 
     await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(
-      expect.objectContaining({ title: "Lead the regional market", objective: "Become the top provider in our region." }), [], []
+      expect.objectContaining({
+        title: "Lead the regional market", objective: "Become the top provider in our region.", strategy_type_id: "type-strategy",
+      }), [], []
     ));
   },
 };
 
-export const SaveDisabledUntilRequiredFieldsFilled: Story = {
+/** The Type field comes first and a new Strategy takes the type named Strategy until another is chosen. */
+export const TypeIsFirstAndDefaultsToStrategy: Story = {
+  play: async () => {
+    const dialog = within(document.body).getByRole("dialog");
+    const fields = within(dialog).getAllByRole("combobox");
+    await expect(fields[0]).toHaveAccessibleName("Type");
+    await expect(fields[0]).toHaveDisplayValue("Strategy");
+  },
+};
+
+/** A Future state is chosen by its type, with a target date and without an objective. */
+export const SubmitsAFutureStateWithoutAnObjective: Story = {
+  play: async ({ args }) => {
+    const body = within(document.body);
+    await userEvent.selectOptions(body.getByRole("combobox", { name: "Type" }), "Future state");
+    await userEvent.type(body.getByLabelText("Strategy title"), "Certified platform");
+    await userEvent.type(body.getByLabelText("Target date"), "2027-06-30");
+    await userEvent.click(body.getByRole("button", { name: "Save" }));
+
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ title: "Certified platform", objective: "", strategy_type_id: "type-future-state", target_date: "2027-06-30" }), [], []
+    ));
+  },
+};
+
+export const SaveDisabledUntilTheTitleIsFilled: Story = {
   play: async () => {
     const body = within(document.body);
     await expect(body.getByRole("button", { name: "Save" })).toBeDisabled();
     await userEvent.type(body.getByLabelText("Strategy title"), "Lead the regional market");
-    await expect(body.getByRole("button", { name: "Save" })).toBeDisabled();
-    await userEvent.type(body.getByLabelText("Objective / strategic theme"), "Become the top provider.");
     await expect(body.getByRole("button", { name: "Save" })).toBeEnabled();
   },
 };
 
 export const EditExisting: Story = {
   args: {
-    initial: {
-      id: "strategy-1", scope: "project", organization_id: null, project_id: "project-1", unique_code: "STR-001", creator_id: "user-1",
-      is_archived: false, archived_at: null, archived_by: null, title: "Lead the regional market",
-      objective: "Become the top provider in our region.", current_state: "We are #3 in the region.",
-      desired_future_state: "We are #1 in the region.", rationale: "Market analysis shows a clear opening.",
-      expected_outcomes: "Revenue up 20%.", constraints: "Limited hiring budget.", measures_of_success: "Market share.",
-      priority: "high", time_horizon: "long_term", status: "draft", version_number: 1, is_locked: false,
-      created_at: "2026-01-10T09:00:00Z", updated_at: "2026-01-10T09:00:00Z",
-    } satisfies Strategy,
+    initial: buildStrategy({
+      current_state: "We are #3 in the region.", desired_future_state: "We are #1 in the region.",
+      rationale: "Market analysis shows a clear opening.", expected_outcomes: "Revenue up 20%.", constraints: "Limited hiring budget.",
+      measures_of_success: "Market share.", status: "draft", version_number: 1, is_locked: false,
+    }),
   },
   play: async () => {
     const body = within(document.body);
     await expect(body.getByRole("heading", { name: "Edit Lead the regional market" })).toBeInTheDocument();
     await expect(body.getByDisplayValue("We are #3 in the region.")).toBeInTheDocument();
     await expect(body.getByLabelText("Change note")).toBeInTheDocument();
+  },
+};
+
+/** An edit that leaves the type alone sends no type, so a record holding a type the project has since hidden keeps it. */
+export const EditKeepsTheTypeUnlessItIsChanged: Story = {
+  args: { initial: buildFutureState({ strategy_type_id: "type-hidden", strategy_type_name: "Vision" }) },
+  play: async ({ args }) => {
+    const body = within(document.body);
+    await expect(body.getByRole("combobox", { name: "Type" })).toHaveDisplayValue("Vision");
+    await userEvent.type(body.getByLabelText("Change note"), "Reworded");
+    await userEvent.click(body.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(args.onSave).toHaveBeenCalledWith(expect.objectContaining({ strategy_type_id: null, target_date: "2027-06-30" }), [], []));
   },
 };
 
@@ -85,11 +118,11 @@ export const LongErrorAndLongTitleKeepTheActionsReachable: Story = {
 export const LightTheme: Story = { ...CreateNew };
 export const DarkTheme: Story = { ...CreateNew, globals: { theme: "dark" } };
 
-/** The title and the objective block saving, and they are the marked fields. */
-export const TitleAndObjectiveAreMarkedRequired: Story = {
+/** Only the title blocks saving, and it is the one marked field: the objective is optional for every type. */
+export const OnlyTheTitleIsMarkedRequired: Story = {
   play: async () => {
     const root = within(document.body).getByRole("dialog");
-    await expect(requiredCaptions(root)).toEqual(["Title", "Objective / strategic theme"]);
+    await expect(requiredCaptions(root)).toEqual(["Title"]);
     await expect(within(root).getByRole("button", { name: "Save" })).toBeDisabled();
   },
 };

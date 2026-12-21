@@ -35,7 +35,7 @@ test.describe("Context & Strategy: Pain Point lifecycle and type vocabulary", ()
     const duplicatePainPointTitle = `Second report of the same problem ${suffix}`;
 
     // --- Disposable org + admin + project, via the API (same pattern as
-    // strategy-lifecycle.spec.ts/future-state-lifecycle.spec.ts).
+    // strategy-lifecycle.spec.ts).
     const serverAdminLoginResp = await page.request.post(`${API_BASE_URL}/api/v1/auth/login`, {
       data: { email: "admin@example.com", password: "ChangeMe123!" },
     });

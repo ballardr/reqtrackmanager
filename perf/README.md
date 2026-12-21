@@ -447,7 +447,7 @@ memory numbers are never gated in CI: they are read, from a run.
 
 ## Not built yet (tracked)
 
-- Attachments, organisation-owned records (an organisation-scoped strategy, future state, principle, persona,
+- Attachments, organisation-owned records (an organisation-scoped strategy, principle, persona,
   stakeholder or group) and a frontend page-load scenario at T2 and T3 (a Playwright-driven browser run) are not part of
   the generators or the first runner.
 - Statements run by a streamed response or by a utility command are not in `pgstat.csv` (DML only, by design).

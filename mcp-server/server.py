@@ -503,7 +503,7 @@ async def get_record_by_code(qualified_code: str, organization_id: str | None = 
 
     A qualified code is the project's `code` (from `list_projects` / `get_project`), a hyphen,
     then the record's own code. A record the organisation itself owns (a shared Persona,
-    Stakeholder, Stakeholder Group, Strategy, Future State or Guiding Principle) is qualified
+    Stakeholder, Stakeholder Group, Strategy or Guiding Principle) is qualified
     by the organisation's code instead (`ACME-PER-001`). Use it when a person quotes a code and you need the record's
     type, id and project; then call the tool for that type with the returned `id`.
 

@@ -10,7 +10,7 @@ Use the file picker at the bottom of a requirement's (or action's) Attachments c
 
 ## Commenting and editing comments
 
-Every record, whatever its type (Requirements, Change requests, Actions, Decisions, Strategies, Future states, Pain points, Guiding principles, Open questions, Personas, Stakeholders, Stakeholder needs, Engagements, Risks, Enhancement requests, Traceability exceptions, and the System Architecture and Workflow Capture records), has the same **Comments** card for informal back-and-forth, distinct from the formal change log. Comments are Markdown.
+Every record, whatever its type (Requirements, Change requests, Actions, Decisions, Strategies, Pain points, Guiding principles, Open questions, Personas, Stakeholders, Stakeholder needs, Engagements, Risks, Enhancement requests, Traceability exceptions, and the System Architecture and Workflow Capture records), has the same **Comments** card for informal back-and-forth, distinct from the formal change log. Comments are Markdown.
 
 - **Attach a file** with the paperclip icon while writing a comment, or while editing your own comment; there is no way to attach a file to someone else's comment.
 - **Edit comment** changes your own comment; an edited comment shows "(edited)" next to its timestamp.

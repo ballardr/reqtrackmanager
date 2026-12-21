@@ -1,9 +1,9 @@
 /**
  * Module: modules/context_strategy/api
  *
- * Thin wrapper functions over `api` (frontend/src/api/client.ts) for every Strategy, Future State, Pain Point, Guiding
+ * Thin wrapper functions over `api` (frontend/src/api/client.ts) for every Strategy, Pain Point, Guiding
  * Principle and Open Question endpoint of `backend/app/modules/context_strategy/{router,project_router}.py`, as
- * `modules/decisions/api.ts` does for its module. See `buildFutureStateApi`, `buildGuidingPrincipleApi` and
+ * `modules/decisions/api.ts` does for its module. See `buildGuidingPrincipleApi` and
  * `projectOpenQuestionApi` for why each is a factory or a flat object.
  *
  * Strategy's backend gives every endpoint an identical organisation- and project-scoped twin (same schemas, suffixes
@@ -20,11 +20,6 @@ import type {
   ContextStrategyLink,
   EffectivePainPointType,
   OrgPainPointSubmissionSettings,
-  FutureState,
-  FutureStateComment,
-  FutureStateFieldValues,
-  FutureStateLinkKind,
-  FutureStateVersion,
   GuidingPrinciple,
   GuidingPrincipleComment,
   GuidingPrincipleFieldValues,
@@ -47,10 +42,12 @@ import type {
   PainPointSubmissionSettings,
   PainPointTypeDefinition,
   ProjectPainPointType,
+  EffectiveStrategyType,
   Strategy,
   StrategyComment,
   StrategyFieldValues,
   StrategyLinkKind,
+  StrategyTypeDefinition,
   StrategyVersion,
 } from "./types";
 
@@ -179,129 +176,53 @@ export const projectStrategyApi = buildStrategyApi(projectBase);
  * `organization_id`. */
 export const orgStrategyApi = buildStrategyApi(orgBase);
 
-// --- Future State ------------------------------------------------
+// --- Strategy types ---------------------------------------------
 
-export interface FutureStateListFilters extends TagListFilters, ScopeListFilters {
-  include_archived?: boolean;
-}
+/** The organisation's list of Strategy types (`/strategy-types` on the organisation's router). */
+export const orgStrategyTypeApi = {
+  list(organizationId: string) {
+    return api.get<StrategyTypeDefinition[]>(`${orgBase(organizationId)}/strategy-types`);
+  },
+  create(organizationId: string, name: string, _text?: string, extras?: { code_prefix?: string | null }) {
+    return api.post<StrategyTypeDefinition>(`${orgBase(organizationId)}/strategy-types`, { name, code_prefix: extras?.code_prefix ?? null });
+  },
+  move(organizationId: string, typeId: string, direction: "up" | "down") {
+    return api.post<StrategyTypeDefinition>(`${orgBase(organizationId)}/strategy-types/${typeId}/move`, { direction });
+  },
+  update(organizationId: string, typeId: string, values: { name?: string; is_active?: boolean; code_prefix?: string | null }) {
+    return api.patch<StrategyTypeDefinition>(`${orgBase(organizationId)}/strategy-types/${typeId}`, values);
+  },
+  delete(organizationId: string, typeId: string) {
+    return api.delete<void>(`${orgBase(organizationId)}/strategy-types/${typeId}`);
+  },
+};
 
-/**
- * A sibling factory to `buildStrategyApi`, not a reuse: the endpoint shapes are identical, but the field list differs
- * (no `priority` or `time_horizon`; adds `target_date`), and one factory generic over both field shapes would need
- * TypeScript generics through every payload type to save one ~130-line function. It is parameterised the same way
- * (`base: (id: string) => string`) and points at `/future-states`.
- *
- * `target_date` needs no "explicitly set" flag on the client: `FutureStateUpdate` is a full-replace payload and the
- * router always passes `target_date_explicitly_set=True` for a `PUT` (`project_router.py`
- * `update_project_future_state`), so `update()` sends a date string to set it and `null` to clear it.
- */
-function buildFutureStateApi(base: (id: string) => string) {
-  return {
-    // --- CRUD ---------------------------------------------------------------
-    list(id: string, filters: FutureStateListFilters = {}) {
-      const query = listQuery(filters);
-      return api.get<FutureState[]>(`${base(id)}/future-states${query}`);
-    },
-    create(id: string, values: Omit<FutureStateFieldValues, "change_note">) {
-      return api.post<FutureState>(`${base(id)}/future-states`, values);
-    },
-    get(id: string, futureStateId: string) {
-      return api.get<FutureState>(`${base(id)}/future-states/${futureStateId}`);
-    },
-    update(id: string, futureStateId: string, values: FutureStateFieldValues) {
-      return api.put<FutureState>(`${base(id)}/future-states/${futureStateId}`, values);
-    },
-    listVersions(id: string, futureStateId: string) {
-      return api.get<FutureStateVersion[]>(`${base(id)}/future-states/${futureStateId}/versions`);
-    },
-    archive(id: string, futureStateId: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/archive`);
-    },
-    unarchive(id: string, futureStateId: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/unarchive`);
-    },
-
-    // --- Lifecycle transitions ------------------------------------------------
-    propose(id: string, futureStateId: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/propose`);
-    },
-    submitForReview(id: string, futureStateId: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/submit-for-review`);
-    },
-    sendBack(id: string, futureStateId: string, comment: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/send-back`, { comment });
-    },
-    approve(id: string, futureStateId: string, comment?: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/approve`, { comment: comment || null });
-    },
-    activate(id: string, futureStateId: string, comment?: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/activate`, { comment: comment || null });
-    },
-    supersede(id: string, futureStateId: string, comment?: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/supersede`, { comment: comment || null });
-    },
-    retire(id: string, futureStateId: string, comment?: string) {
-      return api.post<FutureState>(`${base(id)}/future-states/${futureStateId}/retire`, { comment: comment || null });
-    },
-
-    // --- Comments ---------------------------------------------------------
-    listComments(id: string, futureStateId: string) {
-      return api.get<FutureStateComment[]>(`${base(id)}/future-states/${futureStateId}/comments`);
-    },
-    addComment(id: string, futureStateId: string, body: string) {
-      return api.post<FutureStateComment>(`${base(id)}/future-states/${futureStateId}/comments`, { body });
-    },
-    editComment(id: string, futureStateId: string, commentId: string, body: string) {
-      return api.patch<FutureStateComment>(`${base(id)}/future-states/${futureStateId}/comments/${commentId}`, { body });
-    },
-    uploadCommentAttachment(id: string, futureStateId: string, commentId: string, file: File) {
-      return api.postFile<FileAsset>(`${base(id)}/future-states/${futureStateId}/comments/${commentId}/files`, file);
-    },
-    removeCommentAttachment(id: string, futureStateId: string, commentId: string, fileId: string) {
-      return api.delete<void>(`${base(id)}/future-states/${futureStateId}/comments/${commentId}/files/${fileId}`);
-    },
-    deleteComment(id: string, futureStateId: string, commentId: string) {
-      return api.delete<void>(`${base(id)}/future-states/${futureStateId}/comments/${commentId}`);
-    },
-    reactToComment(id: string, futureStateId: string, commentId: string, reacted: boolean) {
-      const url = `${base(id)}/future-states/${futureStateId}/comments/${commentId}/reaction`;
-      return reacted ? api.put<void>(url) : api.delete<void>(url);
-    },
-
-    // --- Direct file attachments -------------------------------------------
-    listFiles(id: string, futureStateId: string) {
-      return api.get<FileAsset[]>(`${base(id)}/future-states/${futureStateId}/files`);
-    },
-    uploadFile(id: string, futureStateId: string, file: File) {
-      return api.postFile<FileAsset>(`${base(id)}/future-states/${futureStateId}/files`, file);
-    },
-    unlinkFile(id: string, futureStateId: string, fileId: string) {
-      return api.delete<void>(`${base(id)}/future-states/${futureStateId}/files/${fileId}`);
-    },
-
-    // --- Relationships -------------------------------------------
-    listRelationships(id: string, futureStateId: string) {
-      return api.get<ContextStrategyLink[]>(`${base(id)}/future-states/${futureStateId}/relationships`);
-    },
-    createRelationship(id: string, futureStateId: string, kind: FutureStateLinkKind, targetId: string) {
-      return api.post<ContextStrategyLink>(`${base(id)}/future-states/${futureStateId}/relationships`, {
-        kind, target_id: targetId,
-      });
-    },
-    createSupersessionLink(id: string, futureStateId: string, oldFutureStateId: string, comment?: string) {
-      return api.post<ContextStrategyLink>(`${base(id)}/future-states/${futureStateId}/supersessions`, {
-        old_future_state_id: oldFutureStateId, comment: comment || null,
-      });
-    },
-  };
-}
-
-/** Every Future State endpoint, project-scoped — `id` parameters below are a
- * `project_id`. */
-export const projectFutureStateApi = buildFutureStateApi(projectBase);
-/** Every Future State endpoint, org-scoped — `id` parameters below are an
- * `organization_id`. */
-export const orgFutureStateApi = buildFutureStateApi(orgBase);
+/** A project's view of the Strategy types: the effective list, its own additions and overrides, hiding an organisation type and restoring it. */
+export const projectStrategyTypeApi = {
+  list(projectId: string) {
+    return api.get<EffectiveStrategyType[]>(`${projectBase(projectId)}/strategy-types`);
+  },
+  createLocal(projectId: string, name: string, displayOrder?: number, _text?: string, extras?: { code_prefix?: string | null }) {
+    return api.post<unknown>(`${projectBase(projectId)}/strategy-types`, {
+      name, display_order: displayOrder ?? null, code_prefix: extras?.code_prefix ?? null,
+    });
+  },
+  override(
+    projectId: string, typeRefId: string,
+    values: { name?: string | null; display_order?: number | null; is_enabled?: boolean | null; code_prefix?: string | null },
+  ) {
+    return api.put<unknown>(`${projectBase(projectId)}/strategy-types/${typeRefId}`, values);
+  },
+  delete(projectId: string, typeRefId: string) {
+    return api.delete<void>(`${projectBase(projectId)}/strategy-types/${typeRefId}`);
+  },
+  listHidden(projectId: string) {
+    return api.get<HiddenDefinition[]>(`${projectBase(projectId)}/strategy-types/hidden`);
+  },
+  restore(projectId: string, orgTypeIds?: string[]) {
+    return api.post<unknown>(`${projectBase(projectId)}/strategy-types/restore`, { org_type_ids: orgTypeIds ?? null });
+  },
+};
 
 // --- Pain Point --------------------------------------------------
 //

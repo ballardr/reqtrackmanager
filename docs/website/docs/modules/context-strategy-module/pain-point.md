@@ -4,7 +4,7 @@ sidebar_position: 17
 
 # Pain Point
 
-A **Pain Point** records a problem, deficiency, or improvement opportunity motivating a [Strategy](./strategy.md) or Requirement — with a source, its impact, supporting evidence, and a configurable type. Unlike Strategy, Future State, and Guiding Principle, a Pain Point is **project-scoped only** — there is no organisation-scoped equivalent. By default **Pain Point Managers** submit them, and ordinary requests are raised as [Enhancement Requests](../product-feedback-module/enhancement-request.md) instead. A project or organisation can [allow any project member to submit](#who-can-submit), which is the broad creation model: any member raises a Pain Point and attaches evidence files. The **Pain Point Manager** role is always needed to triage, decide, reclassify, or manage the type vocabulary (see [Roles](#roles) below).
+A **Pain Point** records a problem, deficiency, or improvement opportunity motivating a [Strategy](./strategy.md) or Requirement — with a source, its impact, supporting evidence, and a configurable type. Unlike Strategy and Guiding Principle, a Pain Point is **project-scoped only** — there is no organisation-scoped equivalent. By default **Pain Point Managers** submit them, and ordinary requests are raised as [Enhancement Requests](../product-feedback-module/enhancement-request.md) instead. A project or organisation can [allow any project member to submit](#who-can-submit), which is the broad creation model: any member raises a Pain Point and attaches evidence files. The **Pain Point Manager** role is always needed to triage, decide, reclassify, or manage the type vocabulary (see [Roles](#roles) below).
 
 | A project's Pain Points |
 | --- |
@@ -55,7 +55,7 @@ stateDiagram-v2
 
 A project may turn **Triaged** off: a Pain Point then goes from Submitted straight to Accepted, and Reject and Mark duplicate are available at Submitted. See [Lifecycles](../../core-features/lifecycles.md).
 
-A genuinely **branching** lifecycle, unlike Strategy/Future State/Guiding Principle's linear-chain-plus-terminal-branch shape — `Triaged` has three legal next states, not one.
+A genuinely **branching** lifecycle, unlike Strategy/Guiding Principle's linear-chain-plus-terminal-branch shape — `Triaged` has three legal next states, not one.
 
 **Content lock:** only the three terminal states lock — **Rejected**, **Withdrawn** and **Completed**. `Accepted` and `Addressed` stay unlocked, deliberately, since a Pain Point Manager may still need to reassign its owner or adjust its priority while work is genuinely in progress.
 
@@ -86,10 +86,10 @@ A project follows its own setting; otherwise its parent project's, then the orga
 | Drives | Strategy | Is driven by |
 | Motivates | Requirement | Is motivated by |
 | Raises | Open Question | Is raised by |
-| Related to *(untyped)* | Future State | — |
+| Related to *(untyped)* | Strategy (of type Future state) | — |
 | Duplicate of | Pain Point (another one) | Is duplicated by |
 
-A Pain Point has no supersession concept (unlike Strategy/Future State/Guiding Principle) — a Pain Point believed obsolete is instead recorded with the **Duplicate of** relationship above, as the screenshot at the top of this page shows. Creating a relationship from a Pain Point requires the **Pain Point Manager** role. See [Relationships → Cross-artefact relationships](./relationships-and-types.md#cross-artefact-relationships) for the full picture across all five artefact types.
+A Pain Point has no supersession concept (unlike Strategy/Guiding Principle) — a Pain Point believed obsolete is instead recorded with the **Duplicate of** relationship above, as the screenshot at the top of this page shows. Creating a relationship from a Pain Point requires the **Pain Point Manager** role. See [Relationships → Cross-artefact relationships](./relationships-and-types.md#cross-artefact-relationships) for the full picture across all five artefact types.
 
 `Pain Point → Addresses → Decision` is reserved but not yet built — see [Relationships → Reserved relationship types](./relationships-and-types.md#reserved-relationship-types-not-yet-available).
 

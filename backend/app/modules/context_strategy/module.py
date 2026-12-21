@@ -1,7 +1,7 @@
 """
 Module: modules.context_strategy.module
 
-Registers Context & Strategy (Strategy, Future State, Pain Point, Guiding
+Registers Context & Strategy (Strategy, Pain Point, Guiding
 Principle, Open Question) through `MODULE_DEFINITION`: one sub-component and
 artefact type each, module roles, routers, org-creation seeding, the
 `pain_point` scoring scheme, reports and project-scoped MCP tools (approvals
@@ -18,7 +18,7 @@ from sqlalchemy.orm import Session
 
 from app.modules.context_strategy import activity_links as _activity_links
 from app.modules.context_strategy import export as bundle_export
-from app.modules.context_strategy._shared import FUTURE_STATE_APPROVE_PERMISSION as _FUTURE_STATE_APPROVE_PERMISSION
+from app.modules.context_strategy import strategy_types
 from app.modules.context_strategy._shared import (
     GUIDING_PRINCIPLE_APPROVE_PERMISSION as _GUIDING_PRINCIPLE_APPROVE_PERMISSION,
 )
@@ -31,12 +31,10 @@ from app.modules.context_strategy.lifecycles import LIFECYCLES
 from app.modules.context_strategy.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
 from app.modules.context_strategy.models import GuidingPrincipleVersion, OpenQuestion, PainPoint
 from app.modules.context_strategy.perf_dataset import (
-    FUTURE_STATE,
     GUIDING_PRINCIPLE,
     OPEN_QUESTION,
     PAIN_POINT,
     STRATEGY,
-    generate_future_states,
     generate_guiding_principles,
     generate_open_questions,
     generate_pain_points,
@@ -52,8 +50,6 @@ from app.modules.context_strategy.scaling_probes import SCALING_PROBES
 from app.modules.context_strategy.scoring import PAIN_POINT_SCORING_SCHEME
 from app.modules.context_strategy.search import SEARCH_PROVIDERS
 from app.modules.context_strategy.service import (
-    FUTURE_STATE_ARTEFACT_TYPE,
-    FUTURE_STATE_CODE_PREFIX,
     GUIDING_PRINCIPLE_ARTEFACT_TYPE,
     GUIDING_PRINCIPLE_CODE_PREFIX,
     LINK_TYPE_SEEDS,
@@ -77,6 +73,7 @@ from app.modules.registry import (
     NavGroup,
     PerfDatasetGenerator,
     PrincipalReference,
+    RetiredArtefactType,
     SeedHook,
 )
 from app.modules.seams import ReviewDateSchedule
@@ -100,7 +97,7 @@ def _comment_param(description: str, *, required: bool = False) -> dict:
     return {"name": "comment", "type": "string", "required": required, "in": "body", "description": description}
 
 
-# Strategies, Future states and Guiding principles share one rail entry and one tab strip.
+# Strategies and Guiding principles share one rail entry and one tab strip.
 _STRATEGY_GROUP = NavGroup(key="strategy", label="Strategy", order=0)
 
 
@@ -149,7 +146,6 @@ def resolve_file_owner_project_id(db: Session, file_id: UUID) -> UUID | None:
     project-scoped resolver matches first, else `None`. Org-scoped records
     are not resolved here. Imported lazily to avoid an import cycle."""
     from app.modules.context_strategy.service import (
-        resolve_future_state_file_project_id,
         resolve_guiding_principle_file_project_id,
         resolve_open_question_file_project_id,
         resolve_pain_point_file_project_id,
@@ -157,9 +153,6 @@ def resolve_file_owner_project_id(db: Session, file_id: UUID) -> UUID | None:
     )
 
     project_id = resolve_strategy_file_project_id(db, file_id)
-    if project_id is not None:
-        return project_id
-    project_id = resolve_future_state_file_project_id(db, file_id)
     if project_id is not None:
         return project_id
     project_id = resolve_pain_point_file_project_id(db, file_id)
@@ -173,18 +166,18 @@ def resolve_file_owner_project_id(db: Session, file_id: UUID) -> UUID | None:
 
 def _seed_org_defaults(db: Session, organization_id: UUID) -> None:
     """This module's `ModuleDefinition.on_org_created` hook: seeds the
-    organisation's default Market/User/Operator Pain point types (§6.2).
-    Imported lazily to avoid an import cycle with `get_router()`."""
+    organisation's default Market/User/Operator Pain point types (§6.2) and its Strategy types (Strategy and
+    Future state). Imported lazily to avoid an import cycle with `get_router()`."""
     from app.modules.context_strategy.service import seed_default_pain_point_types
 
     seed_default_pain_point_types(db, organization_id)
+    strategy_types.seed_org_defaults(db, organization_id)
 
 
 # Artefact name to its hyphenated URL segment; a mechanical `f"{name}s"` would
-# give "strategys" and "future_states".
+# give "strategys".
 _URL_SEGMENT: dict[str, str] = {
     "strategy": "strategies",
-    "future_state": "future-states",
     "pain_point": "pain-points",
     "guiding_principle": "guiding-principles",
     "open_question": "open-questions",
@@ -208,26 +201,19 @@ def _lifecycle_tool(
 
 _STRATEGY_CREATE_UPDATE_PARAMS = [
     {"name": "title", "type": "string", "required": True, "in": "body", "description": "Short display title."},
-    {"name": "objective", "type": "string", "required": True, "in": "body", "description": "The Strategy's objective/strategic theme."},
+    {"name": "strategy_type_id", "type": "uuid", "required": False, "in": "body",
+     "description": "The Strategy's type: an `id` from `context_strategy_list_strategy_types`; the project's default type when omitted."},
+    {"name": "objective", "type": "string", "required": False, "in": "body", "description": "The Strategy's objective/strategic theme."},
     {"name": "current_state", "type": "string", "required": False, "in": "body", "description": "Short current-state text."},
     {"name": "desired_future_state", "type": "string", "required": False, "in": "body", "description": "Short desired-future-state text."},
     {"name": "rationale", "type": "string", "required": False, "in": "body", "description": "Why this Strategy exists."},
     {"name": "expected_outcomes", "type": "string", "required": False, "in": "body", "description": "Expected outcomes."},
     {"name": "constraints", "type": "string", "required": False, "in": "body", "description": "Known constraints."},
     {"name": "measures_of_success", "type": "string", "required": False, "in": "body", "description": "How success will be measured."},
+    {"name": "target_date", "type": "string", "required": False, "in": "body", "description": "ISO date the desired state is targeted, if known."},
+    {"name": "assumptions", "type": "string", "required": False, "in": "body", "description": "Assumptions the Strategy relies on."},
     {"name": "priority", "type": "string", "required": False, "in": "body", "description": "One of: low, medium, high."},
     {"name": "time_horizon", "type": "string", "required": False, "in": "body", "description": "One of: short_term, medium_term, long_term."},
-]
-
-_FUTURE_STATE_CREATE_UPDATE_PARAMS = [
-    {"name": "title", "type": "string", "required": True, "in": "body", "description": "Short display title."},
-    {"name": "current_state", "type": "string", "required": False, "in": "body", "description": "Current state text."},
-    {"name": "desired_state", "type": "string", "required": False, "in": "body", "description": "Desired state text."},
-    {"name": "target_date", "type": "string", "required": False, "in": "body", "description": "ISO date this Future State targets, if known."},
-    {"name": "outcomes", "type": "string", "required": False, "in": "body", "description": "Expected outcomes."},
-    {"name": "success_measures", "type": "string", "required": False, "in": "body", "description": "How success will be measured."},
-    {"name": "constraints", "type": "string", "required": False, "in": "body", "description": "Known constraints."},
-    {"name": "assumptions", "type": "string", "required": False, "in": "body", "description": "Assumptions this Future State relies on."},
 ]
 
 _PAIN_POINT_CREATE_PARAMS = [
@@ -309,13 +295,11 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             params=[_PROJECT_ID_PARAM, _id_param("strategy", "The Strategy to fetch.")],
         ),
         McpToolDefinition(
-            name="list_future_states", description="Lists a project's Future States.", method="GET",
-            path_template=f"{_PROJECT_ROUTER_PREFIX}/future-states", params=[_PROJECT_ID_PARAM],
-        ),
-        McpToolDefinition(
-            name="get_future_state", description="Fetches a single Future State.", method="GET",
-            path_template=f"{_PROJECT_ROUTER_PREFIX}/future-states/{{future_state_id}}",
-            params=[_PROJECT_ID_PARAM, _id_param("future_state", "The Future State to fetch.")],
+            name="list_strategy_types",
+            description="Lists the Strategy types a project can use (its own, else its parent's, else the organisation's), "
+            "with the `id` to pass as `strategy_type_id` when creating or editing a Strategy. A disabled type is listed but "
+            "cannot be chosen.",
+            method="GET", path_template=f"{_PROJECT_ROUTER_PREFIX}/strategy-types", params=[_PROJECT_ID_PARAM],
         ),
         McpToolDefinition(
             name="list_pain_points", description="Lists a project's Pain Points.", method="GET",
@@ -356,11 +340,6 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             params=[_PROJECT_ID_PARAM, _id_param("strategy", "The Strategy whose relationships to list.")],
         ),
         McpToolDefinition(
-            name="list_future_state_relationships", description="Lists a Future State's relationship links.", method="GET",
-            path_template=f"{_PROJECT_ROUTER_PREFIX}/future-states/{{future_state_id}}/relationships",
-            params=[_PROJECT_ID_PARAM, _id_param("future_state", "The Future State whose relationships to list.")],
-        ),
-        McpToolDefinition(
             name="list_pain_point_relationships", description="Lists a Pain Point's relationship links.", method="GET",
             path_template=f"{_PROJECT_ROUTER_PREFIX}/pain-points/{{pain_point_id}}/relationships",
             params=[_PROJECT_ID_PARAM, _id_param("pain_point", "The Pain Point whose relationships to list.")],
@@ -387,20 +366,6 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             method="PUT", merge=True,
             path_template=f"{_PROJECT_ROUTER_PREFIX}/strategies/{{strategy_id}}",
             params=[_PROJECT_ID_PARAM, _id_param("strategy", "The Strategy to update."), *_STRATEGY_CREATE_UPDATE_PARAMS, _CHANGE_NOTE_PARAM],
-        ),
-        McpToolDefinition(
-            name="create_future_state", description="Creates a new Future State in Draft status.", method="POST",
-            path_template=f"{_PROJECT_ROUTER_PREFIX}/future-states",
-            params=[_PROJECT_ID_PARAM, *_FUTURE_STATE_CREATE_UPDATE_PARAMS],
-        ),
-        McpToolDefinition(
-            name="update_future_state",
-            description="Edits a Future State's content, creating a new version.",
-            method="PUT", merge=True, path_template=f"{_PROJECT_ROUTER_PREFIX}/future-states/{{future_state_id}}",
-            params=[
-                _PROJECT_ID_PARAM, _id_param("future_state", "The Future State to update."),
-                *_FUTURE_STATE_CREATE_UPDATE_PARAMS, _CHANGE_NOTE_PARAM,
-            ],
         ),
         McpToolDefinition(
             name="create_pain_point",
@@ -483,7 +448,9 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             params=[
                 _PROJECT_ID_PARAM, _id_param("strategy", "The Strategy that is the relationship's source."),
                 {"name": "kind", "type": "string", "required": True, "in": "body",
-                 "description": "One of: drives_requirement, defines_future_state, requires_resolution_of_open_question, contributes_to_strategy."},
+                 "description": "One of: drives_requirement, defines_future_state, requires_resolution_of_open_question, "
+                                "contributes_to_strategy, related_to_pain_point, related_to_requirement, "
+                                "related_to_guiding_principle."},
                 {"name": "target_id", "type": "uuid", "required": True, "in": "body", "description": "The target artefact's id."},
             ],
         ),
@@ -495,27 +462,6 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
                 _PROJECT_ID_PARAM, _id_param("strategy", "The new (superseding) Strategy."),
                 {"name": "old_strategy_id", "type": "uuid", "required": True, "in": "body", "description": "The Strategy being superseded."},
                 _comment_param("Optional comment recorded on the superseded Strategy's transition."),
-            ],
-        ),
-        McpToolDefinition(
-            name="create_future_state_relationship",
-            description="Creates an untyped 'related to' relationship from a Future State to another artefact (kind determines the target type).",
-            method="POST", path_template=f"{_PROJECT_ROUTER_PREFIX}/future-states/{{future_state_id}}/relationships",
-            params=[
-                _PROJECT_ID_PARAM, _id_param("future_state", "The Future State that is the relationship's source."),
-                {"name": "kind", "type": "string", "required": True, "in": "body",
-                 "description": "One of: related_to_pain_point, related_to_requirement, related_to_guiding_principle."},
-                {"name": "target_id", "type": "uuid", "required": True, "in": "body", "description": "The target artefact's id."},
-            ],
-        ),
-        McpToolDefinition(
-            name="create_future_state_supersession",
-            description="Records that this Future State supersedes another (in the same organisation), transitioning the old one to Superseded.",
-            method="POST", path_template=f"{_PROJECT_ROUTER_PREFIX}/future-states/{{future_state_id}}/supersessions",
-            params=[
-                _PROJECT_ID_PARAM, _id_param("future_state", "The new (superseding) Future State."),
-                {"name": "old_future_state_id", "type": "uuid", "required": True, "in": "body", "description": "The Future State being superseded."},
-                _comment_param("Optional comment recorded on the superseded Future State's transition."),
             ],
         ),
         McpToolDefinition(
@@ -588,33 +534,6 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             "The Strategy to activate.",
         ),
         _lifecycle_tool(
-            "propose_future_state", "Moves a Future State from Draft to Proposed.", "future_state", "propose",
-            "The Future State to propose.",
-        ),
-        _lifecycle_tool(
-            "submit_future_state_for_review", "Moves a Future State from Proposed to Under Review.",
-            "future_state", "submit-for-review", "The Future State to submit.",
-        ),
-        _lifecycle_tool(
-            "send_future_state_back", "Sends a Future State back to Draft for rework.", "future_state",
-            "send-back", "The Future State to send back.", comment_required=True,
-            comment_description="Required: why this Future State is being sent back.",
-        ),
-        _lifecycle_tool(
-            "supersede_future_state",
-            "Marks a Future State Superseded (plain status transition — use create_future_state_supersession "
-            "to also record which Future State replaces it).",
-            "future_state", "supersede", "The Future State to supersede.",
-        ),
-        _lifecycle_tool(
-            "retire_future_state", "Retires a Future State.", "future_state", "retire",
-            "The Future State to retire.",
-        ),
-        _lifecycle_tool(
-            "activate_future_state", "Activates an approved Future State.", "future_state", "activate",
-            "The Future State to activate.",
-        ),
-        _lifecycle_tool(
             "propose_guiding_principle", "Moves a Guiding Principle from Draft to Proposed.",
             "guiding_principle", "propose", "The Guiding Principle to propose.",
         ),
@@ -668,10 +587,6 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
             "approve", "The Strategy to approve.",
         ),
         _lifecycle_tool(
-            "approve_future_state", "Formally approves a Future State (Under Review -> Approved).",
-            "future_state", "approve", "The Future State to approve.",
-        ),
-        _lifecycle_tool(
             "activate_guiding_principle", "Activates an approved Guiding Principle.", "guiding_principle",
             "activate", "The Guiding Principle to activate.",
         ),
@@ -693,17 +608,17 @@ def _build_mcp_tools() -> tuple[McpToolDefinition, ...]:
 
 def _artefact_ids_in_organization(db: Session, organization_id: UUID) -> set[UUID]:
     """`ModuleDefinition.artefact_ids_in_organization`: every Strategy,
-    Future State, Pain Point, Guiding Principle and Open Question in the
+    Pain Point, Guiding Principle and Open Question in the
     organisation, org-scoped or in one of its projects, for org deletion's
     polymorphic cleanup."""
     from sqlalchemy import or_, select
 
     from app.models.project import Project
-    from app.modules.context_strategy.models import FutureState, GuidingPrinciple, OpenQuestion, PainPoint, Strategy
+    from app.modules.context_strategy.models import GuidingPrinciple, OpenQuestion, PainPoint, Strategy
 
     project_ids = select(Project.id).where(Project.organization_id == organization_id)
     ids: set[UUID] = set()
-    for model in (Strategy, FutureState, GuidingPrinciple):
+    for model in (Strategy, GuidingPrinciple):
         ids.update(db.scalars(select(model.id).where(
             or_(model.organization_id == organization_id, model.project_id.in_(project_ids))
         )).all())
@@ -718,7 +633,7 @@ _MCP_GUIDANCE = (Path(__file__).parent / "mcp_guidance.md").read_text(encoding="
 #: The approved-record types that carry a review date; a withdrawn one is no longer reviewed.
 REVIEW_DATES = {
     artefact_type: ReviewDateSchedule()
-    for artefact_type in (STRATEGY_ARTEFACT_TYPE, FUTURE_STATE_ARTEFACT_TYPE, GUIDING_PRINCIPLE_ARTEFACT_TYPE)
+    for artefact_type in (STRATEGY_ARTEFACT_TYPE, GUIDING_PRINCIPLE_ARTEFACT_TYPE)
 }
 
 
@@ -728,9 +643,9 @@ MODULE_DEFINITION = ModuleDefinition(
     name="Context & Strategy",
     description=(
         "Record organisation and project Strategy — objective, current/desired future state, rationale, "
-        "expected outcomes, constraints, and measures of success — plus a standalone Future State artefact "
-        "(current state, desired state, target date, outcomes, success measures, constraints, assumptions) — "
-        "both with a formal review/approval lifecycle. Also records project-scoped Pain Points (problems, "
+        "expected outcomes, constraints, measures of success, target date and assumptions — with a configurable "
+        "Strategy type list (a Future state is a Strategy of that type) and a formal review/approval lifecycle. "
+        "Also records project-scoped Pain Points (problems, "
         "deficiencies, and improvement opportunities) with a configurable, org-shared type vocabulary and a "
         "branching triage lifecycle, and organisation- or project-scoped Guiding Principles (name, principle "
         "statement, rationale, priority, owner) with their own review/approval lifecycle and full version "
@@ -747,6 +662,17 @@ MODULE_DEFINITION = ModuleDefinition(
     get_project_router=get_project_router,
     resolve_file_owner_project_id=resolve_file_owner_project_id,
     on_org_created=_seed_org_defaults,
+    record_subtypes={STRATEGY_ARTEFACT_TYPE: strategy_types.record_subtypes},
+    record_subtype_options={STRATEGY_ARTEFACT_TYPE: strategy_types.subtype_options},
+    subtype_providers={STRATEGY_ARTEFACT_TYPE: strategy_types.subtype_names},
+    retired_artefact_types={
+        "future_state": RetiredArtefactType(
+            into=STRATEGY_ARTEFACT_TYPE, subtype=strategy_types.FUTURE_STATE_TYPE_NAME, subtype_field="strategy_type",
+            renamed_fields={
+                "desired_state": "desired_future_state", "outcomes": "expected_outcomes", "success_measures": "measures_of_success",
+            },
+        ),
+    },
     org_bundle_hooks=ModuleOrgBundleHooks(
         export=bundle_export.export_org_data, import_=bundle_export.import_org_data,
         export_files=bundle_export.export_org_files, import_records=bundle_export.import_org_records,
@@ -756,9 +682,10 @@ MODULE_DEFINITION = ModuleDefinition(
         import_late=bundle_export.import_late_project_data,
         template_configuration_keys=frozenset({
             "pain_point_project_types", "pain_point_submission_policy", "pain_point_hidden_org_types", "pain_point_scoring_definitions",
+            "strategy_project_types", "strategy_hidden_org_types",
         }),
         template_record_keys=frozenset({
-            "strategies", "future_states", "guiding_principles", "pain_points", "open_questions", "context_strategy_links",
+            "strategies", "guiding_principles", "pain_points", "open_questions", "context_strategy_links",
         }),
         template_reset=bundle_export.reset_for_template,
     ),
@@ -776,13 +703,6 @@ MODULE_DEFINITION = ModuleDefinition(
         nav_group=_STRATEGY_GROUP,
         additional_nav_entries=(
             ModuleNavEntry(
-                nav_label="Future states",
-                nav_path=f"/projects/{{project_id}}/modules/{CONTEXT_STRATEGY_MODULE_KEY}/future-states",
-                nav_icon="telescope",
-                sub_component="future_state",
-                group=NavGroup(key="strategy", label="Strategy", order=1),
-            ),
-            ModuleNavEntry(
                 nav_label="Pain points",
                 nav_path=f"/projects/{{project_id}}/modules/{CONTEXT_STRATEGY_MODULE_KEY}/pain-points",
                 nav_icon="alert-triangle",
@@ -793,7 +713,7 @@ MODULE_DEFINITION = ModuleDefinition(
                 nav_path=f"/projects/{{project_id}}/modules/{CONTEXT_STRATEGY_MODULE_KEY}/guiding-principles",
                 nav_icon="anchor",
                 sub_component="guiding_principle",
-                group=NavGroup(key="strategy", label="Strategy", order=2),
+                group=NavGroup(key="strategy", label="Strategy", order=1),
             ),
             ModuleNavEntry(
                 nav_label="Open questions",
@@ -805,8 +725,7 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     artefact_types=(
-        STRATEGY_ARTEFACT_TYPE, FUTURE_STATE_ARTEFACT_TYPE, PAIN_POINT_ARTEFACT_TYPE, GUIDING_PRINCIPLE_ARTEFACT_TYPE,
-        OPEN_QUESTION_ARTEFACT_TYPE,
+        STRATEGY_ARTEFACT_TYPE, PAIN_POINT_ARTEFACT_TYPE, GUIDING_PRINCIPLE_ARTEFACT_TYPE, OPEN_QUESTION_ARTEFACT_TYPE,
     ),
     artefact_ids_in_organization=_artefact_ids_in_organization,
     reports=REPORT_DEFINITIONS,
@@ -825,7 +744,7 @@ MODULE_DEFINITION = ModuleDefinition(
     scaling_probes=SCALING_PROBES,
     lifecycles=LIFECYCLES,
     approved_change={
-        "strategy": "new_version", "future_state": "new_version", "guiding_principle": "new_version",
+        "strategy": "new_version", "guiding_principle": "new_version",
         "pain_point": "in_place", "open_question": "in_place",
     },
     seed_hooks=(
@@ -843,22 +762,20 @@ MODULE_DEFINITION = ModuleDefinition(
     perf_generators={
         STRATEGY: PerfDatasetGenerator(generate=generate_strategies, order=155),
         PAIN_POINT: PerfDatasetGenerator(generate=generate_pain_points, order=150),
-        FUTURE_STATE: PerfDatasetGenerator(generate=generate_future_states, order=170),
         GUIDING_PRINCIPLE: PerfDatasetGenerator(generate=generate_guiding_principles, order=175),
         OPEN_QUESTION: PerfDatasetGenerator(generate=generate_open_questions, order=180),
     },
     default_code_prefixes={
-        STRATEGY_ARTEFACT_TYPE: STRATEGY_CODE_PREFIX, FUTURE_STATE_ARTEFACT_TYPE: FUTURE_STATE_CODE_PREFIX,
+        STRATEGY_ARTEFACT_TYPE: STRATEGY_CODE_PREFIX,
         PAIN_POINT_ARTEFACT_TYPE: PAIN_POINT_CODE_PREFIX, GUIDING_PRINCIPLE_ARTEFACT_TYPE: GUIDING_PRINCIPLE_CODE_PREFIX,
         OPEN_QUESTION_ARTEFACT_TYPE: OPEN_QUESTION_CODE_PREFIX,
     },
     artefact_type_labels=ARTEFACT_TYPE_LABELS,
     link_type_seeds=LINK_TYPE_SEEDS,
-    # Each of Context & Strategy's five artefacts declares its own
+    # Each of Context & Strategy's four artefacts declares its own
     # sub-component key.
     sub_components=(
         ModuleSubComponentDefinition(key="strategy", name="Strategies", default_enabled=True),
-        ModuleSubComponentDefinition(key="future_state", name="Future states", default_enabled=True),
         ModuleSubComponentDefinition(key="pain_point", name="Pain points", default_enabled=True),
         ModuleSubComponentDefinition(key="guiding_principle", name="Guiding principles", default_enabled=True),
         ModuleSubComponentDefinition(key="open_question", name="Open questions", default_enabled=True),
@@ -897,44 +814,12 @@ MODULE_DEFINITION = ModuleDefinition(
             permissions=(_STRATEGY_APPROVE_PERMISSION,),
         ),
         ModuleRoleDefinition(
-            role_key="future_state_owner",
-            name="Future State Owner",
-            description=(
-                "Creates and manages project-scoped Future State records — the module's management-level role "
-                "for a project Future State."
-            ),
-            scope="project",
-        ),
-        ModuleRoleDefinition(
-            role_key="future_state_approver",
-            name="Future State Approver",
-            description="May approve, activate, supersede, and retire project-scoped Future State records.",
-            scope="project",
-            permissions=(_FUTURE_STATE_APPROVE_PERMISSION,),
-        ),
-        ModuleRoleDefinition(
-            role_key="org_future_state_owner",
-            name="Organisation Future State Owner",
-            description=(
-                "Creates and manages organisation-scoped Future State records — the org-scoped equivalent "
-                "of Future State Owner."
-            ),
-            scope="org",
-        ),
-        ModuleRoleDefinition(
-            role_key="org_future_state_approver",
-            name="Organisation Future State Approver",
-            description="May approve, activate, supersede, and retire organisation-scoped Future State records.",
-            scope="org",
-            permissions=(_FUTURE_STATE_APPROVE_PERMISSION,),
-        ),
-        ModuleRoleDefinition(
             role_key="pain_point_manager",
             name="Pain Point Manager",
             description=(
                 "Triages Pain Points, changes their classification/type, sets priority, assigns an owner, and "
                 "rejects/accepts/closes them — a "
-                "single elevated role, unlike Strategy/Future State's owner+approver pair, since "
+                "single elevated role, unlike Strategy's owner+approver pair, since "
                 "§6.5 names one 'Pain Point Manager / Project Manager' role rather than a two-tier split. Also "
                 "manages this project's own Pain Point type overrides/local types (§6.2). Project-scoped only — "
                 "Pain Point itself has no organisation scope."
@@ -942,7 +827,7 @@ MODULE_DEFINITION = ModuleDefinition(
             scope="project",
             # Fine-Grained Access Control: a holder of this flat module role gets the equivalent unscoped
             # `(pain_point, approve_baseline)` permission atom via `get_effective_permissions`, mirroring
-            # `strategy_approver`/`future_state_approver` above.
+            # `strategy_approver` above.
             permissions=(_PAIN_POINT_DECIDE_PERMISSION,),
         ),
         ModuleRoleDefinition(
@@ -982,7 +867,7 @@ MODULE_DEFINITION = ModuleDefinition(
             scope="project",
             # Fine-Grained Access Control: a holder of this flat module role gets the equivalent
             # unscoped `(guiding_principle, approve_baseline)` permission atom via `get_effective_permissions`,
-            # mirroring `strategy_approver`/`future_state_approver` above.
+            # mirroring `strategy_approver` above.
             permissions=(_GUIDING_PRINCIPLE_APPROVE_PERMISSION,),
         ),
         ModuleRoleDefinition(

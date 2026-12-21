@@ -24,16 +24,16 @@ def test_context_strategy_mcp_tools_resolve_against_the_real_registry():
     tool rather than error, so this count is the actual regression guard —
     see that function's own docstring)."""
     by_name = _by_local_name()
-    assert len(by_name) == 75
+    assert len(by_name) == 62
 
 
 def test_context_strategy_read_only_tools_are_get_and_non_mutating():
     by_name = _by_local_name()
     for name in (
-        "list_strategies", "get_strategy", "list_future_states", "get_future_state",
+        "list_strategies", "get_strategy", "list_strategy_types",
         "list_pain_points", "get_pain_point", "list_guiding_principles", "get_guiding_principle",
         "list_open_questions", "get_open_question", "list_pain_point_scores", "get_pain_point_scores",
-        "list_strategy_relationships", "list_future_state_relationships", "list_pain_point_relationships",
+        "list_strategy_relationships", "list_pain_point_relationships",
         "list_guiding_principle_relationships", "list_open_question_relationships",
         "get_pain_point_prioritisation_report", "get_strategy_cascade_report", "get_pain_point_coverage_report",
         "get_open_question_register_report", "get_future_state_roadmap_report", "get_guiding_principle_usage_report",
@@ -88,7 +88,7 @@ def test_context_strategy_gated_tools_are_present_and_mutating():
     `approve`, deliberately asymmetric with Strategy/Future State."""
     by_name = _by_local_name()
     gated_names = {
-        "approve_strategy", "approve_future_state", "activate_guiding_principle",
+        "approve_strategy", "activate_guiding_principle",
         "retire_guiding_principle", "resolve_open_question",
     }
     for name in gated_names:

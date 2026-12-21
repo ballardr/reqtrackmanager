@@ -7,12 +7,11 @@ scopes the call and which role gates a mutation (`strategy_owner` and `strategy_
 `org_strategy_owner` and `org_strategy_approver` for an organisation; `module.py`). Each router file still declares its
 own routes, as `modules.compliance.router` and `project_router` do, rather than building them from a factory.
 
-Each artefact type has its own helpers in this file under distinct names (`strategy_to_out`, `future_state_to_out`,
-`get_future_state_in_scope`, `require_future_state_manage_role`, `require_future_state_approve_permission` and the
-`pain_point_*`, `guiding_principle_*` and `open_question_*` equivalents); their docstrings note any difference from the
-Strategy counterpart:
-- Future State and Guiding Principle have the Strategy owner and approver shape (a project role pair and an
-  organisation role pair), because they are dual-scoped.
+Each artefact type has its own helpers in this file under distinct names (`strategy_to_out`, `get_strategy_in_scope`,
+`require_manage_role`, `require_approve_permission` and the `pain_point_*`, `guiding_principle_*` and `open_question_*`
+equivalents); their docstrings note any difference from the Strategy counterpart:
+- Guiding Principle has the Strategy owner and approver shape (a project role pair and an organisation role pair),
+  because it is dual-scoped.
 - Pain Point is project-scoped with one role (`pain_point_manager`). `require_pain_point_decide_permission` (the
   triage, reject, duplicate, accept, address and close actions) also accepts a Fine-Grained Access Control permission
   atom; `require_pain_point_manage_role` (type-vocabulary CRUD) does not.
@@ -30,16 +29,15 @@ from typing import Any
 
 from fastapi import HTTPException, status
 from sqlalchemy import select
-from sqlalchemy.orm import Session
+from sqlalchemy.orm import Session, object_session
 
 from app.models.enums import ArtefactType, PermissionLevel
 from app.models.relationship import ArtefactLink
 from app.models.requirement_link_type import RequirementLinkTypeDefinition
 from app.models.user import User
-from app.modules.context_strategy.enums import FutureStateScope, GuidingPrincipleScope, StrategyScope
+from app.modules.context_strategy import strategy_types
+from app.modules.context_strategy.enums import GuidingPrincipleScope, StrategyScope
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateVersion,
     GuidingPrinciple,
     GuidingPrincipleVersion,
     OpenQuestion,
@@ -51,23 +49,21 @@ from app.modules.context_strategy.models import (
 )
 from app.modules.context_strategy.schemas import (
     ContextStrategyLinkOut,
-    FutureStateOut,
     GuidingPrincipleOut,
     GuidingPrincipleVersionOut,
     OpenQuestionOut,
     PainPointOut,
     StrategyOut,
+    StrategyUpdate,
+    StrategyVersionOut,
 )
 from app.modules.context_strategy.service import (
-    FUTURE_STATE_ARTEFACT_TYPE,
     GUIDING_PRINCIPLE_ARTEFACT_TYPE,
     OPEN_QUESTION_ARTEFACT_TYPE,
     PAIN_POINT_ARTEFACT_TYPE,
     STRATEGY_ARTEFACT_TYPE,
-    get_current_future_state_version,
     get_current_guiding_principle_version,
     get_current_version,
-    is_future_state_locked,
     is_guiding_principle_locked,
     is_locked,
     is_open_question_locked,
@@ -89,9 +85,6 @@ OwnerLabels = dict[tuple[str, uuid.UUID], PrincipalOut]
 # (`module.py`) and `services.approval_policy` consults: the only scope dimension (organisation or project) is
 # structural, so there is no per-instance sub-type to resolve.
 STRATEGY_APPROVE_PERMISSION = encode_permission(STRATEGY_ARTEFACT_TYPE, PermissionLevel.APPROVE_BASELINE.value)
-
-# Future State's unscoped `(future_state, approve_baseline)` atom, for the same reason.
-FUTURE_STATE_APPROVE_PERMISSION = encode_permission(FUTURE_STATE_ARTEFACT_TYPE, PermissionLevel.APPROVE_BASELINE.value)
 
 # Guiding Principle's unscoped `(guiding_principle, approve_baseline)` atom, for the same reason as Strategy's.
 GUIDING_PRINCIPLE_APPROVE_PERMISSION = encode_permission(
@@ -116,15 +109,6 @@ _APPROVER_ROLE_KEY: dict[StrategyScope, str] = {
     StrategyScope.PROJECT: "strategy_approver",
 }
 
-_FS_OWNER_ROLE_KEY: dict[FutureStateScope, str] = {
-    FutureStateScope.ORGANIZATION: "org_future_state_owner",
-    FutureStateScope.PROJECT: "future_state_owner",
-}
-_FS_APPROVER_ROLE_KEY: dict[FutureStateScope, str] = {
-    FutureStateScope.ORGANIZATION: "org_future_state_approver",
-    FutureStateScope.PROJECT: "future_state_approver",
-}
-
 _GP_OWNER_ROLE_KEY: dict[GuidingPrincipleScope, str] = {
     GuidingPrincipleScope.ORGANIZATION: "org_guiding_principle_owner",
     GuidingPrincipleScope.PROJECT: "guiding_principle_owner",
@@ -135,11 +119,44 @@ _GP_APPROVER_ROLE_KEY: dict[GuidingPrincipleScope, str] = {
 }
 
 
-def strategy_to_out(strategy: Strategy, version: StrategyVersion) -> StrategyOut:
+def strategy_versions_out(strategy: Strategy) -> list[StrategyVersionOut]:
+    """The version history of `strategy` as API rows, each with the name of the type it held.
+
+    Args:
+        strategy: The record whose `versions` are read.
+
+    Returns:
+        The versions in the order the relationship holds them, with `strategy_type_name` filled from the type lists.
+    """
+    versions = list(strategy.versions)
+    session = object_session(strategy)
+    names = strategy_types.type_names_by_version(session, versions) if session is not None else {}
+    rows: list[StrategyVersionOut] = []
+    for version in versions:
+        row = StrategyVersionOut.model_validate(version)
+        row.strategy_type_name = names.get(version.id)
+        rows.append(row)
+    return rows
+
+
+def strategy_to_out(
+    strategy: Strategy, version: StrategyVersion, types: dict[uuid.UUID, strategy_types.TypeValue] | None = None,
+) -> StrategyOut:
     """Merges a `Strategy` identity row with its current `StrategyVersion`'s
     content into the API-facing shape — see `schemas.StrategyOut`'s own
     docstring for why this is always built explicitly rather than via
-    `from_attributes`."""
+    `from_attributes`.
+
+    Args:
+        strategy: The record.
+        version: Its current version.
+        types: `strategy_types.values_of` for the versions of a list (one read for every row); read for this version
+            alone when omitted.
+    """
+    if types is None:
+        session = object_session(version)
+        types = strategy_types.values_of(session, [version]) if session is not None else {}
+    type_value = types.get(version.id, strategy_types.TypeValue(None, None))
     return StrategyOut(
         id=strategy.id, scope=strategy.scope, organization_id=strategy.organization_id,
         project_id=strategy.project_id, unique_code=strategy.unique_code, creator_id=strategy.creator_id,
@@ -149,9 +166,34 @@ def strategy_to_out(strategy: Strategy, version: StrategyVersion) -> StrategyOut
         desired_future_state=version.desired_future_state, rationale=version.rationale,
         expected_outcomes=version.expected_outcomes, constraints=version.constraints,
         measures_of_success=version.measures_of_success, priority=version.priority,
-        time_horizon=version.time_horizon, status=version.status, version_number=version.version_number,
+        time_horizon=version.time_horizon, target_date=version.target_date, assumptions=version.assumptions,
+        strategy_type_id=type_value.id, strategy_type_name=type_value.name,
+        status=version.status, version_number=version.version_number,
         is_locked=is_locked(version), created_at=strategy.created_at, updated_at=strategy.updated_at,
     )
+
+
+def strategy_edit_fields(payload: StrategyUpdate) -> dict[str, Any]:
+    """The keyword fields `edits.edit_strategy_record` takes for a Strategy edit request.
+
+    A field the request leaves out stays unchanged where it is optional; `target_date` changes only when the request
+    names it (`null` clears it).
+
+    Args:
+        payload: The validated edit request.
+
+    Returns:
+        The keyword arguments for `edit_strategy_record`.
+    """
+    return {
+        "title": payload.title, "objective": payload.objective, "current_state": payload.current_state,
+        "desired_future_state": payload.desired_future_state, "rationale": payload.rationale,
+        "expected_outcomes": payload.expected_outcomes, "constraints": payload.constraints,
+        "measures_of_success": payload.measures_of_success, "priority": payload.priority,
+        "time_horizon": payload.time_horizon, "assumptions": payload.assumptions,
+        "target_date": payload.target_date, "target_date_explicitly_set": "target_date" in payload.model_fields_set,
+        "strategy_type_id": payload.strategy_type_id, "change_note": payload.change_note,
+    }
 
 
 def get_strategy_in_scope(
@@ -215,14 +257,30 @@ def require_approve_permission(
     *,
     organization_id: uuid.UUID,
     project_id: uuid.UUID | None,
+    strategy: Strategy | None = None,
 ) -> None:
     """Gate for approve/activate/supersede/retire, made through `services.approval_policy`: satisfied by a server
     administrator, the scope's own `..._approver` module role (which itself composes with `OrgRole.ORG_ADMIN`/
     `ProjectRole.PROJECT_MANAGER`), a custom-role grant of the unscoped `(strategy, approve_baseline)` permission atom,
-    or (in a project) a role the project's approval policy names. Strategy has no sub-type dimension for the atom to
-    narrow against."""
+    or (in a project) a role the project's approval policy names for the record's type (its Strategy type is the policy's
+    sub-type). The permission atom has no sub-type dimension to narrow against.
+
+    Args:
+        db: Active session.
+        current_user: The person acting.
+        scope: The Strategy's scope.
+        organization_id: The owning organisation.
+        project_id: The project, or `None` for an organisation-owned Strategy.
+        strategy: The record being moved; its current type selects the policy that applies (the whole-type policy when
+            omitted).
+
+    Raises:
+        HTTPException: 403 when the person may not approve.
+    """
+    subtype = None if strategy is None else strategy_types.name_of(db, get_current_version(db, strategy.id))
     approval_policy.require_approver(
         db, current_user, artefact_type=STRATEGY_ARTEFACT_TYPE, organization_id=organization_id, project_id=project_id,
+        subtype=subtype,
         default=user_satisfies_module_role(
             db, current_user, MODULE_KEY, _APPROVER_ROLE_KEY[scope], organization_id=organization_id, project_id=project_id,
         ),
@@ -234,103 +292,12 @@ def apply_value_error_as_conflict(fn, *args, **kwargs):
     """Calls a `service.py` lifecycle function, translating its `ValueError`
     (an illegal transition) into an HTTP 409 — mirrors `modules.decisions.
     project_router.workflow._apply_value_error_as_conflict`. Shared as-is
-    by both Strategy's and Future State's routers — this helper is already
-    generic over the callable, so Future State needs no specific
-    variant."""
+    by every router of this module — this helper is generic over the
+    callable."""
     try:
         return fn(*args, **kwargs)
     except ValueError as exc:
         raise HTTPException(status.HTTP_409_CONFLICT, str(exc)) from exc
-
-
-# --- Future State -------------------------------------------------
-
-
-def future_state_to_out(future_state: FutureState, version: FutureStateVersion) -> FutureStateOut:
-    """Merges a `FutureState` identity row with its current
-    `FutureStateVersion`'s content into the API-facing shape — exact
-    mirror of `strategy_to_out`."""
-    return FutureStateOut(
-        id=future_state.id, scope=future_state.scope, organization_id=future_state.organization_id,
-        project_id=future_state.project_id, unique_code=future_state.unique_code, creator_id=future_state.creator_id,
-        is_archived=future_state.is_archived, archived_at=future_state.archived_at,
-        archived_by=future_state.archived_by,
-        title=version.title, current_state=version.current_state, desired_state=version.desired_state,
-        target_date=version.target_date, outcomes=version.outcomes, success_measures=version.success_measures,
-        constraints=version.constraints, assumptions=version.assumptions, status=version.status,
-        version_number=version.version_number, is_locked=is_future_state_locked(version),
-        created_at=future_state.created_at, updated_at=future_state.updated_at,
-    )
-
-
-def get_future_state_in_scope(
-    db: Session,
-    scope: FutureStateScope,
-    *,
-    organization_id: uuid.UUID | None = None,
-    project_id: uuid.UUID | None = None,
-    future_state_id: uuid.UUID,
-) -> FutureState:
-    """Loads `future_state_id`, 404ing unless it exists, matches `scope`,
-    and belongs to the given `organization_id`/`project_id` — exact mirror
-    of `get_strategy_in_scope`."""
-    future_state = db.get(FutureState, future_state_id)
-    if future_state is None or future_state.scope != scope:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Future State not found.")
-    if scope == FutureStateScope.ORGANIZATION and future_state.organization_id != organization_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Future State not found.")
-    if scope == FutureStateScope.PROJECT and future_state.project_id != project_id:
-        raise HTTPException(status.HTTP_404_NOT_FOUND, "Future State not found.")
-    return future_state
-
-
-def user_satisfies_future_state_owner_role(
-    db: Session,
-    current_user: User,
-    scope: FutureStateScope,
-    *,
-    organization_id: uuid.UUID,
-    project_id: uuid.UUID | None,
-) -> bool:
-    return user_satisfies_module_role(
-        db, current_user, MODULE_KEY, _FS_OWNER_ROLE_KEY[scope], organization_id=organization_id, project_id=project_id,
-    )
-
-
-def require_future_state_manage_role(
-    db: Session,
-    current_user: User,
-    scope: FutureStateScope,
-    *,
-    organization_id: uuid.UUID,
-    project_id: uuid.UUID | None,
-) -> None:
-    """Gate for create/edit/archive-type actions on a Future State — exact
-    mirror of `require_manage_role`, satisfied by the scope's own
-    `..._owner` module role."""
-    if not user_satisfies_future_state_owner_role(
-        db, current_user, scope, organization_id=organization_id, project_id=project_id
-    ):
-        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only a Future State Owner (or admin/manager) may do this.")
-
-
-def require_future_state_approve_permission(
-    db: Session,
-    current_user: User,
-    scope: FutureStateScope,
-    *,
-    organization_id: uuid.UUID,
-    project_id: uuid.UUID | None,
-) -> None:
-    """Gate for approve/activate/supersede/retire on a Future State — exact
-    mirror of `require_approve_permission`."""
-    approval_policy.require_approver(
-        db, current_user, artefact_type=FUTURE_STATE_ARTEFACT_TYPE, organization_id=organization_id, project_id=project_id,
-        default=user_satisfies_module_role(
-            db, current_user, MODULE_KEY, _FS_APPROVER_ROLE_KEY[scope], organization_id=organization_id, project_id=project_id,
-        ),
-        denied="Insufficient permissions.",
-    )
 
 
 # --- Pain Points ---------------------------------------------------
@@ -498,7 +465,7 @@ def guiding_principle_to_out(
 ) -> GuidingPrincipleOut:
     """Merges a `GuidingPrinciple` identity row with its current
     `GuidingPrincipleVersion`'s content into the API-facing shape — exact
-    mirror of `strategy_to_out`/`future_state_to_out`, plus the resolved owner.
+    mirror of `strategy_to_out`, plus the resolved owner.
 
     Args:
         labels: Pre-resolved owner labels (`owner_labels`) when building many; resolved here when omitted.
@@ -551,7 +518,7 @@ def get_guiding_principle_in_scope(
 ) -> GuidingPrinciple:
     """Loads `guiding_principle_id`, 404ing unless it exists, matches
     `scope`, and belongs to the given `organization_id`/`project_id` —
-    exact mirror of `get_strategy_in_scope`/`get_future_state_in_scope`."""
+    exact mirror of `get_strategy_in_scope`."""
     guiding_principle = db.get(GuidingPrinciple, guiding_principle_id)
     if guiding_principle is None or guiding_principle.scope != scope:
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Guiding Principle not found.")
@@ -585,7 +552,7 @@ def require_guiding_principle_manage_role(
     project_id: uuid.UUID | None,
 ) -> None:
     """Gate for create/edit/archive-type actions on a Guiding Principle —
-    exact mirror of `require_manage_role`/`require_future_state_manage_role`,
+    exact mirror of `require_manage_role`,
     satisfied by the scope's own `..._owner` module role."""
     if not user_satisfies_guiding_principle_owner_role(
         db, current_user, scope, organization_id=organization_id, project_id=project_id
@@ -602,8 +569,7 @@ def require_guiding_principle_approve_permission(
     project_id: uuid.UUID | None,
 ) -> None:
     """Gate for approve/activate/supersede/retire on a Guiding Principle —
-    exact mirror of `require_approve_permission`/`require_future_state_
-    approve_permission`."""
+    exact mirror of `require_approve_permission`."""
     approval_policy.require_approver(
         db, current_user, artefact_type=GUIDING_PRINCIPLE_ARTEFACT_TYPE, organization_id=organization_id, project_id=project_id,
         default=user_satisfies_module_role(
@@ -701,10 +667,6 @@ def _resolve_other_artefact_display(db: Session, other_type: str, other_id: uuid
         strategy = db.get(Strategy, other_id)
         if strategy is not None:
             return None, get_current_version(db, strategy.id).title
-    elif other_type == FUTURE_STATE_ARTEFACT_TYPE:
-        future_state = db.get(FutureState, other_id)
-        if future_state is not None:
-            return None, get_current_future_state_version(db, future_state.id).title
     elif other_type == PAIN_POINT_ARTEFACT_TYPE:
         pain_point = db.get(PainPoint, other_id)
         if pain_point is not None:

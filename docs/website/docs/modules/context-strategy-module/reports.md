@@ -59,7 +59,7 @@ The filters a link applies are on the destination page as ordinary controls, so 
 | --- | --- |
 | Pain Point | `status`, `priority`, `open=1` or `0`, `intentional=hide` or `only`, `blocker=1`, `scored=yes` or `no`, `model`, `rollup` |
 | Open Question | `status`, `priority`, `open=1` or `0`, `overdue=1`, `unowned=1` |
-| Future State | `status`, `roadmap=1`, `target_passed=1`, `no_measures=1` |
+| Strategy | `status`, `type` (`future_state` for Future states), `roadmap=1`, `target_passed=1`, `no_measures=1` |
 | Guiding Principle | `status` |
 
 ## Finding a report
@@ -78,7 +78,7 @@ The filters a link applies are on the destination page as ordinary controls, so 
 | **R2 Strategy cascade and alignment** | Is every Strategy traced down to Requirements, and where are the gaps? | No |
 | **R3 Pain Point coverage and ageing** | Which Accepted Pain Points have no Requirement, and how old are the open ones? | Yes |
 | **R4 Open Question register** | Which questions are unresolved, overdue, or unowned? | Yes |
-| **R5 Future State roadmap** | Which Future States are due, missed, or missing success measures? | No |
+| **R5 Future state roadmap** | Which Strategies of type Future state are due, missed, or missing success measures? | No |
 | **R6 Guiding Principle register and usage** | Which Active principles exist and how are they applied? | No |
 | **R7 Strategy change history** | What changed, and which Active items have gone stale? | No |
 | **R8 Summary** | Headline figures and every report's gaps in one pack | Yes |

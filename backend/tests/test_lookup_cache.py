@@ -374,8 +374,8 @@ def test_zero_entries_switches_reuse_off(world, db, limits):
     assert count.reading("projects") == 2
 
 
-@pytest.mark.parametrize(("method", "reused"), [("GET", False), ("POST", True), ("PUT", True), ("PATCH", True), ("DELETE", True)])
-def test_only_a_write_request_reuses_lookups(method, reused):
+@pytest.mark.parametrize("method", ["GET", "POST", "PUT", "PATCH", "DELETE"])
+def test_every_http_request_reuses_lookups(method):
     from starlette.applications import Starlette
     from starlette.responses import JSONResponse
     from starlette.routing import Route
@@ -386,7 +386,7 @@ def test_only_a_write_request_reuses_lookups(method, reused):
 
     app = Starlette(routes=[Route("/", endpoint, methods=[method])])
     app.add_middleware(lookup_cache.LookupReuseMiddleware)
-    assert TestClient(app).request(method, "/").json() is reused
+    assert TestClient(app).request(method, "/").json() is True
 
 
 def test_the_decision_write_steps_reuse_their_lookups(client, admin_token, limits):

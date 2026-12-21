@@ -68,7 +68,7 @@ test.describe("Context & Strategy: create -> propose -> approve -> activate a St
     // Navigate into the project's "Strategy" nav entry. `exact: true` disambiguates from the header's user-menu
     // link, whose display name ("E2E Context Strategy Admin") contains the same substring.
     await page.goto(`/projects/${project.id}`);
-    // Strategies, Future states and Guiding principles are one rail entry, "Strategy", which opens Strategies.
+    // Strategies and Guiding principles are one rail entry, "Strategy", which opens Strategies.
     await page.getByRole("link", { name: "Strategy", exact: true }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/strategies(?:\\?.*)?$`));
 

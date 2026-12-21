@@ -51,7 +51,8 @@ def test_every_type_is_summarised_with_label_status_and_owner(client, admin_toke
     }
 
     for artefact_type in _TYPES:
-        found = _summaries(pid, artefact_type, [records[artefact_type]["id"]])
+        registered = "strategy" if artefact_type == "future_state" else artefact_type
+        found = _summaries(pid, registered, [records[artefact_type]["id"]])
         summary = found[uuid.UUID(records[artefact_type]["id"])]
         assert summary.label == expected_labels[artefact_type], artefact_type
         assert summary.status and summary.project_id == uuid.UUID(pid) and summary.is_archived is False

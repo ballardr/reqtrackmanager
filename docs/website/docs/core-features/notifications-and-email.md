@@ -18,7 +18,7 @@ If an organisation admin (or anyone holding the org-level **grant roles** permis
 
 Every kind of record, in every module, tells the right people without any set-up:
 
-- **A record awaits approval.** When a record moves to the step before approval (for example a Decision, Strategy, Future State, Guiding Principle or Workflow that goes to review), everyone who may approve it and may open it gets **Approval requested**. If a project turned the review step off, the request is sent when the record reaches the step before approval instead. The person who made the move is not told, and neither is the creator when [approval separation](./lifecycles.md) bars them from approving their own record.
+- **A record awaits approval.** When a record moves to the step before approval (for example a Decision, Strategy, Guiding Principle or Workflow that goes to review), everyone who may approve it and may open it gets **Approval requested**. If a project turned the review step off, the request is sent when the record reaches the step before approval instead. The person who made the move is not told, and neither is the creator when [approval separation](./lifecycles.md) bars them from approving their own record.
 - **A record is approved or refused.** Its creator and owners (a group owner reaches every member) get **Approved** or **Rejected**, except the person who decided.
 - **A comment is added.** The record's owners and everyone subscribed to it are told, once; a person is subscribed to a record by commenting on it for the first time (see [Watching a record](#watching-a-record)).
 

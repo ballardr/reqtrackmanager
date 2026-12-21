@@ -460,7 +460,7 @@ A relation between two connections on different layers of the model: the connect
 
 #### Record code
 
-The short name of a record, such as `REQ-001` (requirement), `PP-001` (pain point), `OQ-001` (open question), `NEED-001` (stakeholder need), `EVD-001` (compliance evidence), `CR-001` (change request), or `PER-001` (Persona), `STK-001` (Stakeholder), `SGP-001` (Stakeholder group), `STR-001` (Strategy), `FUT-001` (Future State) and `GP-001` (Guiding Principle). Numbered per project, or per organisation for a record the organisation owns, and never reused. See [Qualified code](#qualified-code) for the form that is unambiguous across projects.
+The short name of a record, such as `REQ-001` (requirement), `PP-001` (pain point), `OQ-001` (open question), `NEED-001` (stakeholder need), `EVD-001` (compliance evidence), `CR-001` (change request), or `PER-001` (Persona), `STK-001` (Stakeholder), `SGP-001` (Stakeholder group), `STR-001` (Strategy), `FUT-001` (a Strategy of type Future state) and `GP-001` (Guiding Principle). Numbered per project, or per organisation for a record the organisation owns, and never reused. See [Qualified code](#qualified-code) for the form that is unambiguous across projects.
 
 #### Record code prefix
 
@@ -557,6 +557,10 @@ A step's place in the outline (`2.1`). It is derived, read-only and renumbered w
 #### Storage limit
 
 The most storage an organisation may use for its files and stored report outputs, set by a server administrator or Platform subscription manager (or, for an organisation with none, the deployment's default limit). Reaching it stops new files only; existing files stay readable and deletable. See [Organisation storage](../workflows/server-administration.md#organisation-storage).
+
+#### Strategy type
+
+The kind of a Strategy, chosen from a list the organisation sets and a project can hide from or add to. The default types are Strategy and Future state; each type can carry a code prefix, so a Future state is numbered `FUT-001`. Changing a record's type is a new version and keeps its code.
 
 #### Subscription removal authority
 

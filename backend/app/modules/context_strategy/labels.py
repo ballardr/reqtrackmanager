@@ -13,7 +13,7 @@ from __future__ import annotations
 
 PRIORITY_LABEL: dict[str, str] = {"low": "Low", "medium": "Medium", "high": "High"}
 
-# Strategy, Future State and Guiding Principle share their lifecycle wording.
+# Strategy and Guiding Principle share their lifecycle wording.
 LIFECYCLE_STATUS_LABEL: dict[str, str] = {
     "draft": "Draft",
     "proposed": "Proposed",
@@ -24,7 +24,7 @@ LIFECYCLE_STATUS_LABEL: dict[str, str] = {
 }
 
 # Badge tones, mirroring the `*_STATUS_TONE` maps in `frontend/src/modules/context_strategy/types.ts` by hand (a test
-# pins them). Strategy, Future State and Guiding Principle share one set.
+# pins them). Strategy and Guiding Principle share one set.
 LIFECYCLE_STATUS_TONE: dict[str, str] = {
     "draft": "muted",
     "proposed": "info",

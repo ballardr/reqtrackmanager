@@ -24,10 +24,9 @@ from sqlalchemy.orm import Session
 from app.models.project import Project
 from app.models.requirement import Requirement, RequirementVersion
 from app.models.user import User
+from app.modules.context_strategy import strategy_types
 from app.modules.context_strategy._shared import MODULE_KEY, _effective_pain_point_type_name, owner_labels, owner_of
 from app.modules.context_strategy.enums import (
-    FutureStateScope,
-    FutureStateStatus,
     GuidingPrincipleScope,
     GuidingPrincipleStatus,
     OpenQuestionStatus,
@@ -49,8 +48,6 @@ from app.modules.context_strategy.labels import (
     label,
 )
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateVersion,
     GuidingPrinciple,
     GuidingPrincipleVersion,
     OpenQuestion,
@@ -87,7 +84,6 @@ from app.services.scoring import get_registered_scheme, resolve_effective_bands,
 from app.services.scoring_custom import effective_scheme
 
 STRATEGY_TYPE = "strategy"
-FUTURE_STATE_TYPE = "future_state"
 PAIN_POINT_TYPE = "pain_point"
 OPEN_QUESTION_TYPE = "open_question"
 GUIDING_PRINCIPLE_TYPE = "guiding_principle"
@@ -101,8 +97,8 @@ OPEN_QUESTION_OPEN_STATUSES = frozenset(
 # A Future State that is still expected to arrive; Withdrawn ones
 # are not part of a forward-looking roadmap.
 ROADMAP_FUTURE_STATE_STATUSES = frozenset(
-    {FutureStateStatus.DRAFT, FutureStateStatus.PROPOSED, FutureStateStatus.UNDER_REVIEW,
-     FutureStateStatus.APPROVED, FutureStateStatus.ACTIVE}
+    {StrategyStatus.DRAFT, StrategyStatus.PROPOSED, StrategyStatus.UNDER_REVIEW,
+     StrategyStatus.APPROVED, StrategyStatus.ACTIVE}
 )
 # An intentional item whose worst persona is at or above this share of the
 # top Severity level is a churn risk rather than an upsell lever (R9).
@@ -227,7 +223,7 @@ def _requirements(
 
 
 def _code(req: ReportContext, record: Any) -> str:
-    """The code of a Strategy, Future State, Guiding Principle, Pain Point or Open Question as the report shows it: an
+    """The code of a Strategy, Guiding Principle, Pain Point or Open Question as the report shows it: an
     organisation-owned record is always qualified by the organisation's code, a project-scoped one by the report's rule."""
     if record.project_id is None:
         return req.org_code(record.unique_code)
@@ -709,7 +705,7 @@ class CascadeNode:
 
 
 def collect_strategy_cascade(db: Session, req: ReportContext) -> ReportResult:
-    """R2 — Org Strategy → Project Strategy → Future State → Requirement,
+    """R2 — Org Strategy → Project Strategy → Future State (a Strategy of that type) → Requirement,
     with the alignment gaps: Project Strategies with no organisation parent,
     Active Strategies with no Requirement, Future States with no Strategy.
 
@@ -726,31 +722,46 @@ def collect_strategy_cascade(db: Session, req: ReportContext) -> ReportResult:
     result = _result(req, "r2", "Strategy cascade and alignment", eligible=len(projects), notes=[
         "Links to artefacts outside the projects you can read in this report are not counted.",
     ])
-    project_strategies = list(db.scalars(select(Strategy).where(
+    project_all = list(db.scalars(select(Strategy).where(
         Strategy.scope == StrategyScope.PROJECT, Strategy.project_id.in_([p.id for p in projects]),
         Strategy.is_archived.is_(False),
     ).order_by(Strategy.unique_code, Strategy.id)).all())  # not-a-list: stable input to the report's own ordering
-    ps_ids = [s.id for s in project_strategies]
-    org_links_out = _outgoing(db, STRATEGY_TYPE, ps_ids, STRATEGY_TYPE)
-    org_links_in = _incoming(db, STRATEGY_TYPE, ps_ids, STRATEGY_TYPE)
+    org_links_out = _outgoing(db, STRATEGY_TYPE, [s.id for s in project_all], STRATEGY_TYPE)
+    org_links_in = _incoming(db, STRATEGY_TYPE, [s.id for s in project_all], STRATEGY_TYPE)
     related_ids = {t for ts in org_links_out.values() for t in ts} | {t for ss in org_links_in.values() for t in ss}
-    org_strategies = {
-        s.id: s for s in db.scalars(select(Strategy).where(
-            Strategy.id.in_(related_ids), Strategy.scope == StrategyScope.ORGANIZATION,
+    related_ids -= {s.id for s in project_all}
+    pool: dict[uuid.UUID, Strategy] = {s.id: s for s in project_all}
+    if related_ids:
+        pool.update({
+            s.id: s for s in db.scalars(select(Strategy).where(
+                Strategy.id.in_(related_ids), Strategy.scope == StrategyScope.ORGANIZATION,
+                Strategy.organization_id == req.organization.id, Strategy.is_archived.is_(False),
+            )).all()
+        })
+    versions = _current_versions(db, StrategyVersion, "strategy_id", list(pool))
+    future_state_ids = _future_state_ids(db, list(pool.values()), versions)
+    reached = _outgoing(db, STRATEGY_TYPE, [i for i in pool if i not in future_state_ids], STRATEGY_TYPE)
+    unknown = {t for ts in reached.values() for t in ts} - set(pool)
+    if unknown:
+        extra = list(db.scalars(select(Strategy).where(
+            Strategy.id.in_(unknown), Strategy.scope == StrategyScope.ORGANIZATION,
             Strategy.organization_id == req.organization.id, Strategy.is_archived.is_(False),
-        )).all()
-    } if related_ids else {}
+        ).order_by(Strategy.unique_code, Strategy.id)).all())
+        versions.update(_current_versions(db, StrategyVersion, "strategy_id", [s.id for s in extra]))
+        future_state_ids |= _future_state_ids(db, extra, versions)
+        pool.update({s.id: s for s in extra if s.id in future_state_ids})
+    project_strategies = [s for s in project_all if s.id not in future_state_ids]
+    org_strategies = {i: s for i, s in pool.items() if s.scope is StrategyScope.ORGANIZATION and i not in future_state_ids}
     all_strategies = {**{s.id: s for s in project_strategies}, **org_strategies}
-    versions = _current_versions(db, StrategyVersion, "strategy_id", list(all_strategies))
+    future_states = {i: pool[i] for i in future_state_ids}
     project_strategies = req.order_records(project_strategies, code=lambda s: s.unique_code, title=lambda s: versions[s.id].title)
-    future_states = _future_states_in_scope(db, req, req.eligible(db, "future_state"), list(all_strategies))
-    fs_by_strategy = _outgoing(db, STRATEGY_TYPE, list(all_strategies), FUTURE_STATE_TYPE)
+    fs_by_strategy = {sid: [t for t in targets if t in future_state_ids] for sid, targets in reached.items() if sid in all_strategies}
     req_by_strategy = _outgoing(db, STRATEGY_TYPE, list(all_strategies), REQUIREMENT_TYPE)
-    req_by_fs = _outgoing(db, FUTURE_STATE_TYPE, list(future_states), REQUIREMENT_TYPE)
+    req_by_fs = _outgoing(db, STRATEGY_TYPE, list(future_states), REQUIREMENT_TYPE)
     requirements = _requirements(
         db, req, {r for rs in (*req_by_strategy.values(), *req_by_fs.values()) for r in rs}, project_ids,
     )
-    fs_versions = _current_versions(db, FutureStateVersion, "future_state_id", list(future_states))
+    fs_versions = versions
 
     def project_label(project_id: uuid.UUID | None) -> str:
         return names.get(project_id, "") if project_id else "Organisation"
@@ -812,8 +823,8 @@ def collect_strategy_cascade(db: Session, req: ReportContext) -> ReportResult:
         s for s in project_strategies
         if versions[s.id].status is StrategyStatus.ACTIVE and not any(r in requirements for r in req_by_strategy.get(s.id, []))
     ]
-    fs_strategy_links = _incoming(db, FUTURE_STATE_TYPE, list(future_states), STRATEGY_TYPE)
-    visible_strategies = _all_visible_strategy_ids(db, req)
+    fs_strategy_links = _incoming(db, STRATEGY_TYPE, list(future_states), STRATEGY_TYPE)
+    visible_strategies = _all_visible_strategy_ids(db, req) - future_state_ids
     fs_no_strategy = req.order_records(
         [
             fs for fs in future_states.values()
@@ -823,7 +834,7 @@ def collect_strategy_cascade(db: Session, req: ReportContext) -> ReportResult:
     )
     cols = ["Artefact", "Code", "Title", "Status", "Project", "Tags"]
     strategy_tags = req.tag_text(db, STRATEGY_TYPE, [s.id for s in project_strategies])
-    future_state_tags = req.tag_text(db, FUTURE_STATE_TYPE, [fs.id for fs in fs_no_strategy])
+    future_state_tags = req.tag_text(db, STRATEGY_TYPE, [fs.id for fs in fs_no_strategy])
     result.sections = [
         ReportSection("cascade", "Cascade", ["Level", "Code", "Title", "Status", "Project"], cascade_rows),
         ReportSection("no_parent", "Project Strategies with no organisation Strategy", cols,
@@ -871,23 +882,36 @@ def _current_versions(db: Session, model: Any, fk: str, ids: list[uuid.UUID]) ->
     return {getattr(v, fk): v for v in rows}
 
 
-def _future_states_in_scope(
-    db: Session, req: ReportContext, projects: list[Project], strategy_ids: list[uuid.UUID],
-) -> dict[uuid.UUID, FutureState]:
-    """Non-archived Future States of `projects`, plus org-scoped ones linked
-    from any of `strategy_ids`."""
-    found = {fs.id: fs for fs in db.scalars(select(FutureState).where(
-        FutureState.scope == FutureStateScope.PROJECT, FutureState.project_id.in_([p.id for p in projects]),
-        FutureState.is_archived.is_(False),
-    ).order_by(FutureState.unique_code, FutureState.id)).all()}  # not-a-list: stable input to the report's own ordering
-    linked = {t for ts in _outgoing(db, STRATEGY_TYPE, strategy_ids, FUTURE_STATE_TYPE).values() for t in ts}
-    if linked - set(found):
-        for fs in db.scalars(select(FutureState).where(
-            FutureState.id.in_(linked - set(found)), FutureState.scope == FutureStateScope.ORGANIZATION,
-            FutureState.organization_id == req.organization.id, FutureState.is_archived.is_(False),
-        ).order_by(FutureState.unique_code, FutureState.id)).all():  # not-a-list: stable input to the report's own ordering
-            found[fs.id] = fs
-    return found
+def _future_state_ids(db: Session, strategies: list[Strategy], versions: dict[uuid.UUID, StrategyVersion]) -> set[uuid.UUID]:
+    """The ids among `strategies` whose current type is "Future state": the records the reports show at the Future State
+    level (a type is found by its name, as the report starters' filter finds it).
+
+    Args:
+        db: Database session.
+        strategies: The Strategies to classify.
+        versions: Their current versions, by Strategy id.
+
+    Returns:
+        The ids of the Future-state-typed Strategies.
+    """
+    held = [versions[s.id] for s in strategies if s.id in versions]
+    names = strategy_types.type_names_by_version(db, held)
+    wanted = strategy_types.FUTURE_STATE_TYPE_NAME.casefold()
+    return {s.id for s in strategies if s.id in versions and names.get(versions[s.id].id, "").casefold() == wanted}
+
+
+def _future_state_strategies(
+    db: Session, projects: list[Project],
+) -> tuple[list[Strategy], dict[uuid.UUID, StrategyVersion]]:
+    """The non-archived project Strategies of `projects` whose type is "Future state", in code order, with their current
+    versions."""
+    found = list(db.scalars(select(Strategy).where(
+        Strategy.scope == StrategyScope.PROJECT, Strategy.project_id.in_([p.id for p in projects]),
+        Strategy.is_archived.is_(False),
+    ).order_by(Strategy.unique_code, Strategy.id)).all()) if projects else []  # not-a-list: stable input to the report's own ordering
+    versions = _current_versions(db, StrategyVersion, "strategy_id", [s.id for s in found])
+    keep = _future_state_ids(db, found, versions)
+    return [s for s in found if s.id in keep], versions
 
 
 def _all_visible_strategy_ids(db: Session, req: ReportContext) -> set[uuid.UUID]:
@@ -1074,26 +1098,22 @@ def collect_future_state_roadmap(db: Session, req: ReportContext) -> ReportResul
     Returns:
         The report; `data` is `{"items": [...]}` with the roadmap rows.
     """
-    projects = req.eligible(db, "future_state")
+    projects = req.eligible(db, "strategy")
     names = _project_names(projects)
     result = _result(req, "r5", "Future State roadmap", eligible=len(projects))
-    states = list(db.scalars(select(FutureState).where(
-        FutureState.scope == FutureStateScope.PROJECT, FutureState.project_id.in_([p.id for p in projects]),
-        FutureState.is_archived.is_(False),
-    ).order_by(FutureState.unique_code, FutureState.id)).all()) if projects else []  # not-a-list: stable input to the report's own ordering
-    versions = _current_versions(db, FutureStateVersion, "future_state_id", [s.id for s in states])
-    items = []
-    state_tags = req.tag_text(db, FUTURE_STATE_TYPE, [s.id for s in states])
+    states, versions = _future_state_strategies(db, projects)
+    items: list[dict[str, Any]] = []
+    state_tags = req.tag_text(db, STRATEGY_TYPE, [s.id for s in states])
     for s in states:
         v = versions[s.id]
         if v.status not in ROADMAP_FUTURE_STATE_STATUSES:
             continue
-        overdue = v.target_date is not None and v.target_date < req.today and v.status is not FutureStateStatus.ACTIVE
+        overdue = v.target_date is not None and v.target_date < req.today and v.status is not StrategyStatus.ACTIVE
         items.append({
             "id": s.id, "project_id": s.project_id, "project_name": names.get(s.project_id, "") if s.project_id else "Organisation", "title": v.title,
             "code": _code(req, s), "tags": state_tags.get(s.id, ""),
             "status": v.status.value, "target_date": v.target_date, "is_overdue": overdue,
-            "has_success_measures": bool(v.success_measures.strip()),
+            "has_success_measures": bool(v.measures_of_success.strip()),
             "days_to_target": (v.target_date - req.today).days if v.target_date else None,
         })
     items.sort(key=lambda i: (i["target_date"] is None, i["target_date"] or date.max, i["title"].lower()))  # ranked: the nearest target date first
@@ -1117,11 +1137,11 @@ def collect_future_state_roadmap(db: Session, req: ReportContext) -> ReportResul
                       note="Without success measures nobody can tell whether the Future State has been reached."),
     ]
     result.metrics = [
-        ReportMetric("Future States on the roadmap", len(items), link=_page("future-states", roadmap="1")),
+        ReportMetric("Future States on the roadmap", len(items), link=_page("strategies", type=strategy_types.FUTURE_STATE_TYPE_KEY, roadmap="1")),
         ReportMetric("Target date passed", sum(i["is_overdue"] for i in items), gap=True,
-                     link=_page("future-states", roadmap="1", target_passed="1")),
+                     link=_page("strategies", type=strategy_types.FUTURE_STATE_TYPE_KEY, roadmap="1", target_passed="1")),
         ReportMetric("Without success measures", sum(not i["has_success_measures"] for i in items), gap=True,
-                     link=_page("future-states", roadmap="1", no_measures="1")),
+                     link=_page("strategies", type=strategy_types.FUTURE_STATE_TYPE_KEY, roadmap="1", no_measures="1")),
     ]
     result.data = {"items": items}
     return result
@@ -1223,7 +1243,7 @@ def _months_ago(today: date, months: int) -> date:
 
 
 def collect_change_history(db: Session, req: ReportContext) -> ReportResult:
-    """R7 — every version of the Strategies, Future States and Guiding
+    """R7 — every version of the Strategies and Guiding
     Principles in scope (status moves, change note, author), plus Active
     items not revised within `stale_months`.
 
@@ -1234,7 +1254,7 @@ def collect_change_history(db: Session, req: ReportContext) -> ReportResult:
     Returns:
         The report; `data` is `{"items": [...]}` newest first.
     """
-    enabled_ids = {p.id for sub in ("strategy", "future_state", "guiding_principle") for p in req.eligible(db, sub)}
+    enabled_ids = {p.id for sub in ("strategy", "guiding_principle") for p in req.eligible(db, sub)}
     projects = [p for p in req.projects if p.id in enabled_ids]
     names = _project_names(req.projects)
     result = _result(req, "r7", "Strategy change history", eligible=len(projects), notes=[
@@ -1243,8 +1263,6 @@ def collect_change_history(db: Session, req: ReportContext) -> ReportResult:
     ])
     kinds: list[tuple[str, str, Any, Any, str, str, Any, Any]] = [  # (type, label, root model, version model, ..., org scope, active status)
         ("strategy", "Strategy", Strategy, StrategyVersion, "strategy_id", "title", StrategyScope.ORGANIZATION, StrategyStatus.ACTIVE),
-        ("future_state", "Future State", FutureState, FutureStateVersion, "future_state_id", "title",
-         FutureStateScope.ORGANIZATION, FutureStateStatus.ACTIVE),
         ("guiding_principle", "Guiding Principle", GuidingPrinciple, GuidingPrincipleVersion, "guiding_principle_id", "name",
          GuidingPrincipleScope.ORGANIZATION, GuidingPrincipleStatus.ACTIVE),
     ]
@@ -1385,7 +1403,7 @@ _SINCE = ReportParamDefinition(
     "since", "date", label="Changes since", description="Change history only: earliest version date to include.",
 )
 
-# Badge colours for the PDF and Word output: every Status column (the Strategy, Future State, Guiding Principle, Pain
+# Badge colours for the PDF and Word output: every Status column (the Strategy, Guiding Principle, Pain
 # Point, Open Question and Requirement statuses share no label with a different tone), and the Requirement status column.
 _CELL_TONES = {
     "Status": tones_by_label(
@@ -1420,7 +1438,7 @@ _REPORTS: tuple[ReportDefinition, ...] = (
             ReportPartDefinition("no_requirement", "Active Strategies with no Requirement"),
             ReportPartDefinition("no_strategy", "Future States with no Strategy"),
         ),
-        record_types=("strategy", "future_state", "requirement"),
+        record_types=("strategy", "requirement"),
     ),
     ReportDefinition(
         "r3", "pain-point-coverage", "Pain Point coverage and ageing",
@@ -1452,13 +1470,13 @@ _REPORTS: tuple[ReportDefinition, ...] = (
     ReportDefinition(
         "r5", "future-state-roadmap", "Future State roadmap",
         "Future States by target date, with missed targets and missing success measures.",
-        collect_future_state_roadmap, subcomponent="future_state",
+        collect_future_state_roadmap, subcomponent="strategy",
         parts=(
             ReportPartDefinition("roadmap", "Roadmap"),
             ReportPartDefinition("overdue", "Target date passed, not yet Active"),
             ReportPartDefinition("no_measures", "No success measures"),
         ),
-        record_types=("future_state",),
+        record_types=("strategy",),
     ),
     ReportDefinition(
         "r6", "guiding-principle-usage", "Guiding Principle register and usage",
@@ -1472,21 +1490,21 @@ _REPORTS: tuple[ReportDefinition, ...] = (
     ),
     ReportDefinition(
         "r7", "strategy-change-history", "Strategy change history",
-        "Version history of Strategies, Future States and Guiding Principles, and stale Active items.",
+        "Version history of Strategies and Guiding Principles, and stale Active items.",
         collect_change_history, params=(_STALE_MONTHS, _SINCE),
-        any_subcomponents=("strategy", "future_state", "guiding_principle"),
+        any_subcomponents=("strategy", "guiding_principle"),
         parts=(
             ReportPartDefinition("history", "Version history"),
             ReportPartDefinition("stale", "Active, not recently revised"),
         ),
-        record_types=("strategy", "future_state", "guiding_principle"),
+        record_types=("strategy", "guiding_principle"),
     ),
     ReportDefinition(
         "r8", "summary", "Context & Strategy summary", "Headline figures and every report's gap lists in one pack.",
         collect_summary_pack, org_level=True, org_role_key=_ORG_ROLE,
-        any_subcomponents=("strategy", "future_state", "pain_point", "guiding_principle", "open_question"),
+        any_subcomponents=("strategy", "pain_point", "guiding_principle", "open_question"),
         params=(_MODEL_KEY, _ROLLUP, _STALE_MONTHS, _SINCE),
-        record_types=("pain_point", "strategy", "future_state", "open_question", "guiding_principle", "requirement"),
+        record_types=("pain_point", "strategy", "open_question", "guiding_principle", "requirement"),
         view_only=True,
     ),
     ReportDefinition(

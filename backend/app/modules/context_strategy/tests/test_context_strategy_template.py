@@ -1,6 +1,6 @@
 """A project created from a template receives Context & Strategy configuration and starter records as drafts.
 
-Pain point types (local, overridden, hidden defaults) travel unchanged; Strategies, Future States and Guiding
+Pain point types (local, overridden, hidden defaults) travel unchanged; Strategies (of every type) and Guiding
 Principles become drafts, Pain Points are submitted with no scores and Open Questions are open with no due date.
 Links between copied records are kept; a link to a requirement is not (a clone renumbers requirements).
 """
@@ -14,7 +14,6 @@ from sqlalchemy import select
 from app.database import SessionLocal
 from app.models.relationship import ArtefactLink
 from app.modules.context_strategy.models import (
-    FutureStateVersion,
     GuidingPrincipleVersion,
     OpenQuestion,
     PainPoint,
@@ -57,12 +56,15 @@ def test_a_template_clone_copies_context_strategy_configuration_and_fresh_drafts
         assert not db.scalars(select(PainPointScore).where(PainPointScore.pain_point_id.in_([p.id for p in pain_points.values()]))).all()
         assert db.scalar(select(PainPointFile).where(PainPointFile.pain_point_id == pain_points["Slow reports"].id)) is not None
 
-        strategy = db.scalar(select(Strategy).where(Strategy.project_id == new_id))
+        strategy = db.scalar(
+            select(Strategy).join(StrategyVersion, StrategyVersion.strategy_id == Strategy.id)
+            .where(Strategy.project_id == new_id, StrategyVersion.title == "Grow")
+        )
         assert strategy is not None
         version = db.scalar(select(StrategyVersion).where(StrategyVersion.strategy_id == strategy.id, StrategyVersion.valid_to.is_(None)))
         assert version is not None and version.status.value == "draft" and version.title == "Grow"  # it was proposed in the template
-        future = db.scalar(select(FutureStateVersion).join(FutureStateVersion.future_state).where(FutureStateVersion.valid_to.is_(None)))
-        assert future is not None
+        future = db.scalar(select(StrategyVersion).where(StrategyVersion.title != "Grow", StrategyVersion.valid_to.is_(None)))
+        assert future is not None and future.project_strategy_type_id is not None
         principles = list(db.scalars(select(GuidingPrincipleVersion).where(GuidingPrincipleVersion.valid_to.is_(None))))
         assert all(p.status.value == "draft" for p in principles)
 

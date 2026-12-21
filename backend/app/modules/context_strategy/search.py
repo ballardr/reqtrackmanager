@@ -1,9 +1,9 @@
 """
 Module: modules.context_strategy.search
 
-`ArtefactSearchProvider`s for the five artefact types: the columns the search
+`ArtefactSearchProvider`s for the four artefact types: the columns the search
 reads and the opt-in free-text fields it may match. An organisation-owned
-Strategy, Future State or Guiding Principle is gated like its organisation
+Strategy or Guiding Principle is gated like its organisation
 list (`organization_subcomponent`) and opens at its organisation page.
 Dependencies: this module's models and labels; `services.search_core`.
 """
@@ -14,8 +14,6 @@ from sqlalchemy import func
 
 from app.modules.context_strategy.labels import LIFECYCLE_STATUS_LABEL, OPEN_QUESTION_STATUS_LABEL, PAIN_POINT_STATUS_LABEL
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateVersion,
     GuidingPrinciple,
     GuidingPrincipleVersion,
     OpenQuestion,
@@ -24,7 +22,6 @@ from app.modules.context_strategy.models import (
     StrategyVersion,
 )
 from app.modules.context_strategy.service import (
-    FUTURE_STATE_ARTEFACT_TYPE,
     GUIDING_PRINCIPLE_ARTEFACT_TYPE,
     OPEN_QUESTION_ARTEFACT_TYPE,
     PAIN_POINT_ARTEFACT_TYPE,
@@ -63,20 +60,7 @@ SEARCH_PROVIDERS: dict[str, ArtefactSearchProvider] = {
             SearchField("expected_outcomes", "Expected outcomes", StrategyVersion.expected_outcomes, markdown=True),
             SearchField("constraints", "Constraints", StrategyVersion.constraints, markdown=True),
             SearchField("measures_of_success", "Measures of success", StrategyVersion.measures_of_success, markdown=True),
-        ),
-    ),
-    "future_state": versioned_provider(
-        FutureState, FutureStateVersion, "future_state_id", title=FutureStateVersion.title,
-        organization_subcomponent="future_state",
-        comments=record_comments_of(FUTURE_STATE_ARTEFACT_TYPE),
-        status_labels=LIFECYCLE_STATUS_LABEL,
-        fields=(
-            SearchField("current_state", "Current state", FutureStateVersion.current_state, markdown=True),
-            SearchField("desired_state", "Desired state", FutureStateVersion.desired_state, markdown=True),
-            SearchField("outcomes", "Outcomes", FutureStateVersion.outcomes, markdown=True),
-            SearchField("success_measures", "Success measures", FutureStateVersion.success_measures, markdown=True),
-            SearchField("constraints", "Constraints", FutureStateVersion.constraints, markdown=True),
-            SearchField("assumptions", "Assumptions", FutureStateVersion.assumptions, markdown=True),
+            SearchField("assumptions", "Assumptions", StrategyVersion.assumptions, markdown=True),
         ),
     ),
     "guiding_principle": versioned_provider(

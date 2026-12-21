@@ -1,7 +1,7 @@
 """
 Module: modules.context_strategy.perf_dataset
 
-Dataset generators for the five Context & Strategy types: identity and version
+Dataset generators for the four Context & Strategy types: identity and version
 rows, pain point scores, comments, tags, links, audit events and the sequence
 counter. Project-scoped records only; each type links to types generated
 earlier (`PerfDatasetGenerator.order`).
@@ -14,8 +14,6 @@ from datetime import date, timedelta
 from typing import Any
 
 from app.modules.context_strategy.enums import (
-    FutureStateScope,
-    FutureStateStatus,
     GuidingPrinciplePriority,
     GuidingPrincipleScope,
     GuidingPrincipleStatus,
@@ -29,8 +27,6 @@ from app.modules.context_strategy.enums import (
     StrategyTimeHorizon,
 )
 from app.modules.context_strategy.models import (
-    FutureState,
-    FutureStateVersion,
     GuidingPrinciple,
     GuidingPrincipleVersion,
     OpenQuestion,
@@ -39,12 +35,13 @@ from app.modules.context_strategy.models import (
     PainPointScoreAxis,
     PainPointTypeDefinition,
     ProjectPainPointType,
+    ProjectStrategyType,
     Strategy,
+    StrategyTypeDefinition,
     StrategyVersion,
 )
 from app.modules.context_strategy.scoring import PAIN_POINT_SCORING_SCHEME_KEY
 from app.modules.context_strategy.service import (
-    FUTURE_STATE_CODE_PREFIX,
     GUIDING_PRINCIPLE_CODE_PREFIX,
     OPEN_QUESTION_CODE_PREFIX,
     PAIN_POINT_CODE_PREFIX,
@@ -65,7 +62,7 @@ from app.services.perf_dataset.records import (
 )
 from app.services.scoring import list_levels
 
-STRATEGY, FUTURE_STATE = "strategy", "future_state"
+STRATEGY = "strategy"
 GUIDING_PRINCIPLE, PAIN_POINT, OPEN_QUESTION = "guiding_principle", "pain_point", "open_question"
 
 _LIFECYCLE_MIX = (
@@ -93,7 +90,7 @@ def _versioned(
     ctx: PerfProjectContext, *, artefact_type: str, prefix: str, identity: Any, version_model: Any, fk: str,
     scope: Any, status_mix: Any, status_enum: Any, content: Any, partners: Any,
 ) -> dict[str, int]:
-    """Shared body of the three versioned types.
+    """Shared body of the versioned types.
 
     `content(rng, n)` returns the type's text columns for one version (`n` is the version number) and its display
     title for the audit event.
@@ -138,7 +135,16 @@ def _versioned(
     return _delta(ctx, start)
 
 
-def _strategy_content(rng, number):
+def _strategy_content_factory(type_id: uuid.UUID | None):
+    """The content of one Strategy version, in the project's default type (`type_id`, a project Strategy type row)."""
+
+    def content(rng, number):
+        return _strategy_content(rng, number, type_id)
+
+    return content
+
+
+def _strategy_content(rng, number, type_id: uuid.UUID | None):
     title = textgen.title(rng)
     return {
         "title": title, "objective": textgen.sentences(rng, 2), "current_state": textgen.paragraphs(rng, empty_chance=0.2, short_max=2),
@@ -149,38 +155,20 @@ def _strategy_content(rng, number):
         "measures_of_success": textgen.paragraphs(rng, empty_chance=0.3, short_max=2),
         "priority": StrategyPriority(pick_weighted(rng, _PRIORITY_MIX)),
         "time_horizon": rng.choice(list(StrategyTimeHorizon)),
+        "target_date": date(2026, 1, 1) + timedelta(days=rng.randrange(0, 900)) if rng.random() < 0.7 else None,
+        "assumptions": textgen.paragraphs(rng, empty_chance=0.4, short_max=2),
+        "project_strategy_type_id": type_id,
     }, title
 
 
 def generate_strategies(ctx: PerfProjectContext) -> dict[str, int]:
-    """Writes the project's strategies (see the module docstring)."""
+    """Writes the project's strategies (see the module docstring), each in the project's default Strategy type."""
+    type_ids = project_type_ids(ctx, ProjectStrategyType, StrategyTypeDefinition)
     return _versioned(
         ctx, artefact_type=STRATEGY, prefix=STRATEGY_CODE_PREFIX, identity=Strategy, version_model=StrategyVersion,
         fk="strategy_id", scope=StrategyScope.PROJECT, status_mix=_LIFECYCLE_MIX,
-        status_enum=StrategyStatus, content=_strategy_content,
+        status_enum=StrategyStatus, content=_strategy_content_factory(type_ids[0] if type_ids else None),
         partners=[("decision", 0.4), ("risk", 0.3), (PAIN_POINT, 0.3)],
-    )
-
-
-def _future_state_content(rng, number):
-    title = textgen.title(rng)
-    return {
-        "title": title, "current_state": textgen.paragraphs(rng, empty_chance=0.2, short_max=2),
-        "desired_state": textgen.paragraphs(rng, empty_chance=0.1, short_max=3),
-        "target_date": date(2026, 1, 1) + timedelta(days=rng.randrange(0, 900)) if rng.random() < 0.7 else None,
-        "outcomes": textgen.paragraphs(rng, empty_chance=0.3, short_max=2),
-        "success_measures": textgen.paragraphs(rng, empty_chance=0.3, short_max=2),
-        "constraints": textgen.paragraphs(rng, empty_chance=0.4, short_max=2),
-        "assumptions": textgen.paragraphs(rng, empty_chance=0.4, short_max=2),
-    }, title
-
-
-def generate_future_states(ctx: PerfProjectContext) -> dict[str, int]:
-    """Writes the project's future states."""
-    return _versioned(
-        ctx, artefact_type=FUTURE_STATE, prefix=FUTURE_STATE_CODE_PREFIX, identity=FutureState, version_model=FutureStateVersion,
-        fk="future_state_id", scope=FutureStateScope.PROJECT, status_mix=_LIFECYCLE_MIX,
-        status_enum=FutureStateStatus, content=_future_state_content, partners=[(STRATEGY, 0.6), ("requirement", 0.4)],
     )
 
 

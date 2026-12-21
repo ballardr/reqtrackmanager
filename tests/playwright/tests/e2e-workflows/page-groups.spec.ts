@@ -14,7 +14,7 @@ const railLink = (page: Page, name: string) => page.getByRole("navigation").getB
 
 /**
  * Job to be done: related record lists share one rail entry and one tab strip. Decisions and Open questions (two
- * modules) are the Decisions group; Strategies, Future states and Guiding principles are the Strategy group; Pain
+ * modules) are the Decisions group; Strategies and Guiding principles are the Strategy group; Pain
  * points stand alone. A group with a member switched off falls back to that member's own entry.
  *
  * Uses a disposable organisation with both modules on, created through the API per the repo's idempotency rule.
@@ -63,7 +63,7 @@ test.describe("page groups: one rail entry and one tab strip", () => {
     await expect(railLink(page, "Decisions")).toBeVisible();
     await expect(railLink(page, "Strategy")).toBeVisible();
     await expect(railLink(page, "Pain points")).toBeVisible();
-    for (const member of ["Open questions", "Strategies", "Future states", "Guiding principles"]) {
+    for (const member of ["Open questions", "Strategies", "Guiding principles"]) {
       await expect(railLink(page, member)).toHaveCount(0);
     }
 
@@ -80,10 +80,10 @@ test.describe("page groups: one rail entry and one tab strip", () => {
     // The rail entry of the group stays marked on every member's page.
     await expect(railLink(page, "Decisions")).toHaveClass(/active/);
 
-    // The Strategy group: three tabs in the group's order.
+    // The Strategy group: two tabs in the group's order.
     await railLink(page, "Strategy").click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/strategies(?:\\?.*)?$`));
-    await expect(page.getByRole("tab")).toHaveText(["Strategies", "Future states", "Guiding principles"]);
+    await expect(page.getByRole("tab")).toHaveText(["Strategies", "Guiding principles"]);
     await page.getByRole("tab", { name: "Guiding principles" }).click();
     await expect(page).toHaveURL(new RegExp(`/projects/${project.id}/modules/context_strategy/guiding-principles(?:\\?.*)?$`));
     await expect(railLink(page, "Strategy")).toHaveClass(/active/);
@@ -119,7 +119,7 @@ test.describe("page groups: one rail entry and one tab strip", () => {
     await expect(railLink(page, "Direction")).toBeVisible();
     await expect(railLink(page, "Strategy")).toHaveCount(0);
 
-    for (const sub of ["strategy", "future_state"]) {
+    for (const sub of ["strategy"]) {
       await page.request.put(`${apiBaseUrl}/api/v1/projects/${project.id}/modules/context_strategy/subcomponents/${sub}`, {
         headers: adminHeaders, data: { enabled: false },
       });

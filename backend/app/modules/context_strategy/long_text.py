@@ -16,7 +16,6 @@ Dependencies: this module's models and `modules.registry` (the declaration shape
 from __future__ import annotations
 
 from app.modules.context_strategy.models import (
-    FutureStateVersion,
     GuidingPrincipleVersion,
     OpenQuestion,
     PainPoint,
@@ -26,10 +25,6 @@ from app.modules.registry import MarkdownField, MarkdownImages, markdown_columns
 from app.services.long_text_core import _CHANGE_NOTE, _PICKER
 
 MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
-    *markdown_columns(
-        FutureStateVersion, "current_state", "desired_state", "outcomes", "success_measures", "constraints", "assumptions",
-        images=MarkdownImages("future_state", FutureStateVersion.future_state_id),
-    ),
     *markdown_columns(
         GuidingPrincipleVersion, "principle_statement", "rationale",
         images=MarkdownImages("guiding_principle", GuidingPrincipleVersion.guiding_principle_id),
@@ -43,12 +38,11 @@ MARKDOWN_FIELDS: tuple[MarkdownField, ...] = (
     *markdown_columns(
         StrategyVersion,
         "objective", "current_state", "desired_future_state", "rationale", "expected_outcomes", "constraints", "measures_of_success",
-        images=MarkdownImages("strategy", StrategyVersion.strategy_id),
+        "assumptions", images=MarkdownImages("strategy", StrategyVersion.strategy_id),
     ),
 )
 
 PLAIN_TEXT_FIELDS: dict[str, str] = {
-    "future_state_versions.change_note": _CHANGE_NOTE,
     "guiding_principle_versions.change_note": _CHANGE_NOTE,
     "strategy_versions.change_note": _CHANGE_NOTE,
     "pain_point_type_definitions.definition": _PICKER,

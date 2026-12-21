@@ -2110,6 +2110,24 @@ class RecordCopier:
 
 
 @dataclass(frozen=True)
+class RetiredArtefactType:
+    """A record type name that no longer exists because its records became another type's.
+
+    Attributes:
+        into: The registered type that holds the records now.
+        subtype: The sub-type (a value of the target's type list) the former type becomes, or `None`.
+        subtype_field: The target's report field that holds the sub-type, so a saved report layout that read the former type
+            reads the target filtered to the sub-type; `None` when the target has no such field.
+        renamed_fields: `{former field key: target field key}` for report fields the two types name differently.
+    """
+
+    into: str
+    subtype: str | None = None
+    subtype_field: str | None = None
+    renamed_fields: dict[str, str] = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
 class PerfDatasetGenerator:
     """How a module's own records are generated in bulk for the performance tooling (`perf/`), so a dataset
     scaled to thousands of requirements also scales this module's records and their links.
@@ -3004,6 +3022,10 @@ class ModuleDefinition:
             another record through); every other type with a `RecordTableProvider.create` is copied through it, and a
             type that cannot be copied gives its reason in `not_copyable` (`get_record_copiers`,
             `get_not_copyable_types`).
+        retired_artefact_types: Maps a former record type name to the `RetiredArtefactType` that now holds its records. Every
+            place that reads a type name from input (a link, a filter, a bundle, a saved rule) resolves it through
+            `resolve_retired_type`; the name is never produced on output and is not a registered type
+            (`get_retired_artefact_types`).
         record_comments: Maps an artefact type to a `RecordCommentProvider` giving
             its records the generic comments (`get_record_comment_providers`).
         baseline_snapshots: Maps an artefact type to a `BaselineSnapshotProvider`
@@ -3205,6 +3227,7 @@ class ModuleDefinition:
     not_importable: dict[str, str] = field(default_factory=dict)
     record_copiers: dict[str, RecordCopier] = field(default_factory=dict)
     not_copyable: dict[str, str] = field(default_factory=dict)
+    retired_artefact_types: dict[str, RetiredArtefactType] = field(default_factory=dict)
     not_linkable: dict[str, str] = field(default_factory=dict)
     not_creatable_from_links: dict[str, str] = field(default_factory=dict)
     not_placeable: dict[str, str] = field(default_factory=dict)
@@ -5245,6 +5268,35 @@ def get_not_copyable_types() -> dict[str, str]:
     for definition in get_module_registry().values():
         reasons.update(definition.not_copyable)
     return reasons
+
+
+def get_retired_artefact_types() -> dict[str, RetiredArtefactType]:
+    """Every former record type name and what it became, over all registered modules."""
+    merged: dict[str, RetiredArtefactType] = {}
+    for definition in get_module_registry().values():
+        merged.update(definition.retired_artefact_types)
+    return merged
+
+
+def resolve_retired_type(artefact_type: str) -> tuple[str, str | None]:
+    """The registered type (and sub-type) a type name read from input stands for.
+
+    Args:
+        artefact_type: A type name from a request, a file or a saved definition.
+
+    Returns:
+        `(type, subtype)`: the name itself and `None` when it is not retired, else the type that holds the records now and
+        the sub-type the former type became.
+    """
+    retired = get_retired_artefact_types().get(artefact_type)
+    if retired is None:
+        return artefact_type, None
+    return retired.into, retired.subtype
+
+
+def resolve_retired_type_name(artefact_type: str) -> str:
+    """`resolve_retired_type` for a caller that needs only the type."""
+    return resolve_retired_type(artefact_type)[0]
 
 
 def get_not_placeable_types() -> dict[str, str]:

@@ -20,18 +20,19 @@ test.describe("Context & Strategy: settings and organisation screens", () => {
     test.setTimeout(120_000);
     const { org, project } = await setUpOrg(page, "CsScreens", false, "Context & Strategy");
     await test.step("Organisation administration", async () => {
+      await expectScreenOpens(page, `/orgs/${org.id}/admin/context-strategy-strategy-types`, "Strategy types");
       await expectScreenOpens(page, `/orgs/${org.id}/admin/pain-points/context-strategy-pain-point-types`, "Pain point types");
       await expectScreenOpens(page, `/orgs/${org.id}/admin/pain-points/context-strategy-pain-point-submission`, "Pain point submission");
       await expectScreenOpens(page, `/orgs/${org.id}/admin/pain-points/context-strategy-pain-point-scoring`, "Pain point scoring");
     });
     await test.step("Project administration", async () => {
+      await expectScreenOpens(page, `/projects/${project.id}/admin/context-strategy-strategy-types`, "Strategy types");
       await expectScreenOpens(page, `/projects/${project.id}/admin/pain-points/context-strategy-pain-point-types`, "Pain point types");
       await expectScreenOpens(page, `/projects/${project.id}/admin/pain-points/context-strategy-pain-point-submission`, "Pain point submission");
       await expectScreenOpens(page, `/projects/${project.id}/admin/pain-points/context-strategy-pain-point-scoring`, "Pain point scoring");
     });
     await test.step("Organisation resources", async () => {
       await expectScreenOpens(page, `/orgs/${org.id}/resources/context-strategy-org-strategies`, "Strategies");
-      await expectScreenOpens(page, `/orgs/${org.id}/resources/context-strategy-org-future-states`, "Future states");
       await expectScreenOpens(page, `/orgs/${org.id}/resources/context-strategy-org-guiding-principles`, "Guiding principles");
     });
   });

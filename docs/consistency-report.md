@@ -30,14 +30,14 @@ Rank follows user-visible impact first, then how much later work the difference 
 | --- | --- | --- | --- | --- |
 | F1 | **Two comment systems (moved onto one in Phase 2c).** Thirteen module record types kept their own comment table (each with its own comment-attachment table); Architecture and Workflow Capture (six types) use the shared `record_comments` table. Pinned threads, comment search, bundle handling and any later improvement exist twice. The shared table is plain text with no attachments, while the per-type comments are Markdown with attached files, so the shared table must gain both before any type moves. | Matrix "Own tables for shared concerns": 13 own comment tables in six modules; `docs/modules.md` §4l (record comments) | L (released data) | none |
 | F2 | **Approvals and comments notify nobody on module records (fixed in Phase 2d by one generic sender, `docs/modules.md` §4l28).** Requirement, change request, compliance assessment and traceability exception notify approvers; a Decision, Strategy, Future State, Guiding Principle or Workflow moved into an approval state sends no notification, and a comment on any module record sends none (`comment_added` fires for requirements and change requests only). | `notify(` calls: none in `decisions`, `context_strategy`, `workflow_capture`, `stakeholders`, `product_feedback`; notification types are registered by Risk (3) and Traceability (5) only | M | none |
-| F3 | **State words differ for one idea.** `in_review` (change request, Workflow) against `under_review` (Decision, Strategy, Future State, Enhancement Request), labelled "In review" and "Under review"; `declined` (Enhancement Request) against `rejected` (ten types); `submitted` means "awaiting approval" on a change request and "first state" on a Pain Point; `withdrawn` has three meanings (change request, Open Question, traceability exception); labels "Ready for Decision" and "Requires re-assessment" break sentence case and the spelling used elsewhere (`reassessment`). | Matrix "Lifecycle vocabulary"; state-key census of the lifecycle registry | S labels; M stored keys | Part: D13 renames the change request and Open Question `withdrawn`; 3b and 3c cover end states. Not covered: `in_review`, `declined`, `submitted`, label case |
+| F3 | **State words differ for one idea.** `in_review` (change request, Workflow) against `under_review` (Decision, Strategy, Enhancement Request), labelled "In review" and "Under review"; `declined` (Enhancement Request) against `rejected` (ten types); `submitted` means "awaiting approval" on a change request and "first state" on a Pain Point; `withdrawn` has three meanings (change request, Open Question, traceability exception); labels "Ready for Decision" and "Requires re-assessment" break sentence case and the spelling used elsewhere (`reassessment`). | Matrix "Lifecycle vocabulary"; state-key census of the lifecycle registry | S labels; M stored keys | Part: D13 renames the change request and Open Question `withdrawn`; 3b and 3c cover end states. Not covered: `in_review`, `declined`, `submitted`, label case |
 | F4 | **End, entry and reversal differ by type.** Out of force is `archived`, `retired`, `superseded`, `revoked` or a flag (24 models carry `is_archived`); an approved record is `approved` alone (Decision, Workflow, Requirement), `approved` then `active` (Strategy family) or `active` with no approval (Persona, Stakeholder, Need, Architecture); `retired` returns to `active` for Persona, Stakeholder, Need and Architecture but is final for the Strategy family; a rejected record reopens for Architecture, Enhancement Request and exceptions but is final for Decisions and Pain Points. | Matrix "Lifecycle vocabulary" (transitions read from the registry) | L | Covered: 3b and 3c (end states, C6, C10, D16). Not covered: reopening a rejected record, add it to the 3b table |
-| F5 | **How an approved record is changed differs.** Decision: content locks, change by superseding. Strategy, Future State, Guiding Principle, Persona, Stakeholder, Need, Risk, Enhancement Request: a new version in place. Workflow: a revision draft that replaces the approved version. Pain Point and Open Question: edited in place, no history. | Matrix "Own tables for shared concerns" (own version tables: 0 for Decision, Traceability, Architecture); module data models | M to decide, L to change | 3b tabulates every type; add this as a column |
+| F5 | **How an approved record is changed differs.** Decision: content locks, change by superseding. Strategy, Guiding Principle, Persona, Stakeholder, Need, Risk, Enhancement Request: a new version in place. Workflow: a revision draft that replaces the approved version. Pain Point and Open Question: edited in place, no history. | Matrix "Own tables for shared concerns" (own version tables: 0 for Decision, Traceability, Architecture); module data models | M to decide, L to change | 3b tabulates every type; add this as a column |
 | F6 | **Decision Types are project-only.** Every other type vocabulary (Risk, Persona, Stakeholder, Pain Point, Compliance action, Workflow, Request channel) is owned by the organisation and reaches projects as defaults a project can hide and restore; Decision Types have no organisation tier, so an organisation cannot set them once. | Matrix "Vocabularies"; `DecisionTypeDefinition` has `project_id` only | M | none |
 | F7 | **Review dates exist for four record types.** Only Requirement, Risk, Compliance review, Traceability exception and the two stage reviews register a `ReviewAdapter`; a Decision, Strategy, Persona, Workflow or Architecture record cannot be given a review date or a review schedule. | Matrix "Governance mechanisms" | L per type; the engine is generic | none |
 | F8 | **Compliance and Traceability sit outside the report designer (fixed in Phase 2g: two Compliance and three Traceability `ReportDefinition`s, `docs/modules.md` §4l32).** Neither registered a `ReportDefinition`, so no saved run, layout, pack or MCP report tool existed for them; Compliance has its own PDF and CSV generator and Traceability its own matrix output. The other seven modules have 4 to 9 reports each. | Matrix "Modules" (Reports column); `modules/compliance/reports.py` | L | none |
 | F9 | **Role naming has four patterns.** Organisation roles are `org_<x>` (four modules), `<x>_org_<verb>` (Architecture, Traceability), unprefixed (`compliance_manager`, `*_type_admin`, `feedback_list_admin`) or both; the verb varies (owner, manager, admin, triager, author, officer, architect, acceptor, resolver); the role prefix is not the module key for Product Feedback (`feedback_`), Architecture (`architect`), Traceability (`governance_`, `traceability_`) and Compliance (`standards_`); one display name abbreviates ("Architecture Org Admin"); Context & Strategy registers `org_reports_viewer`, a generic name for a role that grants only its own organisation reports. | Matrix "Roles" | S display name; M to rename keys (assigned roles are released data) | none |
-| F10 | **Navigation labels mix number and case.** Rail entries are plural for Decisions, Risks, Workflows and Engagements, singular for Strategy, Future State, Pain Point, Guiding Principle, Open Question and Compliance, and sentence case for "Enhancement requests"; the rail label differs from the module name (People, Strategy). Sub-components inside one module mix forms ("Strategy", "Future State" beside "Pain Points", "Guiding Principles"; "Research extras"). Project addresses put the list at the module root for Decisions, Workflows, Architecture and Compliance and under a noun elsewhere (`/risks`, `/requests`, `/strategies`), and Traceability uses `/overview`. | Matrices "Modules", "Navigation and settings", "Administration sections" | S labels | Part: Phase 7 changes the Context & Strategy and Decisions entries |
+| F10 | **Navigation labels mix number and case.** Rail entries are plural for Decisions, Risks, Workflows and Engagements, singular for Strategy, Pain Point, Guiding Principle, Open Question and Compliance, and sentence case for "Enhancement requests"; the rail label differs from the module name (People, Strategy). Sub-components inside one module mix forms ("Strategy", "Future State" beside "Pain Points", "Guiding Principles"; "Research extras"). Project addresses put the list at the module root for Decisions, Workflows, Architecture and Compliance and under a noun elsewhere (`/risks`, `/requests`, `/strategies`), and Traceability uses `/overview`. | Matrices "Modules", "Navigation and settings", "Administration sections" | S labels | Part: Phase 7 changes the Context & Strategy and Decisions entries |
 | F11 | **Settings location and names are not one pattern.** Six modules put their sections in a named group (Pain Points, Personas and Stakeholders, Risk Management, Product Feedback, System Architecture, Governance) and Decisions, Workflows and Compliance have none; Compliance settings are a separate page (`/standards/settings`), not in administration; a group is named after the module (Risk Management, Product Feedback, System Architecture), the people it concerns (Personas and Stakeholders), one type (Pain Points) or a purpose (Governance); section labels are Title Case ("Decision Types", "Pain Point Types", "Request Channels") or sentence case ("Project policies", "Required groups", "Submission policy", "Approval policy"). The style guide has no rule for label case. | Matrix "Administration sections"; `docs/ux-style-guide.md` has no case rule | S to M | Phase 12 sweeps forms, not section labels |
 | F12 | **Compliance Evidence list has no tag filter.** The endpoint takes `TagFilter` and the style guide requires `TagFilterField` and `useTagFilter` on a record list; `EvidencePanel` renders neither. The assessment's own approval flow also draws no lifecycle track (the shared piece is used by the other eight modules). | `compliance/project_router/evidence.py:168`; matrix "Shared interface pieces" | S | none |
 | F13 | **MCP tools differ in shape.** A state change is one tool per move (Decision, Strategy family, Stakeholders: `approve_decision`, `retire_persona`) or one `transition_*` (Risk, Product Feedback, Workflow) or a mix (Compliance); archive and unarchive are separate tools in Compliance and Architecture and absent elsewhere; 474 module tools in total. | Matrix "MCP tools" | covered | Covered: Phase 11 (generic record tools, presets) |
@@ -81,7 +81,7 @@ Decided on 2026-12-18 (**Decided by: User**, except where marked Agent); the rec
 | F4 End, entry and reversal | Covered; reopening a rejected record added to the 3b table | Phases 3b and 3c |
 | F5 Changing an approved record | Covered; added as a column of the 3b table | Phase 3b |
 | F6 Decision Types | Fix (organisation tier) | Phase 2e (done 2026-12-19) |
-| F7 Review dates | Fix for the approved-record types (Decision, Strategy, Future State, Guiding Principle, Workflow) | Phase 2f |
+| F7 Review dates | Fix for the approved-record types (Decision, Strategy, Guiding Principle, Workflow) | Phase 2f |
 | F8 Reports | Fix for both Compliance and Traceability | Phase 2g |
 | F9 Role naming | Display names and a naming rule for new roles; stored keys stay | Done in Phase 2b |
 | F10 Navigation labels | Plural for a list, sentence case; addresses stay (Agent: released addresses) | Done in Phase 2b; the grouped pages of Phase 7 take these names |
@@ -171,7 +171,7 @@ Registered modules and how each presents and configures itself.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | compliance | Compliance | on | Compliance (1) | 0 | 3 / 1 | 1 | 87 | 2 | 0 | 4 |
 | decisions | Decision Management | off | Decisions (1) | 0 | 2 / 0 | 1 | 17 | 4 | 0 | 1 |
-| context_strategy | Context & Strategy | off | Strategies (3) | 5 | 9 / 8 | 2 | 75 | 9 | 0 | 5 |
+| context_strategy | Context & Strategy | off | Strategies (3) | 4 | 7 / 6 | 2 | 62 | 9 | 0 | 4 |
 | stakeholders | Stakeholders & Personas | off | People (2) | 4 | 4 / 4 | 2 | 80 | 5 | 0 | 6 |
 | risk_management | Risk Management | off | Risks (1) | 1 | 2 / 1 | 1 | 19 | 4 | 3 | 1 |
 | product_feedback | Product Feedback | off | Enhancement requests (1) | 3 | 1 / 2 | 2 | 32 | 5 | 0 | 1 |
@@ -187,7 +187,7 @@ Rail entries, configuration sections and sub-components as the backend declares 
 | --- | --- | --- | --- |
 | compliance | Compliance | Assigned standards | - |
 | decisions | Decisions (Decisions group) | Decision types | - |
-| context_strategy | Strategies (Strategy group); Future states (Strategy group); Pain points; Guiding principles (Strategy group); Open questions (Decisions group) | Pain point types; Pain point submission | Strategies; Future states; Pain points; Guiding principles; Open questions |
+| context_strategy | Strategies (Strategy group); Pain points; Guiding principles (Strategy group); Open questions (Decisions group) | Pain point types; Pain point submission | Strategies; Pain points; Guiding principles; Open questions |
 | stakeholders | People; Engagements | Persona types; Stakeholder types | Personas; Stakeholders; Stakeholder needs; Research extras |
 | risk_management | Risks | Risk types | Risks |
 | product_feedback | Enhancement requests | Product feedback settings; Request channels | Enhancement requests; Organisation-level request inbox; External references |
@@ -203,7 +203,7 @@ Sections each module registers on the frontend, with the settings group they sha
 | --- | --- | --- | --- | --- | --- |
 | compliance | none | - | - | - | 2 |
 | decisions | none | Decision types | Decision types | Decision templates | 2 |
-| context_strategy | Pain points | Pain point types; Pain point submission; Pain point scoring | Pain point types; Pain point submission; Pain point scoring | Strategies; Future states; Guiding principles | 10 |
+| context_strategy | Pain points | Strategy types; Pain point types; Pain point submission; Pain point scoring | Strategy types; Pain point types; Pain point submission; Pain point scoring | Strategies; Guiding principles | 10 |
 | stakeholders | Personas and stakeholders | Persona types; Stakeholder types; Stakeholder scoring | Persona types; Stakeholder types; Stakeholder scoring | Personas; Stakeholders; Stakeholder groups | 10 |
 | risk_management | Risk Management | Risk types; Risk scoring | Risk types; Risk scoring | - | 2 |
 | product_feedback | Product Feedback | Submission policy; Request scoring; Request channels | Request scoring; Request channels | Request inbox | 2 |
@@ -229,7 +229,6 @@ Identity and shared-service coverage of every registered record type (a dash mea
 | compliance | compliance_required_action_assessment | none | yes | yes | no | no | no | - |
 | compliance | compliance_requirement | none | yes | yes | no | no | no | - |
 | compliance | project_compliance_requirement | none | yes | yes | no | no | no | - |
-| context_strategy | future_state | FUT | yes | yes | yes | yes | yes | - |
 | context_strategy | guiding_principle | GP | yes | yes | yes | yes | yes | - |
 | context_strategy | open_question | OQ | yes | yes | yes | yes | yes | - |
 | context_strategy | pain_point | PP | yes | yes | yes | yes | yes | - |
@@ -262,7 +261,6 @@ The states of every governed record type. States outside the forward path are br
 | architecture | architecture_element | draft > proposed > active > withdrawn | - | proposed | rejected | - |
 | architecture | architecture_state_machine_diagram | draft > proposed > active > withdrawn | - | proposed | rejected | - |
 | compliance | project_compliance_requirement | not_assessed > assessed > pending_approval > approved | approved | pending_approval | rejected, requires_reassessment, withdrawn | requires_reassessment |
-| context_strategy | future_state | draft > proposed > under_review > approved > active | approved | proposed, under_review | withdrawn | - |
 | context_strategy | guiding_principle | draft > proposed > approved > active | approved | proposed | under_review, withdrawn | - |
 | context_strategy | open_question | open > investigating > ready_for_decision > completed | - | investigating | cancelled | - |
 | context_strategy | pain_point | submitted > triaged > accepted > addressed > completed | accepted | triaged | rejected, withdrawn | - |
@@ -300,7 +298,7 @@ Which mechanisms of the governance engine each module uses.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | compliance | project_compliance_requirement | - | project_compliance_requirement | 0 | 0 | - | 0 | 0 |
 | decisions | decision | decision | - | 1 | 0 | - | 0 | 1 |
-| context_strategy | future_state, guiding_principle, open_question, pain_point, strategy | strategy, future_state, guiding_principle | - | 4 | 0 | - | 0 | 0 |
+| context_strategy | guiding_principle, open_question, pain_point, strategy | strategy, guiding_principle | - | 3 | 0 | - | 0 | 1 |
 | stakeholders | persona, stakeholder, stakeholder_need | - | - | 0 | 0 | - | 0 | 0 |
 | risk_management | risk | risk | - | 1 | 0 | - | 0 | 0 |
 | product_feedback | enhancement_request | - | - | 0 | 0 | - | 0 | 0 |
@@ -318,6 +316,7 @@ Definition tables each module owns and who owns a row (an organisation-owned voc
 | compliance | ComplianceMappingRelationshipTypeDefinition | organization |
 | decisions | DecisionTypeDefinition | organization |
 | decisions | DecisionTemplateDefinition | organization |
+| context_strategy | StrategyTypeDefinition | organization |
 | context_strategy | PainPointTypeDefinition | organization |
 | stakeholders | PersonaTypeDefinition | organization |
 | stakeholders | StakeholderTypeDefinition | organization |
@@ -333,7 +332,7 @@ Tables a module keeps for comments, attachments, versions and archiving, counted
 | --- | --- | --- | --- | --- | --- |
 | compliance | 0 | 0 | 1 | 1 | 4 |
 | decisions | 0 | 0 | 1 | 0 | 1 |
-| context_strategy | 0 | 0 | 5 | 3 | 5 |
+| context_strategy | 0 | 0 | 4 | 2 | 4 |
 | stakeholders | 0 | 0 | 4 | 3 | 3 |
 | risk_management | 0 | 0 | 1 | 1 | 1 |
 | product_feedback | 0 | 0 | 1 | 1 | 1 |
@@ -357,10 +356,6 @@ Every module role.
 | context_strategy | strategy_approver | project | Strategy Approver |
 | context_strategy | org_strategy_owner | org | Organisation Strategy Owner |
 | context_strategy | org_strategy_approver | org | Organisation Strategy Approver |
-| context_strategy | future_state_owner | project | Future State Owner |
-| context_strategy | future_state_approver | project | Future State Approver |
-| context_strategy | org_future_state_owner | org | Organisation Future State Owner |
-| context_strategy | org_future_state_approver | org | Organisation Future State Approver |
 | context_strategy | pain_point_manager | project | Pain Point Manager |
 | context_strategy | pain_point_type_admin | org | Pain Point Type Admin |
 | context_strategy | org_reports_viewer | org | Organisation Context & Strategy Reports Viewer |
@@ -404,7 +399,7 @@ Tools of each module by verb.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | compliance | 87 | 64 | 18 | 5 | 11 | 13 | 10 | 28 | yes |
 | decisions | 17 | 6 | 6 | 5 | 1 | 1 | 0 | 3 | yes |
-| context_strategy | 75 | 48 | 12 | 15 | 13 | 5 | 0 | 26 | yes |
+| context_strategy | 62 | 37 | 11 | 14 | 10 | 4 | 0 | 20 | yes |
 | stakeholders | 80 | 48 | 23 | 9 | 6 | 7 | 1 | 8 | yes |
 | risk_management | 19 | 6 | 6 | 7 | 1 | 1 | 0 | 2 | yes |
 | product_feedback | 32 | 13 | 8 | 11 | 2 | 2 | 0 | 4 | yes |
@@ -420,7 +415,7 @@ Registrations a module makes to travel in a bundle, seed demonstration data and 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | compliance | hooks | hooks | demo, e2e, repo_demo | 1 | 4 | 16 | 1 |
 | decisions | hooks | hooks | demo, repo_demo | 1 | 1 | 16 | 1 |
-| context_strategy | hooks | hooks | demo, e2e, repo_demo | 5 | 5 | 22 | 5 |
+| context_strategy | hooks | hooks | demo, e2e, repo_demo | 4 | 4 | 17 | 4 |
 | stakeholders | hooks | hooks | demo, e2e | 6 | 6 | 26 | 3 |
 | risk_management | hooks | hooks | demo, repo_demo | 1 | 1 | 8 | 1 |
 | product_feedback | hooks | hooks | demo | 1 | 1 | 4 | 1 |
@@ -434,21 +429,21 @@ Non-story source files of each module that use a shared piece of the interface.
 
 | Shared piece (files using it) | compliance | decisions | context_strategy | stakeholders | risk_management | product_feedback | architecture | traceability | workflow_capture |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| RecordHeader | 3 | 1 | 5 | 4 | 1 | 1 | 6 | 2 | 2 |
-| LifecycleTrack | 0 | 1 | 5 | 3 | 1 | 1 | 4 | 1 | 1 |
-| DetailLayout | 1 | 1 | 5 | 4 | 1 | 1 | 5 | 1 | 1 |
-| ListPageLayout | 5 | 1 | 5 | 2 | 1 | 1 | 8 | 1 | 1 |
-| Column chooser | 3 | 1 | 8 | 1 | 1 | 0 | 6 | 9 | 4 |
-| Sort by | 2 | 1 | 9 | 1 | 1 | 1 | 6 | 1 | 4 |
-| TagField | 1 | 1 | 5 | 6 | 1 | 1 | 3 | 1 | 1 |
-| Quick links | 1 | 1 | 5 | 6 | 1 | 2 | 3 | 0 | 1 |
-| Record tags | 1 | 1 | 5 | 4 | 1 | 1 | 7 | 1 | 2 |
-| Tag filter | 1 | 1 | 5 | 8 | 1 | 1 | 4 | 2 | 1 |
+| RecordHeader | 3 | 1 | 4 | 4 | 1 | 1 | 6 | 2 | 2 |
+| LifecycleTrack | 0 | 1 | 4 | 3 | 1 | 1 | 4 | 1 | 1 |
+| DetailLayout | 1 | 1 | 4 | 4 | 1 | 1 | 5 | 1 | 1 |
+| ListPageLayout | 5 | 1 | 4 | 2 | 1 | 1 | 8 | 1 | 1 |
+| Column chooser | 3 | 1 | 6 | 1 | 1 | 0 | 6 | 9 | 4 |
+| Sort by | 2 | 1 | 7 | 1 | 1 | 1 | 6 | 1 | 4 |
+| TagField | 1 | 1 | 4 | 6 | 1 | 1 | 3 | 1 | 1 |
+| Quick links | 1 | 1 | 4 | 6 | 1 | 2 | 3 | 0 | 1 |
+| Record tags | 1 | 1 | 4 | 4 | 1 | 1 | 7 | 1 | 2 |
+| Tag filter | 1 | 1 | 4 | 8 | 1 | 1 | 4 | 2 | 1 |
 | Save and activate | 0 | 0 | 0 | 4 | 0 | 0 | 3 | 0 | 0 |
 | Comments | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
-| Created toast | 1 | 1 | 5 | 2 | 1 | 0 | 3 | 1 | 1 |
-| Project scope | 0 | 1 | 5 | 1 | 1 | 1 | 4 | 3 | 1 |
-| Help text | 14 | 2 | 5 | 16 | 5 | 4 | 16 | 15 | 9 |
+| Created toast | 1 | 1 | 4 | 2 | 1 | 0 | 3 | 1 | 1 |
+| Project scope | 0 | 1 | 4 | 1 | 1 | 1 | 4 | 3 | 1 |
+| Help text | 14 | 2 | 4 | 16 | 5 | 4 | 16 | 15 | 9 |
 
 ### Tests and documentation
 
@@ -458,7 +453,7 @@ Tests, stories, browser specifications and documentation pages of each module.
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | compliance | 30 | 35 | 15 | 8 | 3 | 4 | yes | yes | yes |
 | decisions | 17 | 7 | 13 | 6 | 4 | 5 | yes | yes | yes |
-| context_strategy | 27 | 25 | 23 | 12 | 26 | 14 | yes | yes | yes |
+| context_strategy | 28 | 24 | 23 | 11 | 26 | 13 | yes | yes | yes |
 | stakeholders | 27 | 42 | 17 | 12 | 9 | 12 | yes | yes | yes |
 | risk_management | 13 | 10 | 5 | 9 | 7 | 6 | yes | yes | yes |
 | product_feedback | 18 | 18 | 11 | 9 | 5 | 7 | yes | yes | yes |

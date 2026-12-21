@@ -171,7 +171,7 @@ export const SHOTS: Shot[] = [
   record("markdown-diagram", "Decisions", /Migrate firmware OTA update channel/),
   record("links-cross-project", "Decisions", /Fuse IMU and GPS/, { project: AVIONICS }),
   record("strategy-detail", "Strategy", /win the populated-corridor inspection contract/),
-  record("future-state-detail", "Future State", /certified and contracted for populated-corridor routes/),
+  record("future-state-detail", "Strategy", /certified and contracted for populated-corridor routes/),
   record("guiding-principle-detail", "Guiding Principle", /captured once, at the point of inspection/),
   record("open-question-detail", "Open Question", /standardise on a single battery vendor/),
   record("pain-point-detail", "Pain Point", /Field inspectors re-key paper reports/),

@@ -19,7 +19,7 @@ flowchart LR
 | Pain Point | Triaged |
 | Open Question | Investigating |
 | Decision | Proposed, Under review |
-| Strategy, Future State | Proposed, Under review |
+| Strategy (every type) | Proposed, Under review |
 | Guiding Principle | Proposed |
 | Risk | Treatment planned, Treatment in progress |
 | Enhancement request | Under review |
@@ -103,7 +103,7 @@ flowchart LR
 
 ## Who may approve: the creator or another person
 
-Some steps need an approval: a change request, a requirement, a Decision, a Risk acceptance, a Compliance requirement assessment, a Pain Point acceptance, a Strategy, Future State or Guiding Principle, and a workflow. By default the person who created a record may approve it if they hold the approval permission, so a team of one can work. The record then shows a **Self-approved** badge, and the history records the approval as made by its creator.
+Some steps need an approval: a change request, a requirement, a Decision, a Risk acceptance, a Compliance requirement assessment, a Pain Point acceptance, a Strategy (of any type) or Guiding Principle, and a workflow. By default the person who created a record may approve it if they hold the approval permission, so a team of one can work. The record then shows a **Self-approved** badge, and the history records the approval as made by its creator.
 
 A **traceability exception** is stricter, because it waives a rule. Of the people who raised or requested it, only an organisation administrator may approve it, and always with a comment. The same settings can require another person even of an administrator.
 

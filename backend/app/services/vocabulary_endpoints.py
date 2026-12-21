@@ -164,7 +164,9 @@ def register_org_vocabulary(
         """Adds an entry at the end of the order. Needs the list admin role; 400 on a duplicate name."""
         require_admin(db, current_user, organization_id)
         try:
-            row = vocabulary.create_org_type(db, organization_id, payload.name, **_extras_of(vocabulary, payload))
+            extras = _extras_of(vocabulary, payload)
+            vocabulary.check_extras(db, organization_id, None, extras)
+            row = vocabulary.create_org_type(db, organization_id, payload.name, **extras)
         except ValueError as exc:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
         log_event(db, entity_type=entity_type, entity_id=row.id, action="created", actor_id=current_user.id,
@@ -208,7 +210,12 @@ def register_org_vocabulary(
             row.name = payload.name
         if payload.is_active is not None:
             row.is_active = payload.is_active
-        for column, value in _extras_of(vocabulary, payload).items():
+        extras = _extras_of(vocabulary, payload)
+        try:
+            vocabulary.check_extras(db, organization_id, None, extras)
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+        for column, value in extras.items():
             setattr(row, column, value)
         log_event(db, entity_type=entity_type, entity_id=row.id, action="updated", actor_id=current_user.id,
                   organization_id=organization_id,
@@ -280,9 +287,9 @@ def register_project_vocabulary(
         _manage(db, current_user, project)
         _own(db, project)
         try:
-            row = vocabulary.create_project_local(
-                db, project_id, payload.name, display_order=payload.display_order, **_extras_of(vocabulary, payload),
-            )
+            extras = _extras_of(vocabulary, payload)
+            vocabulary.check_extras(db, project.organization_id, project_id, extras)
+            row = vocabulary.create_project_local(db, project_id, payload.name, display_order=payload.display_order, **extras)
         except ValueError as exc:
             raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
         log_event(db, entity_type=f"project_{entity_type}", entity_id=row.id, action="created", actor_id=current_user.id,
@@ -309,9 +316,13 @@ def register_project_vocabulary(
         before = _audit_values(vocabulary, row)
         if payload.name is not None and payload.name != vocabulary.row_name(db, row):
             _as_conflict(vocabulary.require_name_free, db, project.organization_id, project_id, vocabulary.row_name(db, row))
+        extras = _extras_of(vocabulary, payload)
+        try:
+            vocabulary.check_extras(db, project.organization_id, project_id, extras)
+        except ValueError as exc:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
         vocabulary.set_override(
-            db, row, name=payload.name, display_order=payload.display_order, is_enabled=payload.is_enabled,
-            extras=_extras_of(vocabulary, payload),
+            db, row, name=payload.name, display_order=payload.display_order, is_enabled=payload.is_enabled, extras=extras,
         )
         log_event(db, entity_type=f"project_{entity_type}", entity_id=row.id, action="updated", actor_id=current_user.id,
                   project_id=project_id, detail=change_detail(before, _audit_values(vocabulary, row)))

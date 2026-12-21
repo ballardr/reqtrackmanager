@@ -2,8 +2,12 @@
  * Module: modules/context_strategy/ProjectStrategiesPage
  *
  * The project-scoped Strategy list route, mounted at `/projects/:projectId/modules/context_strategy/strategies`
- * (`module.ts`, one of the five top-level nav-rail entries): a `DirectoryTable`, `FilterPanel` and "New X" `Modal`.
+ * (`module.ts`, one of the four top-level nav-rail entries): a `DirectoryTable`, `FilterPanel` and "New X" `Modal`.
  * A row click navigates straight to `StrategyDetailPage.tsx`.
+ *
+ * Filters can be pre-set from the URL (a report figure links here, e.g. `?type=future_state&roadmap=1&target_passed=1`):
+ * `type` (a type's key, `strategyTypeKey`), `status`, `roadmap=1` (still expected to arrive), `target_passed=1` (target
+ * date passed while not Active) and `no_measures=1`. They only seed the state; each is a visible filter control.
  */
 import { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
@@ -21,7 +25,9 @@ import { toErrorMessage } from "../../context/ToastContext";
 import { STRATEGY_SORT_KEYS, STRATEGY_SORT_VALUES } from "./contextStrategySort";
 import { projectStrategyApi } from "./api";
 import { StrategyFormModal } from "./StrategyFormModal";
-import { STRATEGY_PRIORITY_LABEL, STRATEGY_STATUS_LABEL, STRATEGY_STATUS_TONE } from "./types";
+import { FUTURE_STATE_ROADMAP_STATUSES, STRATEGY_PRIORITY_LABEL, STRATEGY_STATUS_LABEL, STRATEGY_STATUS_TONE } from "./types";
+import { strategyTypeKey, useStrategyTypeChoices } from "./strategyTypes";
+import { localToday } from "../../utils/localDate";
 import type { Strategy, StrategyFieldValues, StrategyPriority, StrategyStatus } from "./types";
 import { Badge } from "../../components/Badge";
 import { useCommitQuickLinks } from "../../hooks/useCommitQuickLinks";
@@ -60,6 +66,11 @@ export function ProjectStrategiesPage() {
   const [search, setSearch] = useUrlText("q");
   const [statusFilter, setStatusFilter] = useUrlChoice("status", Object.keys(STRATEGY_STATUS_LABEL) as StrategyStatus[], LEGACY_STATUS_PARAMS);
   const [priorityFilter, setPriorityFilter] = useUrlChoice("priority", Object.keys(STRATEGY_PRIORITY_LABEL) as StrategyPriority[]);
+  const [typeFilter, setTypeFilter] = useUrlText("type");
+  const [roadmapOnly, setRoadmapOnly] = useUrlFlag("roadmap");
+  const [targetPassedOnly, setTargetPassedOnly] = useUrlFlag("target_passed");
+  const [noMeasuresOnly, setNoMeasuresOnly] = useUrlFlag("no_measures");
+  const typeChoices = useStrategyTypeChoices({ projectId });
   const [includeArchived, setIncludeArchived] = useUrlFlag("archived");
   const listSort = useListSort("strategies", STRATEGY_SORT_KEYS, "code");
   const tagFilter = useTagFilter();
@@ -90,6 +101,10 @@ export function ProjectStrategiesPage() {
     const params = new URLSearchParams();
     if (statusFilter) params.set("status", statusFilter);
     if (priorityFilter) params.set("priority", priorityFilter);
+    if (typeFilter) params.set("type", typeFilter);
+    if (roadmapOnly) params.set("roadmap_only", "true");
+    if (targetPassedOnly) params.set("target_passed_only", "true");
+    if (noMeasuresOnly) params.set("no_measures_only", "true");
     if (search) params.set("search", search);
     if (includeArchived) params.set("include_archived", "true");
     addSharedListFilters(params, tagFilter, projectScope);
@@ -100,11 +115,13 @@ export function ProjectStrategiesPage() {
   const columns: DirectoryColumn<Strategy>[] = [
     { key: "title", label: "Title", sortable: true, render: (s) => <>{s.title}<ProjectScopeLabel row={s} /></> },
     { key: "code", label: "Code", sortable: true, render: (s) => <span className="text-muted"><ScopedRecordCode record={s} /></span> },
+    { key: "type", label: "Type", sortable: true, optional: true, render: (s) => s.strategy_type_name ?? "—" },
     { key: "priority", label: "Priority", sortable: true, optional: true, render: (s) => STRATEGY_PRIORITY_LABEL[s.priority] },
     {
       key: "status", label: "Status", sortable: true,
       render: (s) => <Badge tone={STRATEGY_STATUS_TONE[s.status]}>{STRATEGY_STATUS_LABEL[s.status]}</Badge>,
     },
+    { key: "target_date", label: "Target date", sortable: true, optional: true, render: (s) => s.target_date ?? "—" },
     { key: "version", label: "Version", sortable: true, optional: true, defaultHidden: true, render: (s) => `v${s.version_number}` },
   ];
 
@@ -114,7 +131,13 @@ export function ProjectStrategiesPage() {
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (strategies === null || project === null) return <Spinner />;
 
+  const today = localToday(); // the person's own day, as the export's filter reads it
+  const typeNames = [...new Set([...typeChoices.names, ...strategies.map((s) => s.strategy_type_name ?? "")])].filter((n) => n !== "");
   const filtered = strategies.filter((s) => {
+    if (typeFilter && strategyTypeKey(s.strategy_type_name ?? "") !== typeFilter) return false;
+    if (roadmapOnly && !FUTURE_STATE_ROADMAP_STATUSES.includes(s.status)) return false;
+    if (targetPassedOnly && !(s.target_date !== null && s.target_date < today && s.status !== "active")) return false;
+    if (noMeasuresOnly && s.measures_of_success.trim() !== "") return false;
     if (statusFilter && s.status !== statusFilter) return false;
     if (priorityFilter && s.priority !== priorityFilter) return false;
     if (search && !`${s.unique_code} ${s.title}`.toLowerCase().includes(search.toLowerCase())) return false;
@@ -140,6 +163,14 @@ export function ProjectStrategiesPage() {
             search={search} onSearchChange={setSearch} searchPlaceholder="Search Strategy…" searchAriaLabel="Search Strategy"
           >
             <FilterSelect
+              label="Type"
+              value={typeFilter}
+              onChange={setTypeFilter}
+              allLabel="All types"
+              options={typeNames.map((name) => ({ value: strategyTypeKey(name), label: name }))}
+              help="Shows only the Strategies of one type, such as the Future states."
+            />
+            <FilterSelect
               label={strings.filters.status}
               value={statusFilter}
               onChange={setStatusFilter}
@@ -153,6 +184,9 @@ export function ProjectStrategiesPage() {
               allLabel="All priorities"
               options={labelOptions(STRATEGY_PRIORITY_LABEL)}
             />
+            <FilterCheckbox label="On the roadmap only" checked={roadmapOnly} onChange={setRoadmapOnly} />
+            <FilterCheckbox label="Target date passed" checked={targetPassedOnly} onChange={setTargetPassedOnly} />
+            <FilterCheckbox label="Without measures of success" checked={noMeasuresOnly} onChange={setNoMeasuresOnly} />
             <ProjectScopeFilter scope={projectScope} />
             {projectId && <TagFilterField projectId={projectId} artefactType="strategy" filter={tagFilter} />}
             <SortField list={listSort} columns={columns} codeKey="code" titleKey="title" />
@@ -177,6 +211,7 @@ export function ProjectStrategiesPage() {
         <StrategyFormModal
           scopeLabel="project"
           projectId={projectId}
+          types={typeChoices.choices}
           error={createError}
           onCancel={() => { setCreating(false); setCreateError(null); }}
           onSave={async (values: StrategyFieldValues, quickLinks, tags) => {

@@ -4,8 +4,8 @@ Module: modules.context_strategy.enums
 Context & Strategy-owned vocabulary, kept here rather than in `app.models.enums` (as `app.modules.decisions.enums`).
 
 Design decisions (**Decided by: Agent**): each artefact type owns its vocabularies even where another's has the same
-shape (`FutureStateScope` and `FutureStateStatus` beside `StrategyScope` and `StrategyStatus`, as `DecisionStatus` is
-separate), so a later divergence in one never reaches the other's column values.
+shape (`GuidingPrincipleScope` and `GuidingPrincipleStatus` beside `StrategyScope` and `StrategyStatus`, as `DecisionStatus`
+is separate), so a later divergence in one never reaches the other's column values.
 - Pain Point: `PainPointStatus` (a branching lifecycle, not Strategy's linear chain) and `PainPointPriority`.
 - Guiding Principle: `GuidingPrincipleScope`, `GuidingPrinciplePriority` and `GuidingPrincipleStatus`, a shorter lifecycle
   than Strategy's seven members (§8: propose, approve and activate, retire; see `GuidingPrincipleStatus`).
@@ -111,10 +111,10 @@ class PainPointStatus(str, enum.Enum):
     """Lifecycle states for a `PainPoint` (§6.4): a branching lifecycle, `Submitted -> Triaged -> {Rejected |
     Accepted -> Addressed -> Completed}`; an Accepted or Addressed Pain Point can also be Withdrawn.
     `TRIAGED` has two legal next states (`service._PP_ALLOWED_TRANSITIONS`), unlike the linear chain plus
-    terminal branch of `StrategyStatus` and `FutureStateStatus`.
+    terminal branch of `StrategyStatus`.
 
     No version-history table backs it: a `PainPoint` row is mutated in place and every transition is recorded with
-    `services.audit.log_event` (**Decided by: Agent**); a full version table exists only for Strategy, Future State and
+    `services.audit.log_event` (**Decided by: Agent**); a full version table exists only for Strategy and
     Guiding Principle.
     """
 
@@ -132,42 +132,9 @@ class PainPointStatus(str, enum.Enum):
         return {"closed": cls.COMPLETED, "duplicate": cls.REJECTED}.get(str(value))
 
 
-class FutureStateScope(str, enum.Enum):
-    """Which level a `FutureState` row belongs to (Decided by: Agent) — exactly one of `FutureState.organization_id`/
-    `project_id` is set, matching this value. Identical shape and
-    reasoning to `StrategyScope` (single table with a discriminator, so a
-    future Portfolio/Programme scope can be added without a redesign), but
-    its own enum rather than a reuse of `StrategyScope` — see this
-    module's own docstring above for why.
-    """
-
-    ORGANIZATION = "organization"
-    PROJECT = "project"
-
-
-class FutureStateStatus(str, enum.Enum):
-    """Lifecycle states for a `FutureState`, mirroring `StrategyStatus` (`Draft -> Proposed -> Under Review -> Approved ->
-    Active -> Superseded/Retired`, seven members, no `REJECTED`: rework returns to `DRAFT`,
-    `service._FS_ALLOWED_TRANSITIONS`). It is its own enum so the two vocabularies can diverge independently
-    (**Decided by: Agent**; see the module docstring).
-    """
-
-    DRAFT = "draft"
-    PROPOSED = "proposed"
-    UNDER_REVIEW = "under_review"
-    APPROVED = "approved"
-    ACTIVE = "active"
-    WITHDRAWN = "withdrawn"
-
-    @classmethod
-    def _missing_(cls, value: object) -> FutureStateStatus | None:
-        """Reads the legacy values `superseded` and `retired` as Withdrawn."""
-        return cls.WITHDRAWN if value in ("superseded", "retired") else None
-
-
 class GuidingPrincipleScope(str, enum.Enum):
     """Which level a `GuidingPrinciple` row belongs to — same org/project
-    discriminator shape as `StrategyScope`/`FutureStateScope`, its own enum
+    discriminator shape as `StrategyScope`, its own enum
     for the same "two independent artefact types, two owned vocabularies"
     reasoning (see this module's own docstring above)."""
 
@@ -223,7 +190,7 @@ class OpenQuestionPriority(str, enum.Enum):
 
 class OpenQuestionStatus(str, enum.Enum):
     """Lifecycle states for an `OpenQuestion` (§9.3): a branching lifecycle, as `PainPointStatus`, not the linear chain of
-    Strategy, Future State and Guiding Principle.
+    Strategy and Guiding Principle.
 
     §9.3 reads `Open -> Investigating -> Ready for decision -> Completed / Cancelled`; the final position is two
     separate members, `COMPLETED` and `CANCELLED` (five in total). `CANCELLED` is reachable from `INVESTIGATING` as well

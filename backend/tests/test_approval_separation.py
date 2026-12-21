@@ -35,7 +35,7 @@ from tests.conftest import (
 from tests.stage_helpers import move_stage
 
 GATED_TYPES = {
-    "requirement", "change_request", "decision", "risk", "strategy", "future_state", "guiding_principle",
+    "requirement", "change_request", "decision", "risk", "strategy", "guiding_principle",
     "project_compliance_requirement", "pain_point", "traceability_exception", "workflow",
 }
 
@@ -357,7 +357,7 @@ def test_an_organisation_requirement_applies_to_a_record_without_a_project(clien
     try:
         owned = resolve_separation(db, artefact_type="strategy", organization_id=uuid.UUID(org["id"]), project_id=None)
         assert owned.separate is True and owned.deliberate is False
-        other = resolve_separation(db, artefact_type="future_state", organization_id=uuid.UUID(org["id"]), project_id=None)
+        other = resolve_separation(db, artefact_type="guiding_principle", organization_id=uuid.UUID(org["id"]), project_id=None)
         assert other.separate is False
     finally:
         db.close()

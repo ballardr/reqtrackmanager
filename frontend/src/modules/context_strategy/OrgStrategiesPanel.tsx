@@ -8,7 +8,7 @@ const NONE: Strategy[] = [];
  *
  * Placement: an organisation Strategy is content its owners work with and projects reuse, so it sits in Org
  * Resources, not Organisation Settings (configuration) or the Organisation Overview (computed figures). Guiding
- * Principle and Future State follow the same placement.
+ * Principle follows the same placement.
  */
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
@@ -24,6 +24,7 @@ import { STRATEGY_SORT_KEYS, STRATEGY_SORT_VALUES } from "./contextStrategySort"
 import { orgStrategyApi } from "./api";
 import { StrategyFormModal } from "./StrategyFormModal";
 import { STRATEGY_PRIORITY_LABEL, STRATEGY_STATUS_LABEL, STRATEGY_STATUS_TONE } from "./types";
+import { strategyTypeKey, useStrategyTypeChoices } from "./strategyTypes";
 import type { Strategy, StrategyFieldValues, StrategyPriority, StrategyStatus } from "./types";
 import { Badge } from "../../components/Badge";
 import { useOptionalColumns } from "../../hooks/useOptionalColumns";
@@ -45,6 +46,8 @@ export function OrgStrategiesPanel({ orgId }: { orgId: string }) {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<StrategyStatus | "">("");
   const [priorityFilter, setPriorityFilter] = useState<StrategyPriority | "">("");
+  const [typeFilter, setTypeFilter] = useState("");
+  const typeChoices = useStrategyTypeChoices({ organizationId: orgId });
   const [includeArchived, setIncludeArchived] = useState(false);
 
   const [creating, setCreating] = useState(false);
@@ -67,11 +70,13 @@ export function OrgStrategiesPanel({ orgId }: { orgId: string }) {
   const columns: DirectoryColumn<Strategy>[] = [
     { key: "title", label: "Title", sortable: true, render: (s) => s.title },
     { key: "code", label: "Code", sortable: true, render: (s) => <span className="text-muted"><ScopedRecordCode record={s} /></span> },
+    { key: "type", label: "Type", sortable: true, optional: true, render: (s) => s.strategy_type_name ?? "—" },
     { key: "priority", label: "Priority", sortable: true, optional: true, render: (s) => STRATEGY_PRIORITY_LABEL[s.priority] },
     {
       key: "status", label: "Status", sortable: true,
       render: (s) => <Badge tone={STRATEGY_STATUS_TONE[s.status]}>{STRATEGY_STATUS_LABEL[s.status]}</Badge>,
     },
+    { key: "target_date", label: "Target date", sortable: true, optional: true, render: (s) => s.target_date ?? "—" },
     { key: "version", label: "Version", sortable: true, optional: true, defaultHidden: true, render: (s) => `v${s.version_number}` },
   ];
 
@@ -80,7 +85,9 @@ export function OrgStrategiesPanel({ orgId }: { orgId: string }) {
   if (loadError) return <p className="text-muted">{loadError}</p>;
   if (strategies === null) return <Spinner />;
 
+  const typeNames = [...new Set([...typeChoices.names, ...strategies.map((s) => s.strategy_type_name ?? "")])].filter((n) => n !== "");
   const filtered = sortedRows.filter((s) => {
+    if (typeFilter && strategyTypeKey(s.strategy_type_name ?? "") !== typeFilter) return false;
     if (statusFilter && s.status !== statusFilter) return false;
     if (priorityFilter && s.priority !== priorityFilter) return false;
     if (search && !`${s.unique_code} ${s.title}`.toLowerCase().includes(search.toLowerCase())) return false;
@@ -94,7 +101,7 @@ export function OrgStrategiesPanel({ orgId }: { orgId: string }) {
           New Strategy
         </button>
         <ListActions
-          organizationId={orgId} recordType="strategy" filters={filterStringWithSort({ status: statusFilter, priority: priorityFilter, search, include_archived: includeArchived }, listSort.sort)} onImported={reloadStrategies}
+          organizationId={orgId} recordType="strategy" filters={filterStringWithSort({ status: statusFilter, priority: priorityFilter, type: typeFilter, search, include_archived: includeArchived }, listSort.sort)} onImported={reloadStrategies}
         />
         {shown.chooser}
       </div>
@@ -113,6 +120,14 @@ export function OrgStrategiesPanel({ orgId }: { orgId: string }) {
           sectionKey="context_strategy.orgStrategies.list" total={filtered.length}
           search={search} onSearchChange={setSearch} searchPlaceholder="Search Strategy…" searchAriaLabel="Search organisation Strategy"
         >
+          <FilterSelect
+            label="Type"
+            value={typeFilter}
+            onChange={setTypeFilter}
+            allLabel="All types"
+            options={typeNames.map((name) => ({ value: strategyTypeKey(name), label: name }))}
+            help="Shows only the Strategies of one type, such as the Future states."
+          />
           <FilterSelect
             label={strings.filters.status}
             value={statusFilter}
@@ -135,6 +150,7 @@ export function OrgStrategiesPanel({ orgId }: { orgId: string }) {
       {creating && (
         <StrategyFormModal
           scopeLabel="organisation"
+          types={typeChoices.choices}
           error={createError}
           onCancel={() => { setCreating(false); setCreateError(null); }}
           onSave={async (values: StrategyFieldValues) => {

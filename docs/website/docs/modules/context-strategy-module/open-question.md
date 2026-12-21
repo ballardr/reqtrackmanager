@@ -4,7 +4,7 @@ sidebar_position: 19
 
 # Open Question
 
-An **Open Question** records something that still needs deciding before a Strategy, Future State, or Requirement can be considered settled — tracked through investigation to a resolution, rather than left open in a comment thread. Like Pain Point, it's **project-scoped only**. Unlike every other artefact type in this module, the question itself doubles as the title — there is no separate `title` field.
+An **Open Question** records something that still needs deciding before a Strategy or Requirement can be considered settled — tracked through investigation to a resolution, rather than left open in a comment thread. Like Pain Point, it's **project-scoped only**. Unlike every other artefact type in this module, the question itself doubles as the title — there is no separate `title` field.
 
 | An Open Question, Ready for decision |
 | --- |
@@ -40,7 +40,7 @@ stateDiagram-v2
     Cancelled --> Open: restart
 ```
 
-A **branching** lifecycle, the same shape Pain Point's own lifecycle uses. `Open` cannot skip straight to `Cancelled` — only `Investigating` and `Ready for decision` can be cancelled, mirroring Pain Point's own precedent that only a lifecycle's *middle* state(s) branch, not its very first one. There is no rework/"send back" path (unlike Strategy/Future State/Guiding Principle) — this lifecycle is investigatory, not a formal review-and-approval gate.
+A **branching** lifecycle, the same shape Pain Point's own lifecycle uses. `Open` cannot skip straight to `Cancelled` — only `Investigating` and `Ready for decision` can be cancelled, mirroring Pain Point's own precedent that only a lifecycle's *middle* state(s) branch, not its very first one. There is no rework/"send back" path (unlike Strategy/Guiding Principle) — this lifecycle is investigatory, not a formal review-and-approval gate.
 
 **Content lock:** only the two terminal states lock — **Completed** and **Cancelled**.
 

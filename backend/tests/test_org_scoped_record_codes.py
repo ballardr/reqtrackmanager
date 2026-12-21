@@ -78,7 +78,9 @@ def _strategy(client, token, scope_url, name="Lead") -> dict:
 
 
 def _future_state(client, token, scope_url, name="Automated") -> dict:
-    return _post(client, token, _cs(scope_url) + "/future-states", {"title": name})
+    types = client.get(_cs(scope_url) + "/strategy-types", headers=auth_headers(token)).json()
+    type_id = next(row["id"] for row in types if row["name"] == "Future state")
+    return _post(client, token, _cs(scope_url) + "/strategies", {"title": name, "strategy_type_id": type_id})
 
 
 def _principle(client, token, scope_url, name="Safety first") -> dict:
@@ -95,6 +97,10 @@ _CREATORS = {
     "future_state": (_future_state, "FUT"),
     "guiding_principle": (_principle, "GP"),
 }
+
+
+#: A Future State is a Strategy of the type Future state: its registered record type is `strategy`.
+_REGISTERED = {"future_state": "strategy"}
 
 
 def _scopes(org, project) -> tuple[str, str]:
@@ -130,7 +136,7 @@ def test_a_code_is_never_reused_after_archive_or_delete(client, admin_token):
     created = {key: create(client, token, org_url) for key, (create, _p) in _CREATORS.items()}
     archivable = {
         "persona": _st(org_url) + "/personas", "stakeholder": _st(org_url) + "/stakeholders",
-        "strategy": _cs(org_url) + "/strategies", "future_state": _cs(org_url) + "/future-states",
+        "strategy": _cs(org_url) + "/strategies", "future_state": _cs(org_url) + "/strategies",
         "guiding_principle": _cs(org_url) + "/guiding-principles",
     }
     for key, base in archivable.items():
@@ -161,10 +167,10 @@ def test_the_summary_label_leads_with_the_code_at_both_scopes(client, admin_toke
     with SessionLocal() as db:
         for key, (create, prefix) in _CREATORS.items():
             mine = create(client, token, project_url)
-            summaries = get_artefact_summaries_in_project(db, uuid.UUID(project["id"]), key, [uuid.UUID(mine["id"])])
+            summaries = get_artefact_summaries_in_project(db, uuid.UUID(project["id"]), _REGISTERED.get(key, key), [uuid.UUID(mine["id"])])
             assert summaries[uuid.UUID(mine["id"])].label.startswith(f"{prefix}-001 "), key
             owned = create(client, token, org_url)
-            by_org = {s.id: s for s in list_organization_artefact_summaries(db, uuid.UUID(org["id"]), key)}
+            by_org = {s.id: s for s in list_organization_artefact_summaries(db, uuid.UUID(org["id"]), _REGISTERED.get(key, key))}
             assert by_org[uuid.UUID(owned["id"])].label.startswith(f"{prefix}-001 "), key
             assert by_org[uuid.UUID(owned["id"])].organization_id == uuid.UUID(org["id"]), key
             assert uuid.UUID(mine["id"]) not in by_org, key
@@ -181,12 +187,12 @@ def test_every_type_is_found_by_its_qualified_code_at_both_scopes(client, admin_
             f"/api/v1/orgs/{org['id']}/records/by-code/{project['code']}-{mine['unique_code']}", headers=h
         )
         assert by_project.status_code == 200, (key, by_project.text)
-        assert (by_project.json()["artefact_type"], by_project.json()["id"]) == (key, mine["id"]), key
+        assert (by_project.json()["artefact_type"], by_project.json()["id"]) == (_REGISTERED.get(key, key), mine["id"]), key
         assert by_project.json()["project_id"] == project["id"], key
         by_org = client.get(f"/api/v1/orgs/{org['id']}/records/by-code/{org['code']}-{owned['unique_code']}", headers=h)
         assert by_org.status_code == 200, (key, by_org.text)
         body = by_org.json()
-        assert (body["artefact_type"], body["id"], body["project_id"]) == (key, owned["id"], None), key
+        assert (body["artefact_type"], body["id"], body["project_id"]) == (_REGISTERED.get(key, key), owned["id"], None), key
         assert body["qualified_code"] == f"{org['code']}-{owned['unique_code']}", key
         assert body["label"].startswith(owned["unique_code"]), key
 
@@ -362,11 +368,12 @@ def test_migrations_number_existing_rows_per_owner_in_creation_order_and_move_th
     with engine.begin() as conn:
         for table, prefix in (
             ("personas", "PER"), ("stakeholders", "STK"), ("stakeholder_groups", "SGP"),
-            ("strategies", "STR"), ("future_states", "FUT"), ("guiding_principles", "GP"),
+            ("strategies", "STR"), ("strategies", "FUT"), ("guiding_principles", "GP"),
         ):
             for column, owner in (("organization_id", org["id"]), ("project_id", project["id"])):
                 codes = [r[0] for r in conn.execute(
-                    sql_text(f"SELECT unique_code FROM {table} WHERE {column} = :o ORDER BY created_at, id"), {"o": owner}
+                    sql_text(f"SELECT unique_code FROM {table} WHERE {column} = :o AND unique_code LIKE :p ORDER BY created_at, id"),
+                    {"o": owner, "p": f"{prefix}-%"},
                 )]
                 assert codes == [f"{prefix}-001", f"{prefix}-002"], (table, column)
     for key, (create, prefix) in _CREATORS.items():

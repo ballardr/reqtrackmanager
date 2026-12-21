@@ -32,7 +32,7 @@ from __future__ import annotations
 import uuid
 from collections import defaultdict
 from collections.abc import Callable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any
 
 from fastapi import HTTPException, status
@@ -128,6 +128,8 @@ def _validated(db: Session, rules: Sequence[LinkReviewRule], *, organization_id:
     seen: set[tuple[str | None, uuid.UUID | None]] = set()
     kept: list[LinkReviewRule] = []
     for rule in rules:
+        if rule.artefact_type is not None:
+            rule = replace(rule, artefact_type=registry.resolve_retired_type_name(rule.artefact_type))
         if rule.artefact_type is not None and rule.artefact_type not in linkable:
             raise HTTPException(status.HTTP_404_NOT_FOUND, "That record type cannot be linked.")
         if rule.link_type_id is not None:
@@ -360,6 +362,8 @@ def _import_rules(
     seen: set[tuple[str | None, uuid.UUID | None]] = set()
     for entry in entries:
         artefact_type = entry.get("artefact_type")
+        if artefact_type is not None:
+            artefact_type = registry.resolve_retired_type_name(artefact_type)
         if artefact_type is not None and artefact_type not in linkable:
             warn(f"A link review policy for {artefact_type} was not imported: the type cannot be linked here.")
             continue
