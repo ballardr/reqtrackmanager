@@ -29,6 +29,7 @@ from app.modules.context_strategy.configuration import CONFIGURATION_SECTIONS
 from app.modules.context_strategy.health import HEALTH_PROVIDERS
 from app.modules.context_strategy.lifecycles import LIFECYCLES
 from app.modules.context_strategy.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.context_strategy.mcp_families import MCP_KEPT_TYPED, MCP_PARTS, MCP_VOCABULARIES
 from app.modules.context_strategy.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.context_strategy.models import GuidingPrincipleVersion, OpenQuestion, PainPoint
 from app.modules.context_strategy.perf_dataset import (
@@ -76,6 +77,7 @@ from app.modules.registry import (
     PrincipalReference,
     RetiredArtefactType,
     SeedHook,
+    with_mcp_parts,
 )
 from app.modules.seams import ReviewDateSchedule
 from app.services.report_framework import report_mcp_tools
@@ -916,7 +918,10 @@ MODULE_DEFINITION = ModuleDefinition(
     ),
     principal_references=_principal_references(),
     mcp_guidance=_MCP_GUIDANCE,
-    mcp_record_types=MCP_RECORD_TYPES,
+    mcp_record_types=with_mcp_parts(MCP_RECORD_TYPES, MCP_PARTS),
+    mcp_vocabularies=MCP_VOCABULARIES,
+    mcp_kept_typed=MCP_KEPT_TYPED,
+    mcp_retire_report_tools=True,
     configuration_sections=CONFIGURATION_SECTIONS,
     mcp_id_sources={
         "target_id": "search_artefact_link_candidates",

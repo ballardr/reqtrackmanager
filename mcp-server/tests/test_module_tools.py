@@ -72,10 +72,19 @@ def _reset_module_tool_state():
 
 
 def _patched_manifest_response(entries):
+    """Patches the HTTP client so the tool manifest returns `entries`, the record types none and the families none."""
+
+    async def get(url, **_kwargs):
+        if url.endswith(srv.MODULE_FAMILIES_MANIFEST_PATH):
+            return _FakeResponse(200, {})
+        if url.endswith(srv.MODULE_RECORD_TYPES_MANIFEST_PATH):
+            return _FakeResponse(200, [])
+        return _FakeResponse(200, entries)
+
     return patch.object(
         srv.httpx, "AsyncClient",
         return_value=AsyncMock(
-            __aenter__=AsyncMock(return_value=AsyncMock(get=AsyncMock(return_value=_FakeResponse(200, entries)))),
+            __aenter__=AsyncMock(return_value=AsyncMock(get=AsyncMock(side_effect=get))),
             __aexit__=AsyncMock(return_value=False),
         ),
     )

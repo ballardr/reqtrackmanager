@@ -26,6 +26,7 @@ from app.modules.decisions.configuration import CONFIGURATION_SECTIONS
 from app.modules.decisions.health import HEALTH_PROVIDERS
 from app.modules.decisions.lifecycles import LIFECYCLES
 from app.modules.decisions.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.decisions.mcp_families import MCP_PARTS, MCP_VOCABULARIES
 from app.modules.decisions.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.decisions.mcp_tools import AUTHORING_TOOLS
 from app.modules.decisions.models import Decision
@@ -59,6 +60,7 @@ from app.modules.registry import (
     PerfDatasetGenerator,
     PrincipalReference,
     SeedHook,
+    with_mcp_parts,
 )
 from app.modules.seams import ReviewDateSchedule
 from app.services.report_framework import report_mcp_tools
@@ -319,7 +321,9 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     mcp_guidance=_MCP_GUIDANCE,
-    mcp_record_types=MCP_RECORD_TYPES,
+    mcp_record_types=with_mcp_parts(MCP_RECORD_TYPES, MCP_PARTS),
+    mcp_vocabularies=MCP_VOCABULARIES,
+    mcp_retire_report_tools=True,
     configuration_sections=CONFIGURATION_SECTIONS,
     health_providers=HEALTH_PROVIDERS,
     reports=REPORT_DEFINITIONS,

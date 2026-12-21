@@ -24,6 +24,7 @@ from app.modules.product_feedback.configuration import CONFIGURATION_SECTIONS
 from app.modules.product_feedback.demand import REQUESTED_BY_SEED
 from app.modules.product_feedback.lifecycles import LIFECYCLES
 from app.modules.product_feedback.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.product_feedback.mcp_families import MCP_KEPT_TYPED, MCP_PARTS, MCP_SETTINGS, MCP_VOCABULARIES
 from app.modules.product_feedback.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.product_feedback.mcp_tools import build_mcp_tools
 from app.modules.product_feedback.models import EnhancementRequestVersion
@@ -57,6 +58,7 @@ from app.modules.registry import (
     PerfDatasetGenerator,
     PrincipalReference,
     SeedHook,
+    with_mcp_parts,
 )
 
 # Hand-written agent usage guidance, embedded in the MCP skill (see ModuleDefinition.mcp_guidance).
@@ -179,7 +181,11 @@ MODULE_DEFINITION = ModuleDefinition(
     ),
     mcp_tools=build_mcp_tools(),
     mcp_guidance=_MCP_GUIDANCE,
-    mcp_record_types=MCP_RECORD_TYPES,
+    mcp_record_types=with_mcp_parts(MCP_RECORD_TYPES, MCP_PARTS),
+    mcp_settings=MCP_SETTINGS,
+    mcp_vocabularies=MCP_VOCABULARIES,
+    mcp_kept_typed=MCP_KEPT_TYPED,
+    mcp_retire_report_tools=True,
     configuration_sections=CONFIGURATION_SECTIONS,
     mcp_id_sources={
         "canonical_id": "list_requests",

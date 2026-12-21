@@ -31,6 +31,7 @@ from app.modules.registry import (
     PerfDatasetGenerator,
     PrincipalReference,
     SeedHook,
+    with_mcp_parts,
 )
 from app.modules.risk_management import export as risk_export
 from app.modules.risk_management._shared import RISK_ACCEPT_PERMISSION, RISK_MANAGE_PERMISSION
@@ -39,6 +40,7 @@ from app.modules.risk_management.configuration import CONFIGURATION_SECTIONS
 from app.modules.risk_management.health import HEALTH_PROVIDERS
 from app.modules.risk_management.lifecycles import LIFECYCLES
 from app.modules.risk_management.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.risk_management.mcp_families import MCP_PARTS, MCP_SETTINGS, MCP_VOCABULARIES
 from app.modules.risk_management.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.risk_management.mcp_tools import build_mcp_tools
 from app.modules.risk_management.models import RiskVersion
@@ -216,7 +218,10 @@ MODULE_DEFINITION = ModuleDefinition(
     principal_references=_principal_references(),
     mcp_tools=build_mcp_tools(),
     mcp_guidance=_MCP_GUIDANCE,
-    mcp_record_types=MCP_RECORD_TYPES,
+    mcp_record_types=with_mcp_parts(MCP_RECORD_TYPES, MCP_PARTS),
+    mcp_settings=MCP_SETTINGS,
+    mcp_vocabularies=MCP_VOCABULARIES,
+    mcp_retire_report_tools=True,
     configuration_sections=CONFIGURATION_SECTIONS,
     mcp_id_sources={"review_id": "list_risk_reviews"},
     health_providers=HEALTH_PROVIDERS,

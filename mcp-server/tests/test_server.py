@@ -53,6 +53,9 @@ READ_ONLY_TOOLS = {
     "get_record_list_report",
     # Generic record tools: the record types and their fields, and listing and reading records of any type.
     "list_record_types", "describe_record_type", "list_records", "get_record", "list_record_comments",
+    # Generic parts, settings, vocabularies and reports of the modules, and the search over the tools themselves.
+    "list_record_parts", "get_record_part", "list_settings", "get_setting", "list_vocabularies", "list_vocabulary_entries",
+    "list_reports", "run_report", "find_tools",
     # The end state of a record of any type: the moves it offers and the reasons the organisation allows.
     "get_record_end_state",
     # Custom report layouts: listing, reading, running, and the two text-view converters (which store nothing).
@@ -67,6 +70,8 @@ READ_ONLY_TOOLS = {
 }
 WRITE_TOOLS = {
     "create_record", "update_record", "transition_record", "add_record_comment", "restart_record", "reopen_record",
+    "create_record_part", "update_record_part", "delete_record_part", "update_setting", "create_vocabulary_entry",
+    "update_vocabulary_entry", "delete_vocabulary_entry",
     "create_requirement", "update_requirement", "create_artefact_link", "delete_artefact_link", "copy_record",
     "create_component", "update_component", "move_component", "delete_component",
     "create_category", "update_category", "move_category", "move_category_to_component", "delete_category",

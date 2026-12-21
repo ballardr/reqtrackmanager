@@ -12,10 +12,12 @@ where a proxied request is checked. Every test resets the module-level state it 
 
 from __future__ import annotations
 
+import json
 import time
 from unittest.mock import AsyncMock, patch
 
 import pytest
+from fastmcp.tools import ToolResult
 
 import server as srv
 
@@ -96,6 +98,7 @@ def _reset() -> None:
     srv._registered_module_tools.clear()
     srv._hidden_module_tools.clear()
     srv._record_types.clear()
+    srv._apply_family_manifest([])
     srv._module_tools_last_refresh = float("-inf")
 
 
@@ -120,8 +123,10 @@ def _load(*, retire: bool = False) -> None:
 
 
 async def _call(name: str, **arguments):
+    """Calls a tool and returns its payload (the JSON text of a tool result, parsed)."""
     tool = await srv.mcp.get_tool(name)
-    return await tool.fn(**arguments)
+    result = await tool.fn(**arguments)
+    return json.loads(result.content[0].text) if isinstance(result, ToolResult) else result
 
 
 def test_the_record_type_manifest_parses_and_skips_a_malformed_entry():
@@ -156,7 +161,7 @@ async def test_list_record_types_names_each_type_with_its_operations_and_moves()
     (entry,) = await _call("list_record_types", project_id=PROJECT)
     assert entry == {
         "record_type": "thing", "label": "Thing", "summary": "A thing.", "module": "fixture",
-        "operations": ["list", "get", "create", "update"], "moves": ["approve"],
+        "operations": ["list", "get", "create", "update"], "moves": ["approve"], "parts": [],
     }
 
 

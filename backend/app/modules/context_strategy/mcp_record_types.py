@@ -30,6 +30,7 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
             "supersede": "supersede_strategy",
             "retire": "retire_strategy",
         },
+        retire_typed_tools=True,
     ),
     "pain_point": McpRecordType(
         label="Pain point",
@@ -45,6 +46,7 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
             "reject": "reject_pain_point",
             "mark_duplicate": "mark_pain_point_duplicate",
         },
+        retire_typed_tools=True,
     ),
     "guiding_principle": McpRecordType(
         label="Guiding principle",
@@ -59,6 +61,7 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
             "activate": "activate_guiding_principle",
             "retire": "retire_guiding_principle",
         },
+        retire_typed_tools=True,
     ),
     "open_question": McpRecordType(
         label="Open question",
@@ -72,5 +75,6 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
             "resolve": "resolve_open_question",
             "cancel": "cancel_open_question",
         },
+        retire_typed_tools=True,
     ),
 }

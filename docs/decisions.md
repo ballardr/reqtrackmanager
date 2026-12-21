@@ -26826,3 +26826,98 @@ Backend registry, MCP server, documentation and agent skill. No model, migration
 ### Follow-ups owned by later phases
 
 - Phase 17: a fresh AI session completes the same record tasks with the typed and the generic tools for at least four types of different modules; each type that matches sets `retire_typed_tools`, and the VS Code count is re-measured.
+
+## Platform review, December 2026 (second review): Phase 11a, MCP tool budget continued (2026-12-21)
+
+Extends Phase 11's generic record tools to the other repeating shapes: parts, settings, vocabularies and reports, with every tool classified. No migration and no schema change; the seeds are unaffected.
+
+### Decisions
+
+| Decision | Decided by |
+| --- | --- |
+| The new generic tools sit in their own toolsets, `record_parts`, `module_settings` and `module_reports`, each coming with any module toolset (not folded into `records`) | User |
+| `find_tools` is built in this phase (in `projects`, always listed) | User |
+| Build order: classification, reports, parts, settings, then the rest | User |
+| A part has a parent identifier (shared by its list and create tools, at most one) and exactly one further identifier on read, edit and delete (`part_id`); a part's parent need not be a record type with typed tools of its own (`with_mcp_parts` adds a part-only type) | Agent |
+| A setting shares at most one identifier across its tools (`target`); any other value the route puts in its address (a kind, a level) is a field of the call | Agent |
+| A vocabulary has an owner identifier on list and create and an entry identifier on the rest; a second kind of change (rename, move, reorder) is `change` on `update_vocabulary_entry` | Agent |
+| Reports are one family; `ModuleDefinition.mcp_retire_report_tools` is one flag per module, not per report | Agent |
+| Compliance standards, versions and requirements, assessments and required actions stay typed: their routes take two or three record identifiers | Agent |
+| `list_stages` stays a hand-written tool in `projects`/`stages`; the stage workflow tools are vocabularies | Agent |
+| The `strategy` preset no longer holds `risk_management` and a `risk` preset (risk management, decisions) is added, because the new tools put `strategy` at 130 tools, over the 128 cap | Agent |
+| Requirements and change requests stay hand-written typed tools, classified kept typed with a reason: they are written in `server.py` (principal resolution, aliases, votes, tasks, a decision), not declared routes, so the manifest cannot describe them as a record type. Actions, action types, stages and stage workflows are declared as families. Revisit if a record-type adapter for hand-written tools is wanted | Agent |
+| Retire flags are set only for a family a fresh AI session completed with the generic tools alone: module reports, settings and vocabularies, then record types and parts and the action types (see "Verification and retirement"). The stages and stage workflows vocabularies stay listed until Phase 17 | User (asked for the verification and retirement now, rather than in Phase 17) |
+
+### Classification (every tool: a family or kept typed with a reason)
+
+| Source | Tools | Record | Part | Setting | Vocabulary | Report | Kept typed |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Module tools | 478 | 139 | 94 | 38 | 36 | 44 | 127 |
+| Core declared tools | 41 | 6 | 4 | 0 | 13 | 0 | 18 |
+| Hand-written in `server.py` | 125 | 25 generic | 0 | 0 | 0 | 0 | 100 |
+
+- `backend/tests/test_mcp_families.py` fails for a declared tool that is neither served by a family nor in `mcp_kept_typed` with a reason, for a tool claimed twice, and when the kept-typed count passes its ceiling (150). `mcp-server/tests/test_toolsets.py` does the same for the hand-written tools (`GENERIC_TOOLS`, `HAND_WRITTEN_KEPT_TYPED`).
+- Kept-typed reasons: an operation with two or more record identifiers; a computation, import, matrix or rule evaluation with its own meaning; the report designer (layouts, packs, snippets are documents with versions and a text form); a verb that already serves every type (tags, links, search, copy, end states); the requirement and change request workflows.
+
+### Measured (2026-12-21, write mode, `scripts/measure_toolsets.py`)
+
+- Full list as built: 644 tools (143,588 estimated tokens); after the retirements below, 282 (67,871). With the stage vocabularies retired as well: 270 (65,170). Phase 11 left 628 and 489.
+- Presets, tools now (after the retirements below): `requirements` 97, `reporting` 96, `governance` 54, `compliance` 93, `strategy` 35, `risk` 32, `stakeholders` 40, `feedback` 97, `architecture` 46, `workflows` 46. Every preset is within 128.
+- The full list stays above 128 (270) with every family retired because 127 module tools and 100 hand-written tools stay typed for the reasons above; a client with a cap uses a preset, as before. `reporting` and `feedback` change little because the report designer and the requirements workflow are kept typed.
+
+### Tests
+
+- Backend: `test_mcp_families.py` (verification of part, setting and vocabulary declarations with the refusal reason for each failure, shared-identifier rules, a family's retirement unlists only its tools, one claim per tool, every declared member resolves, every report definition with a tool is a report of the generic tools, the family endpoint and each tool's `family`); `test_mcp_record_types.py` updated for core types and part-only types.
+- `mcp-server/tests/test_family_tools.py` (the 16 tools over a fixture module: manifest parsing, argument mapping for a parent, part, target, extra path value and change, refusals that name what is accepted, retired tools unlisted yet callable, write mode off registers no write tool, a backend refusal reaches the caller after one request, a call refused before the request sends none, `find_tools`); `test_toolsets.py` (toolsets that come with a module, classification completeness); `test_server.py` against the live stack (40 passed).
+- Skill: `SKILL.md` has a section on the four families and `find_tools`; `references/core-tools.md` is regenerated; the module reference is unchanged.
+- Live exercise through the real MCP server on the local stack with a temporary administrator token: `list_reports` and `run_report`; `list_settings`, `get_setting` and `update_setting`; compliance action types created, renamed, moved and deleted through the vocabulary tools; workflow lanes added, edited and deleted as parts; risk versions listed; `find_tools`; errors that list the accepted names. The token was revoked afterwards. The AI-client verification of each tool is Phase 17.
+
+### Review notes (identify, verify, remediate)
+
+- **Authorisation is the typed route's.** Each family call builds the typed tool's request with the caller's own forwarded token; no permission is added. A rejection (401, 403, 404, 409) reaches the caller after exactly one request (test). A route marked as an approval action is never published as a declared tool (`resolve_mcp_tool` excludes it), so no family can reach one.
+- **Hidden defaults stay hidden.** The vocabulary delete calls the same typed delete route, so deleting an organisation default in a project writes the same tombstone; no generic route lists a hidden default because the list route is the typed one.
+- **Identifiers cannot redirect a call.** A `fields` name that is a path or scope parameter of the typed tool is refused except the declared extra path value of a setting; every identifier is validated as a UUID and URL-encoded.
+- **Modules that are off.** `list_record_parts`, `list_settings`, `list_vocabularies` and `list_reports` leave out a module that is off for the connection's scope, and `find_tools` returns only tools the connection's selection lists.
+- **No new gap** against the access-control or change-management policies.
+
+### Follow-ups
+
+- Phase 17: a fresh AI session completes the stage and stage workflow tasks (create, replace, delete, move); on a match their two vocabularies are retired (270 tools) and the counts re-measured.
+
+### Verification and retirement of module reports, settings and vocabularies (2026-12-21)
+
+Asked by the user after the first count showed the list had grown (628, then 644): retire one verified family now instead of waiting for Phase 17. Decided by: User (do it now); Agent (which families: those whose generic call is one flat argument shape).
+
+- **Method:** the retire flags were set for every module report (`mcp_retire_report_tools`), setting and vocabulary (`retire_typed_tools`), the stack was rebuilt, and four fresh `claude -p` sessions (no repository context, no tools but the MCP server, connection selecting `decisions,risk_management,compliance,traceability,requirements`, a temporary personal access token revoked afterwards) were given plain-language tasks against a seeded project. The typed tools were not listed, so the sessions could only use the generic ones.
+- **Result per task:**
+
+| Task | Generic tools used | Result |
+| --- | --- | --- |
+| List the project's reports, run the compliance assessment report, find and run a risk report | `list_reports`, `run_report` | Pass: correct title, empty-data reading confirmed with a second tool |
+| Read the risk scoring scheme and list likelihood levels | `find_tools`, `list_settings`, `get_setting` | Pass |
+| Read governance health settings, change one value, read back, restore (Traceability enabled for the project after a first run found it off) | `list_settings`, `get_setting`, `update_setting` | Pass: the replace semantics of the update were read from the description |
+| Create a risk with levels from the scoring scheme | `get_setting`, then the typed create | Pass |
+| List risk types; add a compliance action type, rename it, confirm, remove it; list stage workflows | `list_vocabularies`, `list_vocabulary_entries`, `create_vocabulary_entry`, `update_vocabulary_entry`, `delete_vocabulary_entry` | Pass: data restored |
+
+- **Defect found and fixed:** a parameter description such as ``Find it with `risk_management_list_risk_types` `` and a module's guidance still named tools the list no longer held, so a session met a dead end (`risk_management_get_risk_scoring_scheme`). `registry.point_to_generic_tools` now rewrites a backticked retired name in every listed tool's description and parameter descriptions to the generic call (``list_vocabulary_entries` for vocabulary `risk_management.risk_types` ``), the generated module reference rewrites each module's guidance the same way and lists what each family replaces, and `backend/tests/test_mcp_families.py` fails for a listed tool or the reference that still names a retired one. A second run after the fix passed; the session read the scoring scheme through `get_setting` with no dead end.
+- **Awkward points the sessions reported:** `list_settings` has many similarly named traceability settings (the descriptions distinguish them); a project's list of modules decides what is offered, so an AI cannot read a setting of a module that is off (the error names the module). No change made.
+- **Kept typed on purpose:** the core vocabularies (stages, stage workflows, action types) were not part of the tasks except the organisation's stage workflows read and action types, whose schemas (a whole workflow body) are the richest; they stay listed until Phase 17. Record types and parts were not retired: the sessions did not cover them.
+- **Counts:** 644 to 526 tools (143,588 to 121,286 estimated tokens), 118 typed tools retired; 270 remain the figure with every family retired.
+- **Review notes:** a retired tool is still callable only through the generic tools, which run its route, so rights, locks and the AI-approval opt-in are unchanged; the test token was a personal access token scoped to one organisation and revoked afterwards; no new gap.
+
+### Verification and retirement of record types and parts (2026-12-21)
+
+Asked by the user right after the first retirement: do the rest now instead of in Phase 17. Decided by: User (do it now).
+
+- **Method:** as above. The retire flags were set for every module record type and part, the core action record type, its parts and the action types vocabulary; four fresh sessions with an unfiltered connection worked on risks and decisions, stakeholders, architecture elements, product feedback and strategies, workflows with lanes and steps, risk reviews and versions, compliance evidence, and a requirement with its actions. The typed tools were not listed.
+- **Result per task:** create, edit, list, read, comment and move (risk to `assessed`, with its comment thread) passed for six record types of six modules; a workflow with a lane and a step added, renamed, read back and removed passed through parts; a risk review and prior versions passed through parts; actions created, edited, linked to a requirement, unlinked, archived and listed passed after the fixes below.
+- **Defects found and fixed in this run (each repeated until the session passed):**
+  - `describe_record_type` showed text that named retired tools (a retired tool's own parameter descriptions feed it). `point_to_generic_tools` now rewrites every tool's text, retired or listed, and the test covers both.
+  - An empty list came back as `null` in three sessions (a generic tool returned a bare value, which the client shows as `null`). Every generic tool now returns its payload as JSON text through `_tool_result`, so an empty list is `[]`; `test_an_empty_list_is_answered_with_an_empty_array_text_and_not_null` guards it.
+  - Linking an existing action to a requirement had no route: the part's create takes the linked record's id in its path, which `create_record_part` could not pass, so the session fell back to a traceability link of a different kind. `create_record_part` now takes `part_id` for a part whose create links an existing record (and refuses it for any other part), `describe_record_type` lists the `identifiers` each part operation needs, and `list_record_types` gives each part with its summary and operations.
+  - `find_tools` found tools only, so "link an action to a requirement" matched nothing once the typed tool was retired. It now also finds parts, settings, vocabularies and reports by key, label and summary, and returns the generic `tools` and `arguments` that reach them.
+  - The agent skill still named the retired action tools; the actions section now uses the generic calls.
+- **Environment finding:** during the first run the Docker disk was 98% full and the backend workers died with bus errors on startup (a connection reset in one session); after `docker builder prune` no error recurred. Not a product defect.
+- **Kept typed:** the stages and stage workflows vocabularies (12 tools) stay listed because their create, replace and move tools carry whole-workflow bodies and the skill's stage guidance depends on them; the sessions did not cover them. Phase 17 decides.
+- **Counts:** 644 to 282 tools (143,588 to 67,871 estimated tokens), 362 typed tools retired; 270 with the stage vocabularies.
+- **Review notes:** the generic calls still run the typed routes, so rights, locks and the AI-approval gate are unchanged; the one session that called the generic `archive_record` was refused 403 by the same gate the typed route applies, and archiving through the action's own `archive` move worked as before. The test token was a personal access token scoped to one organisation, revoked afterwards. No new gap.

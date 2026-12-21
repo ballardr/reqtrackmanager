@@ -66,6 +66,7 @@ from app.modules.compliance.configuration import CONFIGURATION_SECTIONS
 from app.modules.compliance.configuration_checks import CONFIGURATION_CHECKS
 from app.modules.compliance.lifecycles import LIFECYCLES
 from app.modules.compliance.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.compliance.mcp_families import MCP_KEPT_TYPED, MCP_PARTS, MCP_SETTINGS, MCP_VOCABULARIES
 from app.modules.compliance.mcp_lookups import ID_SOURCES, LOOKUP_TOOLS
 from app.modules.compliance.mcp_record_types import MCP_RECORD_TYPES, NO_MCP_RECORD_TYPE
 from app.modules.compliance.models import (
@@ -123,6 +124,7 @@ from app.modules.registry import (
     PerfDatasetGenerator,
     PrincipalReference,
     SeedHook,
+    with_mcp_parts,
 )
 from app.services.report_framework import report_mcp_tools
 
@@ -659,7 +661,11 @@ MODULE_DEFINITION = ModuleDefinition(
         ),
     ),
     mcp_guidance=_MCP_GUIDANCE,
-    mcp_record_types=MCP_RECORD_TYPES,
+    mcp_record_types=with_mcp_parts(MCP_RECORD_TYPES, MCP_PARTS),
+    mcp_settings=MCP_SETTINGS,
+    mcp_vocabularies=MCP_VOCABULARIES,
+    mcp_kept_typed=MCP_KEPT_TYPED,
+    mcp_retire_report_tools=True,
     no_mcp_record_type=NO_MCP_RECORD_TYPE,
     configuration_sections=CONFIGURATION_SECTIONS,
     mcp_tools=(

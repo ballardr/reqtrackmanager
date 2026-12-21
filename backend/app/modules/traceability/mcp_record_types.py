@@ -20,5 +20,6 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
         summary="An agreed exception to a traceability rule for one record.",
         list_tool="list_traceability_exceptions",
         create_tool="request_traceability_exception",
+        retire_typed_tools=True,
     ),
 }

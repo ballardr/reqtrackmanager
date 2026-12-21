@@ -30,7 +30,9 @@ def test_every_module_tool_is_in_the_reference():
     reference = gen.REFERENCE_PATH.read_text()
     from app.services.mcp_core_tools import build_core_mcp_tool_manifest
 
-    missing = [t.name for t in [*build_core_mcp_tool_manifest(), *build_mcp_tool_manifest()] if f"`{t.name}`" not in reference]
+    missing = [
+        t.name for t in [*build_core_mcp_tool_manifest(), *build_mcp_tool_manifest()] if t.listed and f"`{t.name}`" not in reference
+    ]
     assert not missing, f"module tools missing from the skill reference: {missing}"
 
 
@@ -45,12 +47,14 @@ def test_every_module_with_tools_has_usage_guidance():
 
 
 def test_guidance_appears_in_the_reference():
-    from app.modules.registry import get_module_registry
+    from app.modules.registry import generic_reference_rewriter, get_module_registry
+    from app.services.mcp_core_tools import build_core_mcp_tool_manifest
 
+    rewrite = generic_reference_rewriter([*build_core_mcp_tool_manifest(), *build_mcp_tool_manifest()])
     reference = gen.REFERENCE_PATH.read_text()
     for key, definition in get_module_registry().items():
         if definition.mcp_tools:
-            assert definition.mcp_guidance.strip() in reference, f"{key!r} guidance missing from the reference"
+            assert rewrite(definition.mcp_guidance.strip()) in reference, f"{key!r} guidance missing from the reference"
 
 
 def test_render_is_deterministic():

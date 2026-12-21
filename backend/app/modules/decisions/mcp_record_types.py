@@ -28,5 +28,6 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
             "reject": "reject_decision",
         },
         list_comments_tool="list_decision_comments",
+        retire_typed_tools=True,
     ),
 }

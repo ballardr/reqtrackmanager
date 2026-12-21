@@ -49,6 +49,7 @@ from app.modules.registry import (
     PrincipalReference,
     RecordCopier,
     SeedHook,
+    with_mcp_parts,
 )
 from app.modules.seams import ReviewDateSchedule, RuleConditionField
 from app.modules.workflow_capture import actors, workflow_types
@@ -87,6 +88,7 @@ from app.modules.workflow_capture.copying import copy_workflow_parts, create_wor
 from app.modules.workflow_capture.health import HEALTH_PROVIDERS
 from app.modules.workflow_capture.lifecycles import LIFECYCLES
 from app.modules.workflow_capture.long_text import MARKDOWN_FIELDS, PLAIN_TEXT_FIELDS
+from app.modules.workflow_capture.mcp_families import MCP_KEPT_TYPED, MCP_PARTS, MCP_VOCABULARIES
 from app.modules.workflow_capture.mcp_record_types import MCP_RECORD_TYPES
 from app.modules.workflow_capture.mcp_tools import build_mcp_tools
 from app.modules.workflow_capture.models import Workflow, WorkflowStep
@@ -229,7 +231,10 @@ MODULE_DEFINITION = ModuleDefinition(
     mcp_tools=build_mcp_tools(_PROJECT_ROUTER_PREFIX)
     + report_mcp_tools(REPORT_DEFINITIONS, project_router_prefix=_PROJECT_ROUTER_PREFIX),
     mcp_guidance=_MCP_GUIDANCE,
-    mcp_record_types=MCP_RECORD_TYPES,
+    mcp_record_types=with_mcp_parts(MCP_RECORD_TYPES, MCP_PARTS),
+    mcp_vocabularies=MCP_VOCABULARIES,
+    mcp_kept_typed=MCP_KEPT_TYPED,
+    mcp_retire_report_tools=True,
     mcp_id_sources={
         "lane_id": "get_workflow", "area_id": "get_workflow", "stage_id": "get_workflow", "flow_id": "get_workflow",
         "workflow_type_id": "list_workflow_types",

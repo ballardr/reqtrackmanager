@@ -31,18 +31,24 @@ from app.models.module import OrganizationModuleEntitlement
 from app.models.organization import Organization
 from app.models.user import User
 from app.modules.registry import (
+    build_mcp_family_manifest,
     build_mcp_record_type_manifest,
     build_mcp_tool_manifest,
     get_module_registry,
     is_module_enabled,
     is_module_entitled,
+    point_to_generic_tools,
     resolve_default_project_enabled,
 )
 from app.schemas.org import ModuleUseLossesOut, ModuleUseLossOut
 from app.services import managed_grants, module_use
 from app.services.audit import log_event
 from app.services.branding import get_server_settings
-from app.services.mcp_core_tools import build_core_mcp_tool_manifest
+from app.services.mcp_core_tools import (
+    build_core_mcp_family_manifest,
+    build_core_mcp_record_type_manifest,
+    build_core_mcp_tool_manifest,
+)
 from app.services.module_defaults import (
     apply_server_defaults_to_organizations,
     effective_enabled_source,
@@ -184,6 +190,70 @@ class ModuleMcpToolOut(BaseModel):
     record_type: str = ""
     record_operation: str = ""
     listed: bool = True
+    family: str = ""
+    family_key: str = ""
+    family_operation: str = ""
+    kept_reason: str = ""
+
+
+class ModuleMcpPartOut(BaseModel):
+    """One kind of record part the generic part tools reach: the wire shape of `ResolvedMcpPart`."""
+
+    record_type: str
+    part: str
+    module: str
+    label: str
+    summary: str
+    parent_param: str
+    id_param: str
+    operations: dict[str, str]
+
+
+class ModuleMcpSettingOut(BaseModel):
+    """One setting group the generic setting tools reach: the wire shape of `ResolvedMcpSetting`."""
+
+    setting: str
+    module: str
+    label: str
+    summary: str
+    scope: str
+    id_param: str
+    operations: dict[str, str]
+
+
+class ModuleMcpVocabularyOut(BaseModel):
+    """One vocabulary the generic vocabulary tools reach: the wire shape of `ResolvedMcpVocabulary`."""
+
+    vocabulary: str
+    module: str
+    label: str
+    summary: str
+    scope: str
+    owner_param: str
+    id_param: str
+    operations: dict[str, str]
+    changes: dict[str, str]
+
+
+class ModuleMcpReportOut(BaseModel):
+    """One report the generic report tools run: the wire shape of `ResolvedMcpReport`."""
+
+    report: str
+    module: str
+    title: str
+    description: str
+    tool: str
+    params: list[dict[str, Any]]
+
+
+class ModuleMcpFamiliesOut(BaseModel):
+    """Every family beside the record types that the generic tools reach, each naming the tools of
+    `GET /modules/mcp-tools` that serve it."""
+
+    parts: list[ModuleMcpPartOut]
+    settings: list[ModuleMcpSettingOut]
+    vocabularies: list[ModuleMcpVocabularyOut]
+    reports: list[ModuleMcpReportOut]
 
 
 class ModuleMcpRecordTypeOut(BaseModel):
@@ -546,8 +616,10 @@ def list_module_mcp_tools(current_user: User = Depends(get_current_user)):
             path_template=tool.path_template, mutates=tool.mutates, params=tool.params,
             merge_path=tool.merge_path, merge_fields=list(tool.merge_fields), toolset=tool.toolset,
             record_type=tool.record_type, record_operation=tool.record_operation, listed=tool.listed,
+            family=tool.family, family_key=tool.family_key, family_operation=tool.family_operation,
+            kept_reason=tool.kept_reason,
         )
-        for tool in [*build_core_mcp_tool_manifest(), *build_mcp_tool_manifest()]
+        for tool in point_to_generic_tools([*build_core_mcp_tool_manifest(), *build_mcp_tool_manifest()])
     ]
 
 
@@ -564,5 +636,22 @@ def list_module_mcp_record_types(current_user: User = Depends(get_current_user))
             record_type=item.record_type, module=item.module, label=item.label, summary=item.summary,
             id_param=item.id_param, operations=item.operations, moves=item.moves,
         )
-        for item in build_mcp_record_type_manifest()
+        for item in [*build_core_mcp_record_type_manifest(), *build_mcp_record_type_manifest()]
     ]
+
+
+@router.get("/modules/mcp-families", response_model=ModuleMcpFamiliesOut)
+def list_module_mcp_families(current_user: User = Depends(get_current_user)):
+    """Returns the parts, settings, vocabularies and reports the generic tools of `mcp-server` reach (core and every
+    module), each naming the tools of `GET /modules/mcp-tools` that serve it.
+
+    Gated like `GET /modules/mcp-tools` (bearer-token authentication, no organisation data, per-call access enforced by
+    the route each tool proxies to). Every entry has passed the family verification of `registry.resolve_mcp_families`.
+    """
+    families = [build_core_mcp_family_manifest(), build_mcp_family_manifest()]
+    return ModuleMcpFamiliesOut(
+        parts=[ModuleMcpPartOut(**vars(item)) for family in families for item in family.parts],
+        settings=[ModuleMcpSettingOut(**vars(item)) for family in families for item in family.settings],
+        vocabularies=[ModuleMcpVocabularyOut(**vars(item)) for family in families for item in family.vocabularies],
+        reports=[ModuleMcpReportOut(**vars(item)) for family in families for item in family.reports],
+    )

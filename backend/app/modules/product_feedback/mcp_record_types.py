@@ -24,5 +24,6 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
         moves={"transition": "transition_request", "merge": "merge_request", "unmerge": "unmerge_request"},
         list_comments_tool="list_request_comments",
         add_comment_tool="add_request_comment",
+        retire_typed_tools=True,
     ),
 }

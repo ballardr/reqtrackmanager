@@ -4303,6 +4303,27 @@ its value because the typed tool declares `merge`), so a role, a lock, approval 
 "via MCP" mark apply as for the typed tool; no permission is added or widened. The `records` core toolset holds the
 generic tools and is included whenever a module toolset is selected.
 
+### 6b. Parts, settings, vocabularies and reports for the generic family tools
+
+The same declaration idea covers four more shapes ([docs/mcp-server.md](mcp-server.md#generic-family-tools)); each names tools the module already declares and adds no route:
+
+| Shape | Declared on | Generic tools |
+| --- | --- | --- |
+| Part of a record (rows a record owns) | `McpRecordType.parts[name] = McpPart(...)`; `with_mcp_parts(MCP_RECORD_TYPES, MCP_PARTS)` adds a type that has only parts | `list_record_parts`, `get_record_part`, `create_record_part`, `update_record_part`, `delete_record_part` |
+| Setting | `ModuleDefinition.mcp_settings[key] = McpSetting(...)` | `list_settings`, `get_setting`, `update_setting` |
+| Vocabulary | `ModuleDefinition.mcp_vocabularies[key] = McpVocabulary(...)` | `list_vocabularies`, `list_vocabulary_entries`, `create_vocabulary_entry`, `update_vocabulary_entry`, `delete_vocabulary_entry` |
+| Report | A `ReportDefinition` (no declaration; its tool is `<module>_get_<report>_report`) | `list_reports`, `run_report` |
+
+| Rule | Reason |
+| --- | --- |
+| Every tool a module declares is served by a family or listed in `ModuleDefinition.mcp_kept_typed[reason]`; `backend/tests/test_mcp_families.py` fails otherwise and caps the kept-typed count | A new tool is reachable through a generic verb, or says why it is a tool of its own (two or more record identifiers, a computation, an import) |
+| A part has a parent identifier shared by list and create (at most one) and one identifier of its own on read, edit and delete; a setting shares at most one identifier (`target`) and its other path values are fields; a vocabulary has an owner identifier on list and create and an entry identifier on the rest | The generic `record_id`, `part_id`, `target`, `owner_id` and `entry_id` arguments map onto exactly one path value each |
+| `build_mcp_family_manifest` verifies each declaration against the tool manifest (method, identifiers, scope) and publishes it at `GET /api/v1/system/modules/mcp-families`; a failing declaration is left out and logged | The server trusts the manifest as it trusts the tool manifest |
+| `retire_typed_tools` (per part, setting, vocabulary; `mcp_retire_report_tools` per module) marks the covered tools `listed: false` | The count falls without a second implementation; turned on only after a fresh AI session matches the typed tools |
+| Core tools declare theirs in `services/mcp_core_tools.py` (`CORE_MCP_FAMILIES`, key `core`, no name prefix) | Core and modules share one resolver (`resolve_mcp_families`) |
+
+A generic call runs the typed tool's route with the caller's own token, so rights, locks, the AI-approval gate and the "via MCP" mark are unchanged. Each module's declarations are in `backend/app/modules/<key>/mcp_families.py`.
+
 The manifest builder (`GET /api/v1/system/modules/mcp-tools`, normal
 bearer-token authentication, no exemption) turns this into a real tool
 `mcp-server` can register — but derives the security-relevant parts

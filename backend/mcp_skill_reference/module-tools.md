@@ -18,11 +18,18 @@ Configuration: `get_project_configuration` reads how a project is set up (stages
 
 Stages: a stage moves through the statuses of its workflow (`list_stage_workflows`). The kind of the status decides what a move does: entering a locked status approves the stage's draft requirements and writes a baseline, entering a closed status completes the stage. Moves that approve or complete (into a locked or closed status, or out of a locked one) are refused over this connection unless the organisation and the project have both enabled AI approval; ask the person to make that move in the application otherwise. Before deleting a stage read `get_stage_usage`: a delete moves its requirements and change request proposals to the stage named in `reassign_to` and is refused for a stage with a baseline. A create that names an existing stage answers 409, so a retry cannot add a second one. `move_stage` changes the order of the stages (prefer `position`, which a retry repeats safely); `set_stage_status` changes a status.
 
-Actions: an action is a task (a review, a test) with its own code, owned by the project and linked to the requirements it serves. Read the project's action types with `list_action_types`, create with `create_action` (or `create_and_link_action` to link it at once), and record the result for each requirement the action serves with `record_action_result` (Passed or Failed, with a note; `clear_action_result` removes one). An action has no outcome of its own, so the same action can pass for one requirement and fail for another. A link to a requirement that is approved is refused (409): such a change goes through a change request. Archiving hides an action without losing its history. `move_requirement` changes where a requirement sits in its list and is allowed only while the current stage is in an open status.
+Actions: an action is a task (a review, a test) with its own code, owned by the project and linked to the requirements it serves. Read the project's action types with `list_vocabulary_entries` for vocabulary `core.action_types`, create with `create_record` for record type `requirement_action` (or `create_and_link_action` to link it at once), and record the result for each requirement the action serves with `record_action_result` (Passed or Failed, with a note; `clear_action_result` removes one). An action has no outcome of its own, so the same action can pass for one requirement and fail for another. A link to a requirement that is approved is refused (409): such a change goes through a change request. Archiving hides an action without losing its history. `move_requirement` changes where a requirement sits in its list and is allowed only while the current stage is in an open status.
 
 Records of any module: `list_record_types` names the record types the project's modules offer, with what each can do, and `describe_record_type` gives one type's fields (as JSON Schema) and its moves. Then `list_records`, `get_record`, `create_record`, `update_record` (an omitted field keeps its value) and `transition_record` (a move the type offers, for example `propose` or `retire`) work for the type, each taking `record_type`. Read the type's description first, so a field value is one the type accepts; the route refuses anything else with its reason. A move into an approved state follows the record type's approval rules and, for an AI client, the project's AI-approval opt-in. `list_record_comments` and `add_record_comment` read and write a record's comments; `get_record_by_code` finds a record from its code (`RSK-003`), `copy_record` copies one, and `withdraw_record`, `archive_record`, `reinstate_record`, `restart_record` and `reopen_record` end or resume it. Requirements, change requests and actions keep their own tools.
 
 ### Tool list
+
+Reached through the generic tools instead of a typed tool (see SKILL.md):
+
+- part `requirement.action`: 3 typed tools
+- part `requirement_action.requirement`: 1 typed tool
+- record `requirement_action`: 6 typed tools
+- vocabulary `core.action_types`: 1 typed tool
 
 #### `get_current_user` (read)
 
@@ -232,54 +239,6 @@ Toolset: `stages`
 
 Parameters: `project_id*` (uuid, in path), `lead_days` (integer, in body)
 
-#### `list_action_types` (read)
-
-Lists the kinds of action the project offers, in order (its own, or those of the nearest parent project when it has none). Use an `id` as the `action_type_id` of an action.
-
-Toolset: `actions`
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `list_actions` (read)
-
-Lists the project's actions with their code, type, results (`result_summary`), assignee, due date and comment count. Archived actions are left out unless `include_archived` is true.
-
-Toolset: `actions`
-
-Parameters: `project_id*` (uuid, in path), `outcome_status` (string, in query), `action_type_id` (uuid, in query), `include_archived` (boolean, in query)
-
-#### `get_action` (read)
-
-Reads one action: its code, type, title, description, assignee, due date and its results per requirement.
-
-Toolset: `actions`
-
-Parameters: `project_id*` (uuid, in path), `action_id*` (uuid, in path)
-
-#### `list_action_requirements` (read)
-
-Lists the active requirements an action is linked to, by code and name.
-
-Toolset: `actions`
-
-Parameters: `project_id*` (uuid, in path), `action_id*` (uuid, in path)
-
-#### `create_action` (write)
-
-Creates an action that is linked to no requirement yet; use `create_and_link_action` to create and link in one step. Needs a stakeholder, manager or administrator role.
-
-Toolset: `actions`
-
-Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `description` (string, in body), `action_type_id*` (uuid, in body), `assignee` (object, in body), `due_date` (date, in body)
-
-#### `update_action` (write)
-
-Edits an action. Prefer `record_action_result` to record a result; the legacy `outcome_status` (`pending`, `completed` or `failed`) applies Passed, Failed or none to every requirement the action serves. Needs a stakeholder, manager or administrator role. An argument you leave out keeps its current value.
-
-Toolset: `actions`
-
-Parameters: `project_id*` (uuid, in path), `action_id*` (uuid, in path), `title` (string, in body), `description` (string, in body), `action_type_id` (uuid, in body), `assignee` (object, in body), `due_date` (date, in body), `outcome_status` (string, in body)
-
 #### `record_action_result` (write)
 
 Records (or replaces) the result of an action for one requirement it serves: `passed` or `failed`, with an optional note. Omit `requirement_id` only for an action that serves no requirement. Answers 400 when the action does not serve that requirement. Needs a stakeholder, manager or administrator role.
@@ -295,46 +254,6 @@ Clears the result of an action for one requirement (omit `requirement_id` for an
 Toolset: `actions`
 
 Parameters: `project_id*` (uuid, in path), `action_id*` (uuid, in path), `requirement_id` (uuid, in query)
-
-#### `archive_action` (write)
-
-Archives an action: it leaves the default list but keeps its history and links. Answers 409 when it is already archived. Needs the project manager role.
-
-Toolset: `actions`
-
-Parameters: `project_id*` (uuid, in path), `action_id*` (uuid, in path)
-
-#### `unarchive_action` (write)
-
-Restores an archived action to the default list; an action that is not archived is left as it is. Needs the project manager role.
-
-Toolset: `actions`
-
-Parameters: `project_id*` (uuid, in path), `action_id*` (uuid, in path)
-
-#### `list_requirement_actions` (read)
-
-Lists the actions linked to a requirement, each with the link that joins them (`link_id`).
-
-Toolset: `actions`
-
-Parameters: `project_id*` (uuid, in path), `requirement_id*` (uuid, in path)
-
-#### `link_action_to_requirement` (write)
-
-Links an existing action to a requirement. Answers 400 when they are already linked and 409 when the requirement is approved (its actions then change only through a change request).
-
-Toolset: `actions`
-
-Parameters: `project_id*` (uuid, in path), `requirement_id*` (uuid, in path), `action_id*` (uuid, in body)
-
-#### `unlink_action_from_requirement` (write)
-
-Removes the link between an action and a requirement; the action itself stays. Answers 404 when they are not linked and 409 when the requirement is approved.
-
-Toolset: `actions`
-
-Parameters: `project_id*` (uuid, in path), `requirement_id*` (uuid, in path), `action_id*` (uuid, in path)
 
 #### `create_and_link_action` (write)
 
@@ -365,10 +284,10 @@ Model: an organisation owns **standards**; each standard has **versions** (`draf
 Read workflow (start here):
 1. `compliance_list_standards` (org) -> `compliance_get_standard_version` / `compliance_list_requirements` for the content.
 2. `compliance_get_project_status` for the project's overall position, then `compliance_list_non_compliant_requirements`, `compliance_list_pending_approvals`, `compliance_list_expiring_evidence`, `compliance_list_reviews_due` for what needs attention.
-3. Identifiers: every tool that needs an id names the tool that lists it. `compliance_list_standard_versions`, `compliance_list_action_types`, `compliance_list_mapping_relationship_types`, `compliance_list_required_actions` and `compliance_list_standard_reviews` (organisation); `compliance_list_project_compliance`, `compliance_list_project_compliance_requirements`, `compliance_list_evidence`, `compliance_list_evidence_files`, `compliance_list_project_compliance_reviews` and `compliance_list_required_action_assessments` (project).
+3. Identifiers: every tool that needs an id names the tool that lists it. `compliance_list_standard_versions`, `list_vocabulary_entries` for vocabulary `compliance.action_types`, `list_vocabulary_entries` for vocabulary `compliance.mapping_relationship_types`, `compliance_list_required_actions` and `compliance_list_standard_reviews` (organisation); `compliance_list_project_compliance`, `compliance_list_project_compliance_requirements`, `list_records` for record type `compliance_evidence`, `list_record_parts` for record type `compliance_evidence`, part `file`, `compliance_list_project_compliance_reviews` and `compliance_list_required_action_assessments` (project).
 4. `compliance_get_standard_version_diff` compares two versions; `compliance_list_requirement_mappings` shows cross-standard mappings.
 
-Write workflow, in order: assign (`compliance_assign_standard_to_project`, the project-level path; `compliance_admin_assign_standard_to_project` is the org-level admin path) -> set applicability (`compliance_update_requirement_applicability`) -> assess (`compliance_update_requirement_assessment` with a `justification`) -> attach evidence (`compliance_create_evidence`, optionally linking at creation, or `compliance_link_evidence_to_requirement`) -> `compliance_submit_requirement_for_approval`.
+Write workflow, in order: assign (`compliance_assign_standard_to_project`, the project-level path; `compliance_admin_assign_standard_to_project` is the org-level admin path) -> set applicability (`compliance_update_requirement_applicability`) -> assess (`compliance_update_requirement_assessment` with a `justification`) -> attach evidence (`create_record` for record type `compliance_evidence`, optionally linking at creation, or `create_record_part` for record type `compliance_evidence`, part `requirement_link`) -> `compliance_submit_requirement_for_approval`.
 
 Rules and gotchas:
 - Org-level tools (standards, versions, requirements, settings) need `organization_id`; assessment, evidence, review and project-level assignment tools need `project_id`. Use the ids from the matching list or get call.
@@ -378,9 +297,21 @@ Rules and gotchas:
 - Delete tools (`compliance_delete_*`) are destructive: name the item and confirm first. Prefer the `archive_*` tools, which can be undone with `unarchive_*`.
 - A standard `owner`, a review `owner` and a required action `assignee` are `{"type": "user" | "org_group" | "project_group", "id": ...}`, so a team can be accountable; responses return the same shape plus `label`. A standard and a standard-level review take users and organisation groups only; project reviews and assessments also take that project's groups. `null` clears an optional one; a standard always has an owner.
 - Standard member/group role assignment, bulk import and evidence file upload are not available through MCP.
-- **Reports.** `compliance_get_compliance_assessment_report` (a project's assessments with the evidence register, review history and mappings; optional `standard_id`, `standard_version_id`, `requirement_id`, `include_archived`) and `compliance_get_compliance_roll_up_report` (each project's assigned standards, then non-compliant requirements, pending approvals and expiring evidence) read the same figures as the downloads. They are read-only. The roll-up needs the organisation Compliance Manager role. Use `compliance_get_compliance_roll_up_report` for "what is outstanding across projects" before listing each project.
+- **Reports.** `run_report` for report `compliance.compliance-assessment` (a project's assessments with the evidence register, review history and mappings; optional `standard_id`, `standard_version_id`, `requirement_id`, `include_archived`) and `run_report` for report `compliance.compliance-roll-up` (each project's assigned standards, then non-compliant requirements, pending approvals and expiring evidence) read the same figures as the downloads. They are read-only. The roll-up needs the organisation Compliance Manager role. Use `run_report` for report `compliance.compliance-roll-up` for "what is outstanding across projects" before listing each project.
 
 ### Tool list
+
+Reached through the generic tools instead of a typed tool (see SKILL.md):
+
+- part `compliance_evidence.action_link`: 2 typed tools
+- part `compliance_evidence.file`: 3 typed tools
+- part `compliance_evidence.requirement_link`: 2 typed tools
+- record `compliance_evidence`: 6 typed tools
+- report `compliance.compliance-assessment`: 1 typed tool
+- report `compliance.compliance-roll-up`: 1 typed tool
+- setting `compliance.org_settings`: 1 typed tool
+- vocabulary `compliance.action_types`: 5 typed tools
+- vocabulary `compliance.mapping_relationship_types`: 5 typed tools
 
 #### `compliance_list_standards` (read)
 
@@ -441,12 +372,6 @@ Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), 
 Computes the added/removed/modified/replaced/re-mapped requirement diff between two versions of a compliance standard.
 
 Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `version_id*` (uuid, in path), `other_version_id*` (uuid, in path)
-
-#### `compliance_update_org_settings` (write)
-
-Updates this organisation's compliance settings (currently: the fallback group used as this organisation's default Standards Manager when a standard has no member/group role of its own).
-
-Parameters: `organization_id*` (uuid, in path), `default_standards_manager_group_id` (uuid, in body)
 
 #### `compliance_create_standard` (write)
 
@@ -568,54 +493,6 @@ Reorders a required action up or down among its siblings in a draft standard ver
 
 Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path), `version_id*` (uuid, in path), `requirement_id*` (uuid, in path), `action_id*` (uuid, in path), `direction*` (string, in body)
 
-#### `compliance_create_action_type` (write)
-
-Creates a new compliance action type (organisation-scoped vocabulary used by required actions).
-
-Parameters: `organization_id*` (uuid, in path), `name*` (string, in body)
-
-#### `compliance_move_action_type` (write)
-
-Reorders a compliance action type up or down in its organisation's list.
-
-Parameters: `organization_id*` (uuid, in path), `action_type_id*` (uuid, in path), `direction*` (string, in body)
-
-#### `compliance_rename_action_type` (write)
-
-Renames a compliance action type.
-
-Parameters: `organization_id*` (uuid, in path), `action_type_id*` (uuid, in path), `name*` (string, in body)
-
-#### `compliance_delete_action_type` (write)
-
-Deletes a compliance action type, optionally reassigning its existing required actions to another action type first.
-
-Parameters: `organization_id*` (uuid, in path), `action_type_id*` (uuid, in path), `reassign_to_id` (uuid, in query)
-
-#### `compliance_create_mapping_relationship_type` (write)
-
-Creates a new cross-standard mapping relationship type (e.g. Equivalent, Replaced).
-
-Parameters: `organization_id*` (uuid, in path), `name*` (string, in body), `implies_equivalence` (boolean, in body)
-
-#### `compliance_move_mapping_relationship_type` (write)
-
-Reorders a mapping relationship type up or down in its organisation's list.
-
-Parameters: `organization_id*` (uuid, in path), `relationship_type_id*` (uuid, in path), `direction*` (string, in body)
-
-#### `compliance_update_mapping_relationship_type` (write)
-
-Updates a mapping relationship type's name and/or implies_equivalence flag. Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `organization_id*` (uuid, in path), `relationship_type_id*` (uuid, in path), `name*` (string, in body), `implies_equivalence` (boolean, in body)
-
-#### `compliance_delete_mapping_relationship_type` (write)
-
-Deletes a mapping relationship type, optionally reassigning its existing mappings to another relationship type first.
-
-Parameters: `organization_id*` (uuid, in path), `relationship_type_id*` (uuid, in path), `reassign_to_id` (uuid, in query)
-
 #### `compliance_create_requirement_mapping` (write)
 
 Creates a cross-standard/cross-version mapping link between two requirements in this organisation.
@@ -730,72 +607,6 @@ Reverts a required action assessment's completion, to correct a mistake.
 
 Parameters: `project_id*` (uuid, in path), `project_compliance_id*` (uuid, in path), `pcr_id*` (uuid, in path), `assessment_id*` (uuid, in path)
 
-#### `compliance_create_evidence` (write)
-
-Creates a piece of supporting evidence in this project, optionally linking it to requirements/required-action assessments right away.
-
-Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `description` (string, in body), `issuing_organisation` (string, in body), `issued_date` (string, in body), `expiry_date` (string, in body), `notes` (string, in body), `project_compliance_requirement_ids` (array, in body), `required_action_assessment_ids` (array, in body)
-
-#### `compliance_update_evidence` (write)
-
-Updates a piece of evidence's title/description/issuing organisation/issued date/notes (its expiry date can only change via revalidate_evidence). An argument you leave out keeps its current value.
-
-Parameters: `project_id*` (uuid, in path), `evidence_id*` (uuid, in path), `title` (string, in body), `description` (string, in body), `issuing_organisation` (string, in body), `issued_date` (string, in body), `notes` (string, in body)
-
-#### `compliance_archive_evidence` (write)
-
-Archives a piece of evidence.
-
-Parameters: `project_id*` (uuid, in path), `evidence_id*` (uuid, in path)
-
-#### `compliance_unarchive_evidence` (write)
-
-Unarchives a previously archived piece of evidence.
-
-Parameters: `project_id*` (uuid, in path), `evidence_id*` (uuid, in path)
-
-#### `compliance_revalidate_evidence` (write)
-
-Records a new expiry date (or a periodic re-confirmation) for a piece of evidence, retaining the previous value as history.
-
-Parameters: `project_id*` (uuid, in path), `evidence_id*` (uuid, in path), `new_expiry_date` (string, in body), `justification` (string, in body)
-
-#### `compliance_link_evidence_to_requirement` (write)
-
-Links existing evidence to an additional project compliance requirement's assessment.
-
-Parameters: `project_id*` (uuid, in path), `evidence_id*` (uuid, in path), `project_compliance_requirement_id*` (uuid, in body)
-
-#### `compliance_unlink_evidence_from_requirement` (write)
-
-Removes a link between a piece of evidence and a project compliance requirement.
-
-Parameters: `project_id*` (uuid, in path), `evidence_id*` (uuid, in path), `pcr_id*` (uuid, in path)
-
-#### `compliance_link_evidence_to_action_assessment` (write)
-
-Links existing evidence to an additional required action assessment.
-
-Parameters: `project_id*` (uuid, in path), `evidence_id*` (uuid, in path), `required_action_assessment_id*` (uuid, in body)
-
-#### `compliance_unlink_evidence_from_action_assessment` (write)
-
-Removes a link between a piece of evidence and a required action assessment.
-
-Parameters: `project_id*` (uuid, in path), `evidence_id*` (uuid, in path), `assessment_id*` (uuid, in path)
-
-#### `compliance_link_evidence_file` (write)
-
-Links an existing, already-uploaded file resource to a piece of evidence (does not itself upload a file).
-
-Parameters: `project_id*` (uuid, in path), `evidence_id*` (uuid, in path), `file_id*` (uuid, in body)
-
-#### `compliance_unlink_evidence_file` (write)
-
-Unlinks a file from a piece of evidence.
-
-Parameters: `project_id*` (uuid, in path), `evidence_id*` (uuid, in path), `file_id*` (uuid, in path)
-
 #### `compliance_create_project_review` (write)
 
 Schedules a new review of a project's compliance standard assignment.
@@ -832,18 +643,6 @@ Lists the versions of a compliance standard, newest first, with their status.
 
 Parameters: `organization_id*` (uuid, in path), `standard_id*` (uuid, in path)
 
-#### `compliance_list_action_types` (read)
-
-Lists the organisation's required action types.
-
-Parameters: `organization_id*` (uuid, in path)
-
-#### `compliance_list_mapping_relationship_types` (read)
-
-Lists the relationship types a requirement mapping can use.
-
-Parameters: `organization_id*` (uuid, in path)
-
 #### `compliance_list_required_actions` (read)
 
 Lists the required actions of one requirement of a standard version.
@@ -868,41 +667,17 @@ Lists the requirements of a standard assigned to a project, with their assessmen
 
 Parameters: `project_id*` (uuid, in path), `project_compliance_id*` (uuid, in path)
 
-#### `compliance_list_evidence` (read)
-
-Lists the supporting evidence of a project.
-
-Parameters: `project_id*` (uuid, in path)
-
 #### `compliance_list_project_compliance_reviews` (read)
 
 Lists the reviews of a standard assigned to a project.
 
 Parameters: `project_id*` (uuid, in path), `project_compliance_id*` (uuid, in path)
 
-#### `compliance_list_evidence_files` (read)
-
-Lists the files attached to one piece of evidence.
-
-Parameters: `project_id*` (uuid, in path), `evidence_id*` (uuid, in path)
-
 #### `compliance_list_required_action_assessments` (read)
 
 Lists the required action assessments of one project requirement.
 
 Parameters: `project_id*` (uuid, in path), `project_compliance_id*` (uuid, in path), `pcr_id*` (uuid, in path)
-
-#### `compliance_get_compliance_assessment_report` (read)
-
-Compliance assessment: A project's assessments against its assigned standards, with the evidence register, review history and cross-standard mappings.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `include_archived` (boolean, in query), `standard_id` (uuid, in query), `standard_version_id` (uuid, in query), `requirement_id` (uuid, in query)
-
-#### `compliance_get_compliance_roll_up_report` (read)
-
-Compliance roll-up: Each project's assigned standards with their compliance, then the non-compliant requirements, pending approvals and expiring evidence.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `standard_id` (uuid, in query), `standard_version_id` (uuid, in query), `requirement_id` (uuid, in query)
 
 ## Decision Management (`decisions`)
 
@@ -912,19 +687,19 @@ Record, approve, and supersede formal decisions made during a project's lifecycl
 
 Read and approve architectural/product decision records (ADR-style) for a project.
 
-Model: a project holds **decisions** with a type (`decisions_list_decision_types`), a status (`draft`, `proposed`, `under_review`, `approved`, `rejected`, `superseded`), comments, files and relationships to other artefacts. An organisation holds reusable **templates** (`decisions_list_decision_templates`, e.g. Nygard / MADR / Y-Statement).
+Model: a project holds **decisions** with a type (`list_vocabulary_entries` for vocabulary `decisions.decision_types`), a status (`draft`, `proposed`, `under_review`, `approved`, `rejected`, `superseded`), comments, files and relationships to other artefacts. An organisation holds reusable **templates** (`list_vocabulary_entries` for vocabulary `decisions.decision_templates`, e.g. Nygard / MADR / Y-Statement).
 
 Read workflow:
-1. `decisions_list_decisions` (project) to find records; `decisions_get_decision` for context, options considered, chosen option, rationale and the long-form `document`.
-2. `decisions_list_decision_relationships` for what the decision supersedes or links to; `decisions_list_decision_comments` and `decisions_list_decision_files` for discussion and attachments.
-3. `decisions_list_decision_types` to see the types the project can use (the organisation's list less the types the project hides, plus its own; a child project may inherit its parent's). Use only entries with `is_enabled` true.
+1. `list_records` for record type `decision` (project) to find records; `get_record` for record type `decision` for context, options considered, chosen option, rationale and the long-form `document`.
+2. `list_record_parts` for record type `decision`, part `relationship` for what the decision supersedes or links to; `list_record_comments` for record type `decision` and `list_record_parts` for record type `decision`, part `file` for discussion and attachments.
+3. `list_vocabulary_entries` for vocabulary `decisions.decision_types` to see the types the project can use (the organisation's list less the types the project hides, plus its own; a child project may inherit its parent's). Use only entries with `is_enabled` true.
 
 Reports (`decisions_get_*_report`) answer cross-cutting questions, project-level only: the decision register (filter by status, type, date range), approval ageing (what has waited longest for a verdict), the decision log (decisions made in a period, with rationale) and rationale coverage (decisions with no linked artefact, requirements with no linked decision). Prefer a report over listing and fetching every decision.
 
 Rules and gotchas:
 - Decision text (statement, context, options, rationale, consequences, assumptions, constraints and `document`) is Markdown source: tables, code and lists are plain syntax, and a fenced block that starts with ```mermaid is a diagram, so read its text as the diagram's definition. Quote or summarise it; do not rewrite the marks.
-- Authoring: `decisions_create_decision` makes a Draft (call `decisions_list_decision_types` for the type and, for an owner or decision maker, `find_assignees`; the owner defaults to the caller). `decisions_update_decision` edits content and keeps every field you leave out; it is refused once the decision is Approved or Superseded. `decisions_propose_decision` moves Draft to Proposed and `decisions_submit_decision_for_review` moves Proposed to Under review. Neither approves anything, and a person other than the owner needs the Decision role the route asks for.
-- `decisions_approve_decision` and `decisions_reject_decision` are approvals, gated by AI approval (see the main skill) and by the caller holding the decision approve permission. Only call them when the user explicitly asks about that specific decision, and pass the reason the user gave.
+- Authoring: `create_record` for record type `decision` makes a Draft (call `list_vocabulary_entries` for vocabulary `decisions.decision_types` for the type and, for an owner or decision maker, `find_assignees`; the owner defaults to the caller). `update_record` for record type `decision` edits content and keeps every field you leave out; it is refused once the decision is Approved or Superseded. `transition_record` (move `propose`) for record type `decision` moves Draft to Proposed and `transition_record` (move `submit_for_review`) for record type `decision` moves Proposed to Under review. Neither approves anything, and a person other than the owner needs the Decision role the route asks for.
+- `transition_record` (move `approve`) for record type `decision` and `transition_record` (move `reject`) for record type `decision` are approvals, gated by AI approval (see the main skill) and by the caller holding the decision approve permission. Only call them when the user explicitly asks about that specific decision, and pass the reason the user gave.
 - Check the decision's status before acting: only a decision awaiting a verdict can be approved or rejected.
 - A superseded decision is history; follow its relationships to the decision that replaced it before quoting it as current.
 - A project may turn off Proposed and Under review; a Decision then goes from `draft` to `approved` through the same approval, with the same permission and comment. A refused move names the allowed next states.
@@ -932,107 +707,17 @@ Rules and gotchas:
 
 ### Tool list
 
-#### `decisions_list_decision_types` (read)
+Reached through the generic tools instead of a typed tool (see SKILL.md):
 
-Lists the Decision types a project can use (e.g. Architecture, Design, Strategy): its organisation's types, minus those it hides, plus its own. Each entry has `is_enabled`; offer only enabled types.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `decisions_list_decisions` (read)
-
-Lists the Decision records in a project.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `decisions_get_decision` (read)
-
-Fetches a single Decision record, including its current status and content.
-
-Parameters: `project_id*` (uuid, in path), `decision_id*` (uuid, in path)
-
-#### `decisions_list_decision_relationships` (read)
-
-Lists a Decision's relationship links — supersession, Decision<->Requirement (Implements/Affects), and Decision<->Decision (Depends on/Supersedes/Conflicts with).
-
-Parameters: `project_id*` (uuid, in path), `decision_id*` (uuid, in path)
-
-#### `decisions_list_decision_comments` (read)
-
-Lists the comments on a Decision.
-
-Parameters: `project_id*` (uuid, in path), `decision_id*` (uuid, in path)
-
-#### `decisions_list_decision_files` (read)
-
-Lists the files directly attached to a Decision (not comment attachments).
-
-Parameters: `project_id*` (uuid, in path), `decision_id*` (uuid, in path)
-
-#### `decisions_list_decision_templates` (read)
-
-Lists an organisation's Decision templates (e.g. Nygard/MADR/Y-Statement ADR packs) available for use when creating a Decision.
-
-Parameters: `organization_id*` (uuid, in path)
-
-#### `decisions_approve_decision` (write)
-
-Formally approves a Decision (moves it from Under Review to Approved). Reached through MCP only when this project's and its organisation's AI-approval opt-in are both enabled.
-
-Parameters: `project_id*` (uuid, in path), `decision_id*` (uuid, in path), `comment` (string, in body)
-
-#### `decisions_reject_decision` (write)
-
-Formally rejects a Decision (a comment is required). Reached through MCP only when this project's and its organisation's AI-approval opt-in are both enabled.
-
-Parameters: `project_id*` (uuid, in path), `decision_id*` (uuid, in path), `comment*` (string, in body)
-
-#### `decisions_create_decision` (write)
-
-Creates a Decision in Draft status. Move it forward with `decisions_propose_decision`.
-
-Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `decision_statement*` (string, in body), `decision_type_id*` (uuid, in body), `decision_date` (date, in body), `decision_maker` (object, in body), `owner` (object, in body), `context` (string, in body), `options_considered` (string, in body), `chosen_option` (string, in body), `rationale` (string, in body), `consequences` (string, in body), `assumptions` (string, in body), `constraints` (string, in body), `document` (string, in body)
-
-#### `decisions_update_decision` (write)
-
-Edits a Decision's content. Refused once the Decision is Approved or Withdrawn; create a new Decision that supersedes it instead. An argument you leave out keeps its current value.
-
-Parameters: `project_id*` (uuid, in path), `decision_id*` (uuid, in path), `title` (string, in body), `decision_statement` (string, in body), `decision_type_id` (uuid, in body), `decision_date` (date, in body), `decision_maker` (object, in body), `owner` (object, in body), `context` (string, in body), `options_considered` (string, in body), `chosen_option` (string, in body), `rationale` (string, in body), `consequences` (string, in body), `assumptions` (string, in body), `constraints` (string, in body), `document` (string, in body)
-
-#### `decisions_propose_decision` (write)
-
-Moves a Draft Decision to Proposed, ready for others to review. The owner or a Decision role holder may do it.
-
-Parameters: `project_id*` (uuid, in path), `decision_id*` (uuid, in path)
-
-#### `decisions_submit_decision_for_review` (write)
-
-Moves a Proposed Decision to Under review, where an approver can decide it. Approval is a separate step (`decisions_approve_decision`).
-
-Parameters: `project_id*` (uuid, in path), `decision_id*` (uuid, in path)
-
-#### `decisions_get_decision_register_report` (read)
-
-Decision register: Every Decision with its type, status, date, decision maker, owner and supersession.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `status` (string, in query), `decision_type` (string, in query), `date_from` (string, in query), `date_to` (string, in query), `include_archived` (boolean, in query)
-
-#### `decisions_get_approval_ageing_report` (read)
-
-Approval ageing: Proposed and Under review Decisions by days waiting, with overdue and decision-maker-less ones flagged.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `overdue_days` (integer, in query)
-
-#### `decisions_get_decision_log_report` (read)
-
-Decision log: Decisions made in a period, with context, chosen option and rationale.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `date_from` (string, in query), `date_to` (string, in query)
-
-#### `decisions_get_rationale_coverage_report` (read)
-
-Rationale coverage: Decisions with no linked artefact, and Requirements with no linked Decision.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
+- part `decision.file`: 1 typed tool
+- part `decision.relationship`: 1 typed tool
+- record `decision`: 9 typed tools
+- report `decisions.approval-ageing`: 1 typed tool
+- report `decisions.decision-log`: 1 typed tool
+- report `decisions.decision-register`: 1 typed tool
+- report `decisions.rationale-coverage`: 1 typed tool
+- vocabulary `decisions.decision_templates`: 1 typed tool
+- vocabulary `decisions.decision_types`: 1 typed tool
 
 ## Context & Strategy (`context_strategy`)
 
@@ -1044,7 +729,7 @@ Capture the "why" above requirements: strategies, pain points, guiding principle
 
 Four artefact types, each with its own lifecycle (read the current `status` before choosing a transition tool):
 - **Strategy**: `draft` -> `proposed` -> `under_review` -> `approved` -> `active` -> `withdrawn` (reason Superseded or Retired; `reinstate` brings it back).
-- A **future state** is a strategy of the type "Future state": `context_strategy_list_strategy_types` lists the types and `strategy_type_id` on `create_strategy` and `update_strategy` chooses one (the project's default type, "Strategy", when omitted). A strategy has an optional `target_date` and `assumptions`.
+- A **future state** is a strategy of the type "Future state": `list_vocabulary_entries` for vocabulary `context_strategy.strategy_types` lists the types and `strategy_type_id` on `create_strategy` and `update_strategy` chooses one (the project's default type, "Strategy", when omitted). A strategy has an optional `target_date` and `assumptions`.
 - **Guiding principle**: `draft` -> `proposed` -> `approved` -> `active` -> `withdrawn`.
 - **Pain point**: `submitted` -> `triaged` -> `accepted` -> `addressed` -> `completed`; also `rejected` (a duplicate is rejected with its original as successor) or `withdrawn`.
 - **Open question**: `open` -> `investigating` -> `ready_for_decision` -> `completed`, or `cancelled`.
@@ -1056,8 +741,8 @@ Read workflow: `list_<type>` then `get_<type>`; `list_<type>_relationships` show
 Write workflow:
 - `create_<type>` then `update_<type>`. Non-decisive transitions are one tool each (`propose_*`, `submit_*_for_review`, `send_*_back`, `supersede_*`, `triage_pain_point`, `accept_pain_point`, `investigate_open_question`, and so on). Call a transition only from a status that allows it; a conflict error means the status is wrong, so re-read the record.
 - Link artefacts with `create_<type>_relationship` (the `kind` decides the target type; list the existing relationships first to avoid duplicates). Supersession has its own `create_*_supersession` tools.
-- `context_strategy_list_pain_point_types` lists the types a Pain Point can have; `context_strategy_create_pain_point` needs one. An owner is a principal: take it from `find_assignees`.
-- Pain point submission is restricted to Pain Point Managers unless the project or organisation allows any member; `context_strategy_create_pain_point` returns 403 for anyone else. Raise an Enhancement Request instead where the Product Feedback module is enabled.
+- `list_vocabulary_entries` for vocabulary `context_strategy.pain_point_types` lists the types a Pain Point can have; `create_record` for record type `pain_point` needs one. An owner is a principal: take it from `find_assignees`.
+- Pain point submission is restricted to Pain Point Managers unless the project or organisation allows any member; `create_record` for record type `pain_point` returns 403 for anyone else. Raise an Enhancement Request instead where the Product Feedback module is enabled.
 - Score a pain point with `context_strategy_set_pain_point_scores`: it **replaces** all scores. Fetch the current scores and the project's scoring scheme (axes, whether each is scored per persona or for the whole Pain Point, and levels) first. Send a General entry (`target_id` null) for the whole-Pain-Point criteria and the default for the per-persona ones, plus an entry for each persona that differs; each entry's `levels` maps an axis key to a level id.
 
 Rules and gotchas:
@@ -1070,113 +755,29 @@ Rules and gotchas:
 
 ### Tool list
 
-#### `context_strategy_list_strategies` (read)
+Reached through the generic tools instead of a typed tool (see SKILL.md):
 
-Lists a project's Strategies.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `context_strategy_get_strategy` (read)
-
-Fetches a single Strategy.
-
-Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path)
-
-#### `context_strategy_list_strategy_types` (read)
-
-Lists the Strategy types a project can use (its own, else its parent's, else the organisation's), with the `id` to pass as `strategy_type_id` when creating or editing a Strategy. A disabled type is listed but cannot be chosen.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `context_strategy_list_pain_points` (read)
-
-Lists a project's Pain Points.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `context_strategy_list_pain_point_types` (read)
-
-Lists the Pain point types a project can use (its own, else its parent's, else the organisation's).
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `context_strategy_get_pain_point` (read)
-
-Fetches a single Pain Point.
-
-Parameters: `project_id*` (uuid, in path), `pain_point_id*` (uuid, in path)
-
-#### `context_strategy_list_guiding_principles` (read)
-
-Lists a project's Guiding Principles.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `context_strategy_get_guiding_principle` (read)
-
-Fetches a single Guiding Principle.
-
-Parameters: `project_id*` (uuid, in path), `guiding_principle_id*` (uuid, in path)
-
-#### `context_strategy_list_open_questions` (read)
-
-Lists a project's Open Questions.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `context_strategy_get_open_question` (read)
-
-Fetches a single Open Question.
-
-Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path)
-
-#### `context_strategy_list_strategy_relationships` (read)
-
-Lists a Strategy's relationship links.
-
-Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path)
-
-#### `context_strategy_list_pain_point_relationships` (read)
-
-Lists a Pain Point's relationship links.
-
-Parameters: `project_id*` (uuid, in path), `pain_point_id*` (uuid, in path)
-
-#### `context_strategy_list_guiding_principle_relationships` (read)
-
-Lists a Guiding Principle's relationship links.
-
-Parameters: `project_id*` (uuid, in path), `guiding_principle_id*` (uuid, in path)
-
-#### `context_strategy_list_open_question_relationships` (read)
-
-Lists an Open Question's relationship links.
-
-Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path)
-
-#### `context_strategy_create_strategy` (write)
-
-Creates a new Strategy in Draft status.
-
-Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `strategy_type_id` (uuid, in body), `objective` (string, in body), `current_state` (string, in body), `desired_future_state` (string, in body), `rationale` (string, in body), `expected_outcomes` (string, in body), `constraints` (string, in body), `measures_of_success` (string, in body), `target_date` (string, in body), `assumptions` (string, in body), `priority` (string, in body), `time_horizon` (string, in body)
-
-#### `context_strategy_update_strategy` (write)
-
-Edits a Strategy's content, creating a new version. An argument you leave out keeps its current value.
-
-Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `title` (string, in body), `strategy_type_id` (uuid, in body), `objective` (string, in body), `current_state` (string, in body), `desired_future_state` (string, in body), `rationale` (string, in body), `expected_outcomes` (string, in body), `constraints` (string, in body), `measures_of_success` (string, in body), `target_date` (string, in body), `assumptions` (string, in body), `priority` (string, in body), `time_horizon` (string, in body), `change_note` (string, in body)
-
-#### `context_strategy_create_pain_point` (write)
-
-Submits a new Pain Point (Pain Point Managers, or any project member where the project or organisation allows it).
-
-Parameters: `project_id*` (uuid, in path), `pain_point_type_id*` (uuid, in body), `title*` (string, in body), `description` (string, in body), `source` (string, in body), `impact` (string, in body), `evidence` (string, in body), `priority` (string, in body), `date_identified` (string, in body), `is_intentional` (boolean, in body)
-
-#### `context_strategy_update_pain_point` (write)
-
-Updates a Pain Point's content. An argument you leave out keeps its current value.
-
-Parameters: `project_id*` (uuid, in path), `pain_point_id*` (uuid, in path), `pain_point_type_id` (uuid, in body), `title` (string, in body), `description` (string, in body), `source` (string, in body), `impact` (string, in body), `evidence` (string, in body), `priority` (string, in body), `date_identified` (string, in body), `is_intentional` (boolean, in body), `owner` (object, in body)
+- part `guiding_principle.relationship`: 2 typed tools
+- part `guiding_principle.supersession`: 1 typed tool
+- part `open_question.relationship`: 2 typed tools
+- part `pain_point.relationship`: 2 typed tools
+- part `strategy.relationship`: 2 typed tools
+- part `strategy.supersession`: 1 typed tool
+- record `guiding_principle`: 9 typed tools
+- record `open_question`: 8 typed tools
+- record `pain_point`: 10 typed tools
+- record `strategy`: 11 typed tools
+- report `context_strategy.future-state-roadmap`: 1 typed tool
+- report `context_strategy.guiding-principle-usage`: 1 typed tool
+- report `context_strategy.open-question-register`: 1 typed tool
+- report `context_strategy.pain-point-coverage`: 1 typed tool
+- report `context_strategy.pain-point-prioritisation`: 1 typed tool
+- report `context_strategy.strategy-cascade`: 1 typed tool
+- report `context_strategy.strategy-change-history`: 1 typed tool
+- report `context_strategy.summary`: 1 typed tool
+- report `context_strategy.upgrade-drivers`: 1 typed tool
+- vocabulary `context_strategy.pain_point_types`: 1 typed tool
+- vocabulary `context_strategy.strategy_types`: 1 typed tool
 
 #### `context_strategy_list_pain_point_scores` (read)
 
@@ -1196,252 +797,6 @@ Replaces a Pain Point's scores. Each entry is {target_id (a persona id, or null 
 
 Parameters: `project_id*` (uuid, in path), `pain_point_id*` (uuid, in path), `scores*` (array, in body)
 
-#### `context_strategy_create_guiding_principle` (write)
-
-Creates a new Guiding Principle in Draft status.
-
-Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `principle_statement*` (string, in body), `rationale` (string, in body), `priority` (string, in body), `owner` (object, in body)
-
-#### `context_strategy_update_guiding_principle` (write)
-
-Edits a Guiding Principle's content, creating a new version. An argument you leave out keeps its current value.
-
-Parameters: `project_id*` (uuid, in path), `guiding_principle_id*` (uuid, in path), `name` (string, in body), `principle_statement` (string, in body), `rationale` (string, in body), `priority` (string, in body), `owner` (object, in body), `change_note` (string, in body)
-
-#### `context_strategy_create_open_question` (write)
-
-Submits a new Open Question (any project member may do this).
-
-Parameters: `project_id*` (uuid, in path), `question*` (string, in body), `context` (string, in body), `evidence` (string, in body), `priority` (string, in body), `due_date` (string, in body)
-
-#### `context_strategy_update_open_question` (write)
-
-Updates an Open Question's content. An argument you leave out keeps its current value.
-
-Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path), `question` (string, in body), `context` (string, in body), `evidence` (string, in body), `priority` (string, in body), `due_date` (string, in body), `owner` (object, in body)
-
-#### `context_strategy_create_strategy_relationship` (write)
-
-Creates a typed relationship from a Strategy to another artefact (kind determines the target type).
-
-Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `kind*` (string, in body), `target_id*` (uuid, in body)
-
-#### `context_strategy_create_strategy_supersession` (write)
-
-Records that this Strategy supersedes another (in the same organisation), transitioning the old one to Superseded.
-
-Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `old_strategy_id*` (uuid, in body), `comment` (string, in body)
-
-#### `context_strategy_create_pain_point_relationship` (write)
-
-Creates a typed relationship from a Pain Point to another artefact (kind determines the target type).
-
-Parameters: `project_id*` (uuid, in path), `pain_point_id*` (uuid, in path), `kind*` (string, in body), `target_id*` (uuid, in body)
-
-#### `context_strategy_create_guiding_principle_relationship` (write)
-
-Creates a typed relationship from a Guiding Principle to another artefact (kind determines the target type).
-
-Parameters: `project_id*` (uuid, in path), `guiding_principle_id*` (uuid, in path), `kind*` (string, in body), `target_id*` (uuid, in body)
-
-#### `context_strategy_create_guiding_principle_supersession` (write)
-
-Records that this Guiding Principle supersedes another (in the same organisation), transitioning the old one to Superseded.
-
-Parameters: `project_id*` (uuid, in path), `guiding_principle_id*` (uuid, in path), `old_guiding_principle_id*` (uuid, in body), `comment` (string, in body)
-
-#### `context_strategy_create_open_question_relationship` (write)
-
-Creates an untyped 'related to' relationship from an Open Question to another artefact (kind determines the target type).
-
-Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path), `kind*` (string, in body), `target_id*` (uuid, in body)
-
-#### `context_strategy_propose_strategy` (write)
-
-Moves a Strategy from Draft to Proposed.
-
-Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_submit_strategy_for_review` (write)
-
-Moves a Strategy from Proposed to Under Review.
-
-Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_send_strategy_back` (write)
-
-Sends a Strategy back to Draft for rework.
-
-Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `comment*` (string, in body)
-
-#### `context_strategy_supersede_strategy` (write)
-
-Marks a Strategy Superseded (plain status transition, no relationship recorded — use create_strategy_supersession to also record which Strategy replaces it).
-
-Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_retire_strategy` (write)
-
-Retires a Strategy.
-
-Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_activate_strategy` (write)
-
-Activates an approved Strategy.
-
-Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_propose_guiding_principle` (write)
-
-Moves a Guiding Principle from Draft to Proposed.
-
-Parameters: `project_id*` (uuid, in path), `guiding_principle_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_send_guiding_principle_back` (write)
-
-Sends a Guiding Principle back to Draft for rework.
-
-Parameters: `project_id*` (uuid, in path), `guiding_principle_id*` (uuid, in path), `comment*` (string, in body)
-
-#### `context_strategy_approve_guiding_principle` (write)
-
-Approves a proposed Guiding Principle (Proposed -> Approved).
-
-Parameters: `project_id*` (uuid, in path), `guiding_principle_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_triage_pain_point` (write)
-
-Moves a Pain Point from Submitted to Triaged.
-
-Parameters: `project_id*` (uuid, in path), `pain_point_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_reject_pain_point` (write)
-
-Rejects a Pain Point.
-
-Parameters: `project_id*` (uuid, in path), `pain_point_id*` (uuid, in path), `comment*` (string, in body)
-
-#### `context_strategy_mark_pain_point_duplicate` (write)
-
-Marks a Pain Point a duplicate of another.
-
-Parameters: `project_id*` (uuid, in path), `pain_point_id*` (uuid, in path), `comment*` (string, in body)
-
-#### `context_strategy_accept_pain_point` (write)
-
-Accepts a triaged Pain Point.
-
-Parameters: `project_id*` (uuid, in path), `pain_point_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_address_pain_point` (write)
-
-Marks an accepted Pain Point as addressed.
-
-Parameters: `project_id*` (uuid, in path), `pain_point_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_close_pain_point` (write)
-
-Completes an addressed Pain Point.
-
-Parameters: `project_id*` (uuid, in path), `pain_point_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_investigate_open_question` (write)
-
-Moves an Open Question from Open to Investigating.
-
-Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_mark_open_question_ready_for_decision` (write)
-
-Moves an Open Question to Ready for decision.
-
-Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_cancel_open_question` (write)
-
-Cancels an Open Question.
-
-Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path), `comment*` (string, in body)
-
-#### `context_strategy_approve_strategy` (write)
-
-Formally approves a Strategy (Under Review -> Approved).
-
-Parameters: `project_id*` (uuid, in path), `strategy_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_activate_guiding_principle` (write)
-
-Activates an approved Guiding Principle.
-
-Parameters: `project_id*` (uuid, in path), `guiding_principle_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_retire_guiding_principle` (write)
-
-Withdraws a Guiding Principle with the reason Retired.
-
-Parameters: `project_id*` (uuid, in path), `guiding_principle_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_resolve_open_question` (write)
-
-Marks an Open Question Completed (Ready for decision -> Completed).
-
-Parameters: `project_id*` (uuid, in path), `open_question_id*` (uuid, in path), `comment` (string, in body)
-
-#### `context_strategy_get_pain_point_prioritisation_report` (read)
-
-Pain Point prioritisation: Open Pain Points ranked by the chosen scoring model and persona roll-up, with Blockers always shown.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `model_key` (string, in query), `rollup` (string, in query)
-
-#### `context_strategy_get_strategy_cascade_report` (read)
-
-Strategy cascade and alignment: Organisation Strategy to Requirement, with alignment gaps.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
-
-#### `context_strategy_get_pain_point_coverage_report` (read)
-
-Pain Point coverage and ageing: Pain Points by type and status, Accepted ones with no Requirement, and age.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
-
-#### `context_strategy_get_open_question_register_report` (read)
-
-Open Question register: Unresolved Open Questions by priority and owner, with overdue and unowned items.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
-
-#### `context_strategy_get_future_state_roadmap_report` (read)
-
-Future State roadmap: Future States by target date, with missed targets and missing success measures.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
-
-#### `context_strategy_get_guiding_principle_usage_report` (read)
-
-Guiding Principle register and usage: Active Guiding Principles and how they are applied.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
-
-#### `context_strategy_get_strategy_change_history_report` (read)
-
-Strategy change history: Version history of Strategies and Guiding Principles, and stale Active items.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `stale_months` (integer, in query), `since` (string, in query)
-
-#### `context_strategy_get_summary_report` (read)
-
-Context & Strategy summary: Headline figures and every report's gap lists in one pack.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `model_key` (string, in query), `rollup` (string, in query), `stale_months` (integer, in query), `since` (string, in query)
-
-#### `context_strategy_get_upgrade_drivers_report` (read)
-
-Upgrade drivers: Intentional tier limitations with per-persona Severity and churn risk.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `model_key` (string, in query), `rollup` (string, in query)
-
 ## Stakeholders & Personas (`stakeholders`)
 
 Record Personas — representative user archetypes with goals, needs, behaviours and an importance weight — and Stakeholders — the people and groups with an interest in the project, rated on Influence and Interest — at organisation or project level, with configurable types, a Draft/Active/Retired lifecycle and full version history. A Stakeholder can represent Personas; Personas are the targets Pain Points are scored against. Stakeholder Needs record what a Stakeholder or Persona needs, separately from the Requirements it gave rise to. Engagements log each contact with them, with who took part and what it raised, and optional research extras add session prompts, anonymous participants and findings.
@@ -1455,13 +810,13 @@ Model: a **stakeholder** is a person or group with an interest in the product; a
 An **engagement** is one dated contact (email, call, meeting, workshop, interview, focus group, usability test, survey) with who took part, which personas it covered, and the pain points, needs and open questions it raised or answered. Engagements are project-scoped and have no lifecycle. The optional **research extras** (session prompts, anonymous participants, findings) exist only while that sub-component is on for the project; their tools answer 404 otherwise.
 
 Read workflow:
-1. `stakeholders_list_stakeholders`, `stakeholders_list_personas`, `stakeholders_list_stakeholder_needs`, then the matching `get_*` for detail.
-2. For connections: `stakeholders_list_stakeholder_relationships`, `stakeholders_list_persona_relationships`, `stakeholders_list_incoming_relationships` (what points at a record), `stakeholders_list_stakeholder_personas`, `stakeholders_list_need_holders`, `stakeholders_list_need_requirements`.
-3. Before adding a relationship call `stakeholders_list_relationship_kinds` (valid kinds and targets) and `stakeholders_list_relationship_targets` for the candidate target ids.
+1. `list_records` for record type `stakeholder`, `list_records` for record type `persona`, `list_records` for record type `stakeholder_need`, then the matching `get_*` for detail.
+2. For connections: `list_record_parts` for record type `stakeholder`, part `relationship`, `list_record_parts` for record type `persona`, part `relationship`, `stakeholders_list_incoming_relationships` (what points at a record), `list_record_parts` for record type `stakeholder`, part `persona`, `list_record_parts` for record type `stakeholder_need`, part `holder`, `list_record_parts` for record type `stakeholder_need`, part `requirement`.
+3. Before adding a relationship call `list_vocabulary_entries` for vocabulary `stakeholders.relationship_kinds` (valid kinds and targets) and `stakeholders_list_relationship_targets` for the candidate target ids.
 
-Write workflow: `create_*` -> `update_*` -> `activate_*`; `retire_*` ends use. Classify stakeholders with **stakeholder groups**: `stakeholders_list_stakeholder_groups` (flat; build the tree from `parent_group_id`), `create_stakeholder_group`, `update_stakeholder_group` (rename, move with `parent_group_id`), `add_stakeholder_to_group` / `remove_stakeholder_from_group`, and the `group_id` filter on `stakeholders_list_stakeholders` (includes groups beneath it unless `direct_only=true`). Link with `add_*_relationship`, `add_stakeholder_persona`, `add_need_holder` and `add_need_requirement` (records that a need gave rise to a requirement); each has a matching `remove_*`.
+Write workflow: `create_*` -> `update_*` -> `activate_*`; `retire_*` ends use. Classify stakeholders with **stakeholder groups**: `list_records` for record type `stakeholder_group` (flat; build the tree from `parent_group_id`), `create_stakeholder_group`, `update_stakeholder_group` (rename, move with `parent_group_id`), `add_stakeholder_to_group` / `remove_stakeholder_from_group`, and the `group_id` filter on `list_records` for record type `stakeholder` (includes groups beneath it unless `direct_only=true`). Link with `add_*_relationship`, `add_stakeholder_persona`, `add_need_holder` and `add_need_requirement` (records that a need gave rise to a requirement); each has a matching `remove_*`.
 
-Engagement workflow: `create_engagement` (a quick log needs only title, channel, date and `stakeholder_ids`; pass `group_ids` to aim it at a stakeholder group and add that group's current members; with research extras on, `anonymous_participants` takes labels, each with an optional `persona_id`, and is refused with 409 while they are off), then `add_engagement_participant` / `add_engagement_persona` / `add_engagement_audience` as needed, and `add_engagement_outcome` with `kind` `raised` (pain point, need or open question) or `answered` (open question); find candidate ids with `stakeholders_list_relationship_targets`. `stakeholders_list_stakeholder_engagements` is a stakeholder's timeline, and `stakeholders_list_engagements` filters by channel, stakeholder, persona, date range or `retention_due`. Research extras: `add_engagement_prompt` / `update_engagement_prompt`, `add_anonymous_participant`, `create_research_finding` / `update_research_finding` and `add_finding_outcome`.
+Engagement workflow: `create_engagement` (a quick log needs only title, channel, date and `stakeholder_ids`; pass `group_ids` to aim it at a stakeholder group and add that group's current members; with research extras on, `anonymous_participants` takes labels, each with an optional `persona_id`, and is refused with 409 while they are off), then `add_engagement_participant` / `add_engagement_persona` / `add_engagement_audience` as needed, and `add_engagement_outcome` with `kind` `raised` (pain point, need or open question) or `answered` (open question); find candidate ids with `stakeholders_list_relationship_targets`. `list_record_parts` for record type `stakeholder`, part `engagement` is a stakeholder's timeline, and `list_records` for record type `engagement` filters by channel, stakeholder, persona, date range or `retention_due`. Research extras: `add_engagement_prompt` / `update_engagement_prompt`, `add_anonymous_participant`, `create_research_finding` / `update_research_finding` and `add_finding_outcome`.
 
 Reports (`stakeholders_get_*_report`, project-level, read-only) answer cross-cutting questions in one call: the power/interest grid (stakeholders by Manage closely, Keep satisfied, Keep informed, Monitor, plus unscored; filter with `group_id`, arrange with `group_by`), persona validation (the evidence behind each persona; those with none are assumptions), need coverage (needs no requirement came from, requirements tracing to no need, stakeholder or persona), engagement staleness (stakeholders overdue against their own target cadence, those with no cadence, personas not engaged lately) and engagement and research yield (by channel and persona, and what engagements raised). Prefer a report over listing and fetching every record.
 
@@ -1478,11 +833,35 @@ Rules and gotchas:
 
 ### Tool list
 
-#### `stakeholders_list_relationship_kinds` (read)
+Reached through the generic tools instead of a typed tool (see SKILL.md):
 
-Lists the relationship kinds a Stakeholder or Persona can have and which targets are linkable now.
-
-Parameters: `project_id*` (uuid, in path)
+- part `engagement.anonymous_participant`: 2 typed tools
+- part `engagement.audience`: 3 typed tools
+- part `engagement.finding`: 2 typed tools
+- part `engagement.outcome`: 3 typed tools
+- part `engagement.participant`: 3 typed tools
+- part `engagement.persona`: 3 typed tools
+- part `engagement.prompt`: 3 typed tools
+- part `persona.relationship`: 3 typed tools
+- part `research_finding.outcome`: 3 typed tools
+- part `stakeholder.engagement`: 1 typed tool
+- part `stakeholder.persona`: 3 typed tools
+- part `stakeholder.relationship`: 3 typed tools
+- part `stakeholder_group.member`: 2 typed tools
+- part `stakeholder_need.holder`: 2 typed tools
+- part `stakeholder_need.requirement`: 3 typed tools
+- record `engagement`: 4 typed tools
+- record `persona`: 6 typed tools
+- record `research_finding`: 2 typed tools
+- record `stakeholder`: 6 typed tools
+- record `stakeholder_group`: 3 typed tools
+- record `stakeholder_need`: 6 typed tools
+- report `stakeholders.engagement-staleness`: 1 typed tool
+- report `stakeholders.engagement-yield`: 1 typed tool
+- report `stakeholders.need-coverage`: 1 typed tool
+- report `stakeholders.persona-validation`: 1 typed tool
+- report `stakeholders.power-interest-grid`: 1 typed tool
+- vocabulary `stakeholders.relationship_kinds`: 1 typed tool
 
 #### `stakeholders_list_relationship_targets` (read)
 
@@ -1496,341 +875,17 @@ Lists the Stakeholders and Personas related to one Pain Point, Requirement or De
 
 Parameters: `project_id*` (uuid, in path), `target_type*` (string, in query), `target_id*` (uuid, in query)
 
-#### `stakeholders_list_stakeholder_relationships` (read)
-
-Lists a Stakeholder's relationships to this project's Pain Points, Requirements and Decisions.
-
-Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path)
-
-#### `stakeholders_add_stakeholder_relationship` (write)
-
-Adds a relationship from a Stakeholder to a record of this project.
-
-Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path), `kind*` (string, in body), `target_type*` (string, in body), `target_id*` (uuid, in body)
-
-#### `stakeholders_remove_stakeholder_relationship` (write)
-
-Removes one of a Stakeholder's relationships (the link only).
-
-Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path), `link_id*` (uuid, in path)
-
-#### `stakeholders_list_persona_relationships` (read)
-
-Lists a Persona's relationships to this project's Pain Points, Requirements and Decisions.
-
-Parameters: `project_id*` (uuid, in path), `persona_id*` (uuid, in path)
-
-#### `stakeholders_add_persona_relationship` (write)
-
-Adds a relationship from a Persona to a record of this project.
-
-Parameters: `project_id*` (uuid, in path), `persona_id*` (uuid, in path), `kind*` (string, in body), `target_type*` (string, in body), `target_id*` (uuid, in body)
-
-#### `stakeholders_remove_persona_relationship` (write)
-
-Removes one of a Persona's relationships (the link only).
-
-Parameters: `project_id*` (uuid, in path), `persona_id*` (uuid, in path), `link_id*` (uuid, in path)
-
-#### `stakeholders_list_stakeholder_personas` (read)
-
-Lists the Personas a Stakeholder represents.
-
-Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path)
-
-#### `stakeholders_add_stakeholder_persona` (write)
-
-Records that a project-scoped Stakeholder represents a Persona.
-
-Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path), `persona_id*` (uuid, in body)
-
-#### `stakeholders_remove_stakeholder_persona` (write)
-
-Removes a Stakeholder's "represents" link to a Persona (the link only).
-
-Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path), `persona_id*` (uuid, in path)
-
-#### `stakeholders_list_need_holders` (read)
-
-Lists the Stakeholders and Personas that have a Stakeholder Need.
-
-Parameters: `project_id*` (uuid, in path), `need_id*` (uuid, in path)
-
-#### `stakeholders_add_need_holder` (write)
-
-Records that a Stakeholder or Persona has a Stakeholder Need.
-
-Parameters: `project_id*` (uuid, in path), `need_id*` (uuid, in path), `kind*` (string, in body), `id*` (uuid, in body)
-
 #### `stakeholders_remove_need_holder` (write)
 
 Removes a "has need" link (the link only).
 
 Parameters: `project_id*` (uuid, in path), `need_id*` (uuid, in path), `kind*` (string, in path), `holder_id*` (uuid, in path)
 
-#### `stakeholders_list_need_requirements` (read)
-
-Lists the Requirements a Stakeholder Need gave rise to.
-
-Parameters: `project_id*` (uuid, in path), `need_id*` (uuid, in path)
-
-#### `stakeholders_add_need_requirement` (write)
-
-Records that a Stakeholder Need gave rise to a Requirement of this project.
-
-Parameters: `project_id*` (uuid, in path), `need_id*` (uuid, in path), `requirement_id*` (uuid, in body)
-
-#### `stakeholders_remove_need_requirement` (write)
-
-Removes a "gives rise to" link (the link only).
-
-Parameters: `project_id*` (uuid, in path), `need_id*` (uuid, in path), `requirement_id*` (uuid, in path)
-
-#### `stakeholders_list_stakeholder_groups` (read)
-
-Lists the Stakeholder groups this project can see (the organisation's and its own), flat, with parent_group_id for the tree, exclusive_children and direct member counts.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `stakeholders_create_stakeholder_group` (write)
-
-Creates a project Stakeholder group, optionally under an organisation group or one of this project's.
-
-Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `description` (string, in body), `parent_group_id` (uuid, in body), `exclusive_children` (boolean, in body)
-
-#### `stakeholders_update_stakeholder_group` (write)
-
-Renames, re-describes, re-flags or moves one of this project's Stakeholder groups; only supplied fields change.
-
-Parameters: `project_id*` (uuid, in path), `group_id*` (uuid, in path), `name` (string, in body), `description` (string, in body), `parent_group_id` (uuid, in body), `exclusive_children` (boolean, in body)
-
 #### `stakeholders_delete_stakeholder_group` (write)
 
 Deletes one of this project's Stakeholder groups. Memberships go, Stakeholders stay, child groups move up.
 
 Parameters: `project_id*` (uuid, in path), `group_id*` (uuid, in path)
-
-#### `stakeholders_add_stakeholder_to_group` (write)
-
-Adds a Stakeholder to one of this project's groups (409 if already in it, or if an exclusive parent already holds them in another branch).
-
-Parameters: `project_id*` (uuid, in path), `group_id*` (uuid, in path), `stakeholder_id*` (uuid, in body)
-
-#### `stakeholders_remove_stakeholder_from_group` (write)
-
-Removes a Stakeholder from one of this project's groups (the membership only).
-
-Parameters: `project_id*` (uuid, in path), `group_id*` (uuid, in path), `stakeholder_id*` (uuid, in path)
-
-#### `stakeholders_list_engagements` (read)
-
-Lists a project's Engagements (the contact log), most recent first, with the filters given.
-
-Parameters: `project_id*` (uuid, in path), `channel` (string, in query), `stakeholder_id` (uuid, in query), `persona_id` (uuid, in query), `date_from` (string, in query), `date_to` (string, in query), `retention_due` (boolean, in query)
-
-#### `stakeholders_get_engagement` (read)
-
-Fetches a single Engagement.
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path)
-
-#### `stakeholders_create_engagement` (write)
-
-Logs an Engagement (a contact with stakeholders or personas), optionally with its participants, covered personas and audience groups in one call.
-
-Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `channel*` (string, in body), `engagement_date*` (string, in body), `facilitators` (array, in body), `purpose` (string, in body), `summary` (string, in body), `notes` (string, in body), `consent_recorded` (boolean, in body), `retain_until` (string, in body), `stakeholder_ids` (array, in body), `persona_ids` (array, in body), `group_ids` (array, in body)
-
-#### `stakeholders_update_engagement` (write)
-
-Updates an Engagement; only the fields supplied change.
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path), `title` (string, in body), `channel` (string, in body), `engagement_date` (string, in body), `facilitators` (array, in body), `purpose` (string, in body), `summary` (string, in body), `notes` (string, in body), `consent_recorded` (boolean, in body), `retain_until` (string, in body)
-
-#### `stakeholders_list_stakeholder_engagements` (read)
-
-Lists this project's Engagements a Stakeholder took part in, most recent first (their timeline).
-
-Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path)
-
-#### `stakeholders_list_engagement_participants` (read)
-
-Lists the Stakeholders who took part.
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path)
-
-#### `stakeholders_add_engagement_participant` (write)
-
-Adds one of the Stakeholders who took part.
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path), `stakeholder_id*` (uuid, in body)
-
-#### `stakeholders_remove_engagement_participant` (write)
-
-Removes one of the Stakeholders who took part (the link only).
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path), `stakeholder_id*` (uuid, in path)
-
-#### `stakeholders_list_engagement_personas` (read)
-
-Lists the Personas the engagement covered.
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path)
-
-#### `stakeholders_add_engagement_persona` (write)
-
-Adds one of the Personas the engagement covered.
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path), `persona_id*` (uuid, in body)
-
-#### `stakeholders_remove_engagement_persona` (write)
-
-Removes one of the Personas the engagement covered (the link only).
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path), `persona_id*` (uuid, in path)
-
-#### `stakeholders_list_engagement_audiences` (read)
-
-Lists the Stakeholder groups the engagement was aimed at.
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path)
-
-#### `stakeholders_add_engagement_audience` (write)
-
-Adds one of the Stakeholder groups the engagement was aimed at. Adding a group also adds its current members as participants (a snapshot).
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path), `group_id*` (uuid, in body)
-
-#### `stakeholders_remove_engagement_audience` (write)
-
-Removes one of the Stakeholder groups the engagement was aimed at (the link only; participants it added stay).
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path), `group_id*` (uuid, in path)
-
-#### `stakeholders_list_engagement_outcomes` (read)
-
-Lists the Pain Points, Needs and Open Questions an Engagement raised or answered.
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path)
-
-#### `stakeholders_add_engagement_outcome` (write)
-
-Records that an Engagement raised or answered a record of this project.
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path), `kind*` (string, in body), `target_type*` (string, in body), `target_id*` (uuid, in body)
-
-#### `stakeholders_remove_engagement_outcome` (write)
-
-Removes a raised/answered link (the link only).
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path), `link_id*` (uuid, in path)
-
-#### `stakeholders_list_engagement_prompts` (read)
-
-Lists an Engagement's session prompts in order (research extras).
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path)
-
-#### `stakeholders_add_engagement_prompt` (write)
-
-Appends a session prompt with optional response notes (research extras).
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path), `prompt*` (string, in body), `response_notes` (string, in body)
-
-#### `stakeholders_update_engagement_prompt` (write)
-
-Edits a session prompt or its response notes; only fields supplied change (research extras).
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path), `prompt_id*` (uuid, in path), `prompt` (string, in body), `response_notes` (string, in body)
-
-#### `stakeholders_list_anonymous_participants` (read)
-
-Lists an Engagement's anonymous participants (research extras).
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path)
-
-#### `stakeholders_add_anonymous_participant` (write)
-
-Adds a participant who has no Stakeholder record: a label (e.g. 'Participant 3') and, optionally, the Persona they represent (research extras). Do not put names or contact details in the label.
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path), `label*` (string, in body), `persona_id` (uuid, in body)
-
-#### `stakeholders_list_research_findings` (read)
-
-Lists every research finding in a project, newest first (research extras).
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `stakeholders_list_engagement_findings` (read)
-
-Lists the findings of one Engagement (research extras).
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path)
-
-#### `stakeholders_create_research_finding` (write)
-
-Records a finding from an Engagement (research extras).
-
-Parameters: `project_id*` (uuid, in path), `engagement_id*` (uuid, in path), `title*` (string, in body), `description` (string, in body)
-
-#### `stakeholders_update_research_finding` (write)
-
-Updates a research finding; only the fields supplied change.
-
-Parameters: `project_id*` (uuid, in path), `finding_id*` (uuid, in path), `title` (string, in body), `description` (string, in body)
-
-#### `stakeholders_list_finding_outcomes` (read)
-
-Lists the Pain Points, Needs and Open Questions a finding raised or answered.
-
-Parameters: `project_id*` (uuid, in path), `finding_id*` (uuid, in path)
-
-#### `stakeholders_add_finding_outcome` (write)
-
-Records that a finding raised or answered a record of this project.
-
-Parameters: `project_id*` (uuid, in path), `finding_id*` (uuid, in path), `kind*` (string, in body), `target_type*` (string, in body), `target_id*` (uuid, in body)
-
-#### `stakeholders_remove_finding_outcome` (write)
-
-Removes a finding's raised/answered link (the link only).
-
-Parameters: `project_id*` (uuid, in path), `finding_id*` (uuid, in path), `link_id*` (uuid, in path)
-
-#### `stakeholders_get_power_interest_grid_report` (read)
-
-Power/interest grid: Stakeholders on Influence × Interest, grouped into Manage closely, Keep satisfied, Keep informed and Monitor, with unscored Stakeholders listed apart.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `group_id` (uuid, in query), `group_by` (uuid, in query)
-
-#### `stakeholders_get_persona_validation_report` (read)
-
-Persona validation: The evidence behind each Persona (linked Stakeholders, engagements, anonymous participants, findings), flagging Personas that are assumptions together with their weight.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
-
-#### `stakeholders_get_need_coverage_report` (read)
-
-Need coverage: Needs no Requirement came from, and Requirements that trace to no Need, Stakeholder or Persona.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
-
-#### `stakeholders_get_engagement_staleness_report` (read)
-
-Engagement staleness: Stakeholders overdue for engagement against their own target cadence (or never engaged), sorted by Influence, Stakeholders with no cadence, and Personas not engaged lately.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `group_id` (uuid, in query), `group_by` (uuid, in query), `persona_months` (integer, in query)
-
-#### `stakeholders_get_engagement_yield_report` (read)
-
-Engagement & research yield: Engagements by channel and Persona, and what they produced: findings, Pain Points, Needs and Open Questions raised, against engagements that produced nothing.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `since` (string, in query)
-
-#### `stakeholders_list_personas` (read)
-
-Lists a project's Personas, including its organisation's shared ones except those hidden from the project (pass include_hidden=true to list those too, flagged by project_hidden).
-
-Parameters: `project_id*` (uuid, in path), `include_hidden` (boolean, in query)
 
 #### `stakeholders_set_persona_visibility` (write)
 
@@ -1844,42 +899,6 @@ Removes this project's visibility override for an organisation Persona, revertin
 
 Parameters: `project_id*` (uuid, in path), `persona_id*` (uuid, in path)
 
-#### `stakeholders_get_persona` (read)
-
-Fetches a single Persona.
-
-Parameters: `project_id*` (uuid, in path), `persona_id*` (uuid, in path)
-
-#### `stakeholders_create_persona` (write)
-
-Creates a project-scoped Persona in Draft status.
-
-Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `description` (string, in body), `persona_type_id` (uuid, in body), `role_title` (string, in body), `goals` (string, in body), `needs` (string, in body), `behaviours` (string, in body), `context_environment` (string, in body), `skills_proficiency` (string, in body), `frequency_of_use` (string, in body), `constraints` (string, in body), `weight` (number, in body), `owner` (object, in body), `champion` (object, in body)
-
-#### `stakeholders_update_persona` (write)
-
-Updates a project-scoped Persona; only the fields supplied change.
-
-Parameters: `project_id*` (uuid, in path), `persona_id*` (uuid, in path), `name` (string, in body), `description` (string, in body), `persona_type_id` (uuid, in body), `role_title` (string, in body), `goals` (string, in body), `needs` (string, in body), `behaviours` (string, in body), `context_environment` (string, in body), `skills_proficiency` (string, in body), `frequency_of_use` (string, in body), `constraints` (string, in body), `weight` (number, in body), `owner` (object, in body), `champion` (object, in body), `change_note` (string, in body)
-
-#### `stakeholders_activate_persona` (write)
-
-Moves a Draft Persona to Active, or reinstates a Withdrawn one (send a comment; refused after the reinstate window).
-
-Parameters: `project_id*` (uuid, in path), `persona_id*` (uuid, in path), `comment` (string, in body)
-
-#### `stakeholders_retire_persona` (write)
-
-Withdraws an Active Persona with the reason Retired. Only an Active Persona can be withdrawn.
-
-Parameters: `project_id*` (uuid, in path), `persona_id*` (uuid, in path), `comment` (string, in body)
-
-#### `stakeholders_list_stakeholders` (read)
-
-Lists a project's Stakeholders, including its organisation's shared ones except those hidden from the project (pass include_hidden=true to list those too, flagged by project_hidden).
-
-Parameters: `project_id*` (uuid, in path), `include_hidden` (boolean, in query), `group_id` (uuid, in query), `direct_only` (boolean, in query)
-
 #### `stakeholders_set_stakeholder_visibility` (write)
 
 Hides an organisation Stakeholder from this project (hidden=true), or shows it again where an ancestor project hides it (hidden=false). Only this project's override changes; the shared Stakeholder, its links and needs are untouched.
@@ -1891,72 +910,6 @@ Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path), `h
 Removes this project's visibility override for an organisation Stakeholder, reverting to the inherited state.
 
 Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path)
-
-#### `stakeholders_get_stakeholder` (read)
-
-Fetches a single Stakeholder.
-
-Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path)
-
-#### `stakeholders_create_stakeholder` (write)
-
-Creates a project-scoped Stakeholder in Draft status.
-
-Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `description` (string, in body), `stakeholder_type_id` (uuid, in body), `role` (string, in body), `organisation_group` (string, in body), `interests` (string, in body), `responsibilities` (string, in body), `goals_needs` (string, in body), `priorities` (string, in body), `constraints` (string, in body), `workflows_scenarios` (string, in body), `contact_info` (string, in body), `target_cadence` (string, in body), `availability_constraints` (string, in body), `influence_level_id` (uuid, in body), `interest_level_id` (uuid, in body), `owner` (object, in body), `user_id` (uuid, in body)
-
-#### `stakeholders_update_stakeholder` (write)
-
-Updates a project-scoped Stakeholder; only the fields supplied change.
-
-Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path), `name` (string, in body), `description` (string, in body), `stakeholder_type_id` (uuid, in body), `role` (string, in body), `organisation_group` (string, in body), `interests` (string, in body), `responsibilities` (string, in body), `goals_needs` (string, in body), `priorities` (string, in body), `constraints` (string, in body), `workflows_scenarios` (string, in body), `contact_info` (string, in body), `target_cadence` (string, in body), `availability_constraints` (string, in body), `influence_level_id` (uuid, in body), `interest_level_id` (uuid, in body), `owner` (object, in body), `user_id` (uuid, in body), `change_note` (string, in body)
-
-#### `stakeholders_activate_stakeholder` (write)
-
-Moves a Draft Stakeholder to Active, or reinstates a Withdrawn one (send a comment; refused after the reinstate window).
-
-Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path), `comment` (string, in body)
-
-#### `stakeholders_retire_stakeholder` (write)
-
-Withdraws an Active Stakeholder with the reason Retired. Only an Active Stakeholder can be withdrawn.
-
-Parameters: `project_id*` (uuid, in path), `stakeholder_id*` (uuid, in path), `comment` (string, in body)
-
-#### `stakeholders_list_stakeholder_needs` (read)
-
-Lists a project's Stakeholder Needs.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `stakeholders_get_stakeholder_need` (read)
-
-Fetches a single Stakeholder Need.
-
-Parameters: `project_id*` (uuid, in path), `need_id*` (uuid, in path)
-
-#### `stakeholders_create_stakeholder_need` (write)
-
-Creates a Stakeholder Need in Draft status.
-
-Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `description` (string, in body), `rationale` (string, in body), `owner` (object, in body)
-
-#### `stakeholders_update_stakeholder_need` (write)
-
-Updates a Stakeholder Need; only the fields supplied change.
-
-Parameters: `project_id*` (uuid, in path), `need_id*` (uuid, in path), `name` (string, in body), `description` (string, in body), `rationale` (string, in body), `owner` (object, in body), `change_note` (string, in body)
-
-#### `stakeholders_activate_stakeholder_need` (write)
-
-Moves a Draft Stakeholder Need to Active, or reinstates a Withdrawn one (send a comment; refused after the reinstate window).
-
-Parameters: `project_id*` (uuid, in path), `need_id*` (uuid, in path), `comment` (string, in body)
-
-#### `stakeholders_retire_stakeholder_need` (write)
-
-Withdraws an Active Stakeholder Need with the reason Retired. Only an Active Need can be withdrawn.
-
-Parameters: `project_id*` (uuid, in path), `need_id*` (uuid, in path), `comment` (string, in body)
 
 ## Risk Management (`risk_management`)
 
@@ -1971,9 +924,9 @@ Model: a **risk** has a lifecycle (`identified` -> `assessed` -> `treatment_plan
 A person may skip steps of a record's lifecycle in the application (a project setting, with a reason); an MCP tool never does. A refused move names the allowed next states: choose one of those.
 
 Read workflow:
-1. `risk_management_list_risks` (filter `effectively_treated=false` for untreated risks, `review_overdue=true` for overdue reviews), then `risk_management_get_risk` for detail and `allowed_next_statuses`.
-2. `risk_management_list_risk_treatments` for what treats it and why a verdict needs reassessment; `risk_management_list_risk_reviews` and `risk_management_list_risk_versions` for history.
-3. Before setting ratings call `risk_management_get_risk_scoring_scheme` for the level ids.
+1. `list_records` for record type `risk` (filter `effectively_treated=false` for untreated risks, `review_overdue=true` for overdue reviews), then `get_record` for record type `risk` for detail and `allowed_next_statuses`.
+2. `list_record_parts` for record type `risk`, part `treatment` for what treats it and why a verdict needs reassessment; `list_record_parts` for record type `risk`, part `review` and `list_record_parts` for record type `risk`, part `version` for history.
+3. Before setting ratings call `get_setting` for setting `risk_management.scoring_scheme` for the level ids.
 
 Write workflow: `create_risk` -> `update_risk` (set levels, owner, strategy) -> `transition_risk`. Link treatments with the core link tools (a requirement `Mitigates` the risk; the risk is `Treated by` an action), then `assess_risk_treatment`. Finish a review with `record_risk_review`.
 
@@ -1991,119 +944,18 @@ Rules and gotchas:
 
 ### Tool list
 
-#### `risk_management_list_risks` (read)
+Reached through the generic tools instead of a typed tool (see SKILL.md):
 
-Lists a project's Risks with status, derived inherent and residual ratings, owner, review date and whether each is effectively treated.
-
-Parameters: `project_id*` (uuid, in path), `include_archived` (boolean, in query), `effectively_treated` (boolean, in query), `review_overdue` (boolean, in query)
-
-#### `risk_management_get_risk` (read)
-
-Fetches one Risk with its current content, ratings and legal next statuses.
-
-Parameters: `project_id*` (uuid, in path), `risk_id*` (uuid, in path)
-
-#### `risk_management_list_risk_versions` (read)
-
-Lists a Risk's full version history, oldest first.
-
-Parameters: `project_id*` (uuid, in path), `risk_id*` (uuid, in path)
-
-#### `risk_management_list_risk_treatments` (read)
-
-Lists the requirements, designs and actions that mitigate or treat a Risk, each with its verdict (proposed, effective, ineffective or needs_reassessment) and why a verdict needs reassessment.
-
-Parameters: `project_id*` (uuid, in path), `risk_id*` (uuid, in path)
-
-#### `risk_management_list_risk_reviews` (read)
-
-Lists a Risk's recorded reviews, newest first, each with the ratings it was made against.
-
-Parameters: `project_id*` (uuid, in path), `risk_id*` (uuid, in path)
-
-#### `risk_management_get_risk_review` (read)
-
-Fetches one recorded review of a Risk.
-
-Parameters: `project_id*` (uuid, in path), `risk_id*` (uuid, in path), `review_id*` (uuid, in path)
-
-#### `risk_management_list_risk_comments` (read)
-
-Lists the comments on a Risk, oldest first.
-
-Parameters: `project_id*` (uuid, in path), `risk_id*` (uuid, in path)
-
-#### `risk_management_list_risk_types` (read)
-
-Lists the project's effective Risk types (Safety, Technical, ...).
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `risk_management_get_risk_scoring_scheme` (read)
-
-Reads the Likelihood, Consequence and Detectability levels (ids and weights), default model, rating bands and per-cell ratings that apply to the project. Use it to find the level ids a risk takes.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `risk_management_create_risk` (write)
-
-Proposes a Risk in the Identified status. Any project member may; only the title is required.
-
-Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `statement` (string, in body), `cause` (string, in body), `risk_event` (string, in body), `consequence` (string, in body), `risk_type_id` (uuid, in body), `treatment_strategy` (string, in body), `acceptance_criteria` (string, in body), `inherent_likelihood_level_id` (uuid, in body), `inherent_consequence_level_id` (uuid, in body), `inherent_detectability_level_id` (uuid, in body), `residual_likelihood_level_id` (uuid, in body), `residual_consequence_level_id` (uuid, in body), `residual_detectability_level_id` (uuid, in body), `owner` (object, in body), `review_date` (string, in body)
-
-#### `risk_management_update_risk` (write)
-
-Updates a Risk as a new version; only the fields supplied change. Needs the Risk Manager role.
-
-Parameters: `project_id*` (uuid, in path), `risk_id*` (uuid, in path), `title` (string, in body), `statement` (string, in body), `cause` (string, in body), `risk_event` (string, in body), `consequence` (string, in body), `risk_type_id` (uuid, in body), `treatment_strategy` (string, in body), `acceptance_criteria` (string, in body), `inherent_likelihood_level_id` (uuid, in body), `inherent_consequence_level_id` (uuid, in body), `inherent_detectability_level_id` (uuid, in body), `residual_likelihood_level_id` (uuid, in body), `residual_consequence_level_id` (uuid, in body), `residual_detectability_level_id` (uuid, in body), `owner` (object, in body), `review_date` (string, in body), `change_note` (string, in body)
-
-#### `risk_management_transition_risk` (write)
-
-Moves a Risk along its lifecycle (get_risk lists allowed_next_statuses). Moving to accepted needs the Risk Acceptor role and, through MCP, the project's and organisation's AI-approval opt-in.
-
-Parameters: `project_id*` (uuid, in path), `risk_id*` (uuid, in path), `status*` (string, in body), `comment` (string, in body)
-
-#### `risk_management_assess_risk_treatment` (write)
-
-Records whether one treatment link actually reduces the Risk: effective, ineffective, proposed or needs_reassessment. effective and ineffective need a rationale. The risk's owner or a Risk Manager only. Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `project_id*` (uuid, in path), `risk_id*` (uuid, in path), `link_id*` (uuid, in path), `status*` (string, in body), `rationale` (string, in body)
-
-#### `risk_management_record_risk_review` (write)
-
-Records a periodic review of a Risk and sets the date of the next one. A review cannot be 'confirmed' while a treatment needs reassessment. The risk's owner or a Risk Manager only.
-
-Parameters: `project_id*` (uuid, in path), `risk_id*` (uuid, in path), `outcome*` (string, in body), `notes*` (string, in body), `next_review_date*` (string, in body)
-
-#### `risk_management_add_risk_comment` (write)
-
-Adds a comment to a Risk's discussion.
-
-Parameters: `project_id*` (uuid, in path), `risk_id*` (uuid, in path), `body*` (string, in body)
-
-#### `risk_management_get_risk_register_report` (read)
-
-Risk register: Every Risk with its type, status, owner, strategy, inherent and residual rating, and next review.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `status` (string, in query), `risk_type` (string, in query), `include_archived` (boolean, in query)
-
-#### `risk_management_get_risk_exposure_report` (read)
-
-Risk exposure: Inherent against residual rating across live Risks, the highest remaining Risks, and Risks with no rating.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
-
-#### `risk_management_get_treatment_coverage_report` (read)
-
-Treatment coverage: Risks expected to be treated that have no effective treatment, or rest on a verdict to reassess.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
-
-#### `risk_management_get_review_schedule_report` (read)
-
-Review schedule: Overdue and upcoming Risk reviews, and assessed Risks with no review scheduled.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `due_within_days` (integer, in query)
+- part `risk.review`: 3 typed tools
+- part `risk.treatment`: 2 typed tools
+- part `risk.version`: 1 typed tool
+- record `risk`: 7 typed tools
+- report `risk_management.review-schedule`: 1 typed tool
+- report `risk_management.risk-exposure`: 1 typed tool
+- report `risk_management.risk-register`: 1 typed tool
+- report `risk_management.treatment-coverage`: 1 typed tool
+- setting `risk_management.scoring_scheme`: 1 typed tool
+- vocabulary `risk_management.risk_types`: 1 typed tool
 
 ## Product Feedback (`product_feedback`)
 
@@ -2117,7 +969,7 @@ Model: a **request** is a *solution* someone wants; a Pain Point is the *problem
 
 A person may skip steps of a record's lifecycle in the application (a project setting, with a reason); an MCP tool never does. A refused move names the allowed next states: choose one of those.
 
-Read workflow: `product_feedback_list_requests` (filter `status`, `open_only`, `search`), then `product_feedback_get_request` for detail and `allowed_next_statuses`; `product_feedback_list_request_versions` for history and `product_feedback_list_request_comments` for the discussion. `product_feedback_get_feedback_settings` says who may submit in the project.
+Read workflow: `list_records` for record type `enhancement_request` (filter `status`, `open_only`, `search`), then `get_record` for record type `enhancement_request` for detail and `allowed_next_statuses`; `list_record_parts` for record type `enhancement_request`, part `version` for history and `list_record_comments` for record type `enhancement_request` for the discussion. `get_setting` for setting `product_feedback.feedback_settings` says who may submit in the project.
 
 Write workflow: `create_request` (only a title is needed) -> `update_request` (owner, description) -> `transition_request`. Link it to the Pain Point it addresses and the Requirement that realises it with the core link tools (see Problem and delivery).
 
@@ -2127,7 +979,7 @@ Problem and delivery: link a request to the Pain Point it answers (link type `Ad
 
 External references and channels: a reference names a **system** (`list_external_systems`, a core tool; the organisation's list shared by every record type, which a project extends and hides entries of; the system's link template turns a bare key into a `link`), a `key` and/or an http(s) `url`, and a `role`: `origin` (the request came from that ticket) or `delivery` (it is built there). Add them at creation (`references` on `create_request`) or later with `add_request_reference`, `update_request_reference` and `remove_request_reference`; they are not versions of the request. `get_request` carries them as `external_refs`. The old `external_ref_url`/`external_ref_key` pair is still accepted and is filed as a delivery reference on the "Other" system. Each requester also has a **channel** (how they asked: `list_request_channels`): `set_requester_channel` records or clears it for requesters returned by `get_request_demand`, which shows each one's `channel`; a requester reached through an Engagement shows as an Engagement and needs none. Inbox requests use the organisation's list (`list_organization_external_systems`, a core tool). External references are a sub-component an organisation or project can switch off; while it is off their tools answer not found.
 
-Scoring: a request holds an optional level per axis in `levels` (`{"impact": <level id>, "effort": null}`: an axis set to `null` is cleared, one not mentioned is kept). Axes: **Reach, Impact, Confidence, Ease** (higher is easier), **Effort** (a higher level lowers a RICE score) and **Demand** (derived from the requesters; set a level by hand only to override it, `derived_levels` shows what it resolved to). Find the ids with `product_feedback_get_request_scoring_scheme` (or `get_inbox_scoring_scheme`). Scores are derived, never written: **ICE** is Impact x Confidence x Ease, **RICE** is Reach x Impact x Confidence / Effort, **rice_demand** replaces Reach with Demand. `get_request` and `list_requests` return `scores` (model key to `raw`, `normalised`, band `label`) for the project's enabled models, or those named by `scoring_model` (comma-separated, the first is the primary shown as `score`); a score is null until every manual axis the model needs has a level. To find work to do, filter `list_requests` with `scored=unscored` (or `missing_axis=ease`). Reach is a manual level, separate from the derived demand; compare the two, do not substitute one for the other. Scores of different models are not comparable. The organisation and each project may add their own axes (keys `c_...`) and models (keys `m_...`: a product with divisors and exponents, or a weighted sum), and hide the built-in ones: the scheme tools return exactly what this project can use, with each criterion's `origin`, so read it before choosing an axis or model; a request cannot take a level on an axis its project cannot see. Defining or hiding criteria is done in the app by an administrator, not through these tools.
+Scoring: a request holds an optional level per axis in `levels` (`{"impact": <level id>, "effort": null}`: an axis set to `null` is cleared, one not mentioned is kept). Axes: **Reach, Impact, Confidence, Ease** (higher is easier), **Effort** (a higher level lowers a RICE score) and **Demand** (derived from the requesters; set a level by hand only to override it, `derived_levels` shows what it resolved to). Find the ids with `get_setting` for setting `product_feedback.request_scoring_scheme` (or `get_inbox_scoring_scheme`). Scores are derived, never written: **ICE** is Impact x Confidence x Ease, **RICE** is Reach x Impact x Confidence / Effort, **rice_demand** replaces Reach with Demand. `get_request` and `list_requests` return `scores` (model key to `raw`, `normalised`, band `label`) for the project's enabled models, or those named by `scoring_model` (comma-separated, the first is the primary shown as `score`); a score is null until every manual axis the model needs has a level. To find work to do, filter `list_requests` with `scored=unscored` (or `missing_axis=ease`). Reach is a manual level, separate from the derived demand; compare the two, do not substitute one for the other. Scores of different models are not comparable. The organisation and each project may add their own axes (keys `c_...`) and models (keys `m_...`: a product with divisors and exponents, or a weighted sum), and hide the built-in ones: the scheme tools return exactly what this project can use, with each criterion's `origin`, so read it before choosing an axis or model; a request cannot take a level on an axis its project cannot see. Defining or hiding criteria is done in the app by an administrator, not through these tools.
 
 Reports (`product_feedback_get_*_report`, project-level, read-only) answer cross-cutting questions in one call; prefer one to listing and fetching every request. **Demand ranking** (`demand-ranking`) ranks open requests by weighted demand (or `rank_by=score`), states the `scoring_model` it scored under and flags requests with no Pain Point; a request with a level missing for the model is "Not scored", never zero. **Unlinked requests** lists solutions with no stated problem, loudest first. **Close the loop** lists completed or rejected requests with requesters not yet told (counts and channel mix only, it names no one: use `get_request_close_the_loop` for who). **Triage ageing** (`older_than_days`, default 14) lists requests that have waited in New or Under review, counted from when they entered that status. **Problem demand** ranks Pain Points by the requests and distinct requesters asking for a fix, and says whether a Requirement exists.
 
@@ -2143,35 +995,21 @@ Rules and gotchas:
 
 ### Tool list
 
-#### `product_feedback_list_requests` (read)
+Reached through the generic tools instead of a typed tool (see SKILL.md):
 
-Lists a project's enhancement requests with status, owner and external references.
-
-Parameters: `project_id*` (uuid, in path), `include_archived` (boolean, in query), `status` (string, in query), `open_only` (boolean, in query), `search` (string, in query), `scored` (string, in query), `pain_points` (string, in query), `missing_axis` (string, in query), `scoring_model` (string, in query)
-
-#### `product_feedback_get_request` (read)
-
-Fetches one enhancement request with its current content, legal next statuses, scoring levels and derived ICE or RICE score.
-
-Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `scoring_model` (string, in query)
-
-#### `product_feedback_get_request_scoring_scheme` (read)
-
-Reads the Reach, Impact, Confidence and Effort levels (ids and weights), the ICE and RICE models and their rating bands that apply to the project. Use it to find the level ids a request takes.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `product_feedback_list_request_versions` (read)
-
-Lists a request's full version history, oldest first.
-
-Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path)
-
-#### `product_feedback_list_request_comments` (read)
-
-Lists the comments on a request, oldest first.
-
-Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path)
+- part `enhancement_request.merge`: 1 typed tool
+- part `enhancement_request.reference`: 4 typed tools
+- part `enhancement_request.version`: 1 typed tool
+- record `enhancement_request`: 9 typed tools
+- report `product_feedback.close-the-loop`: 1 typed tool
+- report `product_feedback.demand-ranking`: 1 typed tool
+- report `product_feedback.problem-demand`: 1 typed tool
+- report `product_feedback.triage-ageing`: 1 typed tool
+- report `product_feedback.unlinked-requests`: 1 typed tool
+- setting `product_feedback.feedback_settings`: 1 typed tool
+- setting `product_feedback.inbox_scoring_scheme`: 1 typed tool
+- setting `product_feedback.request_scoring_scheme`: 1 typed tool
+- vocabulary `product_feedback.request_channels`: 1 typed tool
 
 #### `product_feedback_get_request_demand` (read)
 
@@ -2191,83 +1029,11 @@ Lists the project's completed or rejected requests that still have requesters wh
 
 Parameters: `project_id*` (uuid, in path)
 
-#### `product_feedback_list_request_channels` (read)
-
-Lists the project's effective request channels (Support ticket, Call, Email, ...): the ids set_requester_channel takes as channel_id.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `product_feedback_list_request_references` (read)
-
-Lists a request's references to items in outside tools, with each one's system and role.
-
-Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path)
-
-#### `product_feedback_list_request_merges` (read)
-
-Lists the merges a request took part in (as canonical or duplicate), active and ended.
-
-Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path)
-
-#### `product_feedback_get_feedback_settings` (read)
-
-Reads who may submit requests in the project (any member, or triagers only).
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `product_feedback_create_request` (write)
-
-Submits an enhancement request in the New status. Any project member may unless the project restricted submission to triagers; only the title is required.
-
-Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `description` (string, in body), `owner` (object, in body), `levels` (object, in body), `references` (array, in body)
-
-#### `product_feedback_update_request` (write)
-
-Updates a request as a new version; only the fields supplied change. Needs the Feedback Triager role.
-
-Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `title` (string, in body), `description` (string, in body), `owner` (object, in body), `levels` (object, in body), `change_note` (string, in body)
-
-#### `product_feedback_transition_request` (write)
-
-Moves a request along its lifecycle (get_request lists allowed_next_statuses). Rejecting needs a comment, stored as the rejection reason. Needs the Feedback Triager role.
-
-Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `status*` (string, in body), `comment` (string, in body)
-
-#### `product_feedback_merge_request` (write)
-
-Marks a request as a duplicate of another request of the same project: its requesters then count toward the canonical request's demand. Reversible with unmerge_request. Needs the Feedback Triager role; refused (409) unless the duplicate is new, under review or accepted and neither is archived.
-
-Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `canonical_id*` (uuid, in body), `note` (string, in body)
-
-#### `product_feedback_unmerge_request` (write)
-
-Reverses a merge: the duplicate returns to the status it had. Needs the Feedback Triager role.
-
-Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path)
-
 #### `product_feedback_mark_requesters_informed` (write)
 
 Records that requesters were told the outcome of a completed or rejected request (informed=false withdraws the record). Nothing is sent to anyone: tell them first, then record it. Needs the Feedback Triager role; refused (409) unless the request is completed or rejected and every party is one of its requesters (get_request_demand lists them). Replaces the stored values: an argument you leave out returns to its default.
 
 Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `parties*` (array, in body), `informed` (boolean, in body), `note` (string, in body)
-
-#### `product_feedback_add_request_reference` (write)
-
-Adds a reference from a request to an item in an outside tool (a Jira epic, a ServiceNow ticket). Not a new version of the request. Needs the Feedback Triager role.
-
-Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `system_id*` (uuid, in body), `key` (string, in body), `url` (string, in body), `role` (string, in body)
-
-#### `product_feedback_update_request_reference` (write)
-
-Changes a reference; only the fields supplied change. Needs the Feedback Triager role.
-
-Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `reference_id*` (uuid, in path), `system_id` (uuid, in body), `key` (string, in body), `url` (string, in body), `role` (string, in body)
-
-#### `product_feedback_remove_request_reference` (write)
-
-Removes a reference. Needs the Feedback Triager role.
-
-Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `reference_id*` (uuid, in path)
 
 #### `product_feedback_set_requester_channel` (write)
 
@@ -2275,23 +1041,11 @@ Records how requesters asked (their channel), or clears it with channel_id null.
 
 Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `parties*` (array, in body), `channel_id` (uuid, in body)
 
-#### `product_feedback_add_request_comment` (write)
-
-Adds a comment to a request's discussion.
-
-Parameters: `project_id*` (uuid, in path), `request_id*` (uuid, in path), `body*` (string, in body)
-
 #### `product_feedback_list_inbox_requests` (read)
 
 Lists the organisation's inbox requests (answers 404 when the organisation switched the inbox off).
 
 Parameters: `organization_id*` (uuid, in path), `include_archived` (boolean, in query), `status` (string, in query), `open_only` (boolean, in query), `search` (string, in query), `scored` (string, in query), `pain_points` (string, in query), `missing_axis` (string, in query), `scoring_model` (string, in query)
-
-#### `product_feedback_get_inbox_scoring_scheme` (read)
-
-Reads the request scoring levels and models that apply to the organisation's inbox.
-
-Parameters: `organization_id*` (uuid, in path)
 
 #### `product_feedback_move_inbox_request_to_project` (write)
 
@@ -2304,36 +1058,6 @@ Parameters: `organization_id*` (uuid, in path), `request_id*` (uuid, in path), `
 Submits an enhancement request to the organisation's inbox. Any organisation member may.
 
 Parameters: `organization_id*` (uuid, in path), `title*` (string, in body), `description` (string, in body), `owner` (object, in body), `levels` (object, in body), `references` (array, in body)
-
-#### `product_feedback_get_demand_ranking_report` (read)
-
-Demand ranking: Open requests ranked by weighted demand and score, with requests resting on no Pain Point flagged.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `rank_by` (string, in query), `scoring_model` (string, in query), `include_inbox` (boolean, in query)
-
-#### `product_feedback_get_unlinked_requests_report` (read)
-
-Unlinked requests: Requests that address no Pain Point: a proposed solution with no problem behind it.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `include_closed` (boolean, in query)
-
-#### `product_feedback_get_close_the_loop_report` (read)
-
-Close the loop: Delivered or rejected requests with requesters who have not been told the outcome.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
-
-#### `product_feedback_get_triage_ageing_report` (read)
-
-Triage ageing: Requests that have waited in New or Under review longer than a number of days.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `older_than_days` (integer, in query), `include_inbox` (boolean, in query)
-
-#### `product_feedback_get_problem_demand_report` (read)
-
-Problem demand: Pain Points by the number of requests and people asking for a fix, and whether a Requirement exists.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
 
 ## System Architecture (`architecture`)
 
@@ -2376,23 +1100,25 @@ Rules and gotchas:
 
 ### Tool list
 
-#### `architecture_list_element_types` (read)
+Reached through the generic tools instead of a typed tool (see SKILL.md):
 
-Lists the element types the project can use (the organisation's defaults it has not hidden, then its own).
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `architecture_list_connection_types` (read)
-
-Lists the connection types, a tree: a type names its `parent_ids` and `default_protocol`.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `architecture_list_elements` (read)
-
-Lists the project's elements (code, name, type, parent, status, ports, connection count). `parent_id` lists one element's children, `roots_only` the top level.
-
-Parameters: `project_id*` (uuid, in path), `include_archived` (boolean, in query), `open_only` (boolean, in query), `search` (string, in query), `status` (string, in query), `element_type_id` (uuid, in query), `parent_id` (uuid, in query), `roots_only` (boolean, in query)
+- part `architecture_element.port`: 3 typed tools
+- part `architecture_state_machine_diagram.state`: 2 typed tools
+- part `architecture_state_machine_diagram.transition`: 3 typed tools
+- record `architecture_connection`: 7 typed tools
+- record `architecture_diagram`: 3 typed tools
+- record `architecture_element`: 7 typed tools
+- record `architecture_state`: 3 typed tools
+- record `architecture_state_machine_diagram`: 7 typed tools
+- report `architecture.allocation-coverage`: 1 typed tool
+- report `architecture.boundary-coverage`: 1 typed tool
+- report `architecture.diagram`: 1 typed tool
+- report `architecture.element-breakdown`: 1 typed tool
+- report `architecture.interface-list`: 1 typed tool
+- report `architecture.state-machines`: 1 typed tool
+- report `architecture.unconnected-elements`: 1 typed tool
+- vocabulary `architecture.connection_types`: 1 typed tool
+- vocabulary `architecture.element_types`: 1 typed tool
 
 #### `architecture_list_shared_elements` (read)
 
@@ -2400,51 +1126,9 @@ Lists the elements other owners share with this project (read only here).
 
 Parameters: `project_id*` (uuid, in path), `include_archived` (boolean, in query), `open_only` (boolean, in query), `search` (string, in query)
 
-#### `architecture_get_element` (read)
-
-Fetches one element with its ports: the project's own, or one shared with it.
-
-Parameters: `project_id*` (uuid, in path), `element_id*` (uuid, in path)
-
-#### `architecture_list_connections` (read)
-
-Lists the project's connections with both ends, type, protocol and status. `element_id` lists those at either end of an element.
-
-Parameters: `project_id*` (uuid, in path), `include_archived` (boolean, in query), `open_only` (boolean, in query), `search` (string, in query), `status` (string, in query), `connection_type_id` (uuid, in query), `element_id` (uuid, in query)
-
-#### `architecture_get_connection` (read)
-
-Fetches one connection.
-
-Parameters: `project_id*` (uuid, in path), `connection_id*` (uuid, in path)
-
-#### `architecture_list_diagrams` (read)
-
-Lists the project's block diagrams (code, name, scope element, status).
-
-Parameters: `project_id*` (uuid, in path), `include_archived` (boolean, in query), `open_only` (boolean, in query), `search` (string, in query), `status` (string, in query)
-
-#### `architecture_get_diagram` (read)
-
-Fetches one block diagram's record.
-
-Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path)
-
 #### `architecture_get_diagram_view` (read)
 
 The elements and lines one block diagram shows, resolved for the diagram's scope and view switches (no layout or drawing).
-
-Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path)
-
-#### `architecture_list_state_machine_diagrams` (read)
-
-Lists the project's state machine diagrams (code, name, the element described, status, counts and validation counts).
-
-Parameters: `project_id*` (uuid, in path), `include_archived` (boolean, in query), `open_only` (boolean, in query), `search` (string, in query), `status` (string, in query), `element_id` (uuid, in query)
-
-#### `architecture_get_state_machine_diagram` (read)
-
-Fetches one state machine diagram's record.
 
 Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path)
 
@@ -2460,83 +1144,11 @@ A state machine diagram as Mermaid `stateDiagram-v2` text.
 
 Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path)
 
-#### `architecture_list_states` (read)
-
-Lists the states of the project's state machine diagrams.
-
-Parameters: `project_id*` (uuid, in path), `include_archived` (boolean, in query), `search` (string, in query), `state_machine_diagram_id` (uuid, in query), `kind` (string, in query)
-
-#### `architecture_get_state` (read)
-
-Fetches one state.
-
-Parameters: `project_id*` (uuid, in path), `state_id*` (uuid, in path)
-
-#### `architecture_create_element` (write)
-
-Creates an element (a draft, or active with `activate`). `ports` creates its ports in the same call. Needs the Architect role.
-
-Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `description` (string, in body), `display_note` (string, in body), `element_type_id*` (uuid, in body), `parent_id` (uuid, in body), `owner` (object, in body), `folder_id` (uuid, in body), `activate` (boolean, in body), `ports` (array, in body)
-
-#### `architecture_update_element` (write)
-
-Edits an element; a field left out is kept. Needs the Architect role.
-
-Parameters: `project_id*` (uuid, in path), `element_id*` (uuid, in path), `version*` (integer, in body), `name` (string, in body), `description` (string, in body), `display_note` (string, in body), `element_type_id` (uuid, in body), `parent_id` (uuid, in body), `owner` (object, in body), `folder_id` (uuid, in body)
-
-#### `architecture_change_element_status` (write)
-
-Moves an element to another status. Withdrawing needs every child withdrawn or archived. One of draft, proposed, active, withdrawn, rejected; the server refuses a move it does not allow. A move to withdrawn records the reason Retired; use withdraw_record to choose another.
-
-Parameters: `project_id*` (uuid, in path), `element_id*` (uuid, in path), `version*` (integer, in body), `status*` (string, in body)
-
-#### `architecture_archive_element` (write)
-
-Archives an element (every child must be withdrawn or archived); it can be restored.
-
-Parameters: `project_id*` (uuid, in path), `element_id*` (uuid, in path)
-
-#### `architecture_unarchive_element` (write)
-
-Restores an archived element.
-
-Parameters: `project_id*` (uuid, in path), `element_id*` (uuid, in path)
-
 #### `architecture_delete_element` (write)
 
 Permanently deletes an element with no children and no connection (409 otherwise), with its links, tags and places. Archive it instead when it may be needed again.
 
 Parameters: `project_id*` (uuid, in path), `element_id*` (uuid, in path)
-
-#### `architecture_create_port` (write)
-
-Adds a port to an element. Needs the Architect role.
-
-Parameters: `project_id*` (uuid, in path), `element_id*` (uuid, in path), `name*` (string, in body), `direction` (string, in body), `connection_type_id` (uuid, in body)
-
-#### `architecture_update_port` (write)
-
-Edits a port; `connection_type_id` null clears its type.
-
-Parameters: `project_id*` (uuid, in path), `element_id*` (uuid, in path), `port_id*` (uuid, in path), `name` (string, in body), `direction` (string, in body), `connection_type_id` (uuid, in body)
-
-#### `architecture_delete_port` (write)
-
-Deletes a port.
-
-Parameters: `project_id*` (uuid, in path), `element_id*` (uuid, in path), `port_id*` (uuid, in path)
-
-#### `architecture_create_connection` (write)
-
-Creates a connection between two elements (a draft, or active with `activate`); a port on each end is optional. Needs the Architect role.
-
-Parameters: `project_id*` (uuid, in path), `name` (string, in body), `connection_type_id*` (uuid, in body), `source_element_id*` (uuid, in body), `source_port_id` (uuid, in body), `target_element_id*` (uuid, in body), `target_port_id` (uuid, in body), `protocol` (string, in body), `description` (string, in body), `folder_id` (uuid, in body), `activate` (boolean, in body)
-
-#### `architecture_update_connection` (write)
-
-Edits a connection; a field left out is kept, a port set to null is cleared.
-
-Parameters: `project_id*` (uuid, in path), `connection_id*` (uuid, in path), `version*` (integer, in body), `name` (string, in body), `connection_type_id` (uuid, in body), `source_element_id` (uuid, in body), `source_port_id` (uuid, in body), `target_element_id` (uuid, in body), `target_port_id` (uuid, in body), `protocol` (string, in body), `description` (string, in body), `folder_id` (uuid, in body)
 
 #### `architecture_set_connection_realisations` (write)
 
@@ -2544,107 +1156,17 @@ Sets which outer connections an inner connection realises (the given list replac
 
 Parameters: `project_id*` (uuid, in path), `connection_id*` (uuid, in path), `version*` (integer, in body), `outer_connection_ids*` (array, in body)
 
-#### `architecture_change_connection_status` (write)
-
-Moves a connection to another status. One of draft, proposed, active, withdrawn, rejected; the server refuses a move it does not allow. A move to withdrawn records the reason Retired; use withdraw_record to choose another.
-
-Parameters: `project_id*` (uuid, in path), `connection_id*` (uuid, in path), `version*` (integer, in body), `status*` (string, in body)
-
-#### `architecture_archive_connection` (write)
-
-Archives a connection; it can be restored.
-
-Parameters: `project_id*` (uuid, in path), `connection_id*` (uuid, in path)
-
-#### `architecture_unarchive_connection` (write)
-
-Restores an archived connection.
-
-Parameters: `project_id*` (uuid, in path), `connection_id*` (uuid, in path)
-
 #### `architecture_delete_connection` (write)
 
 Permanently deletes a connection with its links. Archive it instead when it may be needed again.
 
 Parameters: `project_id*` (uuid, in path), `connection_id*` (uuid, in path)
 
-#### `architecture_create_diagram` (write)
-
-Creates a block diagram (a draft) showing the inside of one element, or the system context. `populate` places the scope's child elements on it; otherwise it starts empty and its content is set by editing its text (`get_diagram_text`, `preview_diagram_text`, `apply_diagram_text`). Needs the Architect role.
-
-Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `purpose` (string, in body), `scope_element_id` (uuid, in body), `connection_detail` (boolean, in body), `show_connection_names` (boolean, in body), `activate` (boolean, in body), `populate` (boolean, in body)
-
-#### `architecture_create_state_machine_diagram` (write)
-
-Creates a state machine diagram for an element (a draft). `activate` is refused while the validation finds an error, and a new diagram has no initial state. Needs the Architect role.
-
-Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `element_id*` (uuid, in body), `description` (string, in body), `activate` (boolean, in body)
-
-#### `architecture_update_state_machine_diagram` (write)
-
-Edits a state machine diagram's own fields; a field left out is kept.
-
-Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `version*` (integer, in body), `name` (string, in body), `description` (string, in body), `element_id` (uuid, in body)
-
-#### `architecture_change_state_machine_status` (write)
-
-Moves a state machine diagram to another status; `active` is refused (409) while the validation finds an error. One of draft, proposed, active, withdrawn, rejected; the server refuses a move it does not allow. A move to withdrawn records the reason Retired; use withdraw_record to choose another.
-
-Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `version*` (integer, in body), `status*` (string, in body)
-
-#### `architecture_archive_state_machine_diagram` (write)
-
-Archives a state machine diagram; it can be restored.
-
-Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path)
-
-#### `architecture_unarchive_state_machine_diagram` (write)
-
-Restores an archived state machine diagram.
-
-Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path)
-
 #### `architecture_delete_state_machine_diagram` (write)
 
 Permanently deletes a state machine diagram with its states and transitions (the element is untouched). Archive it instead when it may be needed again.
 
 Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path)
-
-#### `architecture_add_state` (write)
-
-Adds a state, or an initial, final or choice marker, to a diagram and answers the state. Needs the Architect role.
-
-Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `version*` (integer, in body), `name*` (string, in body), `description` (string, in body), `kind` (string, in body), `parent_state_id` (uuid, in body), `entry_action` (string, in body), `exit_action` (string, in body), `activity` (string, in body), `label` (string, in body)
-
-#### `architecture_update_state` (write)
-
-Edits a state; a field left out is kept, `parent_state_id` null moves it to the top level.
-
-Parameters: `project_id*` (uuid, in path), `state_id*` (uuid, in path), `version*` (integer, in body), `name` (string, in body), `description` (string, in body), `kind` (string, in body), `parent_state_id` (uuid, in body), `entry_action` (string, in body), `exit_action` (string, in body), `activity` (string, in body), `label` (string, in body)
-
-#### `architecture_delete_state` (write)
-
-Deletes a state with its transitions and links (409 while it contains other states); answers what went with it and the diagram's new `version`.
-
-Parameters: `project_id*` (uuid, in path), `state_id*` (uuid, in path), `version*` (integer, in query)
-
-#### `architecture_add_transition` (write)
-
-Adds a transition between two states of a diagram; the answer carries the diagram's new `version`.
-
-Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `version*` (integer, in body), `source_state_id*` (uuid, in body), `target_state_id*` (uuid, in body), `event` (string, in body), `guard` (string, in body), `action` (string, in body), `description` (string, in body)
-
-#### `architecture_update_transition` (write)
-
-Edits a transition; a field left out is kept.
-
-Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `transition_id*` (uuid, in path), `version*` (integer, in body), `source_state_id` (uuid, in body), `target_state_id` (uuid, in body), `event` (string, in body), `guard` (string, in body), `action` (string, in body), `description` (string, in body)
-
-#### `architecture_delete_transition` (write)
-
-Deletes a transition; answers the diagram's new `version`.
-
-Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `transition_id*` (uuid, in path), `version*` (integer, in query)
 
 #### `architecture_get_diagram_text` (read)
 
@@ -2682,48 +1204,6 @@ Applies an edited state machine diagram text in one transaction, through each re
 
 Parameters: `project_id*` (uuid, in path), `diagram_id*` (uuid, in path), `version*` (integer, in body), `text*` (string, in body), `confirm_removals` (boolean, in body)
 
-#### `architecture_get_boundary_coverage_report` (read)
-
-Boundary coverage: For each element that contains others: the connections crossing its boundary, the inner connections that realise each, and the ones that nothing realises.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `element` (string, in query)
-
-#### `architecture_get_allocation_coverage_report` (read)
-
-Allocation coverage: Requirements with no allocated element, elements and connections with no requirement, and leaf elements with no owner.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
-
-#### `architecture_get_interface_list_report` (read)
-
-Interface list: Every connection with its two ends, type, protocol, direction and linked requirements.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `element` (string, in query), `type` (string, in query)
-
-#### `architecture_get_element_breakdown_report` (read)
-
-Element breakdown: The element tree: each element under its parent, with type, status and owner.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `element` (string, in query)
-
-#### `architecture_get_unconnected_elements_report` (read)
-
-Unconnected elements: Elements with no connection and elements that no diagram shows.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
-
-#### `architecture_get_diagram_report` (read)
-
-Diagram: One diagram drawn as the screen shows it, with the elements and lines it contains.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `diagram` (string, in query)
-
-#### `architecture_get_state_machines_report` (read)
-
-State machines: The state machine diagrams of the elements, their states and transitions, and one diagram's drawing.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `element` (string, in query), `state_machine` (string, in query)
-
 ## Traceability & Governance (`traceability`)
 
 Governance: lifecycle, approval, review and baseline policy per record type, set by the organisation as profiles that can be enforced, defaulted or opted into, with a health view. Traceability: rules for which links a record must carry, with status, exceptions, cross-project reach and matrices.
@@ -2735,19 +1215,19 @@ Configure a project's governance and read how healthy it is; configure traceabil
 Model: an organisation sets policy for its projects as **profiles** (named policy sets). A profile is **Enforced** (binds every project it reaches; only a named exemption lifts it), **Default** (applies unless a project opts out) or **Opt-in** (applies only where a project chooses it). A profile can also require **groups** in the projects it applies to, with the roles they hold there. A policy has four kinds: **lifecycle** (states a profile requires, no skipping steps, and the organisation stage workflow it requires), **approval** (roles and groups that may approve a record type, beside the usual approvers or as the only ones), **review** (interval, reminder lead, default owner) and **baseline** (checks that run before a baseline, and optionally before approvals, and fields a record must have filled). A project can own profiles too: they reach that project and the projects nested in it only, and the organisation decides whether projects may define them. A project's effective policy is the profiles that apply plus its own settings, and every read names where each value comes from. No source relaxes another. The one policy that takes approval away is an approval policy with `only_these_may_approve`: where any source sets it, only the approvers of those sources may approve and every other source is ignored.
 
 Read workflow:
-1. `traceability_list_project_governance_profiles` for the profiles reaching a project; `traceability_get_project_approval_policies`, `traceability_get_project_review_policies` and `traceability_get_project_baseline_policy` for the effective policy and its sources.
+1. `list_vocabulary_entries` for vocabulary `traceability.available_profiles` for the profiles reaching a project; `get_setting` for setting `traceability.project_approval_policies`, `get_setting` for setting `traceability.project_review_policies` and `get_setting` for setting `traceability.project_baseline_policy` for the effective policy and its sources.
 2. `traceability_get_governance_health` for the project's standing: per record category the share complete (`percent`, rounded down) or the count outstanding, reviews due, and the enabled baseline checks (records checked, failing, share passing). Only the record types you may read appear, so a missing category is not zero. `approval_warnings` names record types nobody can approve: report them.
 3. `traceability_preview_baseline_checks` lists the failing records and checks a baseline taken now would be refused over; it writes nothing.
 
 Health modes: `on_demand` computes for you at each call (with baseline checks enabled it is slow above `on_demand_record_limit` records, so prefer a snapshot mode there; the settings read gives the limit and `checks_enabled`); `snapshot_interval` and `snapshot_on_change` serve a stored snapshot labelled with `computed_at`. In a snapshot, the baseline check results are run as the configured check runner, or only when a person refreshes: `checks.status` says `current`, `carried_forward` (older than the snapshot; `run_by` and `run_at` say whose and when), `not_run` or `runner_unavailable`. Do not treat a carried-forward result as current.
 
 Write workflow (needs write mode and the caller's own governance right):
-- Project: `traceability_create_project_governance_profile` (read `traceability_list_project_owned_governance_profiles` first), `traceability_set_governance_health_settings`, `traceability_set_project_governance_profile_choice`, `traceability_set_project_approval_policy`, `traceability_set_project_review_policy`, `traceability_set_project_link_review_policy`, `traceability_set_project_configuration_requirements`, `traceability_set_project_baseline_policy`, `traceability_refresh_governance_health`.
-- Organisation: `traceability_create_governance_profile`, `traceability_update_governance_profile`, `traceability_set_governance_profile_targets`, `traceability_set_profile_lifecycle_required`, `traceability_set_profile_lifecycle_skip`, `traceability_set_profile_stage_workflow_policy`, `traceability_set_profile_approval_policy`, `traceability_set_profile_review_policy`, `traceability_set_profile_link_review_policy`, `traceability_set_profile_configuration_requirements`, `traceability_set_profile_baseline_policy` and `traceability_set_governance_health_defaults`.
+- Project: `create_vocabulary_entry` for vocabulary `traceability.project_profiles` (read `list_vocabulary_entries` for vocabulary `traceability.project_profiles` first), `update_setting` for setting `traceability.health_settings`, `update_setting` for setting `traceability.project_profile_choice`, `update_setting` for setting `traceability.project_approval_policies`, `update_setting` for setting `traceability.project_review_policies`, `update_setting` for setting `traceability.project_link_review_policy`, `update_setting` for setting `traceability.project_configuration_requirements`, `update_setting` for setting `traceability.project_baseline_policy`, `traceability_refresh_governance_health`.
+- Organisation: `create_vocabulary_entry` for vocabulary `traceability.governance_profiles`, `update_vocabulary_entry` for vocabulary `traceability.governance_profiles`, `update_setting` for setting `traceability.profile_targets`, `update_setting` for setting `traceability.profile_lifecycle`, `update_setting` for setting `traceability.profile_lifecycle_skip`, `update_setting` for setting `traceability.profile_stage_workflow`, `update_setting` for setting `traceability.profile_approval`, `update_setting` for setting `traceability.profile_review`, `update_setting` for setting `traceability.profile_link_review`, `update_setting` for setting `traceability.profile_configuration`, `update_setting` for setting `traceability.profile_baseline` and `update_setting` for setting `traceability.health_defaults`.
 
 Rules and gotchas:
 - An approval policy tool sends the whole policy of a type, or of one kind of record of it when `subtype` is given (a requirement, decision or workflow type from the read's `subtype_options`): read it first. A type a policy names cannot be renamed, deleted or hidden until its policy is removed (`roles` null on a project's policy). Never set `only_these_may_approve` without confirming with the user, because people who approve today lose the right and a restriction naming an empty group lets nobody approve (`no_approver`). Loosening one (turning it off, naming more approvers) is refused with 403: a person does it in the application.
-- `traceability_list_profile_required_groups` shows the groups a profile requires. No tool changes them, and a profile change (targets, mode, a project's choice) that would grant or withdraw access through them is refused with 403: a person makes it in the application.
+- `list_vocabulary_entries` for vocabulary `traceability.profile_required_groups` shows the groups a profile requires. No tool changes them, and a profile change (targets, mode, a project's choice) that would grant or withdraw access through them is refused with 403: a person makes it in the application.
 - Where the organisation checks the right to grant a required group's roles, a profile mode, target or project choice change that would widen one is refused with 403 naming the roles and projects. Report the message; no tool changes that setting.
 - A project's own profile is changed with the same profile tools as an organisation's, given the project's organisation id and the profile id; the caller needs the owning project's governance right, not the organisation's, and a refusal with 409 names what the organisation decided. Its changes tell the managers of the projects it reaches.
 - Changing an **Enforced** profile (creating one, editing its policy or targets, or setting its mode to Enforced) changes the rules for every project it reaches. It also keeps this module and all its parts switched on in those projects, including ones that had them off. Confirm with the user before doing it.
@@ -2761,21 +1241,55 @@ Rules and gotchas:
 - A `roles: null`, `settings: null` or `mode: null` follows the default or the nearest ancestor project; an empty list or settings with nothing set is a choice of none and stops the ancestor applying.
 - `set_governance_health_settings` replaces every field: send the ones you want to keep. A check runner must be an active user holding a role in the project.
 - A sub-component that is switched off answers 404 for its tools.
-- An organisation may not let a project define its own policy of a kind. A project write of that kind is refused with 409 (removing is still accepted), and rows already stored are kept with `in_effect: false` or simply not applied. Read `traceability_get_project_definition_status` and report who decided; no tool changes the control, and `traceability_get_project_definition_control` only reads it.
+- An organisation may not let a project define its own policy of a kind. A project write of that kind is refused with 409 (removing is still accepted), and rows already stored are kept with `in_effect: false` or simply not applied. Read `get_setting` for setting `traceability.project_definition_status` and report who decided; no tool changes the control, and `get_setting` for setting `traceability.organisation_definition_control` only reads it.
 
 Traceability:
 - A **rule** says which links a record type is expected to carry; **status** and **coverage** report where they are missing. A **matrix** is a view generated from the links (nothing is stored in it) and works without rules.
-- Read: `traceability_list_traceability_rules`, `traceability_get_traceability_status` (pass `limit` for a large type; `total` is how many match), `traceability_get_traceability_coverage` (the starting point for "what is missing"; on a large project it takes many seconds, so ask for one part with `include`), `traceability_list_traceability_matrices`, `traceability_get_traceability_matrix` for a saved matrix, `traceability_generate_traceability_matrix` for an ad hoc one (it stores nothing, but is a `POST`, so it needs write mode), `traceability_list_traceability_exceptions`.
-- Write: read `traceability_get_traceability_rule_options` or `traceability_get_traceability_matrix_options` first and use only the ids and keys they list, and only record types marked `available` (the others belong to a module that is switched off), then `traceability_create_traceability_rule`, `traceability_create_traceability_matrix` or, for the organisation, `traceability_create_profile_traceability_rule` and `traceability_create_profile_traceability_matrix` (read what a profile already holds with `traceability_list_profile_traceability_rules` and `traceability_list_profile_traceability_matrices`).
+- Read: `list_vocabulary_entries` for vocabulary `traceability.rules`, `traceability_get_traceability_status` (pass `limit` for a large type; `total` is how many match), `traceability_get_traceability_coverage` (the starting point for "what is missing"; on a large project it takes many seconds, so ask for one part with `include`), `list_vocabulary_entries` for vocabulary `traceability.matrices`, `traceability_get_traceability_matrix` for a saved matrix, `traceability_generate_traceability_matrix` for an ad hoc one (it stores nothing, but is a `POST`, so it needs write mode), `list_records` for record type `traceability_exception`.
+- Write: read `traceability_get_traceability_rule_options` or `traceability_get_traceability_matrix_options` first and use only the ids and keys they list, and only record types marked `available` (the others belong to a module that is switched off), then `create_vocabulary_entry` for vocabulary `traceability.rules`, `create_vocabulary_entry` for vocabulary `traceability.matrices` or, for the organisation, `create_vocabulary_entry` for vocabulary `traceability.profile_rules` and `create_vocabulary_entry` for vocabulary `traceability.profile_matrices` (read what a profile already holds with `list_vocabulary_entries` for vocabulary `traceability.profile_rules` and `list_vocabulary_entries` for vocabulary `traceability.profile_matrices`).
 - A link requirement's target may also say who owns the record at the other end (`owner_scope`: `organisation` or `project`) and whether it has passed its approval (`approval`: `approved` or `not_approved`; a record type with no approval is counted by neither). "Every linked record is approved" is `approval: not_approved` with a maximum of 0. A rule's `enforce_at` limits where a Required rule refuses (`stage_baseline`, `manual_baseline`, `manual_approval`, `automated_approval`); left out, every point the baseline policy enables. A baseline or approval counts the records it holds as approved. A Required rule also refuses, when a link is made, a link that would take one of its requirements past a maximum (`refuse_link`, on by default for a rule you create; the 409 names the rule and the requirement); an approved exception for the record lifts the refusal, and a link made by a baseline or project import is never refused.
 - Orphan means no link at all; a missing required link is a rule status. An excepted record is not complete: report the two apart.
 - A matrix cell with `not_shown` links to records you may not open: do not report it as a gap.
-- `traceability_request_traceability_exception` only asks. There is no tool to approve, reject or withdraw an exception, or to change or delete a rule or matrix: a person does that in the application. Do not create a Required rule without confirming with the user, because it can refuse baselines and approvals.
-- **Reports.** `traceability_get_traceability_matrices_report` (each matrix in effect as a table; `matrix_id`, `layout`, `gaps_only`), `traceability_get_traceability_coverage_report` (orphans, standing against the rules and matrix reach, for the record types the caller may read) and `traceability_get_traceability_exceptions_report` (each exception with its approval, expiry and whether it is in force; `status`, `open_only`, `include_archived`) return tables a report layout can embed. They are read-only. A matrix too large for a document is left out with a note; use `traceability_get_traceability_matrix` and its paging for it.
-- **Links to records that left force.** When a record is withdrawn, rejected, cancelled or archived, each typed link that points at it is marked for review (a link managed by its own action, such as Supersedes, is not). The mark is always made; `traceability_get_project_link_review_policy` and `traceability_get_profile_link_review_policy` say what it causes: `review_required` refuses the dependant's approval, baselines and forward moves until a person confirms, replaces or removes the link, `not_valid` stops the link counting towards a traceability rule (the rule status then reports `set_aside`), and `notify` (on unless every matching row says off) tells the dependant's owner and the project managers. Read a marked link from the link graph (`review`: kind, state, `ended_side`, and the successor of a Superseded record). A tool does not confirm or replace a link: that stays a person's act. Setting a row replaces the owner's whole list, so read it first and send every row you keep.
-- **Configuration requirements.** `traceability_get_project_configuration_requirements` and `traceability_get_profile_configuration_requirements` list what must be in place: a module (or part of one) that is on, a registered configuration check that passes (a compliance standard is assigned, every workflow has a diagram) or a registered project setting that holds a value (a workflow rule, the default scoring model, terminology; the read lists them under `settings`). Each row has a level (`informational`, `warning`, `required`; `required` refuses a stage or manual baseline while it is not met) and an enforcement: `check` reports, `apply` writes the value once (the project may change it later and the check then reports the drift) and `lock` writes it and refuses the project's own change. A profile's setting rows only; a setting marked check only (AI approvals) takes `check`. Sources never relax one another: the stricter value wins, a set takes the union and a mapping takes each entry from the first source (an Enforced profile first). A module row of an Enforced profile, or set to `lock`, keeps the module on; every other source reports `module_off` and never skips the check silently. `traceability_apply_profile_configuration_requirements` and `traceability_apply_project_configuration_requirements` write the `apply` values again. Results with the records that fail are returned only to a caller who manages the project's governance. Setting rows replaces the owner's whole list, so read it first and send every row you keep.
+- `create_record` for record type `traceability_exception` only asks. There is no tool to approve, reject or withdraw an exception, or to change or delete a rule or matrix: a person does that in the application. Do not create a Required rule without confirming with the user, because it can refuse baselines and approvals.
+- **Reports.** `run_report` for report `traceability.traceability-matrices` (each matrix in effect as a table; `matrix_id`, `layout`, `gaps_only`), `run_report` for report `traceability.traceability-coverage` (orphans, standing against the rules and matrix reach, for the record types the caller may read) and `run_report` for report `traceability.traceability-exceptions` (each exception with its approval, expiry and whether it is in force; `status`, `open_only`, `include_archived`) return tables a report layout can embed. They are read-only. A matrix too large for a document is left out with a note; use `traceability_get_traceability_matrix` and its paging for it.
+- **Links to records that left force.** When a record is withdrawn, rejected, cancelled or archived, each typed link that points at it is marked for review (a link managed by its own action, such as Supersedes, is not). The mark is always made; `get_setting` for setting `traceability.project_link_review_policy` and `get_setting` for setting `traceability.profile_link_review` say what it causes: `review_required` refuses the dependant's approval, baselines and forward moves until a person confirms, replaces or removes the link, `not_valid` stops the link counting towards a traceability rule (the rule status then reports `set_aside`), and `notify` (on unless every matching row says off) tells the dependant's owner and the project managers. Read a marked link from the link graph (`review`: kind, state, `ended_side`, and the successor of a Superseded record). A tool does not confirm or replace a link: that stays a person's act. Setting a row replaces the owner's whole list, so read it first and send every row you keep.
+- **Configuration requirements.** `get_setting` for setting `traceability.project_configuration_requirements` and `get_setting` for setting `traceability.profile_configuration` list what must be in place: a module (or part of one) that is on, a registered configuration check that passes (a compliance standard is assigned, every workflow has a diagram) or a registered project setting that holds a value (a workflow rule, the default scoring model, terminology; the read lists them under `settings`). Each row has a level (`informational`, `warning`, `required`; `required` refuses a stage or manual baseline while it is not met) and an enforcement: `check` reports, `apply` writes the value once (the project may change it later and the check then reports the drift) and `lock` writes it and refuses the project's own change. A profile's setting rows only; a setting marked check only (AI approvals) takes `check`. Sources never relax one another: the stricter value wins, a set takes the union and a mapping takes each entry from the first source (an Enforced profile first). A module row of an Enforced profile, or set to `lock`, keeps the module on; every other source reports `module_off` and never skips the check silently. `traceability_apply_profile_configuration_requirements` and `traceability_apply_project_configuration_requirements` write the `apply` values again. Results with the records that fail are returned only to a caller who manages the project's governance. Setting rows replaces the owner's whole list, so read it first and send every row you keep.
 
 ### Tool list
+
+Reached through the generic tools instead of a typed tool (see SKILL.md):
+
+- record `traceability_exception`: 2 typed tools
+- report `traceability.traceability-coverage`: 1 typed tool
+- report `traceability.traceability-exceptions`: 1 typed tool
+- report `traceability.traceability-matrices`: 1 typed tool
+- setting `traceability.health_defaults`: 2 typed tools
+- setting `traceability.health_settings`: 2 typed tools
+- setting `traceability.organisation_definition_control`: 1 typed tool
+- setting `traceability.profile_approval`: 2 typed tools
+- setting `traceability.profile_baseline`: 2 typed tools
+- setting `traceability.profile_configuration`: 2 typed tools
+- setting `traceability.profile_lifecycle`: 2 typed tools
+- setting `traceability.profile_lifecycle_skip`: 1 typed tool
+- setting `traceability.profile_link_review`: 2 typed tools
+- setting `traceability.profile_review`: 2 typed tools
+- setting `traceability.profile_stage_workflow`: 2 typed tools
+- setting `traceability.profile_targets`: 1 typed tool
+- setting `traceability.project_approval_policies`: 2 typed tools
+- setting `traceability.project_baseline_policy`: 2 typed tools
+- setting `traceability.project_configuration_requirements`: 2 typed tools
+- setting `traceability.project_definition_status`: 1 typed tool
+- setting `traceability.project_link_review_policy`: 2 typed tools
+- setting `traceability.project_profile_choice`: 1 typed tool
+- setting `traceability.project_review_policies`: 2 typed tools
+- vocabulary `traceability.available_profiles`: 1 typed tool
+- vocabulary `traceability.governance_profiles`: 4 typed tools
+- vocabulary `traceability.matrices`: 2 typed tools
+- vocabulary `traceability.profile_matrices`: 2 typed tools
+- vocabulary `traceability.profile_required_groups`: 1 typed tool
+- vocabulary `traceability.profile_rules`: 2 typed tools
+- vocabulary `traceability.project_profiles`: 2 typed tools
+- vocabulary `traceability.rules`: 2 typed tools
 
 #### `traceability_get_governance_health` (read)
 
@@ -2786,42 +1300,6 @@ Parameters: `project_id*` (uuid, in path)
 #### `traceability_refresh_governance_health` (write)
 
 Recomputes the project's stored health snapshot now (a snapshot mode only; the baseline checks run as the configured runner, else as the caller).
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `traceability_get_governance_health_settings` (read)
-
-How the project's health is kept: mode, snapshot interval, baseline check runner, where each comes from, and the size guidance.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `traceability_set_governance_health_settings` (write)
-
-Sets the project's own health mode, snapshot interval and baseline check runner (null follows the organisation's default). Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `project_id*` (uuid, in path), `mode` (string, in body), `interval_hours` (integer, in body), `checks_runner_id` (uuid, in body)
-
-#### `traceability_get_project_definition_control` (read)
-
-Which kinds of policy the organisation lets its projects define for themselves (lifecycle settings, stage workflows, approval, review and baseline policy, traceability rules and matrices), and the exempt projects. Read only: a signed-in person changes it in the application.
-
-Parameters: `organization_id*` (uuid, in path)
-
-#### `traceability_get_project_definition_status` (read)
-
-For one project, per kind of policy: whether it may define its own, what decided, whether it inherits its parent's, whether it holds rows of its own (kept but not in effect when not allowed) and whether it shares them with child projects. Check this when a policy write is refused with 409.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `traceability_list_project_governance_profiles` (read)
-
-The organisation's governance profiles that reach the project and what each does for it (enforced, default, opted in or out, available).
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `traceability_list_project_owned_governance_profiles` (read)
-
-The governance profiles this project owns (each reaches the project and the projects nested in it), and whether the organisation lets the project define profiles. Needs the project's governance right.
 
 Parameters: `project_id*` (uuid, in path)
 
@@ -2873,197 +1351,11 @@ What importing a setup file into the project would create, change, remove, leave
 
 Parameters: `project_id*` (uuid, in path), `file*` (object, in body), `include` (object, in body), `replace` (boolean, in body), `options` (object, in body)
 
-#### `traceability_create_project_governance_profile` (write)
-
-Creates a governance profile the project owns. It reaches the project and the projects nested in it, whose managers are told. Manage it afterwards with the profile tools, giving the project's organisation id and the profile id.
-
-Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `mode*` (string, in body), `description` (string, in body), `target_kind` (string, in body), `targets` (array, in body)
-
-#### `traceability_set_project_governance_profile_choice` (write)
-
-Opts the project out of a Default profile or in to an Opt-in profile (an Enforced profile cannot be chosen away). Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `project_id*` (uuid, in path), `profile_id*` (uuid, in path), `opted_in` (boolean, in body)
-
-#### `traceability_get_project_approval_policies` (read)
-
-The roles and groups that may approve each record type in the project, with where each comes from, whether only they may, whether nobody can, and the roles and groups a policy may name.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `traceability_set_project_approval_policy` (write)
-
-Sets who may approve one record type in the project: roles and groups beside the usual approvers, or only these. Sends the whole policy, so read it first and repeat what must stay. Never performs an approval. Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `roles` (array, in body), `subtype` (string, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
-
-#### `traceability_get_project_review_policies` (read)
-
-The review interval, reminder lead and default owner of each record type with a review schedule in the project, with where each comes from.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `traceability_get_project_link_review_policy` (read)
-
-What the project does with a link whose other record left force (withdrawn, rejected, cancelled or archived): its own rows, the ancestor project it follows, every row in effect with its source, and the record types and link types a row may name.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `traceability_set_project_link_review_policy` (write)
-
-Replaces the project's own link review rows; `rules` null or empty follows the nearest ancestor project. Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `project_id*` (uuid, in path), `rules` (array, in body)
-
-#### `traceability_get_project_configuration_requirements` (read)
-
-The modules and configuration checks the project must have in place: its own rows, the ancestor project it follows, every requirement in effect with its source and, for a person who manages the project's governance, how each stands now (met, not met, module not enabled or check not available) with what is missing, and the modules and checks a row may name.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `traceability_set_project_configuration_requirements` (write)
-
-Replaces the project's own configuration requirements; `rows` null follows the nearest ancestor project. A project's own rows report a module that is off; only an Enforced governance profile keeps a module on. Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `project_id*` (uuid, in path), `rows` (array, in body)
-
-#### `traceability_set_project_review_policy` (write)
-
-Sets the review settings the project gives one record type (`settings` null follows the nearest ancestor project; an object with nothing set is a choice of none). Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `settings` (object, in body)
-
-#### `traceability_get_project_baseline_policy` (read)
-
-The checks that run before the project's baselines and the fields it requires, with where each comes from, and the options on offer.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `traceability_set_project_baseline_policy` (write)
-
-Sets the project's own baseline policy (`settings` null follows the nearest ancestor project; settings with no check is a choice of none). Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `project_id*` (uuid, in path), `settings` (object, in body)
-
 #### `traceability_preview_baseline_checks` (read)
 
 Runs the enabled baseline checks against what a baseline taken now would hold and lists every failing record and check, writing nothing.
 
 Parameters: `project_id*` (uuid, in path), `kind*` (string, in query), `stage_id` (uuid, in query), `component_id` (uuid, in query)
-
-#### `traceability_get_governance_health_defaults` (read)
-
-The organisation's default way of keeping governance health (mode and snapshot interval).
-
-Parameters: `organization_id*` (uuid, in path)
-
-#### `traceability_set_governance_health_defaults` (write)
-
-Sets the default health mode and snapshot interval of every project that sets none of its own. Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `organization_id*` (uuid, in path), `mode*` (string, in body), `interval_hours` (integer, in body)
-
-#### `traceability_list_governance_profiles` (read)
-
-The organisation's governance profiles with their mode, targets, exemptions and policy-row counts.
-
-Parameters: `organization_id*` (uuid, in path)
-
-#### `traceability_get_governance_profile` (read)
-
-One governance profile with the projects it binds, offers or has been opted out of.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
-
-#### `traceability_create_governance_profile` (write)
-
-Creates a governance profile. An Enforced profile binds every project it reaches as soon as it has policy rows.
-
-Parameters: `organization_id*` (uuid, in path), `name*` (string, in body), `mode*` (string, in body), `description` (string, in body), `target_kind` (string, in body), `targets` (array, in body)
-
-#### `traceability_update_governance_profile` (write)
-
-Renames a profile or changes its description or mode; a field left out is unchanged.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `name` (string, in body), `description` (string, in body), `mode` (string, in body)
-
-#### `traceability_set_governance_profile_targets` (write)
-
-Replaces the projects a profile reaches. Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `target_kind*` (string, in body), `targets` (array, in body)
-
-#### `traceability_get_profile_lifecycle_policy` (read)
-
-The lifecycle states a profile requires of each record type and whether it forbids skipping steps.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
-
-#### `traceability_set_profile_lifecycle_required` (write)
-
-Sets the optional states a profile requires of one record type (`[]` removes the requirement).
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `artefact_type*` (string, in path), `required*` (array, in body)
-
-#### `traceability_set_profile_lifecycle_skip` (write)
-
-Sets whether a profile forbids skipping steps of a record's lifecycle.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `forbidden*` (boolean, in body)
-
-#### `traceability_get_profile_stage_workflow_policy` (read)
-
-The organisation stage workflow a profile requires of its projects, how it binds them and the workflows it may name.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
-
-#### `traceability_set_profile_stage_workflow_policy` (write)
-
-Makes a profile require an organisation stage workflow: new stages of its projects start in it and a project cannot hide it. In `restrict` mode a project may use only the workflows its profiles name. Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `workflow_id*` (uuid, in body), `mode` (string, in body)
-
-#### `traceability_get_profile_approval_policy` (read)
-
-The approvers a profile sets for each record type, with the roles and groups a policy may name.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
-
-#### `traceability_set_profile_approval_policy` (write)
-
-Sets who may approve one record type in every project the profile applies to: beside the usual approvers, or only these. Sends the whole policy. Never performs an approval. Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `artefact_type*` (string, in path), `roles*` (array, in body), `subtype` (string, in body), `groups` (array, in body), `only_these_may_approve` (boolean, in body), `covers_change_requests` (boolean, in body)
-
-#### `traceability_get_profile_review_policy` (read)
-
-The review interval, reminder lead and default owner a profile gives each record type with a review schedule.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
-
-#### `traceability_set_profile_review_policy` (write)
-
-Sets the review settings a profile gives one record type (nothing set removes them). Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `artefact_type*` (string, in path), `interval_days` (integer, in body), `lead_days` (integer, in body), `default_owner` (object, in body)
-
-#### `traceability_get_profile_link_review_policy` (read)
-
-What a profile does with a link whose other record left force (withdrawn, rejected, cancelled or archived): one row per dependant record type and link type, with the record types and link types a row may name.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
-
-#### `traceability_set_profile_link_review_policy` (write)
-
-Replaces the link review rows a profile gives (none removes them). Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `rules` (array, in body)
-
-#### `traceability_get_profile_configuration_requirements` (read)
-
-The modules and configuration checks a profile requires of its projects, each with a level, and the modules and checks a row may name.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 
 #### `traceability_apply_project_configuration_requirements` (write)
 
@@ -3077,59 +1369,17 @@ Applies the profile's `apply` and `lock` configuration requirements again to eve
 
 Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
 
-#### `traceability_set_profile_configuration_requirements` (write)
-
-Replaces the configuration requirements a profile gives (none removes them). A module row of an Enforced profile, or set to `lock`, keeps that module on in the projects it binds; a `setting` row can require, apply or lock a value, and applies to the projects at once. Where several profiles require one setting the stricter value wins, a set takes the union and a mapping takes each entry from the first source. Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `rows` (array, in body)
-
-#### `traceability_get_profile_baseline_policy` (read)
-
-The baseline checks and required fields a profile asks of its projects, with the check options.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
-
-#### `traceability_set_profile_baseline_policy` (write)
-
-Sets the baseline policy a profile gives its projects. Replaces the stored values: an argument you leave out returns to its default.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `applies_to_stage` (boolean, in body), `applies_to_manual` (boolean, in body), `applies_to_moves` (boolean, in body), `approval_checks` (string, in body), `notify_managers` (boolean, in body), `checks` (array, in body), `required_fields` (array, in body)
-
-#### `traceability_list_profile_required_groups` (read)
-
-The groups a profile requires its projects to hold (an organisation group, or a project group the profile defines), with the roles each holds there. Read only: changing them grants project access, so a person does that in the application.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
-
-#### `traceability_list_traceability_rules` (read)
-
-The traceability rules in effect for a project with where each comes from, its level, where a Required rule is enforced or why it is not, and any problem that stops it being evaluated.
-
-Parameters: `project_id*` (uuid, in path)
-
 #### `traceability_get_traceability_rule_options` (read)
 
 What a rule may name: record types and sub-types, condition fields, link types and levels.
 
 Parameters: `project_id*` (uuid, in path)
 
-#### `traceability_create_traceability_rule` (write)
-
-Creates a rule the project owns. A project with a rule of its own stops following its ancestor's rules. A Required rule can refuse baselines and approvals only while the project's baseline policy runs the traceability check; the answer's `enforced` and `not_enforced_reason` say whether it does. With `refuse_link` (default true) a Required rule also refuses a link that would exceed a requirement's maximum when the link is made.
-
-Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `source_type*` (string, in body), `requires*` (object, in body), `source_subtype` (string, in body), `level` (string, in body), `applies_when` (object, in body), `description` (string, in body), `enabled` (boolean, in body), `enforce_at` (array, in body), `refuse_link` (boolean, in body)
-
 #### `traceability_get_traceability_status` (read)
 
 Each record of one type against the rules: `complete`, `inherited` (only carried-over links), `excepted` (an approved exception), `incomplete` or `not_applicable`, with counts.
 
 Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in path), `status` (string, in query), `sort` (string, in query), `order` (string, in query), `limit` (integer, in query), `offset` (integer, in query)
-
-#### `traceability_list_traceability_matrices` (read)
-
-The matrices in effect for a project (built-in, profile, own or inherited) with their definitions.
-
-Parameters: `project_id*` (uuid, in path)
 
 #### `traceability_get_traceability_matrix_options` (read)
 
@@ -3149,71 +1399,11 @@ Generates a matrix from a definition without saving it; stores nothing.
 
 Parameters: `project_id*` (uuid, in path), `definition*` (object, in body), `layout` (string, in query), `offset` (integer, in query), `limit` (integer, in query), `gaps_only` (boolean, in query), `record_filter` (array, in query), `project_scope` (string, in query)
 
-#### `traceability_create_traceability_matrix` (write)
-
-Saves a matrix the project owns.
-
-Parameters: `project_id*` (uuid, in path), `name*` (string, in body), `definition*` (object, in body), `description` (string, in body)
-
 #### `traceability_get_traceability_coverage` (read)
 
 Coverage of the project: per record type its orphans (no link at all) and standing against the rules (excepted counted apart from complete), and per matrix how many first-column records reach each column.
 
 Parameters: `project_id*` (uuid, in path), `record_type` (array, in query), `matrix_id` (array, in query), `include` (array, in query)
-
-#### `traceability_list_traceability_exceptions` (read)
-
-The project's traceability exceptions with their record, rule, state and whether each covers.
-
-Parameters: `project_id*` (uuid, in path), `record_id` (uuid, in query), `rule_id` (uuid, in query), `open_only` (boolean, in query)
-
-#### `traceability_request_traceability_exception` (write)
-
-Requests an exception from one rule for one record. This asks only: a person with the approval right decides in the application.
-
-Parameters: `project_id*` (uuid, in path), `artefact_type*` (string, in body), `artefact_id*` (uuid, in body), `rule_id*` (uuid, in body), `reason*` (string, in body), `title` (string, in body), `expires_on` (string, in body), `review_date` (string, in body)
-
-#### `traceability_list_profile_traceability_rules` (read)
-
-The traceability rules a governance profile gives its projects.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
-
-#### `traceability_create_profile_traceability_rule` (write)
-
-Creates a rule a profile gives every project it applies to; only organisation-wide link types may be named.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `name*` (string, in body), `source_type*` (string, in body), `requires*` (object, in body), `source_subtype` (string, in body), `level` (string, in body), `applies_when` (object, in body), `description` (string, in body), `enabled` (boolean, in body), `enforce_at` (array, in body), `refuse_link` (boolean, in body)
-
-#### `traceability_list_profile_traceability_matrices` (read)
-
-The matrices a governance profile gives its projects.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path)
-
-#### `traceability_create_profile_traceability_matrix` (write)
-
-Creates a matrix a profile gives every project it applies to.
-
-Parameters: `organization_id*` (uuid, in path), `profile_id*` (uuid, in path), `name*` (string, in body), `definition*` (object, in body), `description` (string, in body)
-
-#### `traceability_get_traceability_matrices_report` (read)
-
-Traceability matrices: Each traceability matrix in effect for the project, as a table of the records and the links between them.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `matrix_id` (string, in query), `layout` (string, in query), `gaps_only` (boolean, in query)
-
-#### `traceability_get_traceability_coverage_report` (read)
-
-Traceability coverage: How many records of each type are linked and complete against the rules, and how far each matrix is reached.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query)
-
-#### `traceability_get_traceability_exceptions_report` (read)
-
-Traceability exceptions: The accepted departures from traceability rules, with their approval, expiry and whether each is in force.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `status` (string, in query), `open_only` (boolean, in query), `include_archived` (boolean, in query)
 
 ## Workflow Capture (`workflow_capture`)
 
@@ -3253,47 +1443,28 @@ Rules and gotchas:
 
 ### Tool list
 
-#### `workflow_capture_list_workflows` (read)
+Reached through the generic tools instead of a typed tool (see SKILL.md):
 
-Lists the project's workflows (code, title, status, owner, counts). Archived and withdrawn ones only on request.
-
-Parameters: `project_id*` (uuid, in path), `include_archived` (boolean, in query), `search` (string, in query), `status` (string, in query), `type` (string, in query)
-
-#### `workflow_capture_list_workflow_types` (read)
-
-Lists the project's workflow types (Data flow, User interaction, ...) with what each means. Use an `id` as `workflow_type_id` when creating or editing a workflow. A disabled type is listed but cannot be chosen.
-
-Parameters: `project_id*` (uuid, in path)
-
-#### `workflow_capture_get_workflow` (read)
-
-One workflow with its lanes, areas, stages, steps (in outline order, each with where it sits) and flows, its state and the moves you may make.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `view` (string, in query)
-
-#### `workflow_capture_list_steps` (read)
-
-Lists the project's steps (code, name, type, lane, workflow); `workflow_id` lists one workflow's steps.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id` (uuid, in query), `step_type` (string, in query), `include_archived` (boolean, in query), `search` (string, in query)
-
-#### `workflow_capture_get_step` (read)
-
-One step with where it sits and what it calls.
-
-Parameters: `project_id*` (uuid, in path), `step_id*` (uuid, in path)
+- part `workflow.area`: 3 typed tools
+- part `workflow.flow`: 3 typed tools
+- part `workflow.lane`: 3 typed tools
+- part `workflow.stage`: 3 typed tools
+- part `workflow.step`: 2 typed tools
+- part `workflow.version`: 2 typed tools
+- record `workflow`: 10 typed tools
+- record `workflow_step`: 4 typed tools
+- report `workflow_capture.pain-points-by-step`: 1 typed tool
+- report `workflow_capture.steps-without-requirement`: 1 typed tool
+- report `workflow_capture.workflow-comparison`: 1 typed tool
+- report `workflow_capture.workflows-relying-on-default-failure`: 1 typed tool
+- report `workflow_capture.workflows-with-unlinked-steps`: 1 typed tool
+- vocabulary `workflow_capture.workflow_types`: 1 typed tool
 
 #### `workflow_capture_check_workflow` (read)
 
 The flow check of a workflow: the errors that would stop it being submitted or approved (a step with no way out, an activity with no failure path and no default failure mode, an unreachable step) and the warnings. Changes nothing.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `view` (string, in query)
-
-#### `workflow_capture_list_versions` (read)
-
-Lists the kept versions of a workflow, newest first. `is_served` marks the approved version that is still served while a revision is pending; with no revision pending nothing is marked, and the workflow itself is what readers see.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path)
 
 #### `workflow_capture_get_linked_records` (read)
 
@@ -3315,7 +1486,7 @@ Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path)
 
 #### `workflow_capture_list_call_targets` (read)
 
-The workflows any step of this workflow may call (its `called_workflow_id`; the list is the same for every step): code, title, the state callers see (an approved workflow with a revision pending reads approved) and where each lives. Use before setting `called_workflow_id` on `workflow_capture_add_step` or `workflow_capture_update_step`.
+The workflows any step of this workflow may call (its `called_workflow_id`; the list is the same for every step): code, title, the state callers see (an approved workflow with a revision pending reads approved) and where each lives. Use before setting `called_workflow_id` on `create_record_part` for record type `workflow`, part `step` or `update_record` for record type `workflow_step`.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path)
 
@@ -3325,35 +1496,11 @@ What publishing a project workflow to the organisation would copy and need a cho
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `source` (string, in query)
 
-#### `workflow_capture_create_workflow` (write)
-
-Creates a workflow in Draft with no owner unless `owner` is given. Add its lanes next, then its steps and flows.
-
-Parameters: `project_id*` (uuid, in path), `title*` (string, in body), `purpose` (string, in body), `description` (string, in body), `lane_label` (string, in body), `line_names` (string, in body), `connection_routing` (string, in body), `boundary_symbol` (string, in body), `boundary_position` (string, in body), `default_failure_description` (string, in body), `owner` (object, in body), `workflow_type_id` (uuid, in body)
-
-#### `workflow_capture_update_workflow` (write)
-
-Edits a workflow's text, lane labels, default failure mode or owner. An approved workflow is refused: call `workflow_capture_start_revision` first, and the revision is served only after it is approved.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `row_version*` (integer, in body), `title` (string, in body), `purpose` (string, in body), `description` (string, in body), `lane_label` (string, in body), `line_names` (string, in body), `connection_routing` (string, in body), `boundary_symbol` (string, in body), `boundary_position` (string, in body), `default_failure_description` (string, in body), `owner` (object, in body), `workflow_type_id` (uuid, in body), `default_failure_step_id` (uuid, in body)
-
 #### `workflow_capture_delete_workflow` (write)
 
-Deletes a draft workflow with its steps. Withdraw an approved one with `workflow_capture_transition_workflow`.
+Deletes a draft workflow with its steps. Withdraw an approved one with `transition_record` (move `transition`) for record type `workflow`.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `delete_links` (boolean, in query)
-
-#### `workflow_capture_add_lane` (write)
-
-Adds a lane (a role, team or system that does the work) or a pool to the workflow. A lane may sit in a pool and in an area (a band of a service blueprint).
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `name*` (string, in body), `kind` (string, in body), `pool_id` (uuid, in body), `area_id` (uuid, in body)
-
-#### `workflow_capture_update_lane` (write)
-
-Renames, moves or reorders a lane.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `lane_id*` (uuid, in path), `name` (string, in body), `pool_id` (uuid, in body), `area_id` (uuid, in body), `position` (integer, in body)
 
 #### `workflow_capture_set_lane_actor` (write)
 
@@ -3361,95 +1508,11 @@ Names the Persona, Stakeholder, Stakeholder Group or architecture element a lane
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `lane_id*` (uuid, in path), `actor*` (object, in body)
 
-#### `workflow_capture_delete_lane` (write)
-
-Deletes a lane, or a pool (a lane of kind `pool`) with the lanes in it; its steps stay and continue the lane before it.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `lane_id*` (uuid, in path)
-
-#### `workflow_capture_add_area` (write)
-
-Adds an area (a horizontal band of a service blueprint, such as Customer actions) that lanes can sit in.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `name*` (string, in body), `line_above` (boolean, in body), `line_label` (string, in body)
-
 #### `workflow_capture_add_standard_areas` (write)
 
 Adds the five standard service blueprint areas the workflow does not have.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path)
-
-#### `workflow_capture_update_area` (write)
-
-Renames, reorders or changes the line above an area.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `area_id*` (uuid, in path), `name` (string, in body), `line_above` (boolean, in body), `line_label` (string, in body), `position` (integer, in body)
-
-#### `workflow_capture_delete_area` (write)
-
-Deletes an area; its lanes stay and lose the area.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `area_id*` (uuid, in path)
-
-#### `workflow_capture_add_stage` (write)
-
-Adds a stage (a named section of the workflow, shown as a column of a service blueprint) to the workflow.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `name*` (string, in body)
-
-#### `workflow_capture_update_stage` (write)
-
-Renames or moves a stage.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `stage_id*` (uuid, in path), `name` (string, in body), `position` (integer, in body)
-
-#### `workflow_capture_delete_stage` (write)
-
-Deletes a stage; its steps stay and continue the stage before it.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `stage_id*` (uuid, in path)
-
-#### `workflow_capture_add_step` (write)
-
-Adds a step to the workflow: last at the top level, or under `parent_step_id`, or at `position`. A step that sets no lane or stage continues the previous step's. Consecutive steps are connected in order, except that the order makes no connection into a step that an explicit sequence connection already enters (a loop or branch target) or out of a step that has an explicit outgoing one: connect those with `connections` or `workflow_capture_add_flow`, and read `workflow_capture_check_workflow` after inserting before such a step. A process is entered at its first step and left at its last, or at an event whose `flow_role` is `start` or `end`; an activity needs a failure path or the workflow a default failure mode. To add a step to the flow, put it right after the step it follows (`after_step_id`): the order then connects it to that step and to the one after it. Name a connection in `connections` where the order cannot make it (a branch from a gateway, a failure path, a message); the step and its connections are stored together or not at all. An `after_step_id` naming an event whose `flow_role` is `end` is refused unless a connection reaches the step; a step added by `position` or at the end is placed where asked and the flow check reports it if nothing reaches it.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `name*` (string, in body), `parent_step_id` (uuid, in body), `position` (integer, in body), `after_step_id` (uuid, in body), `connections` (array, in body), `description` (string, in body), `step_type` (string, in body), `flow_role` (string, in body), `trigger` (string, in body), `trigger_detail` (string, in body), `lane_id` (uuid, in body), `stage_id` (uuid, in body), `called_workflow_id` (uuid, in body)
-
-#### `workflow_capture_update_step` (write)
-
-Edits a step's text, type, flow role, lane, stage or call. Move it with `workflow_capture_move_step`.
-
-Parameters: `project_id*` (uuid, in path), `step_id*` (uuid, in path), `row_version*` (integer, in body), `name` (string, in body), `description` (string, in body), `step_type` (string, in body), `flow_role` (string, in body), `trigger` (string, in body), `trigger_detail` (string, in body), `lane_id` (uuid, in body), `stage_id` (uuid, in body), `called_workflow_id` (uuid, in body)
-
-#### `workflow_capture_move_step` (write)
-
-Moves a step in the outline, with its children. Its links, comments and tags stay with it; a lane or stage it does not set itself is now the one it continues from its new place.
-
-Parameters: `project_id*` (uuid, in path), `step_id*` (uuid, in path), `parent_step_id` (uuid, in body), `position` (integer, in body), `after_step_id` (uuid, in body)
-
-#### `workflow_capture_delete_step` (write)
-
-Deletes a step. Its code is never reused. Its children move up one level unless `children` is `delete`.
-
-Parameters: `project_id*` (uuid, in path), `step_id*` (uuid, in path), `delete_links` (boolean, in query), `children` (string, in query)
-
-#### `workflow_capture_add_flow` (write)
-
-Connects two steps explicitly, for what the outline order does not say (a branch, a loop, a failure path). A `sequence` flow is the order of work, `message` crosses pools, `association` ties a note or data object, and `failure` leaves an activity for what happens when it fails.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `source_step_id*` (uuid, in body), `target_step_id*` (uuid, in body), `flow_kind` (string, in body), `label` (string, in body)
-
-#### `workflow_capture_update_flow` (write)
-
-Changes a flow's ends, kind or label.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `flow_id*` (uuid, in path), `source_step_id` (uuid, in body), `target_step_id` (uuid, in body), `flow_kind` (string, in body), `label` (string, in body)
-
-#### `workflow_capture_delete_flow` (write)
-
-Removes a flow.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `flow_id*` (uuid, in path)
 
 #### `workflow_capture_set_views` (write)
 
@@ -3469,86 +1532,14 @@ Makes a new draft workflow from a BPMN 2.0 file, owned by the caller. Read `work
 
 Parameters: `project_id*` (uuid, in path), `xml*` (string, in body), `title` (string, in body)
 
-#### `workflow_capture_transition_workflow` (write)
-
-Moves a workflow to `draft`, `under_review` or `approved`; `get_workflow` lists the moves you may make. To archive a workflow use `workflow_capture_archive_workflow`. Submitting and approving run the flow check and refuse errors. Only an approver may approve; a project may skip the review step, so a draft can be approved directly. Through MCP, approving also needs the project's and organisation's AI approval switches (otherwise ask a person to approve on screen). Approving also withdraws the workflows it replaces; `archive_outcomes` in the response says what happened to each. To change an approved workflow use `workflow_capture_start_revision`.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `to*` (string, in body), `row_version*` (integer, in body), `comment` (string, in body)
-
-#### `workflow_capture_start_revision` (write)
-
-Starts a draft revision of an approved workflow, which is read-only until then. The approved version keeps being served until the revision is approved. Refused (409) for a workflow that is not approved.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `row_version*` (integer, in body)
-
-#### `workflow_capture_archive_workflow` (write)
-
-Archives a workflow so the default lists, pickers and reports leave it out. An approved workflow is withdrawn with the reason Archived; any other only gets the archive flag. Refused (409) while another workflow calls it.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `row_version*` (integer, in body)
-
-#### `workflow_capture_unarchive_workflow` (write)
-
-Restores an archived workflow. One withdrawn by archiving is reinstated, inside the reinstate window.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `row_version*` (integer, in body)
-
-#### `workflow_capture_save_version` (write)
-
-Keeps a version of the workflow as it stands.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `comment` (string, in body)
-
 #### `workflow_capture_copy_workflow` (write)
 
 Makes a draft workflow that starts as a copy of another workflow's lanes, areas, stages and steps (fresh step codes; links and comments are not copied, tags and places are). With `replaces`, the copy also replaces the source: approving the copy archives the source. Then link what it addresses with `workflow_capture_link_addresses`.
 
 Parameters: `project_id*` (uuid, in path), `source_workflow_id*` (uuid, in body), `title` (string, in body), `source` (string, in body), `replaces` (boolean, in body)
 
-#### `workflow_capture_supersede_workflow` (write)
-
-Records that this workflow replaces another workflow of the project. Approving this workflow then takes the replaced one out of use (an approved one is withdrawn with the reason Superseded, any other archived); when this one is already approved this happens at once. The response's `archive_outcomes` says whether it was archived and, if not, why (for example another workflow calls it).
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `replaced_workflow_id*` (uuid, in body)
-
 #### `workflow_capture_link_addresses` (write)
 
 Records that a workflow, or one of its steps, addresses a Pain Point or a Risk. Only link what the workflow really addresses; the comparison report states what was recorded and no more.
 
 Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `record_type*` (string, in body), `record_id*` (uuid, in body), `step_id` (uuid, in body)
-
-#### `workflow_capture_publish_workflow` (write)
-
-Publishes a project workflow to the organisation as a draft copy, or as a new version of an earlier copy. Read `workflow_capture_preview_publish` first and quote its `row_version`, `source` and any choices. The copy belongs to the project's organisation; read it with `workflow_capture_get_workflow` through any project of that organisation.
-
-Parameters: `project_id*` (uuid, in path), `workflow_id*` (uuid, in path), `source*` (string, in body), `mode*` (string, in body), `row_version*` (integer, in body), `target_row_version` (integer, in body), `calls` (object, in body), `removed_steps` (string, in body)
-
-#### `workflow_capture_get_workflow_comparison_report` (read)
-
-Workflow comparison: Two to four workflows, or versions of workflows, side by side: details, lanes, steps, failure paths, and a matrix of the pain points linked to any of them with where each workflow records addressing them.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `workflows` (string, in query), `lane_labels` (string, in query), `drawings` (boolean, in query)
-
-#### `workflow_capture_get_steps_without_requirement_report` (read)
-
-Steps with no requirement: Each activity with the Requirements linked to it, and the steps that have none.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `workflow` (string, in query), `include_archived` (boolean, in query)
-
-#### `workflow_capture_get_pain_points_by_step_report` (read)
-
-Pain points by step: The Pain Points linked to workflows and their steps, with where each is linked.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `workflow` (string, in query), `include_archived` (boolean, in query)
-
-#### `workflow_capture_get_workflows_with_unlinked_steps_report` (read)
-
-Workflows with unlinked steps: The workflows with the activities that have no link to any record.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `workflow` (string, in query), `include_archived` (boolean, in query)
-
-#### `workflow_capture_get_workflows_relying_on_default_failure_report` (read)
-
-Workflows relying on the default failure mode: The workflows that state a default failure mode and the activities that rely on it for want of a failure path.
-
-Parameters: `project_id*` (uuid, in path), `include_children` (boolean, in query), `workflow` (string, in query), `include_archived` (boolean, in query)

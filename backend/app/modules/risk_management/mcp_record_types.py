@@ -24,5 +24,6 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
         moves={"transition": "transition_risk"},
         list_comments_tool="list_risk_comments",
         add_comment_tool="add_risk_comment",
+        retire_typed_tools=True,
     ),
 }

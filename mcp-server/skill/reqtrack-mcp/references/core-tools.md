@@ -129,6 +129,14 @@ Toolset: `records`
 
 Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `fields*` (object)
 
+## `create_record_part` (write)
+
+Adds a part to a record: a lane or step to a workflow, a port to an element, a participant to an engagement. For a part that links an existing record (an action to a requirement) give that record's id as `part_id`.
+
+Toolset: `record_parts`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `part*` (string), `record_id` (string), `part_id` (string), `fields` (object)
+
 ## `create_report_layout` (write)
 
 Creates a custom report layout and its version 1. Needs the layout-management permission for the scope.
@@ -144,6 +152,14 @@ Creates a new requirement. Always starts in "draft" status — there is no way t
 Toolset: `requirements`
 
 Parameters: `project_id` (string), `name*` (string), `component_id*` (string), `category_id*` (string), `reasoning` (string), `clarification` (string), `description` (string), `owner` (object), `target_stage_id` (string), `level` (string), `keywords` (list[string]), `custom_fields` (object), `review_date` (string), `review_lead_days` (integer), `reviewer` (object), `additional_places` (list[object]), `type_id` (string)
+
+## `create_vocabulary_entry` (write)
+
+Adds an entry to a vocabulary, as the typed tool does.
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `organization_id` (string), `vocabulary*` (string), `owner_id` (string), `fields*` (object)
 
 ## `decide_change_request` (approval)
 
@@ -177,6 +193,14 @@ Toolset: `requirements`
 
 Parameters: `project_id` (string), `component_id*` (string)
 
+## `delete_record_part` (write)
+
+Removes a part from a record, such as a lane from a workflow or a link between two records. The typed tool's rules apply: a part that others depend on is refused with the reason.
+
+Toolset: `record_parts`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `part*` (string), `part_id*` (string), `record_id` (string)
+
 ## `delete_report_layout` (write)
 
 Deletes a layout the scope owns, with every version and the introduction/chapters/appendices written for it. Irreversible: confirm with the user first. (A layout a project only inherits is not deleted here.)
@@ -193,9 +217,17 @@ Toolset: `reports`
 
 Parameters: `snippet_id*` (string), `project_id` (string), `organization_id` (string)
 
+## `delete_vocabulary_entry` (write)
+
+Deletes an entry of a vocabulary. In a project, deleting an entry that is an organisation default hides it in that project (the vocabulary's restore change brings it back); an entry in use is refused with the reason.
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `organization_id` (string), `vocabulary*` (string), `entry_id*` (string), `owner_id` (string)
+
 ## `describe_record_type` (read)
 
-Describes one record type: what it is, and the fields of each operation and move as JSON Schema.
+Describes one record type: what it is, and the fields of each operation, move and part as JSON Schema.
 
 Toolset: `records`
 
@@ -232,6 +264,14 @@ Finds records of every type that carry some tags: "what is tagged `safety`?" wit
 Toolset: `requirements`
 
 Parameters: `project_id` (string), `tags*` (list[string]), `tag_mode` (string), `artefact_type` (string)
+
+## `find_tools` (read)
+
+Finds the tools of this connection that match words, and returns their definitions.
+
+Toolset: `projects`
+
+Parameters: `query*` (string), `limit` (integer)
 
 ## `format_report_layout_text` (read)
 
@@ -321,6 +361,14 @@ Toolset: `reports`
 
 Parameters: `project_id` (string), `record_type*` (string), `project_scope` (string), `tags` (list[string]), `tag_mode` (string)
 
+## `get_record_part` (read)
+
+Reads one part of a record, such as one review of a risk.
+
+Toolset: `record_parts`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `part*` (string), `part_id*` (string), `record_id` (string)
+
 ## `get_report_layout` (read)
 
 Reads a custom report layout with its tree (needs the layout-management permission for that scope).
@@ -376,6 +424,14 @@ Reads one saved report snippet with its blocks. Needs the layout-management perm
 Toolset: `reports`
 
 Parameters: `snippet_id*` (string), `project_id` (string), `organization_id` (string)
+
+## `get_setting` (read)
+
+Reads one setting, as the typed read does.
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `organization_id` (string), `setting*` (string), `target` (string), `filters` (object)
 
 ## `import_report_file` (write)
 
@@ -533,6 +589,14 @@ Toolset: `records`
 
 Parameters: `project_id` (string), `record_type*` (string), `record_id*` (string)
 
+## `list_record_parts` (read)
+
+Lists the parts of one kind that belong to a record: a workflow's versions, a stakeholder's relationships, an engagement's participants.
+
+Toolset: `record_parts`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `part*` (string), `record_id` (string), `filters` (object)
+
 ## `list_record_types` (read)
 
 Lists the record types of the project's modules that the generic record tools reach.
@@ -581,6 +645,14 @@ Toolset: `reports`
 
 Parameters: `project_id` (string), `organization_id` (string)
 
+## `list_reports` (read)
+
+Lists the reports the project's modules provide, each with the parameters `run_report` takes.
+
+Toolset: `module_reports`
+
+Parameters: `project_id` (string)
+
 ## `list_requirement_comments` (read)
 
 Lists the discussion thread on a requirement.
@@ -613,6 +685,14 @@ Toolset: `reports`
 
 Parameters: `project_id` (string), `organization_id` (string)
 
+## `list_settings` (read)
+
+Lists the settings of the project's and the organisation's modules that `get_setting` and `update_setting` reach: a policy, a scoring scheme, a module's configuration.
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `setting` (string)
+
 ## `list_stages` (read)
 
 Lists a project's stages, in order: the `target_stage_id` that `create_requirement` and `update_requirement` take.
@@ -628,6 +708,22 @@ Lists the tags a project offers and how new tags are treated.
 Toolset: `requirements`
 
 Parameters: `project_id` (string)
+
+## `list_vocabularies` (read)
+
+Lists the vocabularies (lists of named entries a project or organisation keeps: action types, risk types, stages, governance profiles) that `list_vocabulary_entries` and the entry tools reach.
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `vocabulary` (string)
+
+## `list_vocabulary_entries` (read)
+
+Lists the entries of one vocabulary, or reads one entry when `entry_id` is given and the vocabulary offers a read.
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `organization_id` (string), `vocabulary*` (string), `owner_id` (string), `entry_id` (string), `filters` (object)
 
 ## `make_requirement_alias_independent` (write)
 
@@ -749,6 +845,14 @@ Toolset: `reports`
 
 Parameters: `layout_id*` (string), `project_id` (string), `organization_id` (string), `include_children` (boolean), `project_ids` (list[string]), `variables` (object)
 
+## `run_report` (read)
+
+Runs one report of a module and returns it as data: its figures, tables and notes.
+
+Toolset: `module_reports`
+
+Parameters: `project_id` (string), `report*` (string), `parameters` (object)
+
 ## `run_report_pack` (write)
 
 Queues a report pack to be produced in the background as one zip, and returns the run to follow.
@@ -845,6 +949,14 @@ Toolset: `records`
 
 Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `record_id*` (string), `fields*` (object)
 
+## `update_record_part` (write)
+
+Edits a part of a record. A field you leave out keeps its value where the typed tool merges; the typed tool's description (in `describe_record_type`) says when it replaces instead.
+
+Toolset: `record_parts`
+
+Parameters: `project_id` (string), `organization_id` (string), `record_type*` (string), `part*` (string), `part_id*` (string), `record_id` (string), `fields*` (object)
+
 ## `update_report_layout` (write)
 
 Renames, re-describes or re-files a layout the scope owns (its tree is changed with `save_report_layout_version`).
@@ -868,6 +980,22 @@ Renames or re-describes a saved snippet the scope owns (its blocks do not change
 Toolset: `reports`
 
 Parameters: `snippet_id*` (string), `name` (string), `description` (string), `category` (string), `project_id` (string), `organization_id` (string)
+
+## `update_setting` (write)
+
+Changes one setting, as the typed tool does: its rights, locks and any enforcement by a governance profile apply (a locked value is refused with the reason).
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `organization_id` (string), `setting*` (string), `target` (string), `fields*` (object)
+
+## `update_vocabulary_entry` (write)
+
+Changes an entry of a vocabulary by one of its changes (for example `rename`, `move` or `update`).
+
+Toolset: `module_settings`
+
+Parameters: `project_id` (string), `organization_id` (string), `vocabulary*` (string), `entry_id*` (string), `change*` (string), `owner_id` (string), `fields` (object)
 
 ## `withdraw_record` (approval)
 

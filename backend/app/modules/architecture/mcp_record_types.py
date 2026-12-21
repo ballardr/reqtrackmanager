@@ -22,6 +22,7 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
         create_tool="create_element",
         update_tool="update_element",
         moves={"change_status": "change_element_status", "archive": "archive_element", "unarchive": "unarchive_element"},
+        retire_typed_tools=True,
     ),
     "architecture_connection": McpRecordType(
         label="Architecture connection",
@@ -30,12 +31,14 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
         create_tool="create_connection",
         update_tool="update_connection",
         moves={"change_status": "change_connection_status", "archive": "archive_connection", "unarchive": "unarchive_connection"},
+        retire_typed_tools=True,
     ),
     "architecture_diagram": McpRecordType(
         label="Architecture diagram",
         summary="A diagram that shows architecture elements and their connections.",
         list_tool="list_diagrams", get_tool="get_diagram",
         create_tool="create_diagram",
+        retire_typed_tools=True,
     ),
     "architecture_state_machine_diagram": McpRecordType(
         label="State machine diagram",
@@ -48,11 +51,13 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
             "archive": "archive_state_machine_diagram",
             "unarchive": "unarchive_state_machine_diagram",
         },
+        retire_typed_tools=True,
     ),
     "architecture_state": McpRecordType(
         label="Architecture state",
         summary="A state in a state machine diagram.",
         list_tool="list_states", get_tool="get_state",
         update_tool="update_state",
+        retire_typed_tools=True,
     ),
 }

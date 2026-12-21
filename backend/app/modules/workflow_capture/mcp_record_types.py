@@ -29,6 +29,7 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
             "archive": "archive_workflow",
             "unarchive": "unarchive_workflow",
         },
+        retire_typed_tools=True,
     ),
     "workflow_step": McpRecordType(
         label="Workflow step",
@@ -36,5 +37,6 @@ MCP_RECORD_TYPES: Mapping[str, McpRecordType] = {
         list_tool="list_steps", get_tool="get_step",
         update_tool="update_step",
         moves={"move": "move_step"},
+        retire_typed_tools=True,
     ),
 }

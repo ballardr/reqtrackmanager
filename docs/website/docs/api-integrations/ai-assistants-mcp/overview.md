@@ -85,7 +85,7 @@ Every connected AI loads every tool definition it is offered, which costs tokens
 | `stages` | Project stages, workflows and component statuses |
 | `actions` | Requirement actions and their types |
 | `access` | Permissions and custom roles |
-| `records` | The [generic record tools](#generic-record-tools). Included whenever a module toolset is selected |
+| `records`, `record_parts`, `module_settings`, `module_reports` | The [generic record tools](#generic-record-tools) and the [parts, settings, vocabularies and reports tools](#parts-settings-vocabularies-and-reports). Included whenever a module toolset is selected |
 | A module's key (for example `decisions`) | Every tool of that module |
 
 `all`, an empty value or no setting selects everything. A name that is not a toolset is an error that lists the valid names, so a misspelling does not silently hide tools. Names ignore case and surrounding spaces.
@@ -100,17 +100,18 @@ A **preset** names the toolsets for one kind of work. Choose one with the `X-Req
 
 | Preset | Selects | Tools |
 | --- | --- | --- |
-| `requirements` | Requirements, change requests, stages and actions | 107 |
-| `reporting` | Requirements and reports | 95 |
-| `governance` | Traceability, decisions and access | 109 |
-| `compliance` | Compliance | 103 |
-| `strategy` | Strategy, decisions and risks | 114 |
-| `stakeholders` | Stakeholders | 96 |
-| `feedback` | Product feedback and requirements | 105 |
-| `architecture` | Architecture | 74 |
-| `workflows` | Workflow capture | 66 |
+| `requirements` | Requirements, change requests, stages and actions | 97 |
+| `reporting` | Requirements and reports | 96 |
+| `governance` | Traceability, decisions and access | 54 |
+| `compliance` | Compliance | 93 |
+| `strategy` | Strategy and decisions | 35 |
+| `risk` | Risk management and decisions | 32 |
+| `stakeholders` | Stakeholders | 40 |
+| `feedback` | Product feedback and requirements | 97 |
+| `architecture` | Architecture | 46 |
+| `workflows` | Workflow capture | 46 |
 
-A client that stops at a tool count can declare its cap with the `X-Reqtrack-Tool-Cap` header or the `tool_cap` option (`/mcp?tool_cap=128`). A list longer than the cap is refused with an error that names the cap, the count and the presets, so tools never disappear without a message. The complete list is more than 600 tools (about 139,000 tokens of definitions), which is why a preset is the right start for any client with a cap.
+A client that stops at a tool count can declare its cap with the `X-Reqtrack-Tool-Cap` header or the `tool_cap` option (`/mcp?tool_cap=128`). A list longer than the cap is refused with an error that names the cap, the count and the presets, so tools never disappear without a message. The complete list is about 280 tools (about 68,000 tokens of definitions), which is why a preset is the right start for any client with a cap.
 
 ## Generic record tools
 
@@ -126,6 +127,21 @@ Nine tools in the `records` toolset reach the records of every module, each taki
 | `list_record_comments`, `add_record_comment` | Read and add comments |
 
 Each call runs the same operation the module's own tool runs, so the caller's role, the record's locks, approval separation, the AI-approval gate and the "via MCP" mark in the history are unchanged; a move into an approved state needs the same project and organisation opt-in. A field the type does not take, or a move it does not offer, is refused with the names it does. Requirements, change requests and actions keep their own tools.
+
+## Parts, settings, vocabularies and reports
+
+Four more families work like the record tools: each call runs the operation the module's own tool runs, with the caller's own rights, locks and AI-approval rules, and a name or value a family does not take is refused with the ones it does.
+
+| Family | Tools | Does |
+| --- | --- | --- |
+| Parts | `list_record_parts`, `get_record_part`, `create_record_part`, `update_record_part`, `delete_record_part` | Work with the rows a record owns (a workflow's lanes and steps, a risk's versions). `list_record_types` names each type's parts |
+| Settings | `list_settings`, `get_setting`, `update_setting` | Read and change a module's configuration for a project or organisation |
+| Vocabularies | `list_vocabularies`, `list_vocabulary_entries`, `create_vocabulary_entry`, `update_vocabulary_entry`, `delete_vocabulary_entry` | Work with a module's lists of choices (types, categories, action types). Deleting an organisation default in a project hides it there |
+| Reports | `list_reports`, `run_report` | List every module's reports with their parameters and run one |
+
+`find_tools` searches the tools on the connection by name and description, and the parts, settings, lists of choices and reports by name and summary, and returns the matches with what is needed to call them. It is always listed, so an assistant with a long list can find the call it needs.
+
+A module's reports, settings and lists of choices have no tool of their own: a description that points to one names the generic call (for example `get_setting` for the setting `risk_management.scoring_scheme`). The module's usage notes list what each generic call replaces.
 
 ## What a call returns and changes
 

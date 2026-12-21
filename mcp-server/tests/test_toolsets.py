@@ -23,6 +23,8 @@ import toolset_filter
 import toolsets
 from toolsets import (
     CORE_TOOLSETS,
+    GENERIC_TOOLS,
+    HAND_WRITTEN_KEPT_TYPED,
     HAND_WRITTEN_TOOLSETS,
     PRESET_TOOL_CAP,
     PRESETS,
@@ -108,7 +110,9 @@ def test_the_always_toolset_is_the_lookups_and_is_always_visible():
 
 
 def test_the_generic_record_tools_come_with_a_module_and_not_with_core_toolsets_alone():
-    assert [key for key, toolset in CORE_TOOLSETS.items() if toolset.with_modules] == ["records"]
+    assert [key for key, toolset in CORE_TOOLSETS.items() if toolset.with_modules] == [
+        "records", "record_parts", "module_settings", "module_reports",
+    ]
     assert not is_visible("records", frozenset({"reports", "stages"}), None)
     assert is_visible("records", frozenset({"reports", "alpha"}), None)
     assert is_visible("records", None, None)
@@ -136,6 +140,21 @@ def test_every_tool_written_in_the_server_has_a_known_toolset():
     assert set(HAND_WRITTEN_TOOLSETS.values()) <= set(CORE_TOOLSETS)
     if srv.MCP_WRITES_ENABLED:
         assert set(HAND_WRITTEN_TOOLSETS) <= written, sorted(set(HAND_WRITTEN_TOOLSETS) - written)
+
+
+def test_every_tool_written_in_the_server_is_a_generic_tool_or_kept_typed_with_a_reason():
+    written = set(HAND_WRITTEN_TOOLSETS)
+    kept = [name for names in HAND_WRITTEN_KEPT_TYPED.values() for name in names]
+    assert len(kept) == len(set(kept)), "a tool is kept typed for two reasons"
+    assert not set(kept) & GENERIC_TOOLS, "a generic tool is also kept typed"
+    assert written == set(kept) | GENERIC_TOOLS, sorted(written ^ (set(kept) | GENERIC_TOOLS))
+    assert all(reason.strip() for reason in HAND_WRITTEN_KEPT_TYPED)
+
+
+def test_the_generic_family_tools_are_in_the_toolsets_that_come_with_a_module():
+    for name in GENERIC_TOOLS - {"find_tools"}:
+        assert CORE_TOOLSETS[HAND_WRITTEN_TOOLSETS[name]].with_modules, name
+    assert HAND_WRITTEN_TOOLSETS["find_tools"] == "projects" and CORE_TOOLSETS["projects"].always
 
 
 def test_every_core_toolset_holds_a_tool_written_in_the_server_or_declared_in_the_backend():
@@ -222,7 +241,7 @@ async def test_no_selection_lists_every_tool(monkeypatch):
 async def test_the_header_selects_toolsets_and_keeps_the_lookups(monkeypatch):
     async with _serve(monkeypatch) as client:
         names = await (await _open(client, {"x-reqtrack-toolsets": "stages"})).names()
-        assert names == {"list_organizations", "list_projects", "get_project", "list_stages"}
+        assert names == {"list_organizations", "list_projects", "get_project", "find_tools", "list_stages"}
 
 
 @pytest.mark.asyncio

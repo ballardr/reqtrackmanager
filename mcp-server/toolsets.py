@@ -87,6 +87,25 @@ CORE_TOOLSETS: dict[str, Toolset] = {
             "creating, editing and moving a record, and its comments. Included whenever a module toolset is selected.",
             with_modules=True,
         ),
+        Toolset(
+            "record_parts",
+            "The child records of any record (a workflow's lanes, an engagement's participants, a risk's reviews) through "
+            "one set of tools that take the record type and the part. Included whenever a module toolset is selected.",
+            with_modules=True,
+        ),
+        Toolset(
+            "module_settings",
+            "A module's settings and policies, and its vocabularies (lists of named entries such as action types or "
+            "governance profiles), through two small sets of tools that take the key. Included whenever a module toolset "
+            "is selected.",
+            with_modules=True,
+        ),
+        Toolset(
+            "module_reports",
+            "The reports of every module through `list_reports` and `run_report`. Included whenever a module toolset is "
+            "selected.",
+            with_modules=True,
+        ),
     )
 }
 
@@ -120,9 +139,10 @@ PRESETS: dict[str, Preset] = {
         ),
         Preset("compliance", "Standards, assessments, evidence and compliance reviews.", ("compliance",)),
         Preset(
-            "strategy", "Strategies, pain points, guiding principles, open questions, decisions and risks.",
-            ("context_strategy", "decisions", "risk_management"),
+            "strategy", "Strategies, pain points, guiding principles, open questions and decisions.",
+            ("context_strategy", "decisions"),
         ),
+        Preset("risk", "Risks with their treatments and reviews, and the decisions about them.", ("risk_management", "decisions")),
         Preset("stakeholders", "Stakeholders, personas, needs, engagements and research findings.", ("stakeholders",)),
         Preset(
             "feedback", "Enhancement requests and their demand, with the requirements they become.",
@@ -136,13 +156,21 @@ PRESETS: dict[str, Preset] = {
 }
 
 _HAND_WRITTEN_BY_TOOLSET: dict[str, tuple[str, ...]] = {
-    "projects": ("list_organizations", "list_projects", "get_project"),
+    "projects": ("list_organizations", "list_projects", "get_project", "find_tools"),
     "access": ("list_permissions", "list_custom_roles", "get_custom_role"),
     "stages": ("list_stages",),
     "records": (
         "list_record_types", "describe_record_type", "list_records", "get_record", "create_record", "update_record",
         "transition_record", "list_record_comments", "add_record_comment",
     ),
+    "record_parts": (
+        "list_record_parts", "get_record_part", "create_record_part", "update_record_part", "delete_record_part",
+    ),
+    "module_settings": (
+        "list_settings", "get_setting", "update_setting", "list_vocabularies", "list_vocabulary_entries",
+        "create_vocabulary_entry", "update_vocabulary_entry", "delete_vocabulary_entry",
+    ),
+    "module_reports": ("list_reports", "run_report"),
     "changes": (
         "list_change_requests", "get_change_request", "preview_change_request_links", "list_change_request_votes",
         "list_change_request_tasks", "list_change_request_comments", "decide_change_request",
@@ -177,6 +205,68 @@ _HAND_WRITTEN_BY_TOOLSET: dict[str, tuple[str, ...]] = {
 #: The toolset of each tool written in `server.py`; a test fails for a registered tool with none.
 HAND_WRITTEN_TOOLSETS: dict[str, str] = {
     name: toolset for toolset, names in _HAND_WRITTEN_BY_TOOLSET.items() for name in names
+}
+
+
+#: The tools written in `server.py` that are the generic family tools: each serves every record type, part, setting,
+#: vocabulary or report that a module declares, so a module needs no tool of its own for them.
+GENERIC_TOOLS: frozenset[str] = frozenset(
+    name
+    for toolset in ("records", "record_parts", "module_settings", "module_reports")
+    for name in _HAND_WRITTEN_BY_TOOLSET[toolset]
+) | {"find_tools"}
+
+#: `{reason: tool names}` for the tools written in `server.py` that stay typed. A tool is typed only for a stated reason;
+#: a test fails for a hand-written tool that is neither generic nor listed here.
+HAND_WRITTEN_KEPT_TYPED: dict[str, tuple[str, ...]] = {
+    "A lookup every task starts with (the organisation, the project, the caller): always listed so no task needs a "
+    "family first.": ("list_organizations", "list_projects", "get_project"),
+    "Read-only reference data of the access-control model (the permission vocabulary, custom roles).": (
+        "list_permissions", "list_custom_roles", "get_custom_role",
+    ),
+    "A stage list, the read that the create and edit of a requirement's target stage names.": ("list_stages",),
+    "Change requests: each tool shapes its request (votes, tasks, proposed links, a decision) with the change request's own "
+    "approval workflow, and is hand-written, not a declared route.": (
+        "list_change_requests", "get_change_request", "preview_change_request_links", "list_change_request_votes",
+        "list_change_request_tasks", "list_change_request_comments", "decide_change_request",
+    ),
+    "Requirements: hand-written tools that check principals, resolve defaults and handle aliases before the route, with a "
+    "workflow of their own (approve, complete, aliases, history).": (
+        "list_requirements", "get_requirement", "get_requirement_history", "list_requirement_comments",
+        "create_requirement", "update_requirement", "approve_requirement", "complete_requirement",
+        "make_requirement_alias_independent", "promote_requirement_alias", "remove_requirement_alias",
+        "list_requirement_types",
+    ),
+    "The project's component and category structure: hand-written tools with their own placement and move rules.": (
+        "list_components", "create_component", "update_component", "move_component", "delete_component",
+        "list_categories", "create_category", "update_category", "move_category", "move_category_to_component",
+        "delete_category",
+    ),
+    "A verb that already serves every record type, naming the type as an argument (tags, outside references, links, "
+    "search, copy and the end states).": (
+        "list_tags", "get_artefact_tags", "add_artefact_tag", "remove_artefact_tag", "set_artefact_tags",
+        "find_artefacts_by_tag", "list_external_systems", "list_organization_external_systems",
+        "get_artefact_external_references", "find_artefacts_by_external_reference", "add_artefact_external_reference",
+        "update_artefact_external_reference", "remove_artefact_external_reference", "get_artefact_link_graph",
+        "list_artefact_link_types", "search_artefact_link_candidates", "list_artefact_link_browse",
+        "list_link_candidate_projects", "create_artefact_link", "delete_artefact_link", "search_records",
+        "get_record_by_code", "copy_record", "get_record_end_state", "withdraw_record", "archive_record",
+        "reinstate_record", "restart_record", "reopen_record",
+    ),
+    "The caller's own feeds across projects (notifications, reviews that are due).": (
+        "list_notifications", "list_my_reviews_due", "list_project_reviews_due",
+    ),
+    "The report designer: layouts, packs and snippets are documents with their own tree, versions, variables and text "
+    "form, and the record list report and custom report runs take the designer's own parameters.": (
+        "get_record_list_report", "list_report_layouts", "get_report_layout", "create_report_layout",
+        "update_report_layout", "delete_report_layout", "save_report_layout_version", "run_custom_report",
+        "get_report_layout_variables", "export_report_file", "import_report_file", "duplicate_report", "copy_reports",
+        "list_report_widgets", "list_report_packs", "get_report_pack_form", "preview_report_pack", "run_report_pack",
+        "get_report_run", "parse_report_layout_text", "format_report_layout_text", "list_report_snippets",
+        "apply_report_snippet", "check_report_snippet", "list_saved_report_snippets", "get_saved_report_snippet",
+        "save_report_snippet", "update_saved_report_snippet", "delete_saved_report_snippet",
+        "copy_saved_report_snippet", "set_saved_report_snippet_visibility",
+    ),
 }
 
 

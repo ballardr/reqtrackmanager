@@ -19,7 +19,7 @@ from app.modules.registry import (
     build_mcp_record_type_manifest,
     build_mcp_tool_manifest,
 )
-from app.services.mcp_core_tools import build_core_mcp_tool_manifest
+from app.services.mcp_core_tools import build_core_mcp_record_type_manifest, build_core_mcp_tool_manifest
 from tests.conftest import auth_headers
 
 TOOLSETS_FILE = Path(__file__).resolve().parents[2] / "mcp-server" / "toolsets.py"
@@ -130,10 +130,13 @@ def test_a_type_that_retires_its_typed_tools_unlists_them_and_the_others_stay_li
     definition = next(d for d in registry.get_module_registry().values() if d.mcp_record_types)
     record_type, declared = next(iter(definition.mcp_record_types.items()))
     assert not declared.retire_typed_tools or all(not t.listed for t in build_mcp_tool_manifest() if t.record_type == record_type)
+    modules = registry.get_module_registry()
     for tool in build_mcp_tool_manifest():
-        belongs = tool.record_type != ""
-        retiring = belongs and registry.get_module_registry()[tool.toolset].mcp_record_types[tool.record_type].retire_typed_tools
-        assert tool.listed == (not retiring)
+        retiring = False
+        if tool.record_type:
+            retiring = modules[tool.toolset].mcp_record_types[tool.record_type].retire_typed_tools
+        retired_by_family = tool.family in ("part", "setting", "vocabulary", "report") and not tool.listed
+        assert tool.listed == (not retiring and not retired_by_family)
 
 
 def test_the_record_type_endpoint_lists_the_resolved_types_and_needs_a_signed_in_caller(client, admin_token):
@@ -141,7 +144,7 @@ def test_the_record_type_endpoint_lists_the_resolved_types_and_needs_a_signed_in
     response = client.get("/api/v1/system/modules/mcp-record-types", headers=auth_headers(admin_token))
     assert response.status_code == 200
     by_type = {entry["record_type"]: entry for entry in response.json()}
-    assert {item.record_type for item in build_mcp_record_type_manifest()} == set(by_type)
+    assert {item.record_type for item in (*build_core_mcp_record_type_manifest(), *build_mcp_record_type_manifest())} == set(by_type)
     risk = by_type["risk"]
     assert risk["module"] == "risk_management" and risk["id_param"] == "risk_id"
     assert risk["operations"]["list"] == "risk_management_list_risks" and risk["moves"] == {"transition": "risk_management_transition_risk"}
@@ -151,7 +154,8 @@ def test_the_tool_endpoint_carries_each_tools_record_type_and_whether_it_is_list
     response = client.get("/api/v1/system/modules/mcp-tools", headers=auth_headers(admin_token))
     by_name = {entry["name"]: entry for entry in response.json()}
     entry = by_name["risk_management_get_risk"]
-    assert entry["record_type"] == "risk" and entry["record_operation"] == "get" and entry["listed"] is True
+    retires = registry.get_module_registry()["risk_management"].mcp_record_types["risk"].retire_typed_tools
+    assert entry["record_type"] == "risk" and entry["record_operation"] == "get" and entry["listed"] is (not retires)
     assert by_name["risk_management_list_risk_versions"]["record_type"] == ""
 
 

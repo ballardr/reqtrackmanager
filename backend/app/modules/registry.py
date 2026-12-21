@@ -23,7 +23,7 @@ from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, S
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, Protocol
 
 from fastapi import APIRouter
 from sqlalchemy import select
@@ -548,6 +548,10 @@ class ResolvedMcpTool:
     record_type: str = ""
     record_operation: str = ""
     listed: bool = True
+    family: str = ""
+    family_key: str = ""
+    family_operation: str = ""
+    kept_reason: str = ""
 
 
 #: The operations of a record type that the generic record tools reach, besides its named moves.
@@ -590,6 +594,8 @@ class McpRecordType:
             `PUT` or `PATCH` with one record identifier.
         retire_typed_tools: Whether the typed tools named here are left out of the published tool list, so the generic
             tools are the only way in. They stay in the registry: the generic tools call them.
+        parts: `{part key: McpPart}`: the record's child records (steps, ports, treatments), reached through the generic
+            record part tools. A type that has parts and no tool of its own for the record itself declares only these.
     """
 
     label: str
@@ -601,6 +607,130 @@ class McpRecordType:
     list_comments_tool: str = ""
     add_comment_tool: str = ""
     moves: Mapping[str, str] = field(default_factory=dict)
+    retire_typed_tools: bool = False
+    parts: Mapping[str, McpPart] = field(default_factory=dict)
+
+
+#: The operations of a record part that the generic part tools reach, and the HTTP methods each may use.
+MCP_PART_OPERATIONS: tuple[str, ...] = ("list", "get", "create", "update", "delete")
+_PART_OPERATION_METHODS: dict[str, tuple[str, ...]] = {
+    "list": ("GET",), "get": ("GET",), "create": ("POST",), "update": ("PUT", "PATCH"), "delete": ("DELETE", "POST"),
+}
+#: The operations that act on no single part, so their tool takes at most the parent record's identifier.
+_PART_OPERATIONS_WITHOUT_PART = ("list", "create")
+#: The operations of a setting, and of a vocabulary, with the methods each may use.
+_SETTING_OPERATION_METHODS: dict[str, tuple[str, ...]] = {"get": ("GET",), "update": ("PUT", "PATCH", "POST")}
+_VOCABULARY_OPERATION_METHODS: dict[str, tuple[str, ...]] = {
+    "list": ("GET",), "get": ("GET",), "create": ("POST",), "delete": ("DELETE", "POST"),
+}
+_VOCABULARY_CHANGE_METHODS: tuple[str, ...] = ("PUT", "PATCH", "POST")
+
+
+@dataclass(frozen=True)
+class McpPart:
+    """Declares one kind of child record of a record type (a workflow's steps, an element's ports, a risk's
+    treatments), reached through the generic record part tools (`list_record_parts`, `get_record_part`,
+    `create_record_part`, `update_record_part`, `delete_record_part`), by naming tools the module already declares.
+
+    As for `McpRecordType`, the generic tool calls the named tool's own route, so rights, locks, approval gates and the
+    "via MCP" mark are the typed tool's. An operation the part has no tool for is left out and the generic tool says so.
+
+    Attributes:
+        label: The part's name as a person reads it (sentence case, singular), for example `Step`.
+        summary: One sentence saying what the part is.
+        list_tool: Local name of the tool listing a record's parts (a `GET` taking at most the parent record's identifier).
+        get_tool: Local name of the tool reading one part (a `GET` naming the part's identifier).
+        create_tool: Local name of the tool adding a part (a `POST` taking at most the parent record's identifier).
+        update_tool: Local name of the tool editing a part (a `PUT` or `PATCH` naming the part's identifier).
+        delete_tool: Local name of the tool removing a part (a `DELETE`, or a `POST` that removes, naming the part's
+            identifier).
+        retire_typed_tools: Whether the typed tools named here are left out of the published list, as for a record type.
+    """
+
+    label: str
+    summary: str
+    list_tool: str = ""
+    get_tool: str = ""
+    create_tool: str = ""
+    update_tool: str = ""
+    delete_tool: str = ""
+    retire_typed_tools: bool = False
+
+
+def with_mcp_parts(
+    record_types: Mapping[str, McpRecordType], parts: Mapping[str, Mapping[str, McpPart]],
+) -> dict[str, McpRecordType]:
+    """Adds each record type's parts to a module's record type declarations.
+
+    A type that has parts and no declaration of its own becomes a declaration of only its parts, which the generic part
+    tools reach and the generic record tools do not list.
+
+    Args:
+        record_types: The module's `{artefact type: McpRecordType}`.
+        parts: `{artefact type: {part key: McpPart}}`.
+
+    Returns:
+        The declarations with `parts` set.
+    """
+    merged = dict(record_types)
+    for record_type, record_parts in parts.items():
+        existing = merged.get(record_type) or McpRecordType(label=record_type.replace("_", " ").capitalize(), summary="")
+        merged[record_type] = replace(existing, parts=dict(record_parts))
+    return merged
+
+
+@dataclass(frozen=True)
+class McpSetting:
+    """Declares one group of settings of a project or an organisation (a policy, a scoring scheme, a module's
+    configuration), reached through `list_settings`, `get_setting` and `update_setting`, by naming the tools that read
+    and change it.
+
+    Attributes:
+        label: The setting group's name as a person reads it (sentence case), for example `Baseline policy`.
+        summary: One sentence saying what it controls.
+        get_tool: Local name of the tool reading it (a `GET`).
+        update_tool: Local name of the tool changing it (a `PUT`, `PATCH` or `POST`). The one identifier both tools share
+            (a governance profile's) is the generic tools' `target`; any other identifier a tool takes (a record type's
+            key) is a field of the update.
+        retire_typed_tools: Whether the typed tools named here are left out of the published list.
+    """
+
+    label: str
+    summary: str
+    get_tool: str = ""
+    update_tool: str = ""
+    retire_typed_tools: bool = False
+
+
+@dataclass(frozen=True)
+class McpVocabulary:
+    """Declares one list of named entries a project or organisation maintains (action types, risk types, relationship
+    kinds), reached through `list_vocabularies`, `list_vocabulary_entries`, `create_vocabulary_entry`,
+    `update_vocabulary_entry` and `delete_vocabulary_entry`, by naming the tools that serve it.
+
+    Deleting an entry that is an organisation default hides it in the project and restoring brings it back, as the
+    typed delete and restore tools do; the generic tools add no rule of their own.
+
+    Attributes:
+        label: The vocabulary's name as a person reads it, for example `Action types`.
+        summary: One sentence saying what the entries are for.
+        list_tool: Local name of the tool listing the entries (a `GET` taking at most the owner's identifier besides the
+            scope: a vocabulary kept per governance profile has the profile's).
+        get_tool: Local name of the tool reading one entry (a `GET` naming the entry's identifier).
+        create_tool: Local name of the tool adding one (a `POST` taking at most the owner's identifier).
+        changes: `{change name: tool}` for the ways an entry is changed (`rename`, `move`, `update`, `restore`), each a
+            `PUT`, `PATCH` or `POST` naming the entry's identifier.
+        delete_tool: Local name of the tool deleting (or hiding) an entry, naming the entry's identifier.
+        retire_typed_tools: Whether the typed tools named here are left out of the published list.
+    """
+
+    label: str
+    summary: str
+    list_tool: str = ""
+    get_tool: str = ""
+    create_tool: str = ""
+    changes: Mapping[str, str] = field(default_factory=dict)
+    delete_tool: str = ""
     retire_typed_tools: bool = False
 
 
@@ -627,6 +757,112 @@ class ResolvedMcpRecordType:
     id_param: str
     operations: dict[str, str]
     moves: dict[str, str]
+
+
+@dataclass(frozen=True)
+class ResolvedMcpPart:
+    """One kind of record part the generic part tools reach, after verification.
+
+    Attributes:
+        record_type: The owning record type's key.
+        part: The part's key within the record type.
+        module: The declaring module's key (its toolset).
+        label: As `McpPart.label`.
+        summary: As `McpPart.summary`.
+        parent_param: The name the parent record's identifier has in the tools' paths, `""` when no tool takes it.
+        id_param: The name the part's identifier has in the tools' paths, `""` for a part with only list and create.
+        operations: Maps `list`, `get`, `create`, `update` and `delete` to the published tool names that serve each.
+    """
+
+    record_type: str
+    part: str
+    module: str
+    label: str
+    summary: str
+    parent_param: str
+    id_param: str
+    operations: dict[str, str]
+
+
+@dataclass(frozen=True)
+class ResolvedMcpSetting:
+    """One setting group the generic setting tools reach, after verification.
+
+    Attributes:
+        setting: The setting's key, unique across modules (`<module>.<key>`).
+        module: The declaring module's key.
+        label: As `McpSetting.label`.
+        summary: As `McpSetting.summary`.
+        scope: `project` or `organization`, read from the tools' paths.
+        id_param: The name of the one identifier the tools take besides the scope, `""` when there is none.
+        operations: Maps `get` and `update` to the published tool names.
+    """
+
+    setting: str
+    module: str
+    label: str
+    summary: str
+    scope: str
+    id_param: str
+    operations: dict[str, str]
+
+
+@dataclass(frozen=True)
+class ResolvedMcpVocabulary:
+    """One vocabulary the generic vocabulary tools reach, after verification.
+
+    Attributes:
+        vocabulary: The vocabulary's key, unique across modules (`<module>.<key>`).
+        module: The declaring module's key.
+        label: As `McpVocabulary.label`.
+        summary: As `McpVocabulary.summary`.
+        scope: `project` or `organization`, read from the tools' paths.
+        owner_param: The name the owner's identifier has in the tools' paths (a governance profile's), `""` when none.
+        id_param: The name the entry's identifier has in the tools' paths, `""` when the vocabulary has no get, change or delete.
+        operations: Maps `list`, `get`, `create` and `delete` to the published tool names.
+        changes: Maps each change name to the published tool name.
+    """
+
+    vocabulary: str
+    module: str
+    label: str
+    summary: str
+    scope: str
+    owner_param: str
+    id_param: str
+    operations: dict[str, str]
+    changes: dict[str, str]
+
+
+@dataclass(frozen=True)
+class ResolvedMcpReport:
+    """One report the generic report tools run, after verification: a report definition whose generated tool resolved.
+
+    Attributes:
+        report: The report's key, unique across modules (`<module>.<slug>`).
+        module: The declaring module's key.
+        title: The report's title.
+        description: One line saying what it shows.
+        tool: The published name of the tool that runs it.
+        params: The report's parameters (the tool's own, without the project).
+    """
+
+    report: str
+    module: str
+    title: str
+    description: str
+    tool: str
+    params: list[dict]
+
+
+@dataclass(frozen=True)
+class McpFamilyManifest:
+    """Everything the generic tools of the families beside the record tools reach: parts, settings, vocabularies and reports."""
+
+    parts: list[ResolvedMcpPart] = field(default_factory=list)
+    settings: list[ResolvedMcpSetting] = field(default_factory=list)
+    vocabularies: list[ResolvedMcpVocabulary] = field(default_factory=list)
+    reports: list[ResolvedMcpReport] = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -1027,8 +1263,37 @@ def _apply_id_sources(definition: ModuleDefinition, tools: list[ResolvedMcpTool]
             param["description"] = f"{param['description'].rstrip()} Find it with `{lister}`.".strip()
 
 
+class McpFamilyOwner(Protocol):
+    """What the family resolution reads of a declaring owner: a module (`ModuleDefinition`) or the core tools
+    (`services.mcp_core_tools`)."""
+
+    @property
+    def key(self) -> str: ...
+    @property
+    def artefact_types(self) -> Collection[str]: ...
+    @property
+    def mcp_record_types(self) -> Mapping[str, McpRecordType]: ...
+    @property
+    def mcp_settings(self) -> Mapping[str, McpSetting]: ...
+    @property
+    def mcp_vocabularies(self) -> Mapping[str, McpVocabulary]: ...
+    @property
+    def mcp_kept_typed(self) -> Mapping[str, tuple[str, ...]]: ...
+    @property
+    def mcp_retire_report_tools(self) -> bool: ...
+
+
+#: The owner key of the core tools, whose published names carry no module prefix.
+MCP_CORE_OWNER = "core"
+
+
+def mcp_name_prefix(owner: McpFamilyOwner) -> str:
+    """The prefix of a tool's published name: the module key and an underscore, none for the core tools."""
+    return "" if owner.key == MCP_CORE_OWNER else f"{owner.key}_"
+
+
 def _resolve_record_types(
-    definition: ModuleDefinition, tools: list[ResolvedMcpTool],
+    definition: McpFamilyOwner, tools: list[ResolvedMcpTool],
 ) -> tuple[list[ResolvedMcpTool], list[ResolvedMcpRecordType]]:
     """Verifies a module's `mcp_record_types` against its resolved tools and marks the tools they use.
 
@@ -1052,8 +1317,10 @@ def _resolve_record_types(
         if problem is not None:
             logger.warning("Module %r's MCP record type %r is excluded: %s", definition.key, record_type, problem)
             continue
+        if not any((declared.list_tool, declared.get_tool, declared.create_tool, declared.update_tool, *declared.moves.values())):
+            continue  # only parts: `_resolve_families` reads them
         named: dict[str, str] = {
-            operation: f"{definition.key}_{local}"
+            operation: f"{mcp_name_prefix(definition)}{local}"
             for operation, local in (
                 ("list", declared.list_tool), ("get", declared.get_tool),
                 ("create", declared.create_tool), ("update", declared.update_tool),
@@ -1061,7 +1328,7 @@ def _resolve_record_types(
             )
             if local
         }
-        moves = {move: f"{definition.key}_{local}" for move, local in declared.moves.items()}
+        moves = {move: f"{mcp_name_prefix(definition)}{local}" for move, local in declared.moves.items()}
         id_params = {
             param["name"] for name in (*named.values(), *moves.values()) for param in by_name[name].params
             if param["in"] == "path" and param["required"] and param["name"] not in MCP_SCOPE_ID_PARAMS
@@ -1080,7 +1347,7 @@ def _resolve_record_types(
 
 
 def _record_type_problem(
-    definition: ModuleDefinition, record_type: str, declared: McpRecordType, by_name: dict[str, ResolvedMcpTool],
+    definition: McpFamilyOwner, record_type: str, declared: McpRecordType, by_name: dict[str, ResolvedMcpTool],
 ) -> str | None:
     """Why a record type declaration cannot be resolved, or `None` when it can.
 
@@ -1101,14 +1368,14 @@ def _record_type_problem(
         ("add_comment", declared.add_comment_tool),
         *((f"move {move!r}", local) for move, local in declared.moves.items()),
     )
-    if not any(local for _, local in operations):
+    if not any(local for _, local in operations) and not declared.parts:
         return "it names no tool"
     seen: set[str] = set()
     id_names: set[str] = set()
     for operation, local in operations:
         if not local:
             continue
-        tool = by_name.get(f"{definition.key}_{local}")
+        tool = by_name.get(f"{mcp_name_prefix(definition)}{local}")
         if tool is None:
             return f"the tool {local!r} for {operation} is not a resolved tool of the module"
         if tool.name in seen:
@@ -1133,6 +1400,380 @@ def _record_type_problem(
     return None
 
 
+def _identifiers_of(tool: ResolvedMcpTool) -> set[str]:
+    """The path identifiers of a tool other than the scope (`project_id`, `organization_id`)."""
+    return {param["name"] for param in tool.params if param["in"] == "path" and param["name"] not in MCP_SCOPE_ID_PARAMS}
+
+
+def _scope_of(tool: ResolvedMcpTool) -> str:
+    """`project` or `organization`, from the scope identifier in the tool's path."""
+    return "project" if "{project_id}" in tool.path_template else "organization"
+
+
+def _part_problem(
+    definition: McpFamilyOwner, declared: McpPart, by_name: dict[str, ResolvedMcpTool],
+) -> tuple[str | None, str, str, dict[str, str]]:
+    """Verifies one record part declaration.
+
+    Args:
+        definition: The declaring module.
+        declared: The declaration.
+        by_name: The module's resolved tools by published name.
+
+    Returns:
+        `(problem, parent_param, id_param, operations)`: a sentence naming the first problem, or `None`; the parent
+        record's identifier name in the tools' paths (`""` when none takes it); the part's identifier name; and the
+        published tool name of each operation the part declares.
+    """
+    locals_ = (
+        ("list", declared.list_tool), ("get", declared.get_tool), ("create", declared.create_tool),
+        ("update", declared.update_tool), ("delete", declared.delete_tool),
+    )
+    named = {operation: f"{mcp_name_prefix(definition)}{local}" for operation, local in locals_ if local}
+    if not named:
+        return "it names no tool", "", "", {}
+    if len(set(named.values())) != len(named):
+        return "a tool is named for more than one operation", "", "", {}
+    parent_ids: set[str] = set()
+    part_candidates: list[set[str]] = []
+    for operation, name in named.items():
+        tool = by_name.get(name)
+        if tool is None:
+            return f"the tool {name!r} for {operation} is not a resolved tool of the module", "", "", {}
+        if tool.method not in _PART_OPERATION_METHODS[operation]:
+            return f"{operation} uses {tool.method}, which must be one of {', '.join(_PART_OPERATION_METHODS[operation])}", "", "", {}
+        identifiers = _identifiers_of(tool)
+        if operation in _PART_OPERATIONS_WITHOUT_PART:
+            if len(identifiers) > 1:
+                return f"{operation} takes {len(identifiers)} identifiers; it takes at most the parent record's", "", "", {}
+            parent_ids |= identifiers
+        else:
+            part_candidates.append(identifiers)
+    if len(parent_ids) > 1:
+        return f"its list and create tools name different parent identifiers ({', '.join(sorted(parent_ids))})", "", "", {}
+    parent = next(iter(parent_ids), "")
+    id_names: set[str] = set()
+    for identifiers in part_candidates:
+        own = identifiers - {parent}
+        if len(own) != 1 or len(identifiers) > 2:
+            return "a tool on one part must name exactly one identifier besides the parent record's", "", "", {}
+        id_names |= own
+    if len(id_names) > 1:
+        return f"its tools name more than one part identifier ({', '.join(sorted(id_names))})", "", "", {}
+    return None, parent, next(iter(id_names), ""), named
+
+
+def _setting_problem(
+    definition: McpFamilyOwner, declared: McpSetting, by_name: dict[str, ResolvedMcpTool],
+) -> tuple[str | None, str, str, dict[str, str]]:
+    """Verifies one setting declaration; returns `(problem, scope, id_param, operations)` as `_part_problem` does."""
+    named = {
+        operation: f"{mcp_name_prefix(definition)}{local}"
+        for operation, local in (("get", declared.get_tool), ("update", declared.update_tool)) if local
+    }
+    if not named:
+        return "it names no tool", "", "", {}
+    scopes: set[str] = set()
+    shared: set[str] | None = None
+    for operation, name in named.items():
+        tool = by_name.get(name)
+        if tool is None:
+            return f"the tool {name!r} for {operation} is not a resolved tool of the module", "", "", {}
+        if tool.method not in _SETTING_OPERATION_METHODS[operation]:
+            return f"{operation} uses {tool.method}, which must be one of {', '.join(_SETTING_OPERATION_METHODS[operation])}", "", "", {}
+        scopes.add(_scope_of(tool))
+        identifiers = _identifiers_of(tool)
+        shared = identifiers if shared is None else shared & identifiers
+    if len(scopes) > 1:
+        return "its tools differ in scope (project and organisation)", "", "", {}
+    if shared is not None and len(shared) > 1:
+        return f"its tools share more than one identifier ({', '.join(sorted(shared))})", "", "", {}
+    return None, next(iter(scopes)), next(iter(shared or ()), ""), named
+
+
+def _vocabulary_problem(
+    definition: McpFamilyOwner, declared: McpVocabulary, by_name: dict[str, ResolvedMcpTool],
+) -> tuple[str | None, str, str, str, dict[str, str], dict[str, str]]:
+    """Verifies one vocabulary declaration.
+
+    Returns:
+        `(problem, scope, owner_param, id_param, operations, changes)`: a sentence naming the first problem, or `None`;
+        `project` or `organization`; the owner's identifier name (taken by list and create) and the entry's (taken by
+        get, change and delete); the published tool names of the operations and of the changes.
+    """
+    prefix = mcp_name_prefix(definition)
+    named = {
+        operation: f"{prefix}{local}"
+        for operation, local in (
+            ("list", declared.list_tool), ("get", declared.get_tool), ("create", declared.create_tool),
+            ("delete", declared.delete_tool),
+        )
+        if local
+    }
+    changes = {change: f"{prefix}{local}" for change, local in declared.changes.items() if local}
+    bad: tuple[str | None, str, str, str, dict[str, str], dict[str, str]]
+    bad = ("", "", "", "", {}, {})
+    if not named and not changes:
+        return ("it names no tool", *bad[1:])
+    names = [*named.items(), *((f"change {change!r}", name) for change, name in changes.items())]
+    if len({name for _, name in names}) != len(names):
+        return ("a tool is named for more than one operation", *bad[1:])
+    scopes: set[str] = set()
+    owners: set[str] = set()
+    entry_candidates: list[set[str]] = []
+    for operation, name in names:
+        tool = by_name.get(name)
+        if tool is None:
+            return (f"the tool {name!r} for {operation} is not a resolved tool of the module", *bad[1:])
+        allowed = _VOCABULARY_OPERATION_METHODS.get(operation, _VOCABULARY_CHANGE_METHODS)
+        if tool.method not in allowed:
+            return (f"{operation} uses {tool.method}, which must be one of {', '.join(allowed)}", *bad[1:])
+        scopes.add(_scope_of(tool))
+        identifiers = _identifiers_of(tool)
+        if operation in ("list", "create"):
+            if len(identifiers) > 1:
+                return (f"{operation} takes {len(identifiers)} identifiers; it takes at most the owner's", *bad[1:])
+            owners |= identifiers
+        else:
+            entry_candidates.append(identifiers)
+    if len(scopes) > 1:
+        return ("its tools differ in scope (project and organisation)", *bad[1:])
+    if len(owners) > 1:
+        return (f"its list and create tools name different owner identifiers ({', '.join(sorted(owners))})", *bad[1:])
+    owner = next(iter(owners), "")
+    entries: set[str] = set()
+    for identifiers in entry_candidates:
+        own = identifiers - {owner}
+        if len(own) != 1 or len(identifiers) > 2:
+            return ("a tool on one entry must name exactly one identifier besides the owner's", *bad[1:])
+        entries |= own
+    if len(entries) > 1:
+        return (f"its tools name more than one entry identifier ({', '.join(sorted(entries))})", *bad[1:])
+    return None, next(iter(scopes)), owner, next(iter(entries), ""), named, changes
+
+
+def _mark(marked: dict[str, ResolvedMcpTool], tool: ResolvedMcpTool, family: str, key: str, operation: str, retire: bool) -> None:
+    """Records that a family serves `tool`, unlisting it when the family retires its typed tools.
+
+    Raises:
+        ValueError: A second family claims a tool already served by another (a tool belongs to one family).
+    """
+    current = marked.get(tool.name, tool)
+    if current.family and (current.family, current.family_key) != (family, key):
+        raise ValueError(f"The tool {tool.name!r} is claimed by {current.family} {current.family_key!r} and by {family} {key!r}.")
+    marked[tool.name] = replace(
+        current, family=family, family_key=key, family_operation=operation, listed=current.listed and not retire,
+    )
+
+
+_GENERIC_RECORD_TOOLS: dict[str, str] = {
+    "list": "list_records", "get": "get_record", "create": "create_record", "update": "update_record",
+    "list_comments": "list_record_comments", "add_comment": "add_record_comment",
+}
+_GENERIC_PART_TOOLS: dict[str, str] = {
+    "list": "list_record_parts", "get": "get_record_part", "create": "create_record_part", "update": "update_record_part",
+    "delete": "delete_record_part",
+}
+_GENERIC_VOCABULARY_TOOLS: dict[str, str] = {
+    "list": "list_vocabulary_entries", "get": "list_vocabulary_entries", "create": "create_vocabulary_entry",
+    "delete": "delete_vocabulary_entry",
+}
+_GENERIC_SETTING_TOOLS: dict[str, str] = {"get": "get_setting", "update": "update_setting"}
+
+
+def generic_call_text(tool: ResolvedMcpTool) -> str:
+    """The generic call that stands for a typed tool a family serves, as it is written in a description.
+
+    Args:
+        tool: A tool with a family.
+
+    Returns:
+        For example ``list_vocabulary_entries` for vocabulary `risk_management.risk_types``; an empty string for a tool
+        no generic tool stands for (kept typed).
+    """
+    key, operation = tool.family_key, tool.family_operation
+    if tool.family == "record":
+        move = operation.removeprefix("move:") if operation.startswith("move:") else ""
+        operation = "" if move else operation
+        name = _GENERIC_RECORD_TOOLS.get(operation)
+        return f"`{name}` for record type `{key}`" if name else f"`transition_record` (move `{move}`) for record type `{key}`"
+    if tool.family == "part":
+        record_type, _, part = key.partition(".")
+        return f"`{_GENERIC_PART_TOOLS.get(operation, 'list_record_parts')}` for record type `{record_type}`, part `{part}`"
+    if tool.family == "setting":
+        return f"`{_GENERIC_SETTING_TOOLS.get(operation, 'get_setting')}` for setting `{key}`"
+    if tool.family == "vocabulary":
+        name = _GENERIC_VOCABULARY_TOOLS.get(operation, "update_vocabulary_entry")
+        return f"`{name}` for vocabulary `{key}`"
+    if tool.family == "report":
+        return f"`run_report` for report `{key}`"
+    return ""
+
+
+def generic_reference_rewriter(tools: list[ResolvedMcpTool]) -> Callable[[str], str]:
+    """A function that rewrites each backticked name of a retired typed tool in a text to the generic call that replaces it.
+
+    Args:
+        tools: The core and module tools, with their families and `listed` flags resolved.
+
+    Returns:
+        The rewriting function; it returns its argument unchanged when no tool is retired.
+    """
+    replacements = {f"`{tool.name}`": generic_call_text(tool) for tool in tools if not tool.listed and tool.family}
+    replacements = {name: text for name, text in replacements.items() if text}
+    if not replacements:
+        return lambda text: text
+    pattern = re.compile("|".join(re.escape(name) for name in sorted(replacements, key=len, reverse=True)))
+    return lambda text: pattern.sub(lambda match: replacements[match.group(0)], text) if text else text
+
+
+def point_to_generic_tools(tools: list[ResolvedMcpTool]) -> list[ResolvedMcpTool]:
+    """Rewrites every mention of a retired typed tool in a tool's descriptions to the generic call that replaces it.
+
+    A description such as "Find it with `risk_management_list_risk_types`" would otherwise send a client to a tool the
+    published list omits. Only a name in backticks is rewritten, in the tool's description and in each
+    parameter's description; a retired tool's own text is rewritten too, because the generic tools describe a record
+    type's fields from it.
+
+    Args:
+        tools: The core and module tools, with their families and `listed` flags resolved.
+
+    Returns:
+        The same tools with their references rewritten.
+    """
+    rewrite = generic_reference_rewriter(tools)
+    result: list[ResolvedMcpTool] = []
+    for tool in tools:
+        params = [{**param, "description": rewrite(param["description"])} if "description" in param else param for param in tool.params]
+        result.append(replace(tool, description=rewrite(tool.description), params=params))
+    return result
+
+
+def _resolve_families(
+    definition: McpFamilyOwner, tools: list[ResolvedMcpTool],
+) -> tuple[list[ResolvedMcpTool], McpFamilyManifest]:
+    """Verifies a module's parts, settings, vocabularies and reports, marks the tools each family serves and classifies
+    the rest by `mcp_kept_typed`.
+
+    A declaration that does not verify is left out and logged; `backend/tests/test_mcp_families.py` fails for it. A tool
+    no family serves and no reason keeps `family == ""`, which the same test also fails.
+
+    Args:
+        definition: The module.
+        tools: The module's resolved tools after `_resolve_record_types`.
+
+    Returns:
+        The tools with `family`, `family_key`, `family_operation`, `kept_reason` and `listed` set, and the families.
+    """
+    by_name = {tool.name: tool for tool in tools}
+    marked: dict[str, ResolvedMcpTool] = {}
+    manifest = McpFamilyManifest()
+
+    def claim(family: str, key: str, named: Mapping[str, str], retire: bool) -> bool:
+        try:
+            for operation, name in named.items():
+                _mark(marked, by_name[name], family, key, operation, retire)
+        except ValueError as error:
+            logger.warning("Module %r's MCP %s %r is excluded: %s", definition.key, family, key, error)
+            return False
+        return True
+
+    for tool in tools:
+        if tool.record_type:
+            _mark(marked, tool, "record", tool.record_type, tool.record_operation, False)
+    for record_type, record in definition.mcp_record_types.items():
+        for part_key, part in record.parts.items():
+            problem, parent, id_param, named = _part_problem(definition, part, by_name)
+            if problem is not None:
+                logger.warning("Module %r's MCP part %r of %r is excluded: %s", definition.key, part_key, record_type, problem)
+            elif claim("part", f"{record_type}.{part_key}", named, part.retire_typed_tools):
+                manifest.parts.append(
+                    ResolvedMcpPart(
+                        record_type=record_type, part=part_key, module=definition.key, label=part.label, summary=part.summary,
+                        parent_param=parent, id_param=id_param, operations=named,
+                    )
+                )
+    for key, setting in definition.mcp_settings.items():
+        problem, scope, id_param, named = _setting_problem(definition, setting, by_name)
+        if problem is not None:
+            logger.warning("Module %r's MCP setting %r is excluded: %s", definition.key, key, problem)
+        elif claim("setting", f"{definition.key}.{key}", named, setting.retire_typed_tools):
+            manifest.settings.append(
+                ResolvedMcpSetting(
+                    setting=f"{definition.key}.{key}", module=definition.key, label=setting.label, summary=setting.summary,
+                    scope=scope, id_param=id_param, operations=named,
+                )
+            )
+    for key, vocabulary in definition.mcp_vocabularies.items():
+        problem, scope, owner, id_param, named, changes = _vocabulary_problem(definition, vocabulary, by_name)
+        if problem is not None:
+            logger.warning("Module %r's MCP vocabulary %r is excluded: %s", definition.key, key, problem)
+        elif claim(
+            "vocabulary", f"{definition.key}.{key}", {**named, **{f"change:{c}": n for c, n in changes.items()}},
+            vocabulary.retire_typed_tools,
+        ):
+            manifest.vocabularies.append(
+                ResolvedMcpVocabulary(
+                    vocabulary=f"{definition.key}.{key}", module=definition.key, label=vocabulary.label,
+                    summary=vocabulary.summary, scope=scope, owner_param=owner, id_param=id_param, operations=named,
+                    changes=changes,
+                )
+            )
+    for report in get_module_reports(definition.key):
+        name = f"{mcp_name_prefix(definition)}get_{report.slug.replace('-', '_')}_report"
+        report_tool = by_name.get(name)
+        if report_tool is None or not report_tool.path_template.endswith(f"/reports/{report.slug}"):
+            continue
+        if claim("report", f"{definition.key}.{report.slug}", {"run": name}, definition.mcp_retire_report_tools):
+            manifest.reports.append(
+                ResolvedMcpReport(
+                    report=f"{definition.key}.{report.slug}", module=definition.key, title=report.title,
+                    description=report.description, tool=name,
+                    params=[param for param in report_tool.params if param["name"] not in MCP_SCOPE_ID_PARAMS],
+                )
+            )
+    reasons = {f"{mcp_name_prefix(definition)}{local}": reason for reason, locals_ in definition.mcp_kept_typed.items() for local in locals_}
+    for name, reason in reasons.items():
+        kept_tool = marked.get(name) or by_name.get(name)
+        if kept_tool is None:
+            continue
+        if kept_tool.family:
+            logger.warning(
+                "Module %r keeps %r typed with a reason but %s %r also serves it", definition.key, name, kept_tool.family,
+                kept_tool.family_key,
+            )
+            continue
+        marked[name] = replace(kept_tool, family="kept_typed", kept_reason=reason)
+    return [marked.get(tool.name, tool) for tool in tools], manifest
+
+
+def resolve_mcp_families(
+    owner: McpFamilyOwner, tools: list[ResolvedMcpTool],
+) -> tuple[list[ResolvedMcpTool], list[ResolvedMcpRecordType], McpFamilyManifest]:
+    """Verifies an owner's record types, parts, settings, vocabularies and reports over its resolved tools and
+    classifies every tool.
+
+    Args:
+        owner: A module or the core declarations.
+        tools: The owner's resolved tools.
+
+    Returns:
+        The tools with their family set, the resolved record types and the other families.
+    """
+    marked, record_types = _resolve_record_types(owner, tools)
+    classified, families = _resolve_families(owner, marked)
+    return classified, record_types, families
+
+
+def build_mcp_family_manifest() -> McpFamilyManifest:
+    """The parts, settings, vocabularies and reports the generic tools reach, across the live registry.
+
+    Returns:
+        Every family member that passed verification, in registry then declaration order.
+    """
+    return _build_mcp_manifests()[2]
+
+
 def build_mcp_tool_manifest() -> list[ResolvedMcpTool]:
     """The verified manifest of every module-contributed MCP tool, as `_build_mcp_manifests` builds it.
 
@@ -1152,7 +1793,7 @@ def build_mcp_record_type_manifest() -> list[ResolvedMcpRecordType]:
     return _build_mcp_manifests()[1]
 
 
-def _build_mcp_manifests() -> tuple[list[ResolvedMcpTool], list[ResolvedMcpRecordType]]:
+def _build_mcp_manifests() -> tuple[list[ResolvedMcpTool], list[ResolvedMcpRecordType], McpFamilyManifest]:
     """Builds the verified manifest of every module-contributed MCP tool across
     the live registry: the list `GET /api/v1/system/modules/mcp-tools` returns
     and all `mcp-server` sees of a module's `mcp_tools`.
@@ -1179,6 +1820,7 @@ def _build_mcp_manifests() -> tuple[list[ResolvedMcpTool], list[ResolvedMcpRecor
     """
     resolved: list[ResolvedMcpTool] = []
     record_types: list[ResolvedMcpRecordType] = []
+    families = McpFamilyManifest()
     for definition in get_module_registry().values():
         if not definition.mcp_tools:
             continue
@@ -1239,10 +1881,14 @@ def _build_mcp_manifests() -> tuple[list[ResolvedMcpTool], list[ResolvedMcpRecor
             if resolved_tool is not None:
                 resolved.append(resolved_tool)
         _apply_id_sources(definition, resolved[first_of_module:])
-        marked_tools, module_record_types = _resolve_record_types(definition, resolved[first_of_module:])
-        resolved[first_of_module:] = marked_tools
+        classified, module_record_types, module_families = resolve_mcp_families(definition, resolved[first_of_module:])
+        resolved[first_of_module:] = classified
         record_types.extend(module_record_types)
-    return resolved, record_types
+        families.parts.extend(module_families.parts)
+        families.settings.extend(module_families.settings)
+        families.vocabularies.extend(module_families.vocabularies)
+        families.reports.extend(module_families.reports)
+    return resolved, record_types, families
 
 
 # --- Scoring schemes (generic scoring-matrix core) -----
@@ -3302,6 +3948,15 @@ class ModuleDefinition:
         no_mcp_record_type: `{type: reason}` for an artefact type the generic record tools do not reach: a record the typed
             tools address through more than one identifier (a part of another record), or one with no tool at all. A test
             fails for a type with neither an `mcp_record_types` entry nor a reason.
+        mcp_settings: `{key: McpSetting}`: the module's settings groups that `list_settings`, `get_setting` and
+            `update_setting` reach (`build_mcp_family_manifest`).
+        mcp_vocabularies: `{key: McpVocabulary}`: the module's entry lists that the generic vocabulary tools reach.
+        mcp_kept_typed: `{reason: local tool names}` for the tools no generic family serves. A tool is kept typed only
+            for a stated reason (a workflow with its own meaning, an analysis, a schema no generic tool can describe),
+            never because declaring it was awkward; `backend/tests/test_mcp_families.py` fails for a tool with neither a
+            family nor a reason here.
+        mcp_retire_report_tools: Whether the module's typed report tools are left out of the published list, so
+            `run_report` is the only way in (they stay callable through it).
         mcp_guidance: Markdown guidance for AI agents on this module's MCP tools,
             embedded in the generated `module-tools.md`; required when the module
             declares MCP tools. Omit per-tool parameter lists.
@@ -3381,6 +4036,10 @@ class ModuleDefinition:
     mcp_tools: tuple[McpToolDefinition, ...] = field(default=())
     mcp_record_types: Mapping[str, McpRecordType] = field(default_factory=dict)
     no_mcp_record_type: Mapping[str, str] = field(default_factory=dict)
+    mcp_settings: Mapping[str, McpSetting] = field(default_factory=dict)
+    mcp_vocabularies: Mapping[str, McpVocabulary] = field(default_factory=dict)
+    mcp_kept_typed: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+    mcp_retire_report_tools: bool = False
     mcp_guidance: str = ""
     mcp_id_sources: Mapping[str, str] = field(default_factory=dict)
     models_import_path: str | None = None

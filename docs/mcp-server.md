@@ -130,7 +130,7 @@ flowchart LR
 | `reports` | Report layouts, packs and snippets; running and exporting reports |
 | `stages` | Project stages |
 | `access` | Permissions and custom roles |
-| `records` | The generic record tools (see [Generic record tools](#generic-record-tools)). Included whenever a module toolset is selected, not with core toolsets alone |
+| `records`, `record_parts`, `module_settings`, `module_reports` | The generic tools (see [Generic record tools](#generic-record-tools) and [Generic family tools](#generic-family-tools)). Included whenever a module toolset is selected, not with core toolsets alone |
 | a module's key (for example `decisions`) | Every tool of that module |
 
 `all`, an empty value or no setting selects everything. A name that is not a toolset is an error that lists the valid names (so a misspelling does not silently hide tools); module names are checked once the server has read the module list. Names ignore case and surrounding spaces.
@@ -146,15 +146,16 @@ A **preset** names the toolsets for one kind of work, chosen with the `X-Reqtrac
 
 | Preset | Selects | Tools | Tokens (estimate) |
 | --- | --- | --- | --- |
-| `requirements` | `requirements`, `changes`, `stages`, `actions` | 107 | 25,842 |
-| `reporting` | `requirements`, `reports` | 95 | 26,384 |
-| `governance` | `traceability`, `decisions`, `access` | 109 | 24,494 |
-| `compliance` | `compliance` | 103 | 20,607 |
-| `strategy` | `context_strategy`, `decisions`, `risk_management` | 114 | 22,682 |
-| `stakeholders` | `stakeholders` | 96 | 19,009 |
-| `feedback` | `product_feedback`, `requirements` | 105 | 26,381 |
-| `architecture` | `architecture` | 74 | 16,034 |
-| `workflows` | `workflow_capture` | 66 | 16,631 |
+| `requirements` | `requirements`, `changes`, `stages`, `actions` | 97 | 24,073 |
+| `reporting` | `requirements`, `reports` | 96 | 26,618 |
+| `governance` | `traceability`, `decisions`, `access` | 54 | 12,951 |
+| `compliance` | `compliance` | 93 | 20,989 |
+| `strategy` | `context_strategy`, `decisions` | 35 | 9,006 |
+| `risk` | `risk_management`, `decisions` | 32 | 8,333 |
+| `stakeholders` | `stakeholders` | 40 | 9,589 |
+| `feedback` | `product_feedback`, `requirements` | 97 | 26,337 |
+| `architecture` | `architecture` | 46 | 11,330 |
+| `workflows` | `workflow_capture` | 46 | 11,168 |
 
 A client that stops at a tool count can **declare its cap** with the `X-Reqtrack-Tool-Cap` header or the `tool_cap` option (`/mcp?tool_cap=128`). A tool list longer than the cap is refused with an error that names the cap, the count and the presets, instead of the client dropping tools without saying which. A value that is not a positive whole number is ignored.
 
@@ -171,28 +172,44 @@ flowchart LR
 
 `mcp-server/scripts/measure_toolsets.py` registers the tools exactly as a connection sees them (write mode on, the largest list) and prints the table below. The size is an estimate: the characters of each tool's name, description and input schema divided by four. It compares toolsets with each other and a list with a client's budget; it is not any one model's tokenizer count. Measured 2026-12-21 on this branch.
 
-| Toolset | Tools | Tokens (estimate) | Tools a record type covers | Tokens of those |
+| Toolset | Tools | Tokens (estimate) | Typed tools still covered by a family | Tokens of those |
 | --- | --- | --- | --- | --- |
 | `access` | 3 | 603 | 0 | 0 |
-| `actions` | 14 | 2,841 | 0 | 0 |
-| `architecture` | 58 | 12,374 | 27 | 6,134 |
+| `actions` | 3 | 838 | 0 | 0 |
+| `architecture` | 14 | 2,997 | 0 | 0 |
 | `changes` | 7 | 1,214 | 0 | 0 |
-| `compliance` | 87 | 16,947 | 6 | 1,087 |
-| `context_strategy` | 62 | 11,361 | 38 | 6,958 |
-| `decisions` | 17 | 3,369 | 9 | 2,143 |
-| `product_feedback` | 32 | 7,092 | 9 | 2,357 |
-| `projects` | 7 | 1,233 | 0 | 0 |
-| `records` | 9 | 2,427 | 0 | 0 |
+| `compliance` | 61 | 12,656 | 0 | 0 |
+| `context_strategy` | 3 | 673 | 0 | 0 |
+| `module_reports` | 2 | 425 | 0 | 0 |
+| `module_settings` | 8 | 2,276 | 0 | 0 |
+| `product_feedback` | 8 | 2,375 | 0 | 0 |
+| `projects` | 8 | 1,467 | 0 | 0 |
+| `record_parts` | 5 | 1,673 | 0 | 0 |
+| `records` | 9 | 2,492 | 0 | 0 |
 | `reports` | 31 | 9,522 | 0 | 0 |
 | `requirements` | 57 | 15,629 | 0 | 0 |
-| `risk_management` | 19 | 4,292 | 7 | 2,410 |
-| `stages` | 22 | 4,925 | 0 | 0 |
-| `stakeholders` | 80 | 15,349 | 27 | 6,960 |
-| `traceability` | 73 | 16,862 | 2 | 474 |
-| `workflow_capture` | 50 | 12,971 | 14 | 4,799 |
-| **All toolsets** | 628 | 139,011 | 139 | 33,322 |
+| `stages` | 22 | 4,925 | 12 | 2,701 |
+| `stakeholders` | 8 | 1,256 | 0 | 0 |
+| `traceability` | 19 | 4,015 | 0 | 0 |
+| `workflow_capture` | 14 | 2,835 | 0 | 0 |
+| **All toolsets** | 282 | 67,871 | 12 | 2,701 |
 
-The last two columns are the typed tools that a record type's generic tools can replace (the list, read, create, edit, move and comment tools of 22 record types). Retiring them (see below) takes the full list from 628 to 489 tools; the rest are tools with a meaning of their own (reports, matrices, rule evaluation, imports, settings, sub-records), so a client with a cap still uses a preset.
+The typed tools that a generic family replaces (record, part, setting, vocabulary and report tools) are retired: **the full list is 282 tools (about 68,000 tokens)**, down from 644 as first built. The 12 tools still covered are the stage and stage workflow tools (create, replace, delete, move), which stay typed until a fresh AI session confirms them; retiring them gives **270 tools (about 65,000 tokens)**. The list stays above 128 because 127 module tools and 100 hand-written tools stay typed, each for a stated reason, so a client with a cap still uses a preset. Every preset is within the cap, between 32 and 97 tools:
+
+| Preset | Tools listed | Tokens (estimate) |
+| --- | --- | --- |
+| `requirements` | 97 | 24,073 |
+| `reporting` | 96 | 26,618 |
+| `governance` | 54 | 12,951 |
+| `compliance` | 93 | 20,989 |
+| `strategy` | 35 | 9,006 |
+| `risk` | 32 | 8,333 |
+| `stakeholders` | 40 | 9,589 |
+| `feedback` | 97 | 26,337 |
+| `architecture` | 46 | 11,330 |
+| `workflows` | 46 | 11,168 |
+
+`backend/tests/test_mcp_families.py` and `mcp-server/tests/test_toolsets.py` pin the classification: every tool is served by a family or is kept typed with a reason, and the count with every family retired is asserted.
 
 ## Generic record tools
 
@@ -217,8 +234,37 @@ flowchart LR
 - **A declaration, not code.** A module declares `ModuleDefinition.mcp_record_types[type] = McpRecordType(...)`, naming the tools it already declares that list, read, create, edit and move the type's records. The backend verifies each declaration (the tools exist, use the right HTTP method and take the right identifiers) and publishes it at `GET /api/v1/system/modules/mcp-record-types`; `mcp-server` reads it with the tool manifest. A new type is reachable with no tool code. A test fails for a record type that declares neither this nor a reason in `no_mcp_record_type` (a part of another record that the typed tools address through two or three identifiers).
 - **Nothing is widened.** A generic call runs the same route with the same parameters as the typed tool, so the caller's role, the record's locks, approval separation, the AI-approval gate and the "via MCP" mark apply unchanged. A move into an approved state needs the same project and organisation opt-in; a call without it is refused the same way.
 - **Errors say what is accepted.** A field the operation does not take is refused with the names it does take, a move the type does not offer with the moves it offers, and a type that is not reachable with the types that are. Requirements, change requests and actions keep their own tools.
-- **Retiring the typed tools.** `McpRecordType.retire_typed_tools` leaves a type's typed tools out of the published list (the generic tools still call them). It is turned on for a type only after a fresh AI session completes the same tasks with the generic tools as with the typed ones.
+- **Retiring the typed tools.** `McpRecordType.retire_typed_tools` leaves a type's typed tools out of the published list (the generic tools still call them). It is set for every module type and the core action type, after fresh AI sessions completed create, edit, list, comment and move tasks with the generic tools alone.
 - **Files** are not a generic tool: uploading is a multipart request that no MCP tool shape carries, and a module's file listing stays with the module.
+
+## Generic family tools
+
+Beside the record tools, four more families reach what a module declares, so a module needs no tool of its own for these shapes. Each lives in its own toolset that comes with any module toolset.
+
+| Family | Tools | Toolset | Shape |
+| --- | --- | --- | --- |
+| Parts | `list_record_parts`, `get_record_part`, `create_record_part`, `update_record_part`, `delete_record_part` | `record_parts` | `record_type`, `part`, the parent `record_id`, `part_id`, `fields`. The rows a record owns (a workflow's lanes and steps, a risk's versions); `part_id` on create links an existing record (an action to a requirement) |
+| Settings | `list_settings`, `get_setting`, `update_setting` | `module_settings` | `setting`, `target` for a setting that belongs to a record, `fields` (a path value the route needs, such as a kind, is a field) |
+| Vocabularies | `list_vocabularies`, `list_vocabulary_entries`, `create_vocabulary_entry`, `update_vocabulary_entry`, `delete_vocabulary_entry` | `module_settings` | `vocabulary`, `entry_id`, `change` where more than one kind of change exists, `fields`. Deleting an organisation default in a project hides it |
+| Reports | `list_reports`, `run_report` | `module_reports` | `report` key and `parameters` from the report's own schema |
+
+`find_tools` (in `projects`, always listed) searches the tools on the connection by name and description, and the parts, settings, vocabularies and reports by key, label and summary, and returns the matches (a tool with its input schema; a member with the generic `tools` and `arguments` that reach it), so a client with a long list or a retired typed tool can find the call. `list_record_types` gives each part with its summary and operations, and `describe_record_type` lists the identifiers each part operation needs.
+
+```mermaid
+flowchart LR
+    D["Module declaration:<br/>parts, settings,<br/>vocabularies, reports"] --> V["Backend verifies it<br/>against the typed tools"]
+    V --> F["GET /modules/mcp-families"]
+    F --> G["Generic tool<br/>(family, key, arguments)"]
+    G --> T["The typed tool's route"]
+    T --> B["Backend route:<br/>role, locks, approval gate,<br/>AI-approval opt-in, 'via MCP' mark"]
+```
+
+- **A declaration, not code.** A module sets `ModuleDefinition.mcp_settings`, `mcp_vocabularies`, parts on its `mcp_record_types` (`McpPart`, `with_mcp_parts`) and, for reports, its `ReportDefinition`s. Core tools declare theirs in `services/mcp_core_tools.py` (`CORE_MCP_FAMILIES`). Every tool a module or core declares is served by a family or listed in `mcp_kept_typed` with a reason; a test fails otherwise.
+- **Identifiers.** A part has a parent identifier (shared by its list and create tools) and exactly one more identifier of its own on read, edit and delete; a part whose create links an existing record also takes that record's id (`part_id`) on create. A setting shares at most one identifier (`target`). A vocabulary has an owner identifier on list and create and an entry identifier on the rest. A shape with two or more record identifiers (a compliance standard's requirements) stays typed.
+- **Nothing is widened.** A generic call runs the typed tool's route with the caller's own token: rights, locks, the AI-approval opt-in and the "via MCP" mark are unchanged, and a refusal reaches the caller as is. A name or value a family does not take is refused with the ones it does. An empty list is answered `[]`.
+- **Retiring the typed tools.** `retire_typed_tools` on a record type, part, setting or vocabulary, and `ModuleDefinition.mcp_retire_report_tools` for reports, leave the covered typed tools out of the list; the generic tools still call them. A flag is set only after a fresh AI session completes the tasks with the generic tools alone. Set today: every module record type, part, report, setting and vocabulary, and the core action record type, its parts and the action types vocabulary. Not set: the stages and stage workflows vocabularies (create, replace, delete, move), until a session confirms them.
+- **No dead references.** A description or parameter text (including a retired tool's own, which `describe_record_type` shows) that names a retired tool (``Find it with `risk_management_list_risk_types` ``) is rewritten when the manifest is published to the generic call that replaces it (`point_to_generic_tools`); the generated module reference does the same for each module's guidance and lists the replaced tools by family. A test fails for a listed tool that still names a retired one.
+- **Hand-written tools.** `mcp-server/toolsets.py` classifies each tool written in `server.py` as generic or kept typed with a reason (`HAND_WRITTEN_KEPT_TYPED`); `mcp-server/tests/test_toolsets.py` fails for a tool in neither.
 
 ## Module-contributed tools
 

@@ -47,30 +47,34 @@ def _size(tool) -> int:
     return -(-len(text) // CHARACTERS_PER_TOKEN)
 
 
-async def _measure() -> tuple[dict[str, list[int]], dict[str, list[int]]]:
+async def _measure() -> tuple[dict[str, list[int]], dict[str, list[int]], dict[str, list[int]]]:
     """Registers the manifest and measures the listed tools and the tools a record type's generic tools make unnecessary.
 
     Returns:
-        `(listed, covered)`: for each toolset the sizes of the listed tools, and the sizes of the typed tools that
-        record types cover (listed or not), so a retirement's saving can be read.
+        `(listed, covered, remaining)`: for each toolset the sizes of the listed tools, the sizes of the typed tools that
+        a generic family covers, and the sizes of the tools that remain when every covered tool is retired.
     """
     token = os.environ["REQTRACK_TOKEN"]
     headers = {"Authorization": f"Bearer {token}"}
     fetched = await server._fetch_module_tool_manifest(headers)
     if fetched is None:
         raise SystemExit("The backend's tool manifest could not be read: check REQTRACK_API_URL and REQTRACK_TOKEN.")
-    specs, record_types = fetched
+    specs, record_types, families = fetched
     server._apply_module_tool_manifest(specs)
     server._record_types.update({item.record_type: item for item in record_types})
-    covered_names = {spec.name for spec in specs if spec.record_type}
+    server._apply_family_manifest(families)
+    covered_names = {spec.name for spec in specs if spec.family and spec.family != "kept_typed"}
     listed: dict[str, list[int]] = defaultdict(list)
     covered: dict[str, list[int]] = defaultdict(list)
+    remaining: dict[str, list[int]] = defaultdict(list)
     for tool in await server.mcp.list_tools():
         toolset = server._toolset_of(tool.name) or "(none)"
         listed[toolset].append(_size(tool))
         if tool.name in covered_names:
             covered[toolset].append(_size(tool))
-    return listed, covered
+        else:
+            remaining[toolset].append(_size(tool))
+    return listed, covered, remaining
 
 
 def _row(label: str, sizes: list[int], saved: list[int]) -> str:
@@ -79,23 +83,32 @@ def _row(label: str, sizes: list[int], saved: list[int]) -> str:
 
 def main() -> None:
     """Prints the per-toolset and per-preset tables."""
-    listed, covered = asyncio.run(_measure())
+    listed, covered, remaining = asyncio.run(_measure())
     always = [key for key, toolset in toolsets.CORE_TOOLSETS.items() if toolset.always]
     with_modules = [key for key, toolset in toolsets.CORE_TOOLSETS.items() if toolset.with_modules]
-    print("| Toolset | Tools | Tokens (estimate) | Tools a record type covers | Tokens of those |")
+    print("| Toolset | Tools | Tokens (estimate) | Tools a family covers | Tokens of those |")
     print("| --- | --- | --- | --- | --- |")
     for name in sorted(listed):
         print(_row(f"`{name}`", listed[name], covered.get(name, [])))
     every = [size for sizes in listed.values() for size in sizes]
     print(_row("**All toolsets**", every, [size for sizes in covered.values() for size in sizes]))
+    print(f"\nWith every covered typed tool retired: {sum(len(v) for v in remaining.values())} tools, "
+          f"{sum(sum(v) for v in remaining.values()):,} tokens.")
     print()
-    print("| Preset | Tools | Tokens (estimate) | Within the cap of " + str(toolsets.PRESET_TOOL_CAP) + " |")
-    print("| --- | --- | --- | --- |")
+    print(
+        "| Preset | Tools | Tokens (estimate) | Within the cap of " + str(toolsets.PRESET_TOOL_CAP)
+        + " | Tools with every family retired | Tokens with every family retired |"
+    )
+    print("| --- | --- | --- | --- | --- | --- |")
     for preset in toolsets.PRESETS.values():
         has_module = any(name not in toolsets.CORE_TOOLSETS for name in preset.toolsets)
         names = {*preset.toolsets, *always, *(with_modules if has_module else [])}
         sizes = [size for name in names for size in listed.get(name, [])]
-        print(f"| `{preset.key}` | {len(sizes)} | {sum(sizes):,} | {'yes' if len(sizes) <= toolsets.PRESET_TOOL_CAP else 'NO'} |")
+        kept = [size for name in names for size in remaining.get(name, [])]
+        print(
+            f"| `{preset.key}` | {len(sizes)} | {sum(sizes):,} | {'yes' if len(sizes) <= toolsets.PRESET_TOOL_CAP else 'NO'} "
+            f"| {len(kept)} | {sum(kept):,} |"
+        )
 
 
 if __name__ == "__main__":
