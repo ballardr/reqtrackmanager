@@ -26921,3 +26921,533 @@ Asked by the user right after the first retirement: do the rest now instead of i
 - **Kept typed:** the stages and stage workflows vocabularies (12 tools) stay listed because their create, replace and move tools carry whole-workflow bodies and the skill's stage guidance depends on them; the sessions did not cover them. Phase 17 decides.
 - **Counts:** 644 to 282 tools (143,588 to 67,871 estimated tokens), 362 typed tools retired; 270 with the stage vocabularies.
 - **Review notes:** the generic calls still run the typed routes, so rights, locks and the AI-approval gate are unchanged; the one session that called the generic `archive_record` was refused 403 by the same gate the typed route applies, and archiving through the action's own `archive` move worked as before. The test token was a personal access token scoped to one organisation, revoked afterwards. No new gap.
+
+## Platform review, December 2026 (second review): Phase 12, normalised lifecycle states and Abandoned: design (2026-12-21)
+
+Design only; nothing is built or migrated until Phase 13. It settles plan Phase 12 (a) to (e) for every registered record type, from the answers given during the phase, one question per type. Those answers reverse parts of the unreleased Phase 3b and 3c design (Restart, Archive as a reason, Cancelled) and add one build phase (13a). D17 stands; the answers below refine it.
+
+### Decisions made in this phase
+
+| Decision | Outcome | Decided by |
+| --- | --- | --- |
+| Where Abandon is offered | From **every working state**: a state of kind `draft`, of kind `under_review`, or one with no kind (Risk treatment, an Open Question under investigation). Never from an approved, completed, withdrawn, abandoned or rejected state. | User |
+| Compliance requirement assessment | **Exempt**, through a new `ModuleDefinition.not_abandonable[type]` that must state its reason (as `not_copyable` does): the system creates one assessment per requirement of an adopted standard, and applicability (Not applicable, with a required reason) already says a requirement does not apply, so a second way to drop it would be two words for one thing. The two stage types are exempt because a stage is a workflow of phases, not a record lifecycle. | User (exempt), Agent (reasons) |
+| Archive is retired for records | A record is dropped by **Abandon** (it is in a working state) or **Withdraw** (it is in force); the word Archive and the withdrawal reason Archived are removed. "Archive" was a delete that keeps the row; the two end kinds name what happens. | User |
+| Records archived before this change | A record carrying the archive flag in a working state becomes **Withdrawn** when it was ever approved (an approved version, or an approval event, in its history) and **Abandoned** when it never was. A flagged record already in an end state keeps that state and loses the flag. | User |
+| Restart of a Withdrawn record | **Creates a copy**: a new draft with its own code that carries content, tags, places and **every link**. The Withdrawn record stays as it was, so records linked to it still read Withdrawn, and it names the copy as its successor. | User |
+| Restart of a Rejected or an Abandoned record | The same record returns to Draft. A Rejected or Abandoned record was never relied on, so a link to it carries no message to preserve, and a proposal revised and resubmitted keeps its code, comments and versions. | User |
+| Plan shape | One Phase 13 builds Abandoned, the new kinds, the reason table, Restart as a copy, the state changes below and the retirement of Archive. | User |
+| State path of each type | One question per type was asked and answered; the result is the table "Every record type" below. | User |
+| Requirement Action and Compliance Evidence | Each gets a two-state lifecycle, **Active** (kind `approved`, no approval step) and **Withdrawn**, registered in the lifecycle registry, with the shared reasons, Reinstate and link marks. They have no working state, so Abandon does not apply (the registry test accepts a type with no working state). Evidence keeps its separate expiry-based validity. | User |
+| Compliance Standard versions, Standard and Mapping | A version's states are **Draft**, **Active** (was Published) and **Withdrawn** (was Retired); the Standard's own flag and the Mapping's flag are renamed Withdrawn (no reason overlay, because neither is linked, approved or abandoned as a record). | User |
+| Architecture parts follow the diagram | Approving a diagram must not need each element and connection to be approved by hand. New **Phase 13a** builds it (design in its entry). | User (requirement), Agent (shape, proposed) |
+| In-force label | A continuous thing (Strategy, Guiding Principle, people types, Architecture, Action, Evidence, Standard version) is **Active**; a one-off decision is **Approved**. A State machine diagram is a design, so it is Approved. Both carry the kind `approved`. For Strategy and Guiding Principle the old Approved and Active states merge into **Active**, which takes the approval gate. | User |
+| Output changes accepted | `is_archived` leaves record responses, exports and bundles; every lifecycle list opens on Open only, read from the kinds. Released input keeps working. | User |
+| The two new kinds and their assignment | `draft` (the record is with its author) and `under_review` (someone is asked to decide); each state is assigned in the table. A state with no kind is in progress. | Agent (proposed), signed off by User |
+| Reason kinds | Withdrawn: Superseded, Retired, Revoked, Other. Abandoned: Not needed, Replaced, Inactive, Other. One vocabulary table with an `end_kind` column. | Agent (proposed), signed off by User |
+| Who may abandon | The right the type's own entry guard asks for to move the record into `abandoned`, set to the right its archive move needs today (the manage right, or the owner where the type lets the owner). No approval gate, because nothing is in force. Abandon from a Workflow **revision draft** (an approved version still served) is refused; Discard revision is that move. | Agent (proposed), signed off by User |
+| What replaces the hide flag | Lists open on "Open only" and read "open" from the kinds (not completed, withdrawn, abandoned or rejected), so the per-type open lists and `include_archived` are retired. | Agent (proposed), signed off by User |
+
+### Boundaries of the end kinds
+
+```mermaid
+flowchart LR
+    W["Working states: draft, under_review, in progress"] -->|Abandon with a reason| X["Abandoned"]
+    W -->|Reject| R["Rejected"]
+    W -->|Approve| A["Approved kind: in force"]
+    A -->|Withdraw with a reason| D["Withdrawn"]
+    A -->|Complete| C["Completed"]
+    D -->|Reinstate inside the window| A
+    D -->|Restart: a new draft with the links| N["New record in a working state"]
+    X -->|Restart: the same record| W
+    R -->|Restart: the same record| W
+    C -->|Reopen| P["State before completion"]
+```
+
+| Kind | Meaning | Offered from | Returns by |
+| --- | --- | --- | --- |
+| Abandoned | A record dropped while it was not in force: no one decided against it and it was never relied on. | Every working state | Restart, the same record, to its first state |
+| Rejected | Reviewers declined it. | The states the type lets a reviewer decline from | Restart, the same record, to its first state |
+| Withdrawn | A record that was in force is taken out of force. | A state of kind `approved` | Reinstate inside the window, or Restart as a copy |
+| Completed | Finished with its result. | The result states of a type that completes | Reopen |
+
+A record that moves from an approved state back into a working state (a Risk returned to Assessed, an Enhancement Request returned to Under review) and is then dropped reads Abandoned, since the boundary is the state it is dropped from, not its history; Withdraw remains available while it is still in force. This is accepted because few types have such a move and a rule on history needs a stored fact that Restart as a copy makes unnecessary.
+
+### Restart of a Withdrawn record: a copy that carries the links
+
+- The move runs the one copy engine (`copy_record`: content, tags and places, never comments, status, approval or versions), then copies **every link** the Withdrawn record has, in both directions, to the copy. The copy starts as a draft with its own code and takes the person making it as owner (the type's own right to create it applies); only links the person may see are copied.
+- The Withdrawn record stays Withdrawn with its overlay and its link marks, so a record that depends on it is told it was withdrawn and sees both the old link (marked) and the new one. The overlay's successor names the copy, so reviewing a marked link is one step (Phase 3d's Replace, which here removes the old link when the copy already carries it).
+- A type that cannot be copied (`not_copyable`: today only the Compliance assessment, a part of the requirement it assesses) restarts the same record, because a copy would duplicate a record that exists once by structure.
+- Reinstate is unchanged: it undoes a withdrawal on the same record inside the window. After the window the only way back is a new record that takes the whole path, approval included.
+- Phase 3c's Restart returned the same record to Draft for a Withdrawn record too; that code is unreleased, so Phase 13 changes it in place.
+
+### The reason overlay, one vocabulary for both end kinds
+
+`record_outcomes.end_kind` takes `abandoned`; the vocabulary table (`withdrawal_reason_definitions`, renamed in place to `end_reason_definitions`, unreleased) gains an `end_kind` column. The closed kinds carry the behaviour; an organisation-added name never does.
+
+| Reason kind | End kind | Behaviour |
+| --- | --- | --- |
+| Superseded | Withdrawn | A successor may be named. |
+| Retired | Withdrawn | Taken out of use. The default for a legacy archive of a record in force. |
+| Revoked | Withdrawn | An approval taken back for cause; a note is required. |
+| Not needed | Abandoned | No longer wanted. |
+| Replaced | Abandoned | A successor may be named. |
+| Inactive | Abandoned | The reason the automatic abandon of Phase 14 uses; a person may choose it. |
+| Other | Both | An organisation name over it states the real reason (for example "Did not follow policy X"). |
+
+- Each organisation is seeded with one name per kind (seven) and may add names over any kind. A project may hide an organisation name and restore it (`ProjectDefinitionSuppression`), may add its own, and a project with none of its own falls back to its nearest ancestor's, exactly as for withdrawal reasons today. Hidden names and project names travel in the project bundle, organisation names in the organisation bundle.
+- A reason is required; the note is optional except for Revoked. A named successor must be a record of the same organisation (the check Phase 3c already makes).
+- The reason Archived is removed from the closed kinds (an unreleased value of D12).
+
+### Archive is retired for records
+
+| Surface | After the change |
+| --- | --- |
+| Meaning | A record is dropped by Abandon or Withdraw; ended records are out of the default list because lists open on Open only, read from the kinds. |
+| Flag | `is_archived` is dropped from the 18 record tables with a lifecycle (Requirement, Strategy, Pain Point, Guiding Principle, Open Question, Traceability exception, Risk, Compliance assessment, Decision, Persona, Stakeholder, Stakeholder Need, the four Architecture types, Workflow, Enhancement request). The migration converts first, as decided above. Requirement Action and Evidence take a status (Active, Withdrawn) in its place; Standard and Mapping rename it `is_withdrawn`. Project and User keep their own terms (a project is archived or reopened by an administrator, a user is deactivated): they are not records with a lifecycle. |
+| Released input | Accepted without an end date: an `archive` route or tool call, an `include_archived` parameter, a CSV or bundle `archived` value or `is_archived` flag, and a saved filter or report that names the status `archived`. `archive` on a working record is Abandon (reason Other, note "Archived"); on a record in force it is Withdraw with the reason Retired; on an ended record it changes nothing. `unarchive` is Reinstate inside the window, else Restart. |
+| Released output | `is_archived` leaves record responses, exports and bundles; a consumer reads `status` and `end_reason`. Stored audit history is not rewritten. |
+| Compliance assessment | Its flag meant "no longer applicable", which applicability already says: a legacy archive of a working assessment sets Not applicable (with the required reason), and of an approved one withdraws it. |
+| Wording | The word is removed from the interface, glossary, documentation site, MCP guidance and skill for these types. |
+
+### Every record type
+
+The table is produced from the registered lifecycles (`get_lifecycles`) and the answers above: every mapped old state exists in the registry and every type has a target (19 registered lifecycles, plus the two new ones for Action and Evidence; the two stage types are not record lifecycles). "In progress" is a working state with no kind. A project that turned off an optional state keeps a merged state on unless every state merged into it was off; an organisation requirement on a merged state follows the same rule.
+
+| Module | Type | Path | Working states and their kind | End states | State changes (stored value moves to the new state) | Abandon from | Restart of a Withdrawn record |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| core | change_request | Draft → Under review → Approved | Draft (draft), Under review (under_review) | Rejected, Abandoned, Withdrawn | Submitted → Under review; Cancelled → Abandoned | every working state | copy |
+| core | requirement | Draft → Under review → Approved | Draft (draft), Under review (under_review) | Withdrawn, Abandoned | Reviewed → Under review | every working state | copy |
+| architecture | architecture_connection | Draft → Under review → Active | Draft (draft), Under review (under_review) | Withdrawn, Rejected, Abandoned | Proposed → Under review | every working state | copy |
+| architecture | architecture_diagram | Draft → Under review → Active | Draft (draft), Under review (under_review) | Withdrawn, Rejected, Abandoned | Proposed → Under review | every working state | copy |
+| architecture | architecture_element | Draft → Under review → Active | Draft (draft), Under review (under_review) | Withdrawn, Rejected, Abandoned | Proposed → Under review | every working state | copy |
+| architecture | architecture_state_machine_diagram | Draft → Under review → Approved | Draft (draft), Under review (under_review) | Withdrawn, Rejected, Abandoned | Proposed → Under review; Active → Approved | every working state | copy |
+| compliance | project_compliance_requirement | Needs assessment → Assessed → Pending approval → Approved | Needs assessment (in progress), Assessed (in progress), Pending approval (under_review) | Rejected, Withdrawn | Not assessed → Needs assessment; Requires reassessment → Needs assessment | none (exempt) | same record |
+| context_strategy | guiding_principle | Draft → Under review → Active | Draft (draft), Under review (under_review) | Withdrawn, Abandoned | Proposed → Under review; Under review removed (no move reaches it); Approved → Active | every working state | copy |
+| context_strategy | open_question | Open → Investigating → Completed | Open (draft), Investigating (in progress) | Completed, Abandoned | Ready for decision → Investigating; Cancelled → Abandoned | every working state | n/a |
+| context_strategy | pain_point | Under review → Accepted → Completed | Under review (under_review) | Rejected, Completed, Withdrawn, Abandoned | Submitted → Under review; Triaged → Under review; Addressed → Completed | every working state | copy |
+| context_strategy | strategy | Draft → Under review → Active | Draft (draft), Under review (under_review) | Withdrawn, Abandoned | Proposed → Under review; Approved → Active | every working state | copy |
+| decisions | decision | Draft → Under review → Approved | Draft (draft), Under review (under_review) | Rejected, Withdrawn, Abandoned | Proposed → Under review | every working state | copy |
+| product_feedback | enhancement_request | New → Under review → Accepted → Completed | New (under_review), Under review (under_review) | Completed, Rejected, Withdrawn, Abandoned | none | every working state | copy |
+| risk_management | risk | Identified → Assessed → Treatment planned → Treatment in progress → Mitigated → Completed | Identified (draft), Assessed (under_review), Treatment planned (in progress), Treatment in progress (in progress), Mitigated (in progress), Transferred (in progress), Avoided (in progress), Realised (in progress) | Rejected, Completed, Withdrawn, Abandoned | none | every working state | copy |
+| stakeholders | persona | Draft → Active | Draft (draft) | Withdrawn, Abandoned | none | every working state | copy |
+| stakeholders | stakeholder | Draft → Active | Draft (draft) | Withdrawn, Abandoned | none | every working state | copy |
+| stakeholders | stakeholder_need | Draft → Active | Draft (draft) | Withdrawn, Abandoned | none | every working state | copy |
+| traceability | traceability_exception | Under review → Approved | Under review (under_review) | Rejected, Withdrawn, Abandoned | Requested → Under review; Cancelled → Abandoned | every working state | copy |
+| workflow_capture | workflow | Draft → Under review → Approved | Draft (draft), Under review (under_review) | Withdrawn, Abandoned | none | every working state | copy |
+| core | requirement_action | Active | none (no working state) | Withdrawn | Archived → Withdrawn (reason Retired); new status column | none (no working state) | copy |
+| compliance | compliance_evidence | Active | none (no working state) | Withdrawn | Archived → Withdrawn (reason Retired); validity stays derived from expiry | none (no working state) | copy |
+
+Compliance Standard versions (not a registered record type): Draft (kind `draft`) → Active (was Published; immutable and assignable) → Withdrawn (was Retired; no longer assignable to new projects, existing assignments keep their version); the stored values `published` and `retired` are accepted on input.
+
+Differences that stay, each with its reason (the aim is one reading of the kinds, not one word):
+
+| Difference | Reason |
+| --- | --- |
+| A type keeps its own state label where its domain term is established (Identified, Mitigated, Needs assessment, Investigating, Open, New) | One word for one thing across types would erase domain meaning; the kind carries what rules, reports and reminders read. |
+| First states differ (Draft, Open, New, Identified, Needs assessment, Under review) | Each names where that domain's work begins (consistency report, "Differences accepted as intended"). |
+| In force is Approved (a one-off decision or design: Change Request, Requirement, Decision, Workflow, Traceability exception, Compliance assessment, State machine diagram), Active (a continuous thing: Strategy, Guiding Principle, people types, the Architecture element, connection and diagram, Action, Evidence, Standard version) or Accepted (Pain Point, Enhancement request, Risk) | Where nothing approves a record, or where acceptance is the domain act, "Approved" would mislead; all carry the kind `approved`. |
+| A Risk has its own treatment and response states; an Enhancement request keeps New and Under review as two steps | Established terms of those domains, answered per type. |
+| An Open Question has no approved state, so no Withdraw | Only a state of kind `approved` can be withdrawn. |
+| A Workflow in a revision draft cannot be abandoned | The approved version is still served; Discard revision is the move that drops the revision. |
+| Compliance assessment and the two stage types have no Abandon | `not_abandonable`, reasons above. |
+
+Findings made while reading the registry, each fixed in Phase 13 (**Decided by: Agent**, fix-don't-defer):
+
+| Finding | Fix in Phase 13 |
+| --- | --- |
+| Guiding Principle labels a state `under_review` that no move reaches; the Change Request's `under_review` is also unreachable | Both disappear in the merges decided above. |
+| A Compliance assessment in Requires reassessment has no move out | Merged into Needs assessment, the same route as a new record. |
+| A Risk in Rejected can move to Completed (`rejected -> completed`) | Removed: a rejected record is restarted, not completed; a stored Rejected risk stays Rejected. |
+| Registry transitions to Cancelled start from only some working states (an Open Question cannot be cancelled while Open) | Replaced by Abandon from every working state. |
+
+### Per-type state diagrams
+
+Generated from the registry and the target paths; backward moves (Return to draft) are not drawn. Types with the same shape share one diagram. The diagrams parse with the project's Mermaid parser (`scripts/mermaid_parse.mjs`).
+
+**change_request, decision**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Draft" as draft
+    state "Under review" as under_review
+    state "Approved" as approved
+    state "Rejected" as rejected
+    state "Withdrawn" as withdrawn
+    state Working {
+        direction LR
+        draft
+        under_review
+    }
+    [*] --> draft
+    draft --> under_review
+    under_review --> approved
+    under_review --> rejected: Reject
+    approved --> withdrawn: Withdraw
+    withdrawn --> approved: Reinstate
+    state "Abandoned" as abandoned
+    Working --> abandoned: Abandon
+    abandoned --> draft: Restart
+    rejected --> draft: Restart
+    withdrawn --> [*]: Restart (new record)
+```
+
+**requirement, workflow**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Draft" as draft
+    state "Under review" as under_review
+    state "Approved" as approved
+    state "Withdrawn" as withdrawn
+    state Working {
+        direction LR
+        draft
+        under_review
+    }
+    [*] --> draft
+    draft --> under_review
+    under_review --> approved
+    approved --> withdrawn: Withdraw
+    withdrawn --> approved: Reinstate
+    state "Abandoned" as abandoned
+    Working --> abandoned: Abandon
+    abandoned --> draft: Restart
+    withdrawn --> [*]: Restart (new record)
+```
+
+**architecture_connection, architecture_diagram, architecture_element**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Draft" as draft
+    state "Under review" as under_review
+    state "Active" as active
+    state "Withdrawn" as withdrawn
+    state "Rejected" as rejected
+    state Working {
+        direction LR
+        draft
+        under_review
+    }
+    [*] --> draft
+    draft --> rejected: Reject
+    draft --> under_review
+    under_review --> active
+    under_review --> rejected: Reject
+    active --> withdrawn: Withdraw
+    withdrawn --> active: Reinstate
+    state "Abandoned" as abandoned
+    Working --> abandoned: Abandon
+    abandoned --> draft: Restart
+    withdrawn --> [*]: Restart (new record)
+    rejected --> draft: Restart
+```
+
+**architecture_state_machine_diagram**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Draft" as draft
+    state "Under review" as under_review
+    state "Approved" as approved
+    state "Withdrawn" as withdrawn
+    state "Rejected" as rejected
+    state Working {
+        direction LR
+        draft
+        under_review
+    }
+    [*] --> draft
+    draft --> rejected: Reject
+    draft --> under_review
+    under_review --> approved
+    under_review --> rejected: Reject
+    approved --> withdrawn: Withdraw
+    withdrawn --> approved: Reinstate
+    state "Abandoned" as abandoned
+    Working --> abandoned: Abandon
+    abandoned --> draft: Restart
+    withdrawn --> [*]: Restart (new record)
+    rejected --> draft: Restart
+```
+
+**project_compliance_requirement**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Needs assessment" as needs_assessment
+    state "Assessed" as assessed
+    state "Pending approval" as pending_approval
+    state "Approved" as approved
+    state "Rejected" as rejected
+    state "Withdrawn" as withdrawn
+    state Working {
+        direction LR
+        needs_assessment
+        assessed
+        pending_approval
+    }
+    [*] --> needs_assessment
+    needs_assessment --> assessed
+    assessed --> pending_approval
+    pending_approval --> approved
+    pending_approval --> rejected: Reject
+    approved --> withdrawn: Withdraw
+    withdrawn --> approved: Reinstate
+    rejected --> needs_assessment: Restart
+    withdrawn --> needs_assessment: Restart
+```
+
+**guiding_principle, strategy**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Draft" as draft
+    state "Under review" as under_review
+    state "Active" as active
+    state "Withdrawn" as withdrawn
+    state Working {
+        direction LR
+        draft
+        under_review
+    }
+    [*] --> draft
+    draft --> under_review
+    under_review --> active
+    active --> withdrawn: Withdraw
+    withdrawn --> active: Reinstate
+    state "Abandoned" as abandoned
+    Working --> abandoned: Abandon
+    abandoned --> draft: Restart
+    withdrawn --> [*]: Restart (new record)
+```
+
+**open_question**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Open" as open
+    state "Investigating" as investigating
+    state "Completed" as completed
+    state Working {
+        direction LR
+        open
+        investigating
+    }
+    [*] --> open
+    open --> investigating
+    investigating --> completed: Complete
+    completed --> investigating: Reopen
+    state "Abandoned" as abandoned
+    Working --> abandoned: Abandon
+    abandoned --> open: Restart
+```
+
+**pain_point**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Under review" as under_review
+    state "Rejected" as rejected
+    state "Accepted" as accepted
+    state "Completed" as completed
+    state "Withdrawn" as withdrawn
+    state Working {
+        direction LR
+        under_review
+    }
+    [*] --> under_review
+    under_review --> accepted
+    under_review --> rejected: Reject
+    accepted --> completed: Complete
+    accepted --> withdrawn: Withdraw
+    completed --> withdrawn: Reopen
+    withdrawn --> accepted: Reinstate
+    state "Abandoned" as abandoned
+    Working --> abandoned: Abandon
+    abandoned --> under_review: Restart
+    rejected --> under_review: Restart
+    withdrawn --> [*]: Restart (new record)
+```
+
+**enhancement_request**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "New" as new
+    state "Under review" as under_review
+    state "Accepted" as accepted
+    state "Completed" as completed
+    state "Rejected" as rejected
+    state "Withdrawn" as withdrawn
+    state Working {
+        direction LR
+        new
+        under_review
+    }
+    [*] --> new
+    new --> rejected: Reject
+    new --> under_review
+    under_review --> accepted
+    under_review --> rejected: Reject
+    accepted --> completed: Complete
+    accepted --> withdrawn: Withdraw
+    completed --> accepted: Reopen
+    withdrawn --> accepted: Reinstate
+    state "Abandoned" as abandoned
+    Working --> abandoned: Abandon
+    abandoned --> new: Restart
+    rejected --> new: Restart
+    withdrawn --> [*]: Restart (new record)
+```
+
+**risk**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Identified" as identified
+    state "Assessed" as assessed
+    state "Treatment planned" as treatment_planned
+    state "Treatment in progress" as treatment_in_progress
+    state "Mitigated" as mitigated
+    state "Accepted" as accepted
+    state "Transferred" as transferred
+    state "Avoided" as avoided
+    state "Realised" as realised
+    state "Rejected" as rejected
+    state "Completed" as completed
+    state "Withdrawn" as withdrawn
+    state Working {
+        direction LR
+        identified
+        assessed
+        treatment_planned
+        treatment_in_progress
+        mitigated
+        transferred
+        avoided
+        realised
+    }
+    [*] --> identified
+    identified --> assessed
+    identified --> rejected: Reject
+    assessed --> rejected: Reject
+    assessed --> treatment_planned
+    treatment_planned --> rejected: Reject
+    treatment_planned --> treatment_in_progress
+    treatment_in_progress --> mitigated
+    treatment_in_progress --> rejected: Reject
+    mitigated --> completed: Complete
+    accepted --> completed: Complete
+    accepted --> withdrawn: Withdraw
+    transferred --> completed: Complete
+    avoided --> completed: Complete
+    realised --> completed: Complete
+    completed --> assessed: Reopen
+    withdrawn --> accepted: Reinstate
+    state "Abandoned" as abandoned
+    Working --> abandoned: Abandon
+    abandoned --> identified: Restart
+    rejected --> identified: Restart
+    withdrawn --> [*]: Restart (new record)
+```
+
+**persona, stakeholder, stakeholder_need**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Draft" as draft
+    state "Active" as active
+    state "Withdrawn" as withdrawn
+    state Working {
+        direction LR
+        draft
+    }
+    [*] --> draft
+    draft --> active
+    active --> withdrawn: Withdraw
+    withdrawn --> active: Reinstate
+    state "Abandoned" as abandoned
+    Working --> abandoned: Abandon
+    abandoned --> draft: Restart
+    withdrawn --> [*]: Restart (new record)
+```
+
+**traceability_exception**
+
+```mermaid
+stateDiagram-v2
+    direction LR
+    state "Under review" as under_review
+    state "Approved" as approved
+    state "Rejected" as rejected
+    state "Withdrawn" as withdrawn
+    state Working {
+        direction LR
+        under_review
+    }
+    [*] --> under_review
+    under_review --> approved
+    under_review --> rejected: Reject
+    approved --> withdrawn: Withdraw
+    withdrawn --> approved: Reinstate
+    state "Abandoned" as abandoned
+    Working --> abandoned: Abandon
+    abandoned --> under_review: Restart
+    rejected --> under_review: Restart
+    withdrawn --> [*]: Restart (new record)
+```
+
+### Phase 13a: approving a diagram approves its parts (new phase, review item 20)
+
+Requirement (**User**): the state of an Architecture element or connection must follow the diagram it belongs to, so approving a diagram does not need each part approved by hand. Proposed shape (**Agent**, signed off at the start of that phase):
+
+- Approve (Activate) on a diagram lists the elements and connections drawn on it that are in Draft or Under review, asks once, then moves each through its own transition in one transaction, so its guard, version and audit event apply. A person who may not move one of them is told which, and nothing is moved.
+- A part shared with another diagram is moved too: it is part of this diagram, and a shared part's state is the same for every diagram.
+- The mechanism is generic: `ModuleDefinition.lifecycle_parts[type]` returns the records that move with a record, so Workflow steps and any later module use it and no core file names Architecture.
+- Withdrawing a diagram does not withdraw its parts, which may be in use elsewhere; the dialog lists the parts that no other diagram uses and offers them.
+
+### Compatibility and output changes
+
+Released values keep working on input; the unreleased Phase 3c values change in place with no alias.
+
+| Value | Treatment |
+| --- | --- |
+| `cancelled` (unreleased) | Renamed `abandoned` in the registry, enums, labels, transition functions, migrations, overlays, link marks and tests; no alias. |
+| `withdrawn` of a Change Request or Open Question (released) | Accepted on input, maps to Abandoned. |
+| `submitted` (Change Request, Pain Point), `reviewed` (Requirement), `proposed` (Architecture, Strategy, Guiding Principle, Decision), `triaged`, `requested` (Traceability exception), `ready_for_decision`, `approved` (Strategy, Guiding Principle; the gated state is now `active`), `active` (State machine diagram, now `approved`), `addressed`, `not_assessed`, `requires_reassessment`, `published`, `retired` (Standard version) (released) | Accepted on input in imports, bundles, policy files, saved filters and reports, CSV, API and MCP arguments, and mapped to the new state; output uses the new state only. |
+| `archived` status, archive routes and tools, `include_archived`, CSV and bundle `archived` (released) | Accepted on input as described under Archive; never written. |
+| Withdrawal reason Archived, the Phase 3c Restart of a Withdrawn record (unreleased) | Removed and changed in place. |
+| `is_archived` in responses, exports and bundles (released output) | Removed. The listed justification is one meaning per state; a consumer reads `status` and `end_reason`. |
+
+A local database built from an earlier build of this branch must be reset, because the Phase 3c migrations are edited in place (`git show main:` confirmed none is released) and the flag columns are converted by them.
+
+### Effects on later phases
+
+- **Phase 13** builds as signed off: `state_kinds` gains `draft` and `under_review` and renames `cancelled` to `abandoned` everywhere; the state merges, renames and removals of the table (with the project and organisation configuration rows keyed by state); `services/withdrawal.py` gains `abandon` and the copy-and-links `restart`; `not_abandonable` joins the registry with a completeness test (a type with a working state that offers no Abandon fails unless it states a reason); `end_reason_definitions`; the Action and Evidence lifecycles and status columns; the Standard version, Standard and Mapping renames; the migrations convert flagged rows; lists, filters, record tables, reports, search, notifications, bundles, template classification, the generic MCP record tools, the skill, the seeds, the glossary and the documentation site follow. The registry test also compares each type's open states with the kinds.
+- **Phase 13a** follows it.
+- **Phase 3d** marks links to an Abandoned record as it marked a Cancelled one; the message reads Abandoned. A Restart as a copy marks nothing new and leaves the old record's marks.
+- **Phase 14** reads the kinds: the stale policy applies to records in a state of kind `draft` or `under_review` only, never to an in-progress state, an approved one or a type that is not abandonable. The automatic abandon uses the reason kind Inactive.
+- Nothing before Phase 13 changes: the registered lifecycles still read as they did.
+
+### Tests Phase 13 adds
+
+Per type: abandon from each working state with each reason kind and refusal from an approved, completed, withdrawn or rejected state; the Workflow revision draft refuses; Restart of a Rejected and an Abandoned record returns the same record; Restart of a Withdrawn record creates a draft with every link, the old record keeps its mark and names the copy; a non-copyable type restarts the same record; every legacy value maps; migration up and down on populated data for each merge (including a project that turned an optional state off), for archived records (approved before to Withdrawn, never to Abandoned, flagged ended records lose the flag) and for Action and Evidence; a bundle exported before the change imports; organisation reason names are added over each kind, hidden in a project and restored, and the kind, never the name, carries the behaviour; the registry tests (every working state offers Abandon or states why; kinds assigned for every state; open states match the kinds); Storybook for the Abandon dialog, the branch state and badge; Playwright abandoning records of at least four types from different areas and restarting a Withdrawn one.
+
+### Note on the requirements document
+
+`docs/requirements.md` C-G-11 lists "draft/scoping, reviewed, approved, or archived" as example lifecycle states of a requirement. It is authoritative and is not changed by this work. The wording says "such as", and Under review, Withdrawn and Abandoned are defined states, so the requirement stays met; the owner of the document may wish to update the examples.
+
+**Verification.** The table and diagrams were generated from the registered lifecycles; the generator asserts that every mapped old state exists and every type has a target. The 10 diagrams and the flowchart parse with the project's Mermaid parser. Nothing was built, so no test ran. Identify, verify and remediate for the security-relevant parts (Abandon needs the type's own entry guard; Restart as a copy needs the right to create and copies only links the person may see; a successor stays in the same organisation; an organisation reason name never carries behaviour; the cascade of Phase 13a needs each part's own right) is part of Phases 13 and 13a and the plan's security review.

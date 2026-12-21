@@ -1,12 +1,12 @@
 # Platform Review, December 2026 (second review): Plan
 
-**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11 and 11a are done; Phase 11a was added 2026-12-21 at the user's request; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
+**Status:** planned 2026-12-17; Phase 0 (sign-off) complete 2026-12-18: D1 to D16 all decided and recorded in `docs/decisions.md`. Phases 12 to 14 serve review items 18 and 19, and Phase 13a serves item 20. Phases 1, 2, 2b, 2c, 2d, 2d.2, 2e, 2f, 2g, 2h, 2i, 2j, 2k, 3, 3b, 3c, 3d, 4, 4b, 5, 6, 7, 8, 9, 10, 11, 11a and 12 are done; Phase 11a was added 2026-12-21 at the user's request and Phase 13a at the close of Phase 12; the triage of Phase 2 added Phases 2c to 2i, and the triage of Phase 2i added Phases 2j and 2k. **Delivery:** one plan, one pull request unless the user says otherwise. **Decision tags:** every decision says `Decided by: User` or `Decided by: Agent`. A decision tagged `Agent (proposed)` is a recommendation awaiting sign-off in Phase 0.
 
 **Source:** the user's review notes of 2026-12-17 (**Decided by: User**), fourteen items, in the order of section 1. Ordering instruction (**Decided by: User**): after the last implementation phase comes one **[R] Review** phase in which the user reviews every change together, and after it a phase that updates the documentation website.
 
 ## Status / Resume Here
 
-28 / 38 phases complete. Next: Phase 12 (Normalised lifecycle states and Abandoned: design and sign-off).
+29 / 39 phases complete. Next: Phase 13 (Normalised lifecycle states and Abandoned: build and migration), then 13a.
 
 | # | Phase | Review item | Status |
 | --- | --- | --- | --- |
@@ -38,8 +38,9 @@
 | 10 | Service user tokens are findable | 8 | [x] |
 | 11 | MCP tool budget: generic record tools modules register into, presets | 14 | [x] |
 | 11a | MCP tool budget, continued: generic tools for reports, settings and vocabularies, record parts and every other tool family | 14 | [x] |
-| 12 | Normalised lifecycle states and Abandoned: design and sign-off | 18 | [ ] |
+| 12 | Normalised lifecycle states and Abandoned: design and sign-off | 18 | [x] |
 | 13 | Normalised lifecycle states and Abandoned: build and migration | 18 | [ ] |
+| 13a | Approving a diagram approves its parts | 20 | [ ] |
 | 14 | Stale record reminders and automatic abandon | 19 | [ ] |
 | 15 | Forms: conformance harness and sweep | 7 | [ ] |
 | 16 | Button outlines and chevrons review | 3 | [ ] |
@@ -87,6 +88,7 @@ flowchart LR
     P11a --> P17
     P3d --> P12
     P12 --> P13["13 Lifecycle states and Abandoned: build"]
+    P13 --> P13a["13a Approving a diagram approves its parts"]
     P13 --> P14["14 Stale reminders and auto-abandon"]
     P2f --> P14
     P10 --> P15["15 Forms sweep"]
@@ -124,6 +126,7 @@ Facts below were read from the code on this branch (`feature/platform-review-dec
 | 16 | Added 2026-12-17: the whole app, core included, should be consistent; end states are the example, so one term, **Withdrawn**, with a reason (for example Superseded or Retired) | The same idea has different states by type: Requirement `archived`; Strategy, Future State, Guiding Principle `superseded` and `retired`; Decision `superseded`; Persona, Stakeholder, Need and Architecture records `retired`; Change Request and Open Question `withdrawn` (a different meaning: pulled back before a decision, see D13); and an unconditional archive flag on 12 models, so an Active record can be archived with its state unchanged. | 2, 2b, 3b, 3c |
 | 18 | Added 2026-12-20: normalise lifecycle states as far as possible; a record that is not yet approved (a draft or in review) can be **abandoned**, not archived (archived suggests it will come back), with a reason overlay and organisation-defined reasons (for example "Did not follow policy X") | Phase 3b and 3c gave approved records one Withdrawn state with reasons, and kept Cancelled (a proposal pulled back before a decision) on three types only; every other type drops a draft by Archive, which only hides it. The working states and move names of the types still differ (`docs/consistency-report.md`, "Lifecycle vocabulary"). | 12, 13 |
 | 19 | Added 2026-12-20: a bot reminds when a record that is not approved goes stale (no activity for x days) and can abandon it after y days | Nothing measures a record's inactivity. The review engine reminds on the review date of an approved record only (`services/review_engine.py`), and no system actor posts to a record. | 14 |
+| 20 | Added 2026-12-21: the state of an Architecture element or connection follows the diagram it belongs to, so approving a diagram does not need each part approved by hand | Elements and connections carry their own lifecycle (Draft, Proposed, Active) and are shared across diagrams; approving a diagram approves nothing else, so a diagram of ten parts needs eleven approvals. | 13a |
 
 ## 2. Challenges to the request (read first)
 
@@ -190,7 +193,7 @@ D1 to D16 were answered in Phase 0 (D10 to D16 were raised after the first draft
 | D16 | Going back from Withdrawn (C12) | Reinstate within a window set by lifecycle policy (default 7 days; 0 means never; the shortest applying window wins); by default needs the approval right, and the approval policy may name explicit roles or groups to widen or restrict it; an approval act with a comment; Restart as Draft at any time; content frozen while withdrawn | User (window, default, who may reinstate), Agent (the rest) | Decided 2026-12-17 |
 | D15 | Where an Action's Passed or Failed result lives (C11, 3b (k)) | Per use, on the action's link to each requirement it serves, not once on the action | User | Decided 2026-12-17 |
 | D11 | Approval-only enforcement of far-end conditions | Per-rule `enforce_at`; the approved-links template uses `approval` alone | User | Decided 2026-12-17 |
-| D17 | Abandoned: the standard end state of a record that never was approved (C13) | The kind **Abandoned** replaces Cancelled and is offered from every working state of every type, with a reason overlay over closed kinds (Not needed, Replaced with an optional successor, Inactive, Other) and organisation-added names, in the one reason vocabulary Withdrawn uses; working-state kinds `draft` and `under_review` are added so the rule and the stale policy read one vocabulary; a type keeps its own state label where its domain term is established | User (the term, no Archive for dropping a draft, the reason overlay and organisation reasons), Agent (kinds, boundaries and reason kinds, proposed) | Direction decided 2026-12-20; details signed off at the start of Phase 12 |
+| D17 | Abandoned: the standard end state of a record that never was approved (C13) | The kind **Abandoned** replaces Cancelled and is offered from every working state of every type, with a reason overlay over closed kinds (Not needed, Replaced with an optional successor, Inactive, Other) and organisation-added names, in the one reason vocabulary Withdrawn uses; working-state kinds `draft` and `under_review` are added so the rule and the stale policy read one vocabulary; a type keeps its own state label where its domain term is established | User (the term, no Archive for dropping a draft, the reason overlay and organisation reasons), Agent (kinds, boundaries and reason kinds, proposed) | Direction decided 2026-12-20; details decided in Phase 12 (docs/decisions.md, "Phase 12") |
 | D18 | Stale record reminders and automatic abandon (C14) | A lifecycle-policy pair, days without activity before a reminder (x) and before automatic abandon (y, greater than x), per type or for all, set by organisation, project and profile, off by default, shortest applying value wins; the reminder is a notification through the review engine's sweep, with an optional comment by a reserved system actor that never counts as activity; "Still needed" counts as activity; automatic abandon uses the reason kind Inactive, is audited with the system as actor and is reversed by Restart | User (the reminder and the automatic abandon), Agent (policy shape, activity definition, delivery, defaults, proposed) | Direction decided 2026-12-20; details signed off at the start of Phase 14 |
 
 ## 5. Phase specs
@@ -432,9 +435,22 @@ The design assumes the standard Withdrawn state of Phase 3c: the merged type has
 
 ### Phase 13. Normalised lifecycle states and Abandoned: build and migration (item 18)
 
-- **Why and risk:** as Phase 12; a half-applied rename leaves two words for one state.
-- **Outcome:** as signed off, for every type in the table, with the reason vocabulary shared with Withdrawn, no `cancelled` alias (unreleased), and a note in the change that a local database built from the edited migrations is reset: `state_kinds` gains `draft` and `under_review` and renames `cancelled` to `abandoned` in the registry, enums, labels, transition functions, entry guards, lifecycles, review adapters, health providers and baselines; the Phase 3c migrations are edited in place after `git show main:` confirms none is released; `record_outcomes.end_kind` and the reason table take Abandoned, seeded with one name per kind for each organisation; an `abandon` move beside `withdraw` under `/artefacts/{type}/{id}/` through `services/withdrawal.py`, the one writer, with Restart unchanged; the shared dialog (a reason picker with the successor field for Replaced), the lifecycle track branch state, list filters, badges, record tables (export and import, legacy `withdrawn` accepted for Change Request and Open Question), reports, search, notifications, project and organisation bundles and template classification, the generic MCP record tools of Phase 11 (no per-type tool), the MCP skill and module references, the demo and e2e seeds, the glossary. A registry test fails a type with a working state that offers no Abandon, and accepts only a type with no working state.
-- **Tests:** per type, abandon from each working state with each reason kind and refusal from an approved, completed or ended state; Restart; the legacy value maps; migration up and down on populated data; a bundle exported before the change imports; organisation names added, hidden in a project and restored; the kind, never the name, carries the behaviour; Storybook for the dialog and badge; Playwright abandoning records of at least four types from different areas.
+- **Why and risk:** as Phase 12; a half-applied rename or merge leaves two words for one state.
+- **Outcome:** as signed off in `docs/decisions.md`, "Phase 12", for every type in its table, with the reason vocabulary shared by both end kinds, no `cancelled` alias (unreleased), and a note in the change that a local database built from the edited migrations is reset:
+  - **Kinds and states:** `state_kinds` gains `draft` and `under_review` and renames `cancelled` to `abandoned` in the registry, enums, labels, transition functions, entry guards, lifecycles, review adapters, health providers and baselines; the merges, renames and removals of the table (Submitted, Reviewed, Proposed, Triaged, Requested and Not assessed to the new state; Approved into Active for Strategy and Guiding Principle, the approval gate moving to Active; Ready for decision into Investigating; Addressed into Completed; Requires reassessment into Needs assessment) move stored rows, the project and organisation lifecycle configuration keyed by state (a merged state stays on unless every state merged into it was off) and legacy input.
+  - **Abandon:** an `abandon` move beside `withdraw` under `/artefacts/{type}/{id}/` through `services/withdrawal.py`, the one writer, from every working state, with `not_abandonable[type]` (reason required; the Compliance assessment and the two stage types) and a registry test that fails a type with a working state that offers no Abandon and no reason.
+  - **Restart:** of a Withdrawn record it runs the copy engine and copies every link the person may see, names the copy as successor and leaves the Withdrawn record and its marks as they were; of a Rejected or Abandoned record, and of a type that is not copyable, it returns the same record to its first state.
+  - **Reasons:** `record_outcomes.end_kind` takes `abandoned`; `withdrawal_reason_definitions` becomes `end_reason_definitions` with an `end_kind` column, seeded with seven names per organisation (the reason Archived is removed).
+  - **Archive retired for records:** the flag is dropped from the 18 lifecycle record tables after the migration converts it (approved before: Withdrawn; otherwise Abandoned); lists open on Open only read from the kinds; the released archive routes, tools, parameters, CSV and bundle values are accepted and mapped; `is_archived` leaves the output; Requirement Action and Evidence get an Active and Withdrawn lifecycle with a status column; Standard versions become Draft, Active and Withdrawn and the Standard and Mapping flags `is_withdrawn`.
+  - **Everything that reads these:** the shared dialog (a reason picker with the successor field for Replaced), the lifecycle track branch state, list filters, badges, record tables (export and import), reports, search, notifications, project and organisation bundles and template classification, the generic MCP record tools of Phase 11 (no per-type tool), the MCP skill and module references, the demo and end-to-end seeds, the glossary, the documentation site (the word Archive removed for these types) and the style guide pattern for end states.
+- **Tests:** as listed in `docs/decisions.md`, "Tests Phase 13 adds".
+
+### Phase 13a. Approving a diagram approves its parts (item 20)
+
+- **Why:** an Architecture diagram of ten parts needs eleven approvals; the parts should follow the diagram (**User**).
+- **Risk:** a cascade that approves a part the approver may not approve, or a shared part changing under another diagram without notice.
+- **Outcome:** `ModuleDefinition.lifecycle_parts[type]` (the records that move with a record, generic, no core file names Architecture); Approve on an Architecture diagram and on a state machine diagram lists the elements and connections in Draft or Under review, asks once and moves each through its own transition in one transaction (guard, version, audit event), all or nothing, with a message naming a part the person may not move; a shared part is moved too; the Withdraw dialog lists the parts no other diagram uses and offers them; story, specification, docs and the MCP skill follow.
+- **Tests:** a diagram with parts approves them in one action; a part the person may not move blocks the whole action; a shared part is moved once; a part of another project or organisation is never touched; the audit shows one event per record; Storybook for the confirmation; Playwright approving a diagram with parts.
 
 ### Phase 14. Stale record reminders and automatic abandon (item 19)
 
